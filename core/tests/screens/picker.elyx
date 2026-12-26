@@ -1,0 +1,11 @@
+// A Picker: a choice among options, on every target.
+component Main {
+    state size = "Medium"
+
+    render {
+        <Column spacing={12} padding={16}>
+            <Picker label="Size" value={size} options={["Small", "Medium", "Large"]} onChange={(s) -> { size = s }} />
+            <Text>"Chosen: " + size</Text>
+        </Column>
+    }
+}

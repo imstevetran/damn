@@ -1119,7 +1119,7 @@ Every view also takes `padding`, `width`, `height` (numbers), `color` and
 A misspelled view, value or event is an error with a suggestion
 ("`Button` has no `lable`. Did you mean `label`?").
 
-Inside a `Row`, a `TextField`, `Checkbox`, `Switch` or `Slider` takes the
+Inside a `Row`, a `TextField`, `Checkbox`, `Switch`, `Picker` or `Slider` takes the
 row's free width.
 
 A `theme` at the top of a file names the app's colours by role, its font

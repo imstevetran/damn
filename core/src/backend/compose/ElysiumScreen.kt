@@ -112,6 +112,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -873,6 +877,7 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
                 Text(node.text("label") ?: "", Modifier.weight(1f))
                 Switch(checked = node.bool("on") == true, onCheckedChange = { screen.send(node, "onChange", it.toString()) })
             }
+            "Picker" -> PickerView(node, m) { screen.sendText(node, "onChange", it) }
             "Slider" -> {
                 val low = (node.number("min") ?: 0.0).toFloat()
                 val high = maxOf((node.number("max") ?: 1.0).toFloat(), low + 0.0001f)
@@ -1331,4 +1336,25 @@ fun variantColour(v: String): Color? = when (v) {
     "success" -> Color(0xFF15803D)
     "warning" -> Color(0xFFB45309)
     else -> null
+}
+
+/** A Picker: a field showing the choice, and a menu of the options under it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PickerView(node: Node, m: Modifier, pick: (String) -> Unit) {
+    val opts = node.args.optJSONArray("options")?.let { a -> (0 until a.length()).map { a.get(it).let { v -> if (v is Number && v.toDouble() == Math.rint(v.toDouble())) v.toLong().toString() else v.toString() } } } ?: listOf()
+    var open by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = m) {
+        OutlinedTextField(
+            value = node.text("value") ?: "",
+            onValueChange = {},
+            readOnly = true,
+            label = node.text("label")?.let { l -> { Text(l) } },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (o in opts) DropdownMenuItem(text = { Text(o) }, onClick = { open = false; pick(o) })
+        }
+    }
 }

@@ -4347,6 +4347,7 @@ const __ely = (() => {
       return out;
     }
     const lineGap = (s) => s * 1.25;
+    const pickerOptions = (v) => (Array.isArray(v.a.options) ? v.a.options.map(txt) : []);
     function content(v) {
       if (v.name === "Text") {
         const s = textSize(v), ls = lines(v);
@@ -4355,6 +4356,7 @@ const __ely = (() => {
       if (v.name === "Button") return [game.textWidth(label(v), 16) + 32, 36];
       if (v.name === "Slider") return [160, 20];
       if (v.name === "Switch") return [44, 24];
+      if (v.name === "Picker") return [Math.max(0, ...pickerOptions(v).map((o) => game.textWidth(o, 16))) + 64, 36];
       if (v.name === "TextField") return [160, 32];
       if (v.name === "Image") {
         const img = game._draw().picture(imageName(v));
@@ -4424,7 +4426,7 @@ const __ely = (() => {
     // The control being dragged (a Slider) and the TextField typed into, by
     // component and place in the walk.
     let grabbed = null, focused = null;
-    const controls = new Set(["Slider", "Switch", "TextField"]);
+    const controls = new Set(["Slider", "Switch", "TextField", "Picker"]);
     function ui(name, x, y, w, h, props) {
       const view = render(name, props && typeof props === "object" ? props : {});
       if (!view) return null;
@@ -4441,7 +4443,7 @@ const __ely = (() => {
         if (answers && over) clicked = v.on.onClick;
         // The pointer over what answers (the innermost wins); a text cursor over a text field.
         if (on && over) {
-          const want = v.name === "TextField" ? "text" : v.name === "Slider" || v.name === "Switch" || v.name === "Checkbox" || answers ? "pointer" : "";
+          const want = v.name === "TextField" ? "text" : v.name === "Slider" || v.name === "Switch" || v.name === "Checkbox" || v.name === "Picker" || answers ? "pointer" : "";
           if (want) d.wantCursor(want);
         }
         if (controls.has(v.name) && on && pressed && over) {
@@ -4449,6 +4451,24 @@ const __ely = (() => {
           if (v.name === "Slider") grabbed = id;
           if (v.name === "Switch" && typeof v.on.onChange === "function") calls.push([v.on.onChange, v.a.on !== true]);
           if (v.name === "TextField") { focused = id; focusHere = true; }
+          // A Picker in a game steps through its options: its left half back, its right half on.
+          if (v.name === "Picker" && typeof v.on.onChange === "function") {
+            const opts = pickerOptions(v);
+            if (opts.length) {
+              const at = opts.indexOf(txt(v.a.value ?? ""));
+              const next = mx < bx + bw / 2 ? (at <= 0 ? opts.length - 1 : at - 1) : (at + 1) % opts.length;
+              calls.push([v.on.onChange, opts[next]]);
+            }
+          }
+        }
+        if (v.name === "Picker") {
+          const fg = colour(v.a.color) ?? themed("text", "#e8e6f0");
+          game.rect(bx, by, bw, bh, colour(v.a.background) ?? themed("surface", "#1f2230"));
+          game.text("\u2039", bx + 10, by + 8, 16, fg);
+          game.text("\u203a", bx + bw - 18, by + 8, 16, fg);
+          const shown = v.a.value == null ? "" : txt(v.a.value);
+          game.text(shown, bx + (bw - game.textWidth(shown, 16)) / 2, by + 8, 16, fg);
+          return;
         }
         if (v.name === "Slider") {
           const lo = num(v.a.min) ?? 0, hi = num(v.a.max) ?? 1, val = Math.min(hi, Math.max(lo, num(v.a.value) ?? lo));

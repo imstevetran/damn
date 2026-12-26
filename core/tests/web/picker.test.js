@@ -1,0 +1,15 @@
+// tests/screens/picker.elyx in the browser: a Picker is a labelled select
+// showing its value; choosing an option tells the app.
+export default async (t) => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const sel = document.querySelector("select");
+  t.eq(!!sel, true, "a Picker is a select");
+  t.eq([...sel.options].map((o) => o.textContent).join(","), "Small,Medium,Large", "its options");
+  t.eq(sel.value, "Medium", "it shows its value");
+  t.eq(sel.closest("label").textContent.startsWith("Size"), true, "its label names it");
+  sel.value = "Large";
+  sel.dispatchEvent(new Event("change", { bubbles: true }));
+  await wait(50);
+  t.eq(t.texts().includes("Chosen: Large"), true, "choosing tells the app");
+  t.eq(document.querySelector("select").value, "Large", "and it shows the new value");
+};

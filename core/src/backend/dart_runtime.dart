@@ -3385,6 +3385,8 @@ String? _uiGrabbed, _uiFocused;
 bool get uiTyping => _uiFocused != null;
 
 const _uiContainers = {'Column', 'Row', 'Card', 'ListView', 'Screen', 'ScrollView', 'Stack'};
+List<String> _uiPickerOptions(_UiView v) => v.a['options'] is List ? (v.a['options'] as List).map(_uiText).toList() : <String>[];
+
 String _uiText(dynamic v) => v is String ? v : show(v);
 double? _uiNum(dynamic v) => v is num ? v.toDouble() : null;
 String _uiLabel(_UiView v) => v.a['label'] != null ? _uiText(v.a['label']) : (v.values.isNotEmpty ? _uiText(v.values[0]) : '');
@@ -3463,6 +3465,8 @@ double _uiLineGap(double s) => s * 1.25;
       return (160, 20);
     case 'Switch':
       return (44, 24);
+    case 'Picker':
+      return (_uiPickerOptions(v).map((o) => _uiWidth(o, 16)).fold(0.0, (a, b) => a > b ? a : b) + 64, 36);
     case 'TextField':
       return (160, 32);
     case 'Image':
@@ -3614,11 +3618,11 @@ final Map<String, dynamic Function(List<dynamic>)> gameUi = {
       if (answers && over) clicked = v.on['onClick'] as Function;
       // The pointer over what answers (the innermost wins); a text cursor over a text field.
       if (on && over) {
-        final want = v.name == 'TextField' ? 'text' : (v.name == 'Slider' || v.name == 'Switch' || v.name == 'Checkbox' || answers) ? 'pointer' : '';
+        final want = v.name == 'TextField' ? 'text' : (v.name == 'Slider' || v.name == 'Switch' || v.name == 'Checkbox' || v.name == 'Picker' || answers) ? 'pointer' : '';
         if (want.isNotEmpty) g['_wantCursor']?.call([want]);
       }
       final change = v.on['onChange'];
-      if ((v.name == 'Slider' || v.name == 'Switch' || v.name == 'TextField') && on && pressed && over) {
+      if ((v.name == 'Slider' || v.name == 'Switch' || v.name == 'TextField' || v.name == 'Picker') && on && pressed && over) {
         used = true;
         if (v.name == 'Slider') _uiGrabbed = id;
         if (v.name == 'Switch' && change is Function) calls.add((change, v.a['on'] != true));
@@ -3626,6 +3630,24 @@ final Map<String, dynamic Function(List<dynamic>)> gameUi = {
           _uiFocused = id;
           focusHere = true;
         }
+        // A Picker in a game steps through its options: its left half back, its right half on.
+        if (v.name == 'Picker' && change is Function) {
+          final opts = _uiPickerOptions(v);
+          if (opts.isNotEmpty) {
+            final at = opts.indexOf(v.a['value'] == null ? '' : _uiText(v.a['value']));
+            final next = mx < bx + bw / 2 ? (at <= 0 ? opts.length - 1 : at - 1) : (at + 1) % opts.length;
+            calls.add((change, opts[next]));
+          }
+        }
+      }
+      if (v.name == 'Picker') {
+        final fg = v.a['color'] ?? _uiThemed('text', '#e8e6f0');
+        g['rect']!([bx, by, bw, bh, v.a['background'] ?? _uiThemed('surface', '#1f2230')]);
+        g['text']!(['\u2039', bx + 10, by + 8, 16.0, fg]);
+        g['text']!(['\u203a', bx + bw - 18, by + 8, 16.0, fg]);
+        final shown = v.a['value'] == null ? '' : _uiText(v.a['value']);
+        g['text']!([shown, bx + (bw - _uiWidth(shown, 16)) / 2, by + 8, 16.0, fg]);
+        continue;
       }
       if (v.name == 'Slider') {
         final lo = _uiNum(v.a['min']) ?? 0, hi = _uiNum(v.a['max']) ?? 1;

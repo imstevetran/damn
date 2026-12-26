@@ -2569,6 +2569,19 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
         title: a['label'] == null ? null : Text(ely.show(a['label'])),
         onChanged: c == null ? null : (v) => c(v),
       );
+    case 'Picker':
+      // A dropdown of its options: the platform's own menu.
+      final c = changed('onChange');
+      final opts = a['options'] is List ? (a['options'] as List).map(ely.show).toList() : <String>[];
+      final now = a['value'] == null ? null : ely.show(a['value']);
+      w = DropdownButtonFormField<String>(
+        key: ValueKey(now),
+        initialValue: opts.contains(now) ? now : null,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: a['label'] == null ? null : ely.show(a['label']), border: const OutlineInputBorder()),
+        items: [for (final o in opts) DropdownMenuItem(value: o, child: Text(o))],
+        onChanged: c == null ? null : (v) { if (v != null) c(v); },
+      );
     case 'Slider':
       final c = changed('onChange');
       w = Slider(
@@ -2714,7 +2727,7 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
   }
   if (name == 'Link' || name == 'TextField') w = _ringed(w, a, name == 'TextField' ? (_themeRadius() ?? 4) : 4);
   w = _common(w, a, on['onAppear']);
-  final wide = const {'TextField', 'Checkbox', 'Switch', 'Slider'}.contains(name) || (name == 'Stack' && children.any((c) => c is _Pinned && c.child is _Sheet));
+  final wide = const {'TextField', 'Checkbox', 'Switch', 'Slider', 'Picker'}.contains(name) || (name == 'Stack' && children.any((c) => c is _Pinned && c.child is _Sheet));
   return wide && w is! _Grow && w is! _Pinned ? _Wide(w) : w;
 }
 

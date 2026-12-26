@@ -248,6 +248,14 @@ fn line_gap(size: f32) -> f32 {
     size * 1.25
 }
 
+/// A Picker's options, as text.
+fn picker_options(v: &View) -> Vec<String> {
+    match key(&v.args, "options") {
+        V::List(l) => l.borrow().iter().map(text).collect(),
+        _ => vec![],
+    }
+}
+
 /// A leaf's own size, inside its padding.
 fn content(v: &View) -> (f32, f32) {
     match v.name.as_str() {
@@ -260,6 +268,7 @@ fn content(v: &View) -> (f32, f32) {
         "Button" => (game::text_width(&label(v), BUTTON_TEXT) + 32.0, BUTTON_TEXT + 20.0),
         "Slider" => (160.0, 20.0),
         "Switch" => (44.0, 24.0),
+        "Picker" => (picker_options(v).iter().map(|o| game::text_width(o, 16.0)).fold(0.0, f32::max) + 64.0, 36.0),
         "TextField" => (160.0, 32.0),
         "Image" => {
             let src = image_name(v);
@@ -402,7 +411,7 @@ pub fn ui(a: &[V]) -> R {
         if on && inside(b) {
             let want = match v.name.as_str() {
                 "TextField" => "text",
-                "Slider" | "Switch" | "Checkbox" => "pointer",
+                "Slider" | "Switch" | "Checkbox" | "Picker" => "pointer",
                 _ if answers => "pointer",
                 _ => "",
             };
@@ -411,7 +420,7 @@ pub fn ui(a: &[V]) -> R {
             }
         }
         let change = key(&v.on, "onChange");
-        if matches!(v.name.as_str(), "Slider" | "Switch" | "TextField") && on && pressed && inside(b) {
+        if matches!(v.name.as_str(), "Slider" | "Switch" | "TextField" | "Picker") && on && pressed && inside(b) {
             used = true;
             match v.name.as_str() {
                 "Slider" => GRABBED.with(|g| *g.borrow_mut() = Some(id.clone())),
@@ -419,6 +428,23 @@ pub fn ui(a: &[V]) -> R {
                 "TextField" => {
                     FOCUSED.with(|f| *f.borrow_mut() = Some(id.clone()));
                     focus_here = true;
+                }
+                // A Picker in a game steps through its options: its left half back, its right half on.
+                "Picker" if !matches!(change, V::Nil) => {
+                    let opts = picker_options(v);
+                    if !opts.is_empty() {
+                        let now = text(&key(&v.args, "value"));
+                        let at = opts.iter().position(|o| *o == now);
+                        let next = if mouse.0 < b.0 + b.2 / 2.0 {
+                            match at {
+                                Some(i) if i > 0 => i - 1,
+                                _ => opts.len() - 1,
+                            }
+                        } else {
+                            at.map(|i| (i + 1) % opts.len()).unwrap_or(0)
+                        };
+                        calls.push((change.clone(), s(&opts[next])));
+                    }
                 }
                 _ => {}
             }
@@ -445,6 +471,24 @@ pub fn ui(a: &[V]) -> R {
                 };
                 game::fill(bx + 8.0, cy - 2.0, at - bx - 8.0, 4.0, lit);
                 disc(at, cy, 8.0, if grabbed { "#bfdbfe" } else { "#ffffff" })?;
+            }
+            "Picker" => {
+                let fg = match key(&v.args, "color") {
+                    V::Nil => game::color(&themed("text", "#e8e6f0")),
+                    c => game::color(&c),
+                };
+                let bg = match key(&v.args, "background") {
+                    V::Nil => game::color(&themed("surface", "#1f2230")),
+                    c => game::color(&c),
+                };
+                game::fill(bx, by, bw, bh, bg);
+                game::write("\u{2039}", bx + 10.0, by + 8.0, 16.0, fg);
+                game::write("\u{203a}", bx + bw - 18.0, by + 8.0, 16.0, fg);
+                let shown = match key(&v.args, "value") {
+                    V::Nil => String::new(),
+                    x => text(&x),
+                };
+                game::write(&shown, bx + (bw - game::text_width(&shown, 16.0)) / 2.0, by + 8.0, 16.0, fg);
             }
             "Switch" => {
                 let lit = matches!(key(&v.args, "on"), V::Bool(true));

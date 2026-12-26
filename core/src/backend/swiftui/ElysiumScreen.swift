@@ -629,6 +629,23 @@ struct NodeView: View {
                 node.text("label") ?? "",
                 isOn: Binding(get: { node.bool("on") == true }, set: { screen.send(node, "onChange", $0 ? "true" : "false") })
             )
+        case "Picker":
+            // A menu of its options: the system's own picker.
+            let opts: [String] = { if case .list(let l) = node.args["options"] ?? .null { return l.compactMap { $0.text } } else { return [] } }()
+            // Its label shown above it, as on the other targets (and said with it to VoiceOver).
+            VStack(alignment: .leading, spacing: 4) {
+                if let label = node.text("label") {
+                    Text(label).font(.subheadline).foregroundStyle(.secondary).accessibilityHidden(true)
+                }
+                Picker(
+                    node.text("label") ?? "",
+                    selection: Binding(get: { node.text("value") ?? "" }, set: { screen.send(node, "onChange", text: $0) })
+                ) {
+                    ForEach(opts, id: \.self) { Text($0).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+            }
         case "Slider":
             Slider(
                 value: Binding(

@@ -1,9 +1,10 @@
-/// Summary: A game's settings panel with a Slider, a Switch, a TextField and
+/// Summary: A game's settings panel with a Slider, a Switch, a Picker, a TextField and
 /// text that wraps, laid out the same on every target.
 
 var volume = 0.5
 var music = true
 var name = ""
+var level = "Normal"
 
 component Settings {
     render {
@@ -17,6 +18,10 @@ component Settings {
                 <Row spacing={8}>
                     <Text>"Music"</Text>
                     <Switch on={music} onChange={(on) -> music = on} />
+                </Row>
+                <Row spacing={8}>
+                    <Text>"Level"</Text>
+                    <Picker value={level} options={["Easy", "Normal", "Hard"]} onChange={(l) -> level = l} />
                 </Row>
                 <TextField value={name} placeholder="Your name" onChange={(t) -> name = t} />
                 <Text width={60} size={10}>"supercalifragilistic"</Text>

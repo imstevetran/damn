@@ -129,9 +129,9 @@ const __ui = (() => {
   const text = (v) => (typeof v === "string" ? v : __ely.show(v));
   const first = (v) => (v.values.length ? v.values[0] : null);
   const CONTAINERS = new Set(["Column", "Row", "Grid", "Stack", "ScrollView", "ListView", "Card", "Screen", "Sheet"]);
-  const WIDE = new Set(["TextField", "Checkbox", "Switch", "Slider"]);
+  const WIDE = new Set(["TextField", "Checkbox", "Switch", "Slider", "Picker"]);
   const TAG = {
-    Text: "p", Button: "button", TextField: "input", Checkbox: "label", Switch: "label", Slider: "input",
+    Text: "p", Button: "button", TextField: "input", Checkbox: "label", Switch: "label", Slider: "input", Picker: "label",
     Image: "img", Spacer: "div", Column: "div", Row: "div", Grid: "div", Stack: "div", ScrollView: "div", ListView: "div",
     Card: "div", Screen: "div", Game: "canvas", Link: "a", Span: "span",
   };
@@ -195,6 +195,11 @@ const __ui = (() => {
       if (v.name === "Switch") box.setAttribute("role", "switch");
       box.addEventListener("change", () => fire(rec, "onChange", box.checked));
       dom.append(box, document.createElement("span"));
+    } else if (v.name === "Picker") {
+      // A Picker: its label, then the browser's own select (keyboard, screen readers and phones' wheels come with it).
+      const sel = document.createElement("select");
+      sel.addEventListener("change", () => fire(rec, "onChange", sel.value));
+      dom.append(document.createElement("span"), sel);
     } else if (v.name === "Screen") {
       const h = document.createElement("h1");
       const main = document.createElement("div");
@@ -533,6 +538,18 @@ const __ui = (() => {
         d.firstChild.checked = a.on === true;
         set(d.lastChild, "textContent", a.label == null ? "" : text(a.label));
         break;
+      case "Picker": {
+        set(d.firstChild, "textContent", a.label == null ? "" : text(a.label));
+        d.firstChild.hidden = a.label == null;
+        const sel = d.lastChild;
+        const opts = Array.isArray(a.options) ? a.options.map(text) : [];
+        if (sel.dataset.opts !== JSON.stringify(opts)) {
+          sel.dataset.opts = JSON.stringify(opts);
+          sel.replaceChildren(...opts.map((o) => Object.assign(document.createElement("option"), { value: o, textContent: o })));
+        }
+        set(sel, "value", a.value == null ? "" : text(a.value));
+        break;
+      }
       case "Slider":
         d.min = String(a.min ?? 0);
         d.max = String(a.max ?? 1);
@@ -1152,6 +1169,8 @@ const __ui = (() => {
     @media (prefers-reduced-motion: reduce) { .ely-in-fade, .ely-in-slide, .ely-in-scale { animation: none; } }
     .ely-textfield { font: inherit; padding: 14px 16px; border: 1px solid var(--ely-border, #77767a); border-radius: var(--ely-radius, 4px); min-width: 0; }
     .ely-checkbox, .ely-switch { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+    .ely-picker { display: flex; flex-direction: column; gap: 6px; }
+    .ely-picker > select { font: inherit; padding: 12px 14px; border: 1px solid var(--ely-border, #77767a); border-radius: var(--ely-radius, 4px); background: var(--ely-background, transparent); color: inherit; min-width: 0; }
     .ely-heading-holds { display: contents; }
     .ely-game { display: block; width: 100%; height: 300px; min-width: 0; touch-action: none; }
     .ely-game:focus:not(:focus-visible) { outline: none; }
