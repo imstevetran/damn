@@ -84,6 +84,12 @@ spec "the thermostat" {
         expect decide(20.8, true)
         expect !decide(20.8, false)
     }
+    it "reads a sensor without the board" {
+        // gpio.simulate gives the pin a reading, as the thermistor would.
+        gpio.simulate(sensor, 2048)
+        let t = celsius(gpio.analogRead(sensor)) ?? 0.0
+        expect (t - 25.0).abs() < 0.1
+    }
     it "shows its effort" {
         expect effort(target) == 0.0
         expect effort(target - 3.0) == 1.0

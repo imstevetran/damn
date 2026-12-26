@@ -1145,8 +1145,22 @@ inline std::map<int, std::pair<bool, bool>>& pins() {
 inline void note(const std::string& line) { write_err("gpio: " + line + "\n"); }
 #endif
 
+#ifdef ELYSIUM_HOST
+inline std::map<int, V>& given_pins() { static std::map<int, V> g; return g; }
+#endif
+
 inline V gpio(const std::string& name, std::vector<V> a) {
     int pin = pin_of(arg(a, 0));
+    // gpio.simulate gives a simulated pin what it reads; a real board reads its pins.
+    if (name == "simulate") {
+#ifdef ELYSIUM_HOST
+        V v = arg(a, 1);
+        given_pins()[pin] = v.t == T::Float ? n(static_cast<int64_t>(v.f)) : v;
+        auto it = pins().find(pin);
+        if (v.t == T::Bool && it != pins().end()) it->second.second = v.b;
+#endif
+        return nil();
+    }
     if (name == "output") {
         pins()[pin] = {true, false};
 #ifdef ELYSIUM_HOST
@@ -1161,7 +1175,12 @@ inline V gpio(const std::string& name, std::vector<V> a) {
         std::string pull = given.nil() ? "none" : show(given);
         if (pull.empty()) pull = "none";
         if (pull != "up" && pull != "down" && pull != "none") panic("a pull is \"up\", \"down\" or \"none\", not \"" + pull + "\"");
-        pins()[pin] = {false, pull == "up"};
+        bool level = pull == "up";
+#ifdef ELYSIUM_HOST
+        auto g = given_pins().find(pin);
+        if (g != given_pins().end() && g->second.t == T::Bool) level = g->second.b;
+#endif
+        pins()[pin] = {false, level};
 #ifdef ELYSIUM_HOST
         note("pin " + std::to_string(pin) + " input" + (pull == "up" ? " (pull up)" : pull == "down" ? " (pull down)" : ""));
 #else
@@ -1198,7 +1217,8 @@ inline V gpio(const std::string& name, std::vector<V> a) {
     }
     if (name == "analogRead") {
 #ifdef ELYSIUM_HOST
-        return n(0);
+        auto g = given_pins().find(pin);
+        return g != given_pins().end() && g->second.t == T::Int ? g->second : n(0);
 #else
         return n(analogRead(pin));
 #endif

@@ -66,7 +66,7 @@ const MODULES: &[&str] = &["gpio", "math", "datetime", "string", "console", "jso
 
 /// The module functions a board has (the rest stop the build, saying so).
 pub const SUPPORTED: &[(&str, &[&str])] = &[
-    ("gpio", &["output", "input", "write", "read", "analogRead", "pwm"]),
+    ("gpio", &["output", "input", "write", "read", "analogRead", "pwm", "simulate"]),
     (
         "math",
         &["sqrt", "pow", "abs", "floor", "ceil", "round", "min", "max", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "hypot", "log", "log2", "log10", "exp", "random", "square", "pi", "PI", "e", "E"],

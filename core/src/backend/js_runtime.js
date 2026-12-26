@@ -2061,7 +2061,10 @@ const __ely = (() => {
   // without a board, writing each change as the other targets do
   // (elysium-rt/src/gpio.rs).
   const gpioPins = new Map();
-  const gpioSim = () => typeof process !== "undefined" && process.env && process.env.ELYSIUM_GPIO === "sim";
+  // gpio.simulate(pin, value) turns simulation on, and gives a pin what it reads.
+  const gpioGiven = new Map();
+  let gpioSimulating = false;
+  const gpioSim = () => gpioSimulating || (typeof process !== "undefined" && process.env && process.env.ELYSIUM_GPIO === "sim");
   const gpioNote = (line) => writeErr("gpio: " + line + "\n");
   const gpioPin = (p) => {
     if (typeof p !== "number" || p < 0 || !Number.isInteger(p)) panic("a pin is a number from 0 up, not " + show(p));
@@ -2074,7 +2077,8 @@ const __ely = (() => {
       gpioPin(p);
       const k = pull == null || pull === "" ? "none" : String(pull);
       if (!["up", "down", "none"].includes(k)) panic('a pull is "up", "down" or "none", not "' + k + '"');
-      gpioPins.set(p, ["in", k === "up"]);
+      const given = gpioGiven.get(p);
+      gpioPins.set(p, ["in", typeof given === "boolean" ? given : k === "up"]);
       if (!gpioSim()) gpioReal();
       gpioNote("pin " + p + " input" + (k === "up" ? " (pull up)" : k === "down" ? " (pull down)" : ""));
       return null;
@@ -2095,7 +2099,24 @@ const __ely = (() => {
       if (!gpioSim()) gpioReal();
       return m[1];
     },
-    analogRead(p) { gpioPin(p); if (!gpioSim()) gpioReal(); return 0; },
+    analogRead(p) {
+      gpioPin(p);
+      if (!gpioSim()) gpioReal();
+      const given = gpioGiven.get(p);
+      return typeof given === "number" ? given : 0;
+    },
+    simulate(p, value) {
+      gpioPin(p);
+      gpioSimulating = true;
+      if (typeof value === "boolean") {
+        gpioGiven.set(p, value);
+        const m = gpioPins.get(p);
+        if (m && m[0] === "in") m[1] = value;
+      } else if (typeof value === "number") {
+        gpioGiven.set(p, Math.trunc(value));
+      } else panic("gpio.simulate takes a Bool (what a digital pin reads) or a number (an analog reading), not " + show(value));
+      return null;
+    },
     pwm(p, duty) {
       gpioPin(p);
       if (!gpioSim()) gpioReal();

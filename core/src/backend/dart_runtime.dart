@@ -5134,7 +5134,10 @@ Map<String, dynamic> envFlags(List<String> args, List<String> switches) {
 // or the Arduino target's; here ELYSIUM_GPIO=sim runs a program without a
 // board, writing each change as the other targets do (elysium-rt/src/gpio.rs).
 final Map<int, (String, bool)> _gpioPins = {};
-bool _gpioSim() => io.Platform.environment['ELYSIUM_GPIO'] == 'sim';
+// gpio.simulate(pin, value) turns simulation on, and gives a pin what it reads.
+final Map<int, Object> _gpioGiven = {};
+var _gpioSimulating = false;
+bool _gpioSim() => _gpioSimulating || io.Platform.environment['ELYSIUM_GPIO'] == 'sim';
 void _gpioNote(String line) => writeErr('gpio: $line\n');
 int _gpioPin(dynamic p) {
   if (p is int && p >= 0) return p;
@@ -6014,7 +6017,8 @@ final Map<String, dynamic Function(List<dynamic>)> _gpio = {
     final given = _arg(a, 1);
     final k = given == null || '$given' == '' ? 'none' : '$given';
     if (!['up', 'down', 'none'].contains(k)) panic('a pull is "up", "down" or "none", not "$k"');
-    _gpioPins[p] = ('in', k == 'up');
+    final level = _gpioGiven[p];
+    _gpioPins[p] = ('in', level is bool ? level : k == 'up');
     if (!_gpioSim()) _gpioReal();
     _gpioNote('pin $p input${k == 'up' ? ' (pull up)' : k == 'down' ? ' (pull down)' : ''}');
     return null;
@@ -6037,9 +6041,25 @@ final Map<String, dynamic Function(List<dynamic>)> _gpio = {
     return m.$2;
   },
   'analogRead': (a) {
-    _gpioPin(a[0]);
+    final p = _gpioPin(a[0]);
     if (!_gpioSim()) _gpioReal();
-    return 0;
+    final given = _gpioGiven[p];
+    return given is int ? given : 0;
+  },
+  'simulate': (a) {
+    final p = _gpioPin(a[0]);
+    _gpioSimulating = true;
+    final v = _arg(a, 1);
+    if (v is bool) {
+      _gpioGiven[p] = v;
+      final m = _gpioPins[p];
+      if (m != null && m.$1 == 'in') _gpioPins[p] = ('in', v);
+    } else if (v is num) {
+      _gpioGiven[p] = v.truncate();
+    } else {
+      panic('gpio.simulate takes a Bool (what a digital pin reads) or a number (an analog reading), not ${show(v)}');
+    }
+    return null;
   },
   'pwm': (a) {
     final p = _gpioPin(a[0]);

@@ -423,6 +423,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("gpio", "read", "(Int) -> Bool"),
     ("gpio", "analogRead", "(Int) -> Int"),
     ("gpio", "pwm", "(Int, Float) -> Nil"),
+    ("gpio", "simulate", "(Int, Any) -> Nil"),
     ("mqtt", "publish", "(String, String, String, Bool=, Int=) -> Bool"),
     ("mqtt", "receive", "(String, String, Int=) -> String?"),
     // tcp: a connection to another program ("host:port"), its bytes as [Int]

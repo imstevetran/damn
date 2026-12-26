@@ -23,6 +23,7 @@ Raspberry Pi and on an ESP32.
 - **The room** is `target` and `gap` at the top; the pins are `sensor`, `relay` and `led`.
 - **The sensor** is `celsius`: another thermistor needs its own B value; a digital sensor (`@elysium/bme280`, `@elysium/aht20`) replaces it with one call.
 - **The rules** are `decide` (when the heat is on) and `effort` (the LED). A schedule (warmer in the morning) is a `target` that depends on `datetime.hour(datetime.now())`.
+- Try it with readings of your own, without a board: `gpio.simulate(sensor, 3000)` in a spec gives the pin that reading.
 - Report to a phone: `mqtt.publish(...)` each reading, from a Pi.
 
 Keep the specs at the bottom passing when you change the rules.

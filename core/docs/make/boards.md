@@ -94,6 +94,7 @@ done
 | `gpio.read(pin)` | Whether an input is high |
 | `gpio.analogRead(pin)` | An analog input's reading (0 to 4095 on an ESP32); a Raspberry Pi has none |
 | `gpio.pwm(pin, duty)` | Dims an LED or drives a motor: `duty` from 0.0 (off) to 1.0 (full) |
+| `gpio.simulate(pin, value)` | Without a board: what a pin reads, `true`/`false` for a digital input or a number for an analog one. It turns simulation on, so a spec tries a board's program with no board and no `ELYSIUM_GPIO=sim`; on a real board it does nothing |
 
 Writing to a pin that isn't an output, or reading one that isn't set up, is
 an error that says which call is missing.

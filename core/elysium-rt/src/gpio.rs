@@ -36,10 +36,18 @@ enum Pull {
 thread_local! {
     /// Pins set up so far: their mode, and (simulated) their level.
     static PINS: RefCell<HashMap<i64, (Mode, bool)>> = RefCell::new(HashMap::new());
+    /// What gpio.simulate gave each pin: a digital level, or an analog reading.
+    static GIVEN: RefCell<HashMap<i64, V>> = RefCell::new(HashMap::new());
+    /// Whether gpio.simulate turned simulation on.
+    static SIMULATING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn simulated() -> bool {
-    std::env::var("ELYSIUM_GPIO").map(|v| v == "sim").unwrap_or(false)
+    SIMULATING.with(|s| s.get()) || std::env::var("ELYSIUM_GPIO").map(|v| v == "sim").unwrap_or(false)
+}
+
+fn given(pin: i64) -> Option<V> {
+    GIVEN.with(|g| g.borrow().get(&pin).cloned())
 }
 
 fn note(line: &str) {
@@ -66,6 +74,23 @@ fn set(pin: i64, mode: Mode, level: bool) {
 
 pub fn call(name: &str, a: &[V]) -> Option<R> {
     Some(match name {
+        "simulate" => (|| {
+            let pin = pin_of(a, 0)?;
+            SIMULATING.with(|s| s.set(true));
+            let v = match a.get(1) {
+                Some(V::Bool(b)) => V::Bool(*b),
+                Some(V::Int(n)) => V::Int(*n),
+                Some(V::Float(f)) => V::Int(f.trunc() as i64),
+                other => return Err(Ctl::Panic(format!("gpio.simulate takes a Bool (what a digital pin reads) or a number (an analog reading), not {}", other.map(show).unwrap_or_default()))),
+            };
+            if let V::Bool(b) = v {
+                if let Some((Mode::Input(pull), _)) = mode_of(pin) {
+                    set(pin, Mode::Input(pull), b);
+                }
+            }
+            GIVEN.with(|g| g.borrow_mut().insert(pin, v));
+            Ok(V::Nil)
+        })(),
         "output" => (|| {
             let pin = pin_of(a, 0)?;
             set(pin, Mode::Output, false);
@@ -84,7 +109,11 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                 Some("down") => Pull::Down,
                 Some(other) => return Err(Ctl::Panic(format!("a pull is \"up\", \"down\" or \"none\", not \"{}\"", other))),
             };
-            set(pin, Mode::Input(pull), pull == Pull::Up);
+            let level = match given(pin) {
+                Some(V::Bool(b)) => b,
+                _ => pull == Pull::Up,
+            };
+            set(pin, Mode::Input(pull), level);
             if simulated() {
                 let p = match pull {
                     Pull::Up => " (pull up)",
@@ -126,7 +155,10 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "analogRead" => (|| {
             let pin = pin_of(a, 0)?;
             if simulated() {
-                return Ok(V::Int(0));
+                return Ok(match given(pin) {
+                    Some(V::Int(n)) => V::Int(n),
+                    _ => V::Int(0),
+                });
             }
             #[cfg(not(target_os = "linux"))]
             {
