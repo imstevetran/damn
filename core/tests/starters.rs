@@ -344,7 +344,8 @@ fn the_gallery_page_shows_every_template() {
         }
         let _ = std::fs::remove_dir_all(&work);
     }
-    assert_eq!(std::fs::read_to_string(&data).unwrap_or_default(), json, "docs/data/templates.json is out of date: run with ELY_UPDATE_TEMPLATES=1");
+    // (A Windows checkout has CRLF line endings.)
+    assert_eq!(std::fs::read_to_string(&data).unwrap_or_default().replace("\r\n", "\n"), json.replace("\r\n", "\n"), "docs/data/templates.json is out of date: run with ELY_UPDATE_TEMPLATES=1");
     for t in TEMPLATES.iter().filter(|t| t.kind != "board") {
         let page = root.join("docs/templates/demo").join(format!("{}-{}", t.category, t.name)).join("index.html");
         assert!(page.is_file(), "{} has no demo: run with ELY_UPDATE_TEMPLATES=1", page.display());
