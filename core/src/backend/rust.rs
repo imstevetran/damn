@@ -548,6 +548,7 @@ impl<'a> RustEmitter<'a> {
                         is_throws: false,
                         platform: Platform::Common,
                         needs: Vec::new(),
+                top_level: false,
                     };
                     self.emit_function(&f, None);
                 }
@@ -637,7 +638,8 @@ impl<'a> RustEmitter<'a> {
                 if !init_calls.is_empty() {
                     self.line(&init_calls);
                 }
-                if let Some(m) = root_main {
+                // (Only a file's top-level statements: a `func main()` written out keeps its lets to itself.)
+                if let Some(m) = root_main.filter(|m| m.top_level) {
                     self.push_scope();
                     for s in &m.body.statements {
                         if matches!(s.value, Stmt::Let(_)) {

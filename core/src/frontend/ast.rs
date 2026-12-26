@@ -117,6 +117,9 @@ pub struct Function {
     pub platform: Platform,
     /// `needs gps(accuracy <= 10 m)`: hardware it can't run without.
     pub needs: Vec<Need>,
+    /// The `main` the parser makes from a file's top-level statements (its
+    /// `let`s are the file's variables), not a `func main()` written out.
+    pub top_level: bool,
 }
 
 #[derive(Debug, Clone)]

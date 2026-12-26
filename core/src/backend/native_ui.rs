@@ -49,6 +49,7 @@ fn method(name: &str, params: Vec<Param>, statements: Vec<Node<Stmt>>, returns: 
         is_throws: false,
         platform: Platform::Common,
         needs: Vec::new(),
+                top_level: false,
     }
 }
 

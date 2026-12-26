@@ -1,0 +1,16 @@
+/// Summary: Specs see a file's top-level variables, but not the locals of
+/// its `func main()`, which runs only when the program does: here main
+/// reads a pin that isn't set up, and the specs still pass.
+
+let base = 40
+
+func main() {
+    let level = gpio.read(4)
+    print(level)
+}
+
+spec "a file with its own main" {
+    it "sees the top level" {
+        expect base + 2 == 42
+    }
+}

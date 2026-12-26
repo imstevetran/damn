@@ -949,6 +949,7 @@ fn merge_theme(items: &mut Vec<Node<ast::Item>>, name: &str, roles: &[(String, V
         is_throws: false,
         platform: Default::default(),
         needs: vec![],
+        top_level: false,
     };
     items.push(Node::new(ast::Item::Function(f), span));
 }

@@ -146,6 +146,7 @@ impl Parser {
                 is_throws: false,
                 platform: Platform::Common,
                 needs: Vec::new(),
+                top_level: true,
             }),
             saved_span,
             ));
@@ -268,6 +269,7 @@ impl Parser {
                 is_throws,
                 platform: std::mem::take(&mut self.next_platform),
                 needs,
+                top_level: false,
             }),
             crate::error::SourceSpan::new(start, end - start),
         ))
@@ -310,6 +312,7 @@ impl Parser {
                 is_throws,
                 platform: std::mem::take(&mut self.next_platform),
                 needs,
+                top_level: false,
             }),
             crate::error::SourceSpan::new(start, end - start),
         ))
@@ -807,6 +810,7 @@ impl Parser {
                 is_throws,
                 platform: Platform::Common,
                 needs: Vec::new(),
+                top_level: false,
             });
         }
         self.expect(&Token::RBrace)?;
@@ -858,6 +862,7 @@ impl Parser {
             is_throws: false,
             platform: Platform::Common,
             needs: Vec::new(),
+                top_level: false,
         });
         Ok(())
     }
@@ -937,6 +942,7 @@ impl Parser {
                     is_throws: is_throws,
                     platform: Platform::Common,
                     needs: Vec::new(),
+                top_level: false,
                 }),
                 crate::error::SourceSpan::new(0, end),
             ))
@@ -969,6 +975,7 @@ impl Parser {
                         is_throws: false,
                         platform: Platform::Common,
                         needs: Vec::new(),
+                top_level: false,
                     }),
                     crate::error::SourceSpan::new(0, end),
                 ))
@@ -1008,6 +1015,7 @@ impl Parser {
                         is_throws: false,
                         platform: Platform::Common,
                         needs: Vec::new(),
+                top_level: false,
                     }),
                     crate::error::SourceSpan::new(0, end),
                 ))
@@ -2962,6 +2970,7 @@ impl Parser {
                 probe = Some(Node::new(
                     Item::Function(Function {
                         name: format!("{}_probe", name),
+                        top_level: false,
                         params: vec![],
                         return_type: Some(TypeExpr::Option(Box::new(TypeExpr::Named("Any".into())))),
                         body,
@@ -3085,6 +3094,7 @@ impl Parser {
         let record = Node::new(Expr::Record(fields), span.clone());
         let body = Block { statements: vec![Node::new(Stmt::Return(Some(Box::new(record))), span.clone())] };
         let f = Function {
+            top_level: false,
             name: format!("theme_{}", name),
             params: vec![],
             return_type: Some(TypeExpr::Named("Any".into())),

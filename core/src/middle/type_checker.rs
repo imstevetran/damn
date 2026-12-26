@@ -1357,6 +1357,7 @@ impl TypeChecker {
                                 is_throws: true,
                                 platform: Platform::Common,
                                 needs: Vec::new(),
+                top_level: false,
                             };
                             self.check_func_body_in(&f, &feat.body).map_err(placed)?;
                         }

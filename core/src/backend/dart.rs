@@ -523,6 +523,7 @@ impl<'a> DartEmitter<'a> {
                         is_throws: false,
                         platform: Platform::Common,
                         needs: Vec::new(),
+                top_level: false,
                     };
                     self.emit_function(&f, None);
                 }
@@ -586,7 +587,8 @@ impl<'a> DartEmitter<'a> {
                 if !init_calls.is_empty() {
                     self.line(init_calls.trim());
                 }
-                if let Some(m) = root_main {
+                // (Only a file's top-level statements: a `func main()` written out keeps its lets to itself.)
+                if let Some(m) = root_main.filter(|m| m.top_level) {
                     for s in &m.body.statements {
                         if matches!(s.value, Stmt::Let(_)) {
                             self.emit_stmt(&s.value, false);
