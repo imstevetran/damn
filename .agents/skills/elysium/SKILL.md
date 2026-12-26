@@ -341,6 +341,7 @@ func main() {
 - Statements end at the line: no semicolons. A handler with several statements is a block over several lines: `onClick={` ... `}`.
 - A function that throws is marked `throws`, and its callers handle the error.
 - Strings join with `+`, and numbers join in too: `"Count: " + n`.
+- In markup, a value goes in braces: `<Text>{label}</Text>`, `<Text>{money(o.cents)}</Text>`. Bare words are text as written; text that starts with a quote is an expression (`<Text>"Count: " + count</Text>`). Bare text that reads as code naming something in scope (`<Text>label</Text>`) is an error that says so.
 - An interface lists methods without bodies (`interface Shape { func area() -> Float }`); a class says it meets one: `class Square: Shape { ... }`.
 - Every public function has a `/// Summary:` doc comment.
 - Hardware needs are `needs` and `when has`, with units on figures (`accuracy <= 5 m`, `ram >= 256 KB`, `1080p`). Calling a function that `needs` something outside a `when has` for it is an error unless elysium.json promises it. (`requires` is not for hardware.)

@@ -997,7 +997,7 @@ mod tests {
         assert!(data.starts_with("classDiagram") && data.contains("<<enumeration>>") && data.contains("+List~Shape~ shapes"), "{}", data);
         assert!(data.contains("Room \"1\" --> \"*\" Shape : shapes"), "{}", data);
         // A component: its props, its state, the types they hold, the components it shows.
-        let page = write(&dir, "page.elyx", "class Room {\n    let name: String\n}\n\ncomponent Badge(room: Room) {\n    render {\n        <Text>room.name</Text>\n    }\n}\n\ncomponent Page(rooms: [Room]) {\n    state picked = 0\n\n    render {\n        <Column>\n            for r in rooms {\n                <Badge room={r} />\n            }\n        </Column>\n    }\n}\n");
+        let page = write(&dir, "page.elyx", "class Room {\n    let name: String\n}\n\ncomponent Badge(room: Room) {\n    render {\n        <Text>{room.name}</Text>\n    }\n}\n\ncomponent Page(rooms: [Room]) {\n    state picked = 0\n\n    render {\n        <Column>\n            for r in rooms {\n                <Badge room={r} />\n            }\n        </Column>\n    }\n}\n");
         let ui = diagram("data", &page, None).unwrap();
         for want in ["<<component>>", "class Page {", "+List~Room~ rooms", "-Int picked", "Page \"1\" --> \"*\" Room : rooms", "Badge --> Room : room", "Page ..> Badge : shows"] {
             assert!(ui.contains(want), "no {} in\n{}", want, ui);

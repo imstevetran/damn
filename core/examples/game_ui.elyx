@@ -12,7 +12,7 @@ component Menu {
                 <Row spacing={8}>
                     <Text>"Best"</Text>
                     <Spacer />
-                    <Text color="#f5b041">best</Text>
+                    <Text color="#f5b041">{best}</Text>
                 </Row>
                 <Button label="Play" onClick={plays = plays + 1} />
                 <Spacer size={4} />

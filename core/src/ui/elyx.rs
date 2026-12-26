@@ -101,6 +101,22 @@ pub fn parse_program(source: &str) -> Result<Program> {
         from = close + 1;
     }
     let mut program = Parser::new(&code).parse_program()?;
+    // The file's own names (its functions and top-level lets), which markup can see.
+    let mut top: Vec<String> = Vec::new();
+    for i in &program.items {
+        match &i.value {
+            Item::Function(f) if f.name == "main" || f.name == "__init_main" => {
+                for s in &f.body.statements {
+                    if let Stmt::Let(l) = &s.value {
+                        top.push(l.value.name.clone());
+                    }
+                }
+                top.push(f.name.clone());
+            }
+            Item::Function(f) => top.push(f.name.clone()),
+            _ => {}
+        }
+    }
     for (at, root) in blocks {
         let owner = program.items.iter_mut().find(|i| {
             matches!(i.value, Item::Component(_)) && i.span.offset <= at && at < i.span.offset + i.span.length
@@ -110,7 +126,10 @@ pub fn parse_program(source: &str) -> Result<Program> {
                 if c.view.is_some() {
                     return Err(CompileError::new(&format!("the component `{}` has two views; a component shows one", c.name)));
                 }
-                c.view = Some(to_view(&root)?);
+                let mut names = top.clone();
+                names.extend(c.params.iter().map(|p| p.name.clone()));
+                names.extend(c.state_vars.iter().map(|s| s.name.clone()));
+                c.view = Some(with_names(names, || to_view(&root))?);
             }
             _ => return Err(CompileError::new("a `render { }` block belongs inside a component")),
         }
@@ -227,7 +246,44 @@ fn text_value(t: &str) -> Result<Expr> {
         return crate::error::sources::unplaced(|| Parser::new(t).parse_expr())
             .map_err(|e| CompileError::new(&format!("In the text `{}`: {}", t, e.message)));
     }
+    if let Some(name) = code_in_text(t) {
+        return Err(CompileError::new(&format!(
+            "the text `{t}` is shown as it's written, not as the value of `{name}`: write `{{{t}}}` to show its value (or `\"{t}\"` in quotes to show these words)"
+        )));
+    }
     Ok(lit_string(t))
+}
+
+thread_local! {
+    /// The names markup can see while a component's markup is turned into
+    /// views: its props and state, the file's top-level names, and each
+    /// `for` loop's variables inside its body.
+    static NAMES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Text in markup that reads as code: it starts with a name in scope and is
+/// that name alone, or goes on as code does (`o.region`, `money(o.cents)`,
+/// `count + 1`). Plain words are text; this catches `<Text>label</Text>`
+/// meant as `{label}`. Gives the name.
+fn code_in_text(t: &str) -> Option<String> {
+    let t = t.trim();
+    let end = t.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(t.len());
+    let (first, rest) = (&t[..end], t[end..].trim_start());
+    if first.is_empty() || first.starts_with(|c: char| c.is_ascii_digit()) || !NAMES.with(|n| n.borrow().iter().any(|x| x == first)) {
+        return None;
+    }
+    let code = rest.is_empty()
+        || (t[end..].starts_with(['.', '(', '[']) && !rest.ends_with('.'))
+        || ["+ ", "- ", "* ", "/ ", "?? ", "% "].iter().any(|op| rest.starts_with(op));
+    code.then(|| first.to_string())
+}
+
+/// Turns markup into views with these names in scope (see `NAMES`).
+fn with_names<T>(names: Vec<String>, f: impl FnOnce() -> T) -> T {
+    let before = NAMES.with(|n| std::mem::replace(&mut *n.borrow_mut(), names));
+    let out = f();
+    NAMES.with(|n| *n.borrow_mut() = before);
+    out
 }
 
 /// An `.elyx` tag tree as the view tree `.ely` components use.
@@ -371,7 +427,13 @@ fn to_children(nodes: &[ElyxNode]) -> Result<Vec<ViewChild>> {
     let mut out = Vec::new();
     for n in nodes {
         match n {
-            ElyxNode::For { var, iter, body, at } => out.push(ViewChild::For { var: var.clone(), iter: iter.clone(), body: to_children(body)?, at: Some(at.clone()) }),
+            ElyxNode::For { var, iter, body, at } => {
+                // The loop's variables are names inside its body.
+                let mut inner = NAMES.with(|n| n.borrow().clone());
+                inner.extend(var.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).map(String::from));
+                let body = with_names(inner, || to_children(body))?;
+                out.push(ViewChild::For { var: var.clone(), iter: iter.clone(), body, at: Some(at.clone()) })
+            }
             ElyxNode::If { cond, then, els, at } => out.push(ViewChild::If { cond: cond.clone(), then: to_children(then)?, els: to_children(els)?, at: Some(at.clone()) }),
             ElyxNode::Fragment(cs) => out.extend(to_children(cs)?),
             ElyxNode::Expr(e) if is_children(&e.value) => out.push(ViewChild::Splice { expr: e.value.clone(), at: Some(e.span.clone()) }),
@@ -1069,6 +1131,26 @@ spec "s" { feat "f" { expect label(1) == "n1" } }
         assert_eq!(check.handlers[0].param.as_deref(), Some("v"));
         // A built-in view's on... is a handler.
         assert_eq!(comp("Row1").view.unwrap().handlers.len(), 1);
+    }
+
+    #[test]
+    fn text_that_reads_as_code_naming_something_in_scope_is_refused() {
+        let wrong = |markup: &str| {
+            let src = format!("let rows = [1]\nfunc money(c: Int) -> String {{ \"\" + c }}\ncomponent Card(label: String) {{\n    state count = 0\n    render {{\n        {}\n    }}\n}}", markup);
+            parse_program(&src).err().map(|e| e.message)
+        };
+        let e = wrong("<Text>label</Text>").expect("a bare prop is refused");
+        assert!(e.contains("write `{label}`"), "{}", e);
+        assert!(wrong("<Text>count + 1</Text>").is_some());
+        assert!(wrong("<Text>money(count)</Text>").is_some());
+        assert!(wrong("<Column>for r in rows {\n<Text>r</Text>\n}</Column>").is_some(), "a loop's variable");
+        assert!(wrong("<Text>r.name</Text>").is_none(), "no `r` outside the loop");
+        // Plain words, even ones that start with a name, stay text.
+        assert!(wrong("<Text>Label</Text>").is_none());
+        assert!(wrong("<Text>label your boxes</Text>").is_none());
+        assert!(wrong("<Text>count.</Text>").is_none());
+        assert!(wrong("<Text>{label}</Text>").is_none());
+        assert!(wrong("<Text>\"label\"</Text>").is_none());
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 component Panel(label: String) {
     render {
-        <Column background="#dde5ef" padding={8}><Text>label</Text></Column>
+        <Column background="#dde5ef" padding={8}><Text>{label}</Text></Column>
     }
 }
 

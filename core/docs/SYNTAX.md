@@ -1119,6 +1119,14 @@ Every view also takes `padding`, `width`, `height` (numbers), `color` and
 A misspelled view, value or event is an error with a suggestion
 ("`Button` has no `lable`. Did you mean `label`?").
 
+Text between tags is shown as it's written (`<Text>Hello</Text>`), unless
+it starts with a quote, which makes it an expression (`<Text>"Count: " +
+count</Text>`); any other value goes in braces (`<Text>{label}</Text>`).
+Bare text that reads as code naming something in scope, such as
+`<Text>label</Text>` in a component with a `label` prop, or
+`<Text>money(o.cents)</Text>`, is an error that shows the braces to write
+(or quote the words to keep them).
+
 Inside a `Row`, a `TextField`, `Checkbox`, `Switch`, `Picker` or `Slider` takes the
 row's free width, unless it's given a `width` of its own.
 
