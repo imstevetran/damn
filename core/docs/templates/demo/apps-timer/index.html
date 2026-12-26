@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>my-timer</title>
+<style>#ely-launch{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#fff7ed;color:#c2410c;font:600 28px/1.2 system-ui, sans-serif;transition:opacity .25s}#ely-launch img{max-width:40vw;max-height:40vh}@media (prefers-color-scheme: dark){#ely-launch{background:#1c1917;color:#fb923c}}</style><style id="ely-theme">:root {--ely-primary: #c2410c;--ely-on-primary: #ffffff;--ely-background: #fff7ed;--ely-surface: #ffffff;--ely-secondary: #fed7aa;--ely-on-secondary: #7c2d12;--ely-text: #1c1917;--ely-muted: #78716c;--ely-font: system-ui, system-ui, -apple-system, "Segoe UI", sans-serif;--ely-radius: 16px;}@media (prefers-color-scheme: dark) { :root {--ely-primary: #fb923c;--ely-on-primary: #1c1917;--ely-background: #1c1917;--ely-surface: #292524;--ely-secondary: #44403c;--ely-on-secondary: #fafaf9;--ely-text: #fafaf9;--ely-muted: #a8a29e;} }</style><style data-ely-pre>
+    /* A view's width and height hold its padding and border, as on every other target. */
+    .ely-app, .ely-app * { box-sizing: border-box; }
+    body:has(> .ely-app), body.ely-app { margin: 0; }
+    #app.ely-app { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column; }
+    .ely-app { font: 16px/1.4 var(--ely-font, system-ui, -apple-system, "Segoe UI", sans-serif); color: var(--ely-text, #1c1b1f); background: var(--ely-background, transparent); }
+    .ely-screen > h1 { font-size: 22px; font-weight: 400; margin: 0; padding: 16px; }
+    .ely-screen-body, .ely-column, .ely-listview, .ely-scrollview { display: flex; flex-direction: column; align-items: flex-start; }
+    .ely-screen-body { padding: 0 16px 16px; gap: 4px; }
+    .ely-screen > [hidden] + .ely-screen-body { padding-top: 16px; }
+    .ely-stack:has(> .ely-sheet) { align-self: stretch; }
+    .ely-sheet { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; background: var(--ely-surface, #fff); color: var(--ely-text, inherit); border-radius: 16px 16px 0 0; box-shadow: 0 -4px 24px rgba(0,0,0,.12); transition: height .25s cubic-bezier(.2,.8,.2,1); overflow: hidden; z-index: 1; }
+    .ely-sheet-handle { flex: none; height: 24px; display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; }
+    .ely-sheet-handle::before { content: ""; width: var(--ely-handle-w, 36px); height: var(--ely-handle-h, 4px); border-radius: 999px; background: var(--ely-handle, currentColor); opacity: var(--ely-handle-opacity, .25); }
+    .ely-sheet-body { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 0 16px 16px; }
+    .ely-listview > * { content-visibility: auto; contain-intrinsic-size: auto 48px; }
+    .ely-scrollview { overflow: auto; }
+    .ely-scrollview.ely-sideways { flex-direction: row; align-items: center; max-width: 100%; align-self: stretch; }
+    /* What scrolls keeps its size: a Sheet's and a ScrollView's views aren't squeezed. */
+    .ely-sheet-body > *, .ely-scrollview > * { flex-shrink: 0; }
+    .ely-row { display: flex; align-items: center; width: 100%; box-sizing: border-box; }
+    .ely-row > .ely-wide { flex: 1; }
+    /* A Row in a Row is as wide as what it holds, so a group can sit at one end. */
+    .ely-row > .ely-row { width: auto; }
+    .ely-screen-body > .ely-row, .ely-screen-body > .ely-wide { align-self: stretch; }
+    .ely-text { margin: 0; font-size: inherit; font-weight: inherit; }
+    .ely-hover-bg, .ely-hover-fg, .ely-press-bg { transition: background .15s, color .15s; }
+    .ely-hover-bg:hover { background: var(--ely-hover-bg) !important; }
+    .ely-hover-fg:hover { color: var(--ely-hover-fg) !important; }
+    .ely-press-bg:active { background: var(--ely-press-bg) !important; }
+    .ely-svg { display: block; flex-shrink: 0; overflow: visible; }
+    .ely-link { color: var(--ely-primary, #4f5b92); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+    .ely-link.ely-link-views { display: inline-flex; flex-direction: column; color: inherit; text-decoration: none; }
+    .ely-button { font: inherit; border: 0; border-radius: var(--ely-radius, 20px); padding: 10px 24px; background: var(--ely-primary, #4f5b92); color: var(--ely-on-primary, #fff); cursor: pointer; }
+    .ely-button-views { text-align: start; }
+    .ely-button:disabled { opacity: .38; cursor: default; }
+    .ely-button, .ely-card { transition: filter .12s; }
+    /* Lighter under the mouse, darker while pressed: unless the view gives its own colour for that. */
+    .ely-button:not(:disabled):not(.ely-hover-bg):hover, .ely-card.ely-clickable:not(.ely-hover-bg):hover { filter: brightness(1.1); }
+    /* The keyboard's focus: the theme's focus colour (else primary) and
+       focusWidth, or a view's focusRing. Inside a view that clips (rounded
+       corners, a card, a scrolling view) it's drawn inside, so it isn't cut. */
+    :where(.ely-button, .ely-card.ely-clickable, .ely-link, .ely-textfield, .ely-sheet-handle, input, select, textarea, a, [tabindex]):focus-visible { outline: var(--ely-focus-width, 2px) solid var(--ely-focus, var(--ely-primary, #4f5b92)); outline-offset: 2px; }
+    :where(.ely-clips, .ely-card, .ely-scrollview, .ely-sheet-body, .ely-sheet) :where(.ely-button, .ely-card.ely-clickable, .ely-link, .ely-textfield, .ely-sheet-handle, input, select, textarea, a, [tabindex]):focus-visible { outline-offset: calc(-1 * var(--ely-focus-width, 2px)); }
+    .ely-ring-inside:focus-visible { outline-offset: calc(-1 * var(--ely-focus-width, 2px)) !important; }
+    .ely-button:not(:disabled):not(.ely-press-bg):active, .ely-card.ely-clickable:not(.ely-press-bg):active { filter: brightness(.9); }
+    .ely-card.ely-clickable { cursor: pointer; }
+    .ely-in-fade { animation: ely-fade .25s ease-out; }
+    .ely-in-slide { animation: ely-slide .3s cubic-bezier(.33, 1, .68, 1); }
+    .ely-in-scale { animation: ely-scale .25s cubic-bezier(.34, 1.56, .64, 1); }
+    @keyframes ely-fade { from { opacity: 0; } }
+    @keyframes ely-slide { from { opacity: 0; transform: translateY(16px); } }
+    @keyframes ely-scale { from { opacity: 0; transform: scale(.85); } }
+    @media (prefers-reduced-motion: reduce) { .ely-in-fade, .ely-in-slide, .ely-in-scale { animation: none; } }
+    .ely-textfield { font: inherit; padding: 14px 16px; border: 1px solid var(--ely-border, #77767a); border-radius: var(--ely-radius, 4px); min-width: 0; }
+    .ely-checkbox, .ely-switch { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+    .ely-picker { display: flex; flex-direction: column; gap: 6px; }
+    .ely-picker > select { font: inherit; padding: 12px 14px; border: 1px solid var(--ely-border, #77767a); border-radius: var(--ely-radius, 4px); background: var(--ely-background, transparent); color: inherit; min-width: 0; }
+    .ely-heading-holds { display: contents; }
+    .ely-game { display: block; width: 100%; height: 300px; min-width: 0; touch-action: none; }
+    .ely-game:focus:not(:focus-visible) { outline: none; }
+    /* Stretched across a Row, or growing in a Column: as tall as the room it's given. */
+    .ely-row[style*="align-items: stretch"] > .ely-game:not([style*="height:"]), .ely-column > .ely-game[style*="flex: "]:not([style*="height:"]) { height: auto; min-height: 0; align-self: stretch; }
+    .ely-card { overflow: hidden; border-radius: var(--ely-radius, 12px); padding: 12px; background: var(--ely-surface, #f3f0f7); box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+    .ely-stack { display: grid; position: relative; justify-items: start; align-items: start; }
+    .ely-stack > * { grid-area: 1 / 1; }
+    /* Pinned: as big as it needs (a Row too), unless it gives a width or both its sides. */
+    .ely-stack > .ely-pinned { position: absolute; width: auto; }
+    .ely-fill > * { flex-grow: 1; min-height: 0; }
+    /* A Game pinned to two opposite edges fills between them (a canvas
+       otherwise keeps its own size). */
+    .ely-grid { display: grid; width: 100%; box-sizing: border-box; align-items: start; }
+    .ely-timebar { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; align-items: center;
+      gap: 12px; padding: 6px 12px; border-radius: 24px; background: #2b2930; color: #fff; font: 14px system-ui, sans-serif;
+      box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+    .ely-timebar[hidden] { display: none; }
+    .ely-timebar button { background: none; border: 0; color: #fff; font-size: 20px; cursor: pointer; }
+    .ely-timebar button:disabled { opacity: .35; cursor: default; }
+  </style>
+</head>
+<body>
+
+<div id="app" class="ely-app"><div class="ely-column" style="padding: 24px; gap: 24px; align-items: center"><h1 class="ely-text" style="font-size: 22px; font-weight: 700">My Timer</h1><p class="ely-text" style="color: var(--ely-muted)">Focus</p><p class="ely-text" aria-label="Time left 25:00" style="font-size: 72px; font-weight: 700; font-variant-numeric: tabular-nums">25:00</p><div class="ely-row" style="gap: 12px; justify-content: center"><button class="ely-button" type="button">Start</button><button class="ely-button" type="button" style="background: var(--ely-secondary, var(--ely-primary)); color: var(--ely-on-secondary, #fff)">Reset</button></div><label class="ely-picker" style="width: 220px"><span>Minutes of focus</span><select value="25" data-opts="[&quot;15&quot;,&quot;25&quot;,&quot;45&quot;,&quot;60&quot;]"><option value="15">15</option><option value="25">25</option><option value="45">45</option><option value="60">60</option></select></label><p class="ely-text" style="color: var(--ely-muted)">Done today: 0</p></div></div>
+<script type="module" src="./app.js?v=3e81bf918f"></script>
+<script type="module">const l=document.getElementById("ely-launch");if(l){l.style.opacity="0";setTimeout(()=>l.remove(),260)}</script>
+</body>
+</html>

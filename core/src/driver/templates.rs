@@ -81,6 +81,14 @@ pub const TEMPLATES: &[Template] = &[
         files: &[file!("apps/expenses", "src/app.elyx"), file!("apps/expenses", "README.md")],
     },
     Template {
+        category: "apps",
+        name: "timer",
+        about: "a focus timer: work and break stretches that count down and switch by themselves, today's count kept",
+        kind: "app",
+        entry: "src/app.elyx",
+        files: &[file!("apps/timer", "src/app.elyx"), file!("apps/timer", "README.md")],
+    },
+    Template {
         category: "web",
         name: "landing",
         about: "a product's landing page: headline, features, pricing, questions and a sign-up form; phone to desktop, dark mode",

@@ -51,6 +51,13 @@
           "demo": "demo/apps-expenses/",
           "name": "expenses",
           "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/apps/expenses"
+        },
+        {
+          "about": "a focus timer: work and break stretches that count down and switch by themselves, today's count kept",
+          "code": null,
+          "demo": "demo/apps-timer/",
+          "name": "timer",
+          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/apps/timer"
         }
       ]
     },

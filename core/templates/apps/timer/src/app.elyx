@@ -1,0 +1,142 @@
+/// Summary: {Title}: a focus timer. Work for a stretch, then take a break;
+/// it counts down, switches by itself, and keeps how many stretches you
+/// finished today between visits. The lengths are a Picker; the counting
+/// is plain functions at the top (`next`, `clock`), so the rules are easy
+/// to change and test. It runs on phones, the web and the desktop.
+
+theme {
+    primary: "#c2410c"
+    onPrimary: "#ffffff"
+    background: "#fff7ed"
+    surface: "#ffffff"
+    secondary: "#fed7aa"
+    onSecondary: "#7c2d12"
+    text: "#1c1917"
+    muted: "#78716c"
+    font: "system-ui"
+    radius: 16
+}
+
+theme dark {
+    primary: "#fb923c"
+    onPrimary: "#1c1917"
+    background: "#1c1917"
+    surface: "#292524"
+    secondary: "#44403c"
+    onSecondary: "#fafaf9"
+    text: "#fafaf9"
+    muted: "#a8a29e"
+}
+
+let title = "{Title}"
+
+// The lengths to choose from, in minutes; a break is a fifth of the work, at least a minute.
+let lengths = ["15", "25", "45", "60"]
+
+/// Summary: A break's length in seconds for a work stretch of `minutes`.
+func breakSeconds(minutes: Int) -> Int {
+    let b = minutes / 5
+    (if b < 1 { 1 } else { b }) * 60
+}
+
+/// Summary: Seconds as a clock: 1500 is "25:00", 65 is "01:05".
+func clock(seconds: Int) -> String {
+    let m = seconds / 60
+    let s = seconds % 60
+    (if m < 10 { "0" } else { "" }) + m + ":" + (if s < 10 { "0" } else { "" }) + s
+}
+
+/// Summary: The timer one second on: the seconds left, whether it's a break, and how many stretches are done.
+func next(left: Int, onBreak: Bool, done: Int, minutes: Int) -> Any {
+    if left > 1 {
+        return {"left": left - 1, "onBreak": onBreak, "done": done}
+    }
+    // Time's up: a finished stretch starts a break; a finished break starts work again.
+    if onBreak {
+        {"left": minutes * 60, "onBreak": false, "done": done}
+    } else {
+        {"left": breakSeconds(minutes), "onBreak": true, "done": done + 1}
+    }
+}
+
+/// Summary: The key today's count is kept under: "done-" and the days since 1970.
+func today() -> String {
+    "done-" + datetime.now() / 86400
+}
+
+component App {
+    state minutes = 25
+    state left = 25 * 60
+    state onBreak = false
+    state running = false
+    state done = 0
+    state ticker = -1
+
+    render {
+        <Column spacing={24} padding={24} align="center" onAppear={() -> { done = (storage.get(today()) ?? "0").toInt() ?? 0 }}>
+            <Text size={22} weight={700} heading={1}>{title}</Text>
+            <Text color="muted">{if onBreak { "Break" } else { "Focus" }}</Text>
+            <Text size={72} weight={700} tabular={true} description={"Time left " + clock(left)}>{clock(left)}</Text>
+            <Row spacing={12} justify="center">
+                <Button label={if running { "Pause" } else { "Start" }} onClick={() -> {
+                    if running {
+                        timer.cancel(ticker)
+                        running = false
+                    } else {
+                        running = true
+                        ticker = timer.every(1000, () -> {
+                            let n = next(left, onBreak, done, minutes)
+                            left = n.left
+                            onBreak = n.onBreak
+                            if n.done != done {
+                                done = n.done
+                                storage.set(today(), "" + done)
+                            }
+                        })
+                    }
+                }} />
+                <Button label="Reset" variant="secondary" onClick={() -> {
+                    timer.cancel(ticker)
+                    running = false
+                    onBreak = false
+                    left = minutes * 60
+                }} />
+            </Row>
+            <Picker label="Minutes of focus" width={220} value={"" + minutes} options={lengths} onChange={(m) -> {
+                minutes = m.toInt() ?? 25
+                if !running {
+                    onBreak = false
+                    left = minutes * 60
+                }
+            }} />
+            <Text color="muted">{"Done today: " + done}</Text>
+        </Column>
+    }
+}
+
+spec "the focus timer" {
+    it "writes a clock" {
+        expect clock(1500) == "25:00"
+        expect clock(65) == "01:05"
+        expect clock(0) == "00:00"
+    }
+    it "counts down" {
+        let n = next(10, false, 0, 25)
+        expect n.left == 9
+        expect n.done == 0
+    }
+    it "starts a break when work ends" {
+        let n = next(1, false, 2, 25)
+        expect n.onBreak == true
+        expect n.left == 300
+        expect n.done == 3
+    }
+    it "goes back to work after a break" {
+        let n = next(1, true, 3, 25)
+        expect n.onBreak == false
+        expect n.left == 1500
+    }
+    it "keeps a break at least a minute" {
+        expect breakSeconds(3) == 60
+    }
+}
