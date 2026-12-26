@@ -1,0 +1,91 @@
+{
+  "categories": [
+    {
+      "about": "games of common genres, to change into your own",
+      "name": "games",
+      "templates": [
+        {
+          "about": "run and jump across a level drawn as text; coins, a flag, a camera that follows",
+          "code": null,
+          "demo": "demo/games-platformer/",
+          "name": "platformer",
+          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/games/platformer"
+        },
+        {
+          "about": "top-down: move, aim and fire at waves of enemies that close in (keyboard and mouse, or two sticks)",
+          "code": null,
+          "demo": "demo/games-arena/",
+          "name": "arena",
+          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/games/arena"
+        },
+        {
+          "about": "an endless runner: jump the crates, duck the birds, faster and faster; the best distance kept",
+          "code": null,
+          "demo": "demo/games-runner/",
+          "name": "runner",
+          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/games/runner"
+        },
+        {
+          "about": "a tile-matching puzzle: swap neighbours to line up three, clear, fall and refill, in 30 moves",
+          "code": null,
+          "demo": "demo/games-match/",
+          "name": "match",
+          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/games/match"
+        }
+      ]
+    },
+    {
+      "about": "apps for iPhone, Android, desktop and the web, with screens, a theme and kept data",
+      "name": "apps",
+      "templates": [
+        {
+          "about": "a habit tracker: daily ticks, streaks, a page per habit with its last four weeks; kept between visits",
+          "code": null,
+          "demo": "demo/apps-habits/",
+          "name": "habits",
+          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/apps/habits"
+        },
+        {
+          "about": "an expense tracker: spending by category against a budget, in exact decimals; kept between visits",
+          "code": null,
+          "demo": "demo/apps-expenses/",
+          "name": "expenses",
+          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/apps/expenses"
+        }
+      ]
+    },
+    {
+      "about": "web pages and sites",
+      "name": "web",
+      "templates": [
+        {
+          "about": "a product's landing page: headline, features, pricing, questions and a sign-up form; phone to desktop, dark mode",
+          "code": null,
+          "demo": "demo/web-landing/",
+          "name": "landing",
+          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/web/landing"
+        }
+      ]
+    },
+    {
+      "about": "boards: a Raspberry Pi or an ESP32, with sensors, relays and LEDs (or simulated, without one)",
+      "name": "iot",
+      "templates": [
+        {
+          "about": "a thermistor, a heater's relay with a gap so it doesn't flicker, an LED for its effort; Pi or ESP32",
+          "code": "// The wiring: a 10 kΩ NTC thermistor and a 10 kΩ resistor as a divider on\n// the analog pin, the relay's input on `relay`, an LED on `led`.\nlet sensor = 34\nlet relay = 26\nlet led = 2\n\n// The room: the temperature to keep, and how far below it the heat comes on.\nlet target = 21.0\nlet gap = 0.5\n\nfunc celsius(reading: Int) -> Float? {\n    if reading <= 0 || reading >= 4095 {\n        return nil\n    }\n    // The divider gives the thermistor's resistance; the B equation gives its temperature.\n    let ohms = 10000.0 * reading.toFloat() / (4095.0 - reading.toFloat())\n    let kelvin = 1.0 / (1.0 / 298.15 + math.log(ohms / 10000.0) / 3950.0)\n    kelvin - 273.15\n}\n\nfunc decide(temp: Float, heating: Bool) -> Bool {\n    if temp < target - gap {",
+          "demo": null,
+          "name": "thermostat",
+          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/iot/thermostat"
+        },
+        {
+          "about": "a plant waterer: soil moisture, a pump in doses with a daily limit, an empty-tank LED; Pi or ESP32",
+          "code": "// The wiring: a capacitive soil sensor on the analog pin, the pump's relay\n// (or a MOSFET) on `pump`, a warning LED on `led`.\nlet sensor = 32\nlet pump = 25\nlet led = 2\n\n// Calibrate: the sensor's reading in dry air and in a glass of water.\nlet dryReading = 3300\nlet wetReading = 1400\n\n// The plant: water below `thirsty` %, a dose of `doseSeconds`, at most `dailyDoses` a day.\nlet thirsty = 35\nlet doseSeconds = 3\nlet dailyDoses = 6\n\nfunc moisture(reading: Int) -> Int {\n    let pct = (dryReading - reading) * 100 / (dryReading - wetReading)\n    if pct < 0 { 0 } else if pct > 100 { 100 } else { pct }\n}\n\nfunc shouldWater(pct: Int, dosesToday: Int) -> Bool {\n    pct < thirsty && dosesToday < dailyDoses",
+          "demo": null,
+          "name": "plant",
+          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/iot/plant"
+        }
+      ]
+    }
+  ]
+}

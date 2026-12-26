@@ -30,6 +30,7 @@ Install with `npm install -g elysium-lang`, then `elysium run app.ely`. UI compo
 - [Porting JavaScript](https://elysiumlang.github.io/PORT.md): turn an npm package into an Elysium package with its tests
 - [Recipes](https://elysiumlang.github.io/recipes/): short, complete programs
 - [Playable examples](https://elysiumlang.github.io/play/): games and apps built from Elysium, running in the browser
+- [Templates](https://elysiumlang.github.io/templates/): projects to start from (games of common genres, apps, a landing page, boards), each made with `elysium new <category> <template> <name>`
 
 ## Optional
 

@@ -299,3 +299,54 @@ fn run_without_rust_uses_node() {
     assert!(!ok && err.contains("rustup.rs") && err.contains("elysium dev"), "{}", err);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The website's template gallery (docs/templates/) shows every template:
+/// docs/data/templates.json lists them from the compiler's own list, and
+/// each one that makes a page has its demo (a --release build) in
+/// docs/templates/demo/. `ELY_UPDATE_TEMPLATES=1` writes both.
+#[test]
+fn the_gallery_page_shows_every_template() {
+    use elysium::driver::templates::{CATEGORIES, TEMPLATES};
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let title = |name: &str| name.split(['-', '_']).map(|w| w[..1].to_uppercase() + &w[1..]).collect::<Vec<_>>().join(" ");
+    let mut cats = vec![];
+    for (c, about) in CATEGORIES {
+        let mut list = vec![];
+        for t in TEMPLATES.iter().filter(|t| t.category == *c) {
+            let source = format!("https://github.com/imstevetran/elysium/tree/main/core/templates/{}/{}", t.category, t.name);
+            let entry = t.files.iter().find(|(p, _)| *p == t.entry).map(|(_, s)| *s).unwrap_or("");
+            let (demo, code) = if t.kind == "board" {
+                // A board's card shows the start of its code instead of a page.
+                let code: Vec<&str> = entry.lines().filter(|l| !l.starts_with("///")).skip_while(|l| l.trim().is_empty()).take(22).collect();
+                (serde_json::Value::Null, serde_json::json!(code.join("\n").replace("{Title}", &title(t.name))))
+            } else {
+                (serde_json::json!(format!("demo/{}-{}/", t.category, t.name)), serde_json::Value::Null)
+            };
+            list.push(serde_json::json!({"name": t.name, "about": t.about, "demo": demo, "code": code, "source": source}));
+        }
+        cats.push(serde_json::json!({"name": c, "about": about, "templates": list}));
+    }
+    let json = serde_json::to_string_pretty(&serde_json::json!({"categories": cats})).unwrap() + "\n";
+    let data = root.join("docs/data/templates.json");
+    if std::env::var("ELY_UPDATE_TEMPLATES").is_ok() {
+        std::fs::write(&data, &json).unwrap();
+        let work = std::env::temp_dir().join(format!("ely-gallery-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&work);
+        std::fs::create_dir_all(&work).unwrap();
+        for t in TEMPLATES.iter().filter(|t| t.kind != "board") {
+            let name = format!("my-{}", t.name);
+            let (ok, text) = elysium(&["new", t.category, t.name, &name], &work);
+            assert!(ok, "{}", text);
+            let out = root.join("docs/templates/demo").join(format!("{}-{}", t.category, t.name));
+            let _ = std::fs::remove_dir_all(&out);
+            let (ok, text) = elysium(&["build", "--target", "web", "--release", t.entry, "-o", out.to_str().unwrap()], &work.join(&name));
+            assert!(ok, "{}: {}", name, text);
+        }
+        let _ = std::fs::remove_dir_all(&work);
+    }
+    assert_eq!(std::fs::read_to_string(&data).unwrap_or_default(), json, "docs/data/templates.json is out of date: run with ELY_UPDATE_TEMPLATES=1");
+    for t in TEMPLATES.iter().filter(|t| t.kind != "board") {
+        let page = root.join("docs/templates/demo").join(format!("{}-{}", t.category, t.name)).join("index.html");
+        assert!(page.is_file(), "{} has no demo: run with ELY_UPDATE_TEMPLATES=1", page.display());
+    }
+}
