@@ -787,7 +787,8 @@ const __ui = (() => {
         if (parent.childNodes[i]) parent.insertBefore(k.dom, parent.childNodes[i]);
         else parent.appendChild(k.dom);
       }
-      if (k.v.t === "el") k.dom.classList.toggle("ely-wide", WIDE.has(k.v.name));
+      // A control takes the row's free width, unless it's given a width of its own.
+      if (k.v.t === "el") k.dom.classList.toggle("ely-wide", WIDE.has(k.v.name) && typeof k.v.a.width !== "number");
     });
     while (parent.childNodes.length > next.length) parent.lastChild.remove();
     rec.kids = next;

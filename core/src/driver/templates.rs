@@ -89,6 +89,14 @@ pub const TEMPLATES: &[Template] = &[
         files: &[file!("web/landing", "src/app.elyx"), file!("web/landing", "README.md")],
     },
     Template {
+        category: "web",
+        name: "dashboard",
+        about: "a sales dashboard: figure cards, a chart by day, bars by region and the latest orders, filtered by region",
+        kind: "web",
+        entry: "src/app.elyx",
+        files: &[file!("web/dashboard", "src/app.elyx"), file!("web/dashboard", "README.md")],
+    },
+    Template {
         category: "iot",
         name: "thermostat",
         about: "a thermistor, a heater's relay with a gap so it doesn't flicker, an LED for its effort; Pi or ESP32",

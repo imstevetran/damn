@@ -1,0 +1,271 @@
+/// Summary: {Title}: a dashboard of a shop's sales. Figure cards (revenue,
+/// orders, average order, the change from last week), a chart of revenue
+/// day by day, revenue by region as bars, and the latest orders in a table,
+/// all filtered by region with a Picker. The data is plain records at the
+/// top (`orders`); replace it with `http.get(...)` from your own service.
+/// It fits a phone, a tablet and a desktop, and has a dark mode.
+
+theme {
+    primary: "#0f766e"
+    background: "#f5f5f4"
+    surface: "#ffffff"
+    text: "#1c1917"
+    muted: "#78716c"
+    success: "#15803d"
+    danger: "#b91c1c"
+    font: "system-ui"
+    radius: 12
+}
+
+theme dark {
+    primary: "#5eead4"
+    onPrimary: "#042f2e"
+    background: "#0c0a09"
+    surface: "#1c1917"
+    text: "#f5f5f4"
+    muted: "#a8a29e"
+    success: "#4ade80"
+    danger: "#f87171"
+}
+
+let title = "{Title}"
+
+// The orders: a day (1 to 14, today is 14), a region, a customer and an amount in cents.
+let orders = [
+    {"day": 1, "region": "North", "customer": "Ada", "cents": 4200},
+    {"day": 1, "region": "South", "customer": "Ben", "cents": 1850},
+    {"day": 2, "region": "East", "customer": "Cleo", "cents": 6400},
+    {"day": 3, "region": "North", "customer": "Dev", "cents": 2300},
+    {"day": 4, "region": "West", "customer": "Eli", "cents": 3900},
+    {"day": 5, "region": "South", "customer": "Fay", "cents": 5100},
+    {"day": 6, "region": "East", "customer": "Gus", "cents": 2750},
+    {"day": 7, "region": "North", "customer": "Hana", "cents": 4800},
+    {"day": 8, "region": "West", "customer": "Ivo", "cents": 6100},
+    {"day": 9, "region": "North", "customer": "Jo", "cents": 3300},
+    {"day": 9, "region": "South", "customer": "Kai", "cents": 2900},
+    {"day": 10, "region": "East", "customer": "Lin", "cents": 7200},
+    {"day": 11, "region": "West", "customer": "Mo", "cents": 4400},
+    {"day": 12, "region": "North", "customer": "Nia", "cents": 5600},
+    {"day": 13, "region": "South", "customer": "Oz", "cents": 3800},
+    {"day": 14, "region": "East", "customer": "Pia", "cents": 6900},
+    {"day": 14, "region": "North", "customer": "Quin", "cents": 2100},
+]
+
+let regions = ["North", "South", "East", "West"]
+let days = 14
+
+/// Summary: The orders in a region ("All" for every one).
+func inRegion(list: [Any], region: String) -> [Any] {
+    if region == "All" {
+        return list
+    }
+    list.filter((o) -> o.region == region)
+}
+
+/// Summary: The orders placed on days from `first` to `last`.
+func between(list: [Any], first: Int, last: Int) -> [Any] {
+    list.filter((o) -> o.day >= first && o.day <= last)
+}
+
+/// Summary: The total of some orders, in cents.
+func total(list: [Any]) -> Int {
+    var sum = 0
+    for o in list {
+        let c: Int = o.cents
+        sum = sum + c
+    }
+    sum
+}
+
+/// Summary: Cents as money: 123456 is "$1,234.56".
+func money(cents: Int) -> String {
+    let dollars = cents / 100
+    let rest = cents % 100
+    var whole = "" + dollars
+    var grouped = ""
+    while whole.length > 3 {
+        grouped = "," + whole.substring(whole.length - 3) + grouped
+        whole = whole.substring(0, whole.length - 3)
+    }
+    "$" + whole + grouped + "." + (if rest < 10 { "0" } else { "" }) + rest
+}
+
+/// Summary: The change from `before` to `now` as a whole percent: 100 to 125 is 25; nil when there was nothing before.
+func change(before: Int, now: Int) -> Int? {
+    if before == 0 {
+        return nil
+    }
+    (now - before) * 100 / before
+}
+
+/// Summary: Revenue on each day, first to last.
+func perDay(list: [Any]) -> [Int] {
+    var out: [Int] = []
+    for d in 1..(days + 1) {
+        out.push(total(between(list, d, d)))
+    }
+    out
+}
+
+/// Summary: An SVG path through values, drawn in a box `w` wide and `h` tall (the largest at the top).
+func linePath(values: [Int], w: Float, h: Float) -> String {
+    var top = 1
+    for v in values {
+        if v > top {
+            top = v
+        }
+    }
+    var path = ""
+    var i = 0
+    for v in values {
+        let x = if values.length > 1 { w * i.toFloat() / (values.length - 1).toFloat() } else { 0.0 }
+        let y = h - h * v.toFloat() / top.toFloat()
+        path = path + (if i == 0 { "M" } else { " L" }) + x + " " + y
+        i = i + 1
+    }
+    path
+}
+
+/// Summary: The figures for a region over the last 7 days: revenue, orders, average order (cents) and the change from the week before.
+func figures(region: String) -> Any {
+    let shown = inRegion(orders, region)
+    let week = between(shown, days - 6, days)
+    let now = total(week)
+    let count = week.length
+    {
+        "revenue": now,
+        "orders": count,
+        "average": if count > 0 { now / count } else { 0 },
+        "change": change(total(between(shown, days - 13, days - 7)), now),
+    }
+}
+
+/// Summary: A change as a note: "+25% on last week"; nil when there's nothing to compare.
+func changeNote(delta: Int?) -> String? {
+    if delta == nil {
+        return nil
+    }
+    let d = delta ?? 0
+    (if d >= 0 { "+" } else { "" }) + d + "% on last week"
+}
+
+/// Summary: A region's revenue this week as a share of the best region's, from 0.0 to 1.0.
+func share(region: String) -> Float {
+    var best = 1
+    for r in regions {
+        let v: Int = figures(r).revenue
+        if v > best {
+            best = v
+        }
+    }
+    let mine: Int = figures(region).revenue
+    mine.toFloat() / best.toFloat()
+}
+
+/// Summary: How wide the chart is: the page's width inside its padding and the card's.
+func chartWidth() -> Float {
+    let page = if screen.width() > 1100.0 { 1100.0 } else { screen.width() }
+    page - 72.0
+}
+
+/// Summary: How many figure cards share a row on this screen.
+func columns() -> Int {
+    let size = screen.size()
+    if size == "phone" { 2 } else { 4 }
+}
+
+component Figure(label: String, value: String, note: String?, good: Bool = true) {
+    render {
+        <Card padding={16}>
+            <Column spacing={4}>
+                <Text size={13} color="muted">{label}</Text>
+                <Text size={24} weight={700} tabular={true}>{value}</Text>
+                if note != nil {
+                    <Text size={13} color={if good { "success" } else { "danger" }}>{note ?? ""}</Text>
+                }
+            </Column>
+        </Card>
+    }
+}
+
+component App {
+    state region = "All"
+
+    render {
+        <Column spacing={20} padding="24 20" maxWidth={1100} align="stretch">
+            <Row justify="between" align="center" wrap={true}>
+                <Column spacing={2}>
+                    <Text size={26} weight={700} heading={1}>{title}</Text>
+                    <Text color="muted">"The last 7 days"</Text>
+                </Column>
+                <Picker label="Region" width={200} value={region} options={["All", "North", "South", "East", "West"]} onChange={(r) -> { region = r }} />
+            </Row>
+            <Grid columns={columns()} spacing={12}>
+                <Figure label="Revenue" value={money(figures(region).revenue)} note={changeNote(figures(region).change)} good={(figures(region).change ?? 0) >= 0} />
+                <Figure label="Orders" value={"" + figures(region).orders} />
+                <Figure label="Average order" value={money(figures(region).average)} />
+                <Figure label="Regions" value={"" + (if region == "All" { regions.length } else { 1 })} />
+            </Grid>
+            <Card padding={16}>
+                <Column spacing={12}>
+                    <Text weight={600} heading={2}>"Revenue by day"</Text>
+                    <Svg path={linePath(perDay(inRegion(orders, region)), chartWidth(), 160.0)} stroke="primary" strokeWidth={2} viewBox={"0 -4 " + chartWidth() + " 168"} width={chartWidth()} description="Revenue by day, last two weeks" />
+                </Column>
+            </Card>
+            <Card padding={16}>
+                <Column spacing={10}>
+                    <Text weight={600} heading={2}>"By region"</Text>
+                    for r in regions {
+                        <Row spacing={12} align="center">
+                            <Text width={56}>{r}</Text>
+                            <Row grow={1} height={10} radius={5} background="muted/20">
+                                <Column grow={share(r)} height={10} radius={5} background={if region == "All" || region == r { "primary" } else { "muted/50" }} />
+                                <Column grow={1.0 - share(r)} height={10} />
+                            </Row>
+                            <Text tabular={true}>{money(figures(r).revenue)}</Text>
+                        </Row>
+                    }
+                </Column>
+            </Card>
+            <Card padding={16}>
+                <Column spacing={8}>
+                    <Text weight={600} heading={2}>"Latest orders"</Text>
+                    for o in inRegion(orders, region).filter((o) -> o.day >= days - 3) {
+                        <Row justify="between">
+                            <Text>{"Day " + o.day + " · " + o.customer}</Text>
+                            <Text color="muted">{o.region}</Text>
+                            <Text tabular={true}>{money(o.cents)}</Text>
+                        </Row>
+                    }
+                </Column>
+            </Card>
+        </Column>
+    }
+}
+
+spec "the dashboard's figures" {
+    it "adds up orders" {
+        expect total(between(orders, 14, 14)) == 9000
+    }
+    it "filters by region" {
+        expect inRegion(orders, "West").length == 3
+        expect inRegion(orders, "All").length == orders.length
+    }
+    it "writes money" {
+        expect money(123456) == "$1,234.56"
+        expect money(5) == "$0.05"
+        expect money(100000000) == "$1,000,000.00"
+    }
+    it "measures the change" {
+        expect change(100, 125) == 25
+        expect change(200, 150) == -25
+        expect change(0, 50) == nil
+    }
+    it "compares regions" {
+        expect share("East") == 1.0
+        expect share("West") > 0.0
+    }
+    it "draws a line" {
+        expect linePath([0, 10], 100.0, 50.0) == "M0.0 50.0 L100.0 0.0"
+    }
+}

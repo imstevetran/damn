@@ -64,6 +64,13 @@
           "demo": "demo/web-landing/",
           "name": "landing",
           "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/web/landing"
+        },
+        {
+          "about": "a sales dashboard: figure cards, a chart by day, bars by region and the latest orders, filtered by region",
+          "code": null,
+          "demo": "demo/web-dashboard/",
+          "name": "dashboard",
+          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/web/dashboard"
         }
       ]
     },

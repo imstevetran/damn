@@ -1120,7 +1120,7 @@ A misspelled view, value or event is an error with a suggestion
 ("`Button` has no `lable`. Did you mean `label`?").
 
 Inside a `Row`, a `TextField`, `Checkbox`, `Switch`, `Picker` or `Slider` takes the
-row's free width.
+row's free width, unless it's given a `width` of its own.
 
 A `theme` at the top of a file names the app's colours by role, its font
 and its corners; `theme dark` gives the ones that change in dark mode.

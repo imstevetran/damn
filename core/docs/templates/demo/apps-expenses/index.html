@@ -60,6 +60,8 @@
     @media (prefers-reduced-motion: reduce) { .ely-in-fade, .ely-in-slide, .ely-in-scale { animation: none; } }
     .ely-textfield { font: inherit; padding: 14px 16px; border: 1px solid var(--ely-border, #77767a); border-radius: var(--ely-radius, 4px); min-width: 0; }
     .ely-checkbox, .ely-switch { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+    .ely-picker { display: flex; flex-direction: column; gap: 6px; }
+    .ely-picker > select { font: inherit; padding: 12px 14px; border: 1px solid var(--ely-border, #77767a); border-radius: var(--ely-radius, 4px); background: var(--ely-background, transparent); color: inherit; min-width: 0; }
     .ely-heading-holds { display: contents; }
     .ely-game { display: block; width: 100%; height: 300px; min-width: 0; touch-action: none; }
     .ely-game:focus:not(:focus-visible) { outline: none; }
@@ -85,7 +87,7 @@
 <body>
 
 <div id="app" class="ely-app"><div class="ely-screen"><h1>My Expenses</h1><div class="ely-screen-body"><div class="ely-column" style="padding: 16px; max-width: 600px; gap: 14px; align-items: stretch"><div class="ely-card" style="padding: 16px"><div class="ely-column" style="gap: 4px"><p class="ely-text" style="color: var(--ely-muted)">Spent this month</p><p class="ely-text" style="font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums">0.00</p><p class="ely-text" style="color: var(--ely-muted); font-variant-numeric: tabular-nums">500.00 left of 500</p></div></div><h2 class="ely-text" style="font-size: 18px; font-weight: 600">Add</h2><input class="ely-textfield ely-wide" placeholder="What" type="text"><input class="ely-textfield ely-wide" placeholder="0.00" type="text"><div class="ely-scrollview ely-sideways" style="gap: 8px"><button class="ely-button" aria-pressed="true" type="button" style="background: var(--ely-primary, var(--ely-primary)); color: var(--ely-on-primary, #fff)">Food</button><button class="ely-button" aria-pressed="false" type="button" style="color: var(--ely-text); background: var(--ely-surface, var(--ely-primary))">Home</button><button class="ely-button" aria-pressed="false" type="button" style="color: var(--ely-text); background: var(--ely-surface, var(--ely-primary))">Travel</button><button class="ely-button" aria-pressed="false" type="button" style="color: var(--ely-text); background: var(--ely-surface, var(--ely-primary))">Fun</button><button class="ely-button" aria-pressed="false" type="button" style="color: var(--ely-text); background: var(--ely-surface, var(--ely-primary))">Other</button></div><button class="ely-button" type="button">Add expense</button></div></div></div></div>
-<script type="module" src="./app.js?v=d88008b84e"></script>
+<script type="module" src="./app.js?v=c77f631d57"></script>
 <script type="module">const l=document.getElementById("ely-launch");if(l){l.style.opacity="0";setTimeout(()=>l.remove(),260)}</script>
 </body>
 </html>

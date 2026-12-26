@@ -2727,7 +2727,8 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
   }
   if (name == 'Link' || name == 'TextField') w = _ringed(w, a, name == 'TextField' ? (_themeRadius() ?? 4) : 4);
   w = _common(w, a, on['onAppear']);
-  final wide = const {'TextField', 'Checkbox', 'Switch', 'Slider', 'Picker'}.contains(name) || (name == 'Stack' && children.any((c) => c is _Pinned && c.child is _Sheet));
+  // A control takes the row's free width, unless it's given a width of its own.
+  final wide = (const {'TextField', 'Checkbox', 'Switch', 'Slider', 'Picker'}.contains(name) && _num(a['width']) == null) || (name == 'Stack' && children.any((c) => c is _Pinned && c.child is _Sheet));
   return wide && w is! _Grow && w is! _Pinned ? _Wide(w) : w;
 }
 
