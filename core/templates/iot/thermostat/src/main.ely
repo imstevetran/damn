@@ -1,0 +1,91 @@
+/// Summary: {Title}: a thermostat for a Raspberry Pi or an ESP32. It reads
+/// a thermistor on an analog pin, switches a heater's relay to keep the
+/// room near a set temperature (with a gap, so the relay doesn't click on
+/// and off), and shows how hard it's working on an LED. Without a board
+/// (`ELYSIUM_GPIO=sim`), every pin change is printed. The rules are plain
+/// functions (`celsius`, `decide`), tested by the specs below.
+
+// The wiring: a 10 kΩ NTC thermistor and a 10 kΩ resistor as a divider on
+// the analog pin, the relay's input on `relay`, an LED on `led`.
+let sensor = 34
+let relay = 26
+let led = 2
+
+// The room: the temperature to keep, and how far below it the heat comes on.
+let target = 21.0
+let gap = 0.5
+
+/// Summary: The temperature in °C from the analog reading (0 to 4095) of a 10 kΩ NTC thermistor (B = 3950) under a 10 kΩ resistor; nil when the wire is loose (a reading at either end).
+func celsius(reading: Int) -> Float? {
+    if reading <= 0 || reading >= 4095 {
+        return nil
+    }
+    // The divider gives the thermistor's resistance; the B equation gives its temperature.
+    let ohms = 10000.0 * reading.toFloat() / (4095.0 - reading.toFloat())
+    let kelvin = 1.0 / (1.0 / 298.15 + math.log(ohms / 10000.0) / 3950.0)
+    kelvin - 273.15
+}
+
+/// Summary: Whether the heat should be on: on below the target less the gap, off at the target, and as it was in between (so it doesn't flicker).
+func decide(temp: Float, heating: Bool) -> Bool {
+    if temp < target - gap {
+        true
+    } else if temp >= target {
+        false
+    } else {
+        heating
+    }
+}
+
+/// Summary: How bright the LED is: how far below the target the room is, from 0 (there) to 1 (3 °C or more below).
+func effort(temp: Float) -> Float {
+    math.max(0.0, math.min(1.0, (target - temp) / 3.0))
+}
+
+func main() {
+    gpio.output(relay)
+    gpio.output(led)
+    var heating = false
+    // Check every 10 seconds, for ever (Ctrl-C stops it).
+    while true {
+        let temp = celsius(gpio.analogRead(sensor))
+        if temp == nil {
+            // A loose wire: stay safe, heat off.
+            heating = false
+            print("the sensor isn't answering: heat off")
+        } else {
+            let t = temp ?? target
+            heating = decide(t, heating)
+            print("" + math.round(t * 10.0) / 10.0 + " °C, heat " + (if heating { "on" } else { "off" }))
+            gpio.pwm(led, effort(t))
+        }
+        gpio.write(relay, heating)
+        wait 10000
+    }
+}
+
+spec "the thermostat" {
+    it "reads the thermistor" {
+        // Half way (equal resistances) is 25 °C.
+        let t = celsius(2048) ?? 0.0
+        expect (t - 25.0).abs() < 0.1
+        // A higher reading is a colder room.
+        expect (celsius(3000) ?? 0.0) < 25.0
+    }
+    it "knows a loose wire" {
+        expect celsius(0) == nil
+        expect celsius(4095) == nil
+    }
+    it "heats below the gap and stops at the target" {
+        expect decide(20.0, false)
+        expect !decide(21.0, true)
+    }
+    it "keeps its state in the gap" {
+        expect decide(20.8, true)
+        expect !decide(20.8, false)
+    }
+    it "shows its effort" {
+        expect effort(target) == 0.0
+        expect effort(target - 3.0) == 1.0
+    }
+}

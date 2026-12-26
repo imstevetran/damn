@@ -21,6 +21,7 @@ pub const CATEGORIES: &[(&str, &str)] = &[
     ("games", "games of common genres, to change into your own"),
     ("apps", "apps for iPhone, Android, desktop and the web, with screens, a theme and kept data"),
     ("web", "web pages and sites"),
+    ("iot", "boards: a Raspberry Pi or an ESP32, with sensors, relays and LEDs (or simulated, without one)"),
 ];
 
 macro_rules! file {
@@ -86,6 +87,22 @@ pub const TEMPLATES: &[Template] = &[
         kind: "web",
         entry: "src/app.elyx",
         files: &[file!("web/landing", "src/app.elyx"), file!("web/landing", "README.md")],
+    },
+    Template {
+        category: "iot",
+        name: "thermostat",
+        about: "a thermistor, a heater's relay with a gap so it doesn't flicker, an LED for its effort; Pi or ESP32",
+        kind: "board",
+        entry: "src/main.ely",
+        files: &[file!("iot/thermostat", "src/main.ely"), file!("iot/thermostat", "README.md")],
+    },
+    Template {
+        category: "iot",
+        name: "plant",
+        about: "a plant waterer: soil moisture, a pump in doses with a daily limit, an empty-tank LED; Pi or ESP32",
+        kind: "board",
+        entry: "src/main.ely",
+        files: &[file!("iot/plant", "src/main.ely"), file!("iot/plant", "README.md")],
     },
 ];
 

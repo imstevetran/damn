@@ -1,0 +1,88 @@
+/// Summary: {Title}: a plant waterer for a Raspberry Pi or an ESP32. It
+/// reads a soil moisture sensor, waters in short doses when the soil is
+/// dry (waiting for the water to soak in before it checks again), never
+/// pours more than a day's limit, and lights an LED when its tank may be
+/// empty. Without a board (`ELYSIUM_GPIO=sim`), every pin change is
+/// printed. The rules are plain functions (`moisture`, `shouldWater`),
+/// tested by the specs below.
+
+// The wiring: a capacitive soil sensor on the analog pin, the pump's relay
+// (or a MOSFET) on `pump`, a warning LED on `led`.
+let sensor = 32
+let pump = 25
+let led = 2
+
+// Calibrate: the sensor's reading in dry air and in a glass of water.
+let dryReading = 3300
+let wetReading = 1400
+
+// The plant: water below `thirsty` %, a dose of `doseSeconds`, at most `dailyDoses` a day.
+let thirsty = 35
+let doseSeconds = 3
+let dailyDoses = 6
+
+/// Summary: The soil's moisture from 0 % (dry air) to 100 % (water), from the sensor's reading (a capacitive sensor reads lower when wetter).
+func moisture(reading: Int) -> Int {
+    let pct = (dryReading - reading) * 100 / (dryReading - wetReading)
+    if pct < 0 { 0 } else if pct > 100 { 100 } else { pct }
+}
+
+/// Summary: Whether to water now: the soil is thirsty and today's doses aren't used up.
+func shouldWater(pct: Int, dosesToday: Int) -> Bool {
+    pct < thirsty && dosesToday < dailyDoses
+}
+
+/// Summary: Whether the tank may be empty: every dose today was used and the soil is still thirsty.
+func tankEmpty(pct: Int, dosesToday: Int) -> Bool {
+    pct < thirsty && dosesToday >= dailyDoses
+}
+
+func main() {
+    gpio.output(pump)
+    gpio.output(led)
+    var doses = 0
+    var checks = 0
+    // Check every 10 minutes, for ever (Ctrl-C stops it). A day is 144 checks; then the doses start again.
+    while true {
+        if checks == 144 {
+            doses = 0
+            checks = 0
+        }
+        checks = checks + 1
+        let pct = moisture(gpio.analogRead(sensor))
+        if shouldWater(pct, doses) {
+            print("soil at " + pct + " %: watering")
+            gpio.write(pump, true)
+            wait doseSeconds * 1000
+            gpio.write(pump, false)
+            doses = doses + 1
+        } else {
+            print("soil at " + pct + " %")
+        }
+        gpio.write(led, tankEmpty(pct, doses))
+        wait 10 * 60 * 1000
+    }
+}
+
+spec "the waterer" {
+    it "reads the soil" {
+        expect moisture(dryReading) == 0
+        expect moisture(wetReading) == 100
+        expect moisture(2350) == 50
+        // Past either end stays in range.
+        expect moisture(4000) == 0
+        expect moisture(900) == 100
+    }
+    it "waters thirsty soil" {
+        expect shouldWater(20, 0)
+        expect !shouldWater(60, 0)
+    }
+    it "never pours more than a day's limit" {
+        expect !shouldWater(10, dailyDoses)
+    }
+    it "warns when the tank may be empty" {
+        expect tankEmpty(10, dailyDoses)
+        expect !tankEmpty(80, dailyDoses)
+        expect !tankEmpty(10, 1)
+    }
+}

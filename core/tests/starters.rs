@@ -70,8 +70,16 @@ fn every_template_checks_passes_its_specs_and_builds() {
             let (ok, text) = elysium(&["test", "--target", target, t.entry], &dir);
             assert!(ok && text.contains("ALL TESTS PASSED"), "{} on {}: {}", name, target, text);
         }
-        let (ok, text) = elysium(&["build", "--target", "web", t.entry, "-o", "build/site"], &dir);
-        assert!(ok && dir.join("build/site/index.html").exists(), "{}: {}", name, text);
+        if t.kind == "board" {
+            // A board's program (it runs for ever) builds for an ESP32 where the Arduino tools are.
+            if Command::new("arduino-cli").arg("version").output().is_ok() {
+                let (ok, text) = elysium(&["build", "--target", "arduino", t.entry, "-o", "build/sketch"], &dir);
+                assert!(ok, "{} for an ESP32: {}", name, text);
+            }
+        } else {
+            let (ok, text) = elysium(&["build", "--target", "web", t.entry, "-o", "build/site"], &dir);
+            assert!(ok && dir.join("build/site/index.html").exists(), "{}: {}", name, text);
+        }
     }
     // The folder holds only what the compiler carries.
     fn walk(dir: &Path, base: &Path, out: &mut Vec<String>) {

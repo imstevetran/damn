@@ -129,6 +129,7 @@ fn project_note(project: Option<(&str, &str)>) -> String {
                 "app" => format!("`elysium dev {e}` (in the browser), `elysium run --target swiftui {e}` (the iOS Simulator), `elysium build --target flutter {e} -o build/app` (iOS and Android)", e = entry),
                 "web" => format!("`elysium dev {e}` (serves it and reloads on save), `elysium build --target web --release {e} -o build/site` (to ship)", e = entry),
                 "game" => format!("`elysium run {e}` (a window), `elysium dev {e}` (the browser), `elysium build --target flutter {e} -o build/app` (phones)", e = entry),
+                "board" => format!("`ELYSIUM_GPIO=sim elysium run {e}` (without a board: pin changes printed), `elysium run {e}` (on a Raspberry Pi), `elysium run --target arduino --port /dev/ttyUSB0 {e}` (an ESP32)", e = entry),
                 "server" | "api" => format!("`elysium run {e}` (serves http://localhost:8080; `PORT` changes the port), `elysium run --target js {e}` (on Node), `elysium build --release {e}` (to ship)", e = entry),
                 "service" | "worker" | "daemon" => format!("`elysium run {e}` (runs the jobs; health at http://localhost:8080/health, `PORT` changes the port), `elysium run --target js {e}` (on Node), `elysium build --release {e}` (to ship)", e = entry),
                 _ => format!("`elysium run {e}`, `elysium build --release {e}` (to ship)", e = entry),
