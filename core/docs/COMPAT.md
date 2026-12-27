@@ -38,6 +38,7 @@ One source runs on every platform, and the standard modules work on each as far 
 | `nav` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | `timer` | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅ | — |
 | `tcp` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
+| `crypto` | — | — | — | ✅ | ✅ | — | — | — | — |
 | `sqlite` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
 | `wifi` | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ |
 | `js` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
@@ -264,6 +265,15 @@ The platforms are built with:
 - — iOS app: not on phones yet
 - — Android app: not on phones yet
 - 🟡 Flutter: on a computer only
+- — ESP32: not on a board yet
+
+**`crypto`**: RSA keys and certificates (a device's pairing).
+- — Web page: native only for now
+- — WebGPU page: native only for now
+- — Node: native only for now
+- — iOS app: native only for now
+- — Android app: native only for now
+- — Flutter: native only for now
 - — ESP32: not on a board yet
 
 **`sqlite`**: SQLite databases (the sql module).

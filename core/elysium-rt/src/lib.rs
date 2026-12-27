@@ -35,6 +35,7 @@ pub mod interop;
 pub mod modules;
 pub mod screen;
 pub mod server;
+pub mod crypto;
 pub mod spawn;
 pub mod storage;
 pub mod share;

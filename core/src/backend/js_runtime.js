@@ -1843,6 +1843,10 @@ const __ely = (() => {
     close: (conn) => { if (tcpWorker) tcpCall("close", conn); return null; },
   };
 
+  // crypto: RSA keys and certificates, natively only for now.
+  const cryptoNative = (f) => () => panic("crypto." + f + " is on the native target only for now (elysium run --target native)");
+  const cryptoMod = { rsaKeys: cryptoNative("rsaKeys"), certificate: cryptoNative("certificate") };
+
   // sqlite: node:sqlite's synchronous database (Node 22.5 and later).
   const sqliteDbs = new Map(), sqliteErrors = new Map();
   let sqliteNext = 1, sqliteMod = null;
@@ -4798,7 +4802,7 @@ const __ely = (() => {
     sum: (...xs) => (xs.length === 1 && Array.isArray(xs[0]) ? xs[0] : xs).reduce((a, b) => a + b, 0),
     assert: (c, m) => { if (c !== true) panic("assertion failed" + (m ? ": " + m : "")); return null; },
     console: console_, process: processMod, fs, string, regex, datetime, math, json, js: jsm, set, dict, env, exception, unique, jsobject, jsreflect, auth, screen, storage, share, clipboard,
-    transport, http, server, gpio, wifi, i2c, mqtt, tcp, sqlite, timer, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
+    transport, http, server, gpio, wifi, i2c, mqtt, tcp, crypto: cryptoMod, sqlite, timer, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
     langchain: notYet("langchain"), langgraph: notYet("langgraph"),
   };
 })();

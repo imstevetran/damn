@@ -962,3 +962,30 @@ fn a_reflection_probe_shows_the_room() {
     assert!(r.2 as i32 > r.0 as i32 + 40, "the blue wall on its right: {:?}", r);
     assert!(m.1 as i32 > m.0 as i32 + 30 && m.1 as i32 > m.2 as i32 + 20, "the green wall behind the camera: {:?}", m);
 }
+
+/// crypto: RSA keys, a root certificate that signs, and certificates for
+/// this computer's key and for another device's public key (PKCS#1, as a
+/// phone gives it), each checked by openssl against the root.
+#[test]
+fn certificates_are_made_and_chain_to_their_root() {
+    if Command::new("openssl").arg("version").output().is_err() {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let out = std::env::temp_dir().join(format!("ely-certs-{}", std::process::id()));
+    std::fs::create_dir_all(&out).unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_elysium"))
+        .args(["run", "--target", "native"])
+        .arg(root.join("examples/certificates.ely"))
+        .env("OUT", &out)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "root true\ndevice key true\nbad key true\n", "{}", String::from_utf8_lossy(&run.stderr));
+    for cert in ["host.pem", "device.pem"] {
+        let v = Command::new("openssl").arg("verify").arg("-CAfile").arg(out.join("root.pem")).arg(out.join(cert)).output().unwrap();
+        assert!(v.status.success() && String::from_utf8_lossy(&v.stdout).contains(": OK"), "{}: {}{}", cert, String::from_utf8_lossy(&v.stdout), String::from_utf8_lossy(&v.stderr));
+    }
+    let subject = Command::new("openssl").args(["x509", "-noout", "-subject", "-in"]).arg(out.join("device.pem")).output().unwrap();
+    assert!(String::from_utf8_lossy(&subject.stdout).contains("Device"), "{}", String::from_utf8_lossy(&subject.stdout));
+    let _ = std::fs::remove_dir_all(&out);
+}

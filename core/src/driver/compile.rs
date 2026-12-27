@@ -990,6 +990,9 @@ pub(crate) fn write_crate(dir: &std::path::Path, name: &str, code: &str, kind: C
     if code.contains("call_mod(\"server\"") || code.contains("call_mod(\"mqtt\"") || code.contains("\"startTls\"") {
         wanted.push("\"tls\"");
     }
+    if code.contains("call_mod(\"crypto\"") {
+        wanted.push("\"crypto\"");
+    }
     if code.contains("call_mod(\"sqlite\"") {
         wanted.push("\"sqlite\"");
     }
@@ -2247,6 +2250,9 @@ pub fn build_rust(file: &PathBuf, dir: &Path, env: &str) -> error::Result<String
     }
     if code.contains("call_mod(\"server\"") || code.contains("call_mod(\"mqtt\"") || code.contains("\"startTls\"") {
         wanted.push("\"tls\"");
+    }
+    if code.contains("call_mod(\"crypto\"") {
+        wanted.push("\"crypto\"");
     }
     if code.contains("call_mod(\"sqlite\"") {
         wanted.push("\"sqlite\"");

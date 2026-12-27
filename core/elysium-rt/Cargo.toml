@@ -20,6 +20,10 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 # the server module): rustls with ring, no OpenSSL.
 rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = { version = "1", optional = true }
+# RSA keys and certificates for the crypto module (a device's pairing):
+# pure Rust, signing through ring as TLS does.
+rsa = { version = "0.9", optional = true, features = ["getrandom"] }
+rcgen = { version = "0.14", optional = true, default-features = false, features = ["ring", "pem"] }
 # SQLite (the `sqlite` feature, on in programs that use the sql module):
 # its own copy, compiled in, so nothing has to be installed.
 rusqlite = { version = "0.32", optional = true, features = ["bundled"] }
@@ -50,6 +54,8 @@ js-sys = { version = "0.3", optional = true }
 [features]
 # HTTPS for the server module.
 tls = ["dep:rustls", "dep:webpki-roots"]
+# RSA keys and certificates for the crypto module.
+crypto = ["dep:rsa", "dep:rcgen"]
 # SQLite databases for the sql module.
 sqlite = ["dep:rusqlite"]
 # What both game builds share: the GPU, the window (a canvas on the web),

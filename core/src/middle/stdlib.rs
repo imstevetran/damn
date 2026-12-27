@@ -37,7 +37,7 @@ pub const COMPLETE_MODULES: &[&str] = &[
     "console", "fs", "string", "regex", "datetime", "math", "json", "set", "dict", "env", "exception",
     "worker", "game", "js", "parent", "process", "http", "transport", "server", "gpio", "i2c", "spi",
     "mqtt", "wifi", "bits", "auth", "screen", "storage", "tcp", "sqlite", "timer", "nav",
-    "share", "clipboard",
+    "share", "clipboard", "crypto",
 ];
 
 const TABLE: &[(&str, &str, &str)] = &[
@@ -428,6 +428,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("mqtt", "publish", "(String, String, String, Bool=, Int=) -> Bool"),
     ("mqtt", "receive", "(String, String, Int=) -> String?"),
     // tcp: a connection to another program ("host:port"), its bytes as [Int]
+    ("crypto", "rsaKeys", "(Int=) -> {private: String, public: String, publicRsa: String}?"),
+    ("crypto", "certificate", "(Any) -> String?"),
     ("tcp", "connect", "(String, Int=) -> Int?"),
     ("tcp", "send", "(Int, [Int]) -> Bool"),
     ("tcp", "receive", "(Int, Int=) -> [Int]?"),

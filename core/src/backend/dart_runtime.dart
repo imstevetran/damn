@@ -1842,6 +1842,11 @@ final Map<String, Map<String, Fn>> modules = {
   'i2c': _i2c,
   'mqtt': _mqtt,
   'tcp': _tcp,
+  // RSA keys and certificates: natively only for now.
+  'crypto': <String, dynamic Function(List<dynamic>)>{
+    'rsaKeys': (a) => panic('crypto.rsaKeys is on the native target only for now (elysium run --target native)'),
+    'certificate': (a) => panic('crypto.certificate is on the native target only for now (elysium run --target native)'),
+  },
   'timer': _timer,
   'nav': _nav,
   'sqlite': _sqliteMod,

@@ -211,6 +211,14 @@ const MODULES: &[(&str, &str, &[(&str, Level, &str)])] = {
             ("android", No, "not on phones yet"),
             ("flutter", Partly, "on a computer only"),
         ]),
+        ("crypto", "RSA keys and certificates (a device's pairing)", &[
+            ("web", No, "native only for now"),
+            ("webgpu", No, "native only for now"),
+            ("node", No, "native only for now"),
+            ("ios", No, "native only for now"),
+            ("android", No, "native only for now"),
+            ("flutter", No, "native only for now"),
+        ]),
         ("sqlite", "SQLite databases (the sql module)", &[
             ("web", No, "a page has no database files"),
             ("webgpu", No, "a page has no database files"),
