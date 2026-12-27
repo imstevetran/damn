@@ -209,6 +209,40 @@ fn path_now() -> String {
     raw_path()
 }
 
+thread_local! {
+    static SIMULATED: RefCell<Option<V>> = const { RefCell::new(None) };
+    static TAB_HANDLERS: RefCell<Vec<V>> = const { RefCell::new(Vec::new()) };
+    static TAB_SENT: RefCell<Vec<V>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `tabs`: messages between an app's tabs and windows. A native program is
+/// one window, so a message reaches no other; specs simulate one.
+pub fn tabs(name: &str, a: &[V]) -> Option<R> {
+    Some(Ok(match name {
+        "send" => {
+            TAB_SENT.with(|t| t.borrow_mut().push(a.first().cloned().unwrap_or(V::Nil)));
+            V::Nil
+        }
+        "onMessage" => {
+            TAB_HANDLERS.with(|t| t.borrow_mut().push(a.first().cloned().unwrap_or(V::Nil)));
+            V::Nil
+        }
+        "count" => V::Int(1),
+        "simulate" => {
+            let v = a.first().cloned().unwrap_or(V::Nil);
+            let handlers = TAB_HANDLERS.with(|t| t.borrow().clone());
+            for f in handlers {
+                if let Err(e) = crate::value::call(&f, vec![v.clone()]) {
+                    return Some(Err(e));
+                }
+            }
+            V::Nil
+        }
+        "sent" => list(TAB_SENT.with(|t| t.borrow().clone())),
+        _ => return None,
+    }))
+}
+
 pub fn call(name: &str, a: &[V]) -> R {
     Ok(match name {
         "path" => s(&path()),
@@ -293,6 +327,22 @@ pub fn call(name: &str, a: &[V]) -> R {
             None => V::Bool(false),
         },
         "params" => V::Rec(Rc::new(RefCell::new(PARAMS.with(|p| p.borrow().iter().map(|(k, v)| (Rc::from(k.as_str()), s(v))).collect())))),
+        // Popups that report back (RFC 0003): a page's for now. Natively the
+        // address is the path; specs give the next result with simulatePopup.
+        "returnAddress" => {
+            let p = text(a.first());
+            s(&if p.starts_with('/') { p } else { format!("/{}", p) })
+        }
+        "popup" => match SIMULATED.with(|x| x.borrow_mut().take()) {
+            Some(V::Nil) => err(s("closed")),
+            Some(v) => ok(v),
+            None => err(s("no browser here yet (a popup is a web page's for now)")),
+        },
+        "reply" => V::Bool(false),
+        "simulatePopup" => {
+            SIMULATED.with(|x| *x.borrow_mut() = Some(a.first().cloned().unwrap_or(V::Nil)));
+            V::Nil
+        }
         other => return panic(format!("nav has no `{}`", other)),
     })
 }

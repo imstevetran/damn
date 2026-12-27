@@ -37,7 +37,7 @@ pub const COMPLETE_MODULES: &[&str] = &[
     "console", "fs", "string", "regex", "datetime", "math", "json", "set", "dict", "env", "exception",
     "worker", "game", "js", "parent", "process", "http", "transport", "server", "gpio", "i2c", "spi",
     "mqtt", "wifi", "bits", "auth", "screen", "storage", "tcp", "sqlite", "timer", "nav",
-    "share", "clipboard", "crypto",
+    "share", "clipboard", "crypto", "tabs",
 ];
 
 const TABLE: &[(&str, &str, &str)] = &[
@@ -447,6 +447,15 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("nav", "query", "() -> Any"),
     ("nav", "at", "(String) -> Bool"),
     ("nav", "params", "() -> Any"),
+    ("nav", "returnAddress", "(String) -> String"),
+    ("nav", "popup", "(Any, Any=, Any=) -> Result<Any, String>"),
+    ("nav", "reply", "(Any) -> Bool"),
+    ("nav", "simulatePopup", "(Any) -> Nil"),
+    ("tabs", "send", "(Any) -> Nil"),
+    ("tabs", "onMessage", "(Any) -> Nil"),
+    ("tabs", "count", "() -> Int"),
+    ("tabs", "simulate", "(Any) -> Nil"),
+    ("tabs", "sent", "() -> [Any]"),
     ("nav", "replace", "(String, Any=) -> Nil"),
     ("nav", "section", "() -> String?"),
     ("nav", "scrollTo", "(String) -> Nil"),
@@ -536,6 +545,16 @@ fn parse_type(s: &str) -> StdType {
             StdType::Plain(t) => StdType::Plain(Type::Array(Box::new(t))),
             StdType::Num => StdType::Plain(Type::Array(Box::new(Type::Unknown))),
         };
+    }
+    // `Result<Any, String>`: ok(value) or err(why).
+    if let Some(inner) = s.strip_prefix("Result<").and_then(|x| x.strip_suffix('>')) {
+        if let Some((a, b)) = inner.split_once(',') {
+            let plain = |t: StdType| match t {
+                StdType::Plain(t) => t,
+                StdType::Num => Type::Unknown,
+            };
+            return StdType::Plain(Type::Result(Box::new(plain(parse_type(a))), Box::new(plain(parse_type(b)))));
+        }
     }
     // A record: `{view: String, x: Float}` (its fields hold plain types).
     if let Some(inner) = s.strip_prefix('{').and_then(|x| x.strip_suffix('}')) {

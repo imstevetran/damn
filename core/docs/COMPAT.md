@@ -39,6 +39,7 @@ One source runs on every platform, and the standard modules work on each as far 
 | `timer` | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅ | — |
 | `tcp` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
 | `crypto` | — | — | — | ✅ | ✅ | — | — | — | — |
+| `tabs` | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | — |
 | `sqlite` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
 | `wifi` | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ |
 | `js` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
@@ -274,6 +275,17 @@ The platforms are built with:
 - — iOS app: native only for now
 - — Android app: native only for now
 - — Flutter: native only for now
+- — ESP32: not on a board yet
+
+**`tabs`**: Messages between the app's tabs and windows.
+- ✅ Web page: BroadcastChannel
+- 🟡 WebGPU page: one page: a message reaches no other
+- 🟡 Node: one program: a message reaches no other
+- 🟡 Desktop: one window: a message reaches no other
+- 🟡 Raspberry Pi: one window: a message reaches no other
+- 🟡 iOS app: one window: a message reaches no other
+- 🟡 Android app: one window: a message reaches no other
+- 🟡 Flutter: one window: a message reaches no other
 - — ESP32: not on a board yet
 
 **`sqlite`**: SQLite databases (the sql module).

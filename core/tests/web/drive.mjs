@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 const [chrome, url, profile] = process.argv.slice(2);
 const proc = spawn(chrome, [
-  "--headless=new", "--disable-gpu", "--no-first-run", "--no-sandbox", "--remote-debugging-port=0",
+  "--headless=new", "--disable-gpu", "--no-first-run", "--no-sandbox", "--remote-debugging-port=0", "--disable-popup-blocking",
   `--user-data-dir=${profile}`, "about:blank",
 ], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

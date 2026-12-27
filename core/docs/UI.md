@@ -657,6 +657,36 @@ component App {
 tool installed, not a PNG); a page and a phone are only asked, so they say
 `true`. A browser copies only from a click, and may ask the user first.
 
+### Popups that report back, and tabs that stay in step
+
+A sign-in provider, a payment page or "connect your calendar" opens in a popup and sends the user back to the app's own address. `nav.popup` waits for that and gives where it came back to, decoded, then closes the popup:
+
+```elysium
+var who = ""
+
+async func signIn() {
+    let back = nav.returnAddress("/signed-in")
+    let r = await nav.popup("https://accounts.example.com/authorize", {"client_id": "abc", "redirect_uri": back}, {"width": 480, "height": 640})
+    match r {
+        case ok(address) => {
+            who = address.query.code
+            tabs.send({"signedIn": true})
+        }
+        case err(why) => { who = why }
+    }
+}
+```
+
+- `nav.returnAddress(path)` is the full address that comes back to `path` in this app, for the provider's `redirect_uri`. Turn on `ui.browser.paths`: some providers refuse an address with a `#` in it.
+- The popup opens on the click itself, so the browser doesn't block it. `nav.popup(() -> url)` works the address out after the click (an `async` function), sending the open popup there when it's known.
+- It gives `ok({path, query})`, or `err("closed")`, `err("blocked")`, `err("timed out")` (after 10 minutes, or `{"timeout": seconds}`) or `err("state differs")`. A random `state` is added to the query unless the call gives one, and a return with another `state` is refused: the check OAuth asks for.
+- The size is a hint, 500 by 600 if left out, centred over the app.
+- A callback page that has to send more than its address calls `nav.reply(record)`, and the waiting popup gives `ok(record)`.
+- In specs, `nav.simulatePopup({"path": "/signed-in", "query": {"code": "x"}})` makes the next `nav.popup` give that, and `nav.simulatePopup(nil)` gives `err("closed")`.
+- Popups are a web page's for now. Elsewhere `nav.popup` gives an error, and `nav.leave` (the same flow in one tab) works on every target.
+
+`tabs.send(value)` reaches the app's other tabs and windows, and `tabs.onMessage((m) -> ...)` runs for each value another tab sends, drawing the components again afterwards. Signing out in one tab can sign out everywhere. `tabs.count()` is how many are open. In specs, `tabs.simulate(value)` acts as another tab, and `tabs.sent()` lists what was sent. On the web this is a `BroadcastChannel` for the app; an app with one window reaches no other.
+
 ### Printing
 
 `screen.print()` opens the browser's print dialog for what the page shows, and gives `true` (in a Flutter app or a native window it gives `false` for now). Any view takes `printed={false}`, which leaves it off the paper, and `printOnly={true}`, which shows it only there:

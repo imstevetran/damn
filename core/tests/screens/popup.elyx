@@ -1,0 +1,42 @@
+// A popup that reports back, and messages between tabs: the popup goes to
+// this app's own return address (as a provider would send it back), and
+// nav.popup gives where it came back to, decoded.
+
+var result = "none"
+var heard = "nothing"
+
+async func signIn() {
+    let back = nav.returnAddress("/signed-in")
+    let r = await nav.popup(back, {"code": "a b&c"}, {"width": 420})
+    match r {
+        case ok(address) => { result = "ok " + address.path + " " + address.query.code }
+        case err(why) => { result = "err " + why }
+    }
+}
+
+async func closedOne() {
+    nav.simulatePopup(nil)
+    let r = await nav.popup("https://accounts.example.com/authorize")
+    match r {
+        case ok(address) => { result = "unexpected" }
+        case err(why) => { result = "simulated " + why }
+    }
+}
+
+func listen() {
+    tabs.onMessage((m) -> { heard = "heard " + m.hi })
+}
+
+component App {
+    render {
+        <Column spacing={8} onAppear={listen()}>
+            <Button label="Sign in" onClick={signIn()} />
+            <Button label="Closed" onClick={closedOne()} />
+            <Button label="Tell" onClick={tabs.send({"hi": 1})} />
+            <Button label="Simulate" onClick={tabs.simulate({"hi": 2})} />
+            <Text>{result}</Text>
+            <Text>{heard}</Text>
+            <Text>{"tabs " + tabs.count() + " sent " + tabs.sent().length}</Text>
+        </Column>
+    }
+}

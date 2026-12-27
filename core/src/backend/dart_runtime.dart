@@ -1842,6 +1842,7 @@ final Map<String, Map<String, Fn>> modules = {
   'i2c': _i2c,
   'mqtt': _mqtt,
   'tcp': _tcp,
+  'tabs': _tabs,
   // RSA keys and certificates: natively only for now.
   'crypto': <String, dynamic Function(List<dynamic>)>{
     'rsaKeys': (a) => panic('crypto.rsaKeys is on the native target only for now (elysium run --target native)'),
@@ -5738,6 +5739,49 @@ final Map<String, dynamic Function(List<dynamic>)> _nav = {
     return m != null;
   },
   'params': (a) => _navParams,
+  // Popups that report back (RFC 0003): a web page's for now. Specs give the
+  // next result with simulatePopup.
+  'returnAddress': (a) {
+    final p = '${a[0]}';
+    return p.startsWith('/') ? p : '/$p';
+  },
+  'popup': (a) {
+    final s = _navSimulated;
+    _navSimulated = null;
+    if (s == null) return err('no browser here yet (a popup is a web page\'s for now)');
+    return s.isEmpty || s.first == null ? err('closed') : ok(s.first);
+  },
+  'reply': (a) => false,
+  'simulatePopup': (a) {
+    _navSimulated = [a[0]];
+    return null;
+  },
+};
+
+List<dynamic>? _navSimulated;
+
+// tabs: messages between the app's tabs and windows. A Flutter app is one
+// window, so a message reaches no other; specs simulate one.
+final List<dynamic> _tabHandlers = [];
+final List<dynamic> _tabSent = [];
+final Map<String, dynamic Function(List<dynamic>)> _tabs = {
+  'send': (a) {
+    _tabSent.add(a[0]);
+    return null;
+  },
+  'onMessage': (a) {
+    _tabHandlers.add(a[0]);
+    return null;
+  },
+  'count': (a) => 1,
+  'simulate': (a) {
+    for (final f in List.of(_tabHandlers)) {
+      (f as Function)(a[0]);
+    }
+    uiRedraw?.call();
+    return null;
+  },
+  'sent': (a) => List<dynamic>.of(_tabSent),
 };
 
 // The parts of the route drawn last (nav.at).

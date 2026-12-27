@@ -1992,6 +1992,116 @@ const __ely = (() => {
   // The path as the address holds it (encoded), with its query.
   const navRaw = () => (navPaths ? navTidy(navUnder(location.pathname || "/")) : navPage ? navTidy(navSplit(location.hash || "#/").path ?? "/") : navStack[navStack.length - 1]);
   const navQueryPart = (p) => { const i = String(p).indexOf("?"); return i < 0 ? "" : String(p).slice(i + 1); };
+  // ---------- popups that report back (RFC 0003) ----------
+  const navReturns = new Set();
+  let navSimulated = null;
+  const navState = () => {
+    const b = new Uint8Array(16);
+    (globalThis.crypto && globalThis.crypto.getRandomValues ? globalThis.crypto : nodeRequire("crypto").webcrypto).getRandomValues(b);
+    return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  };
+  // Where a popup that came back to this app's origin is: its path and
+  // query, decoded once (a hash site's query may be before or in the hash).
+  const navCameBack = (href) => {
+    const u = new URL(href);
+    const query = navQueryOf(u.search);
+    let path = navTidy(navUnder(u.pathname || "/"));
+    if (!navPaths) {
+      const h = navSplit(u.hash || "#/").path ?? "/";
+      path = navTidy(navNoQuery(h));
+      Object.assign(query, navQueryOf(navQueryPart(h)));
+    }
+    return { path: navDecode(path), query };
+  };
+  const navPopup = (url, query, opts) => {
+    if (navSimulated) {
+      const s = navSimulated;
+      navSimulated = null;
+      return Promise.resolve(s.v == null ? err("closed") : ok(s.v));
+    }
+    if (!navPage) return Promise.resolve(err("no browser here yet (a popup is a web page's for now)"));
+    const o = opts || {};
+    const size = (v, d) => Math.max(200, Math.round(typeof v === "number" ? v : d));
+    const w = Math.min(size(o.width, 500), screen.availWidth || 10000), h = Math.min(size(o.height, 600), screen.availHeight || 10000);
+    const left = Math.max(0, Math.round((window.screenX || 0) + ((window.outerWidth || w) - w) / 2));
+    const top = Math.max(0, Math.round((window.screenY || 0) + ((window.outerHeight || h) - h) / 2));
+    // Opened now, while the click still counts, so the browser lets it.
+    const win = window.open("about:blank", "_blank", "popup,width=" + w + ",height=" + h + ",left=" + left + ",top=" + top);
+    if (!win) return Promise.resolve(err("blocked"));
+    let state = null;
+    const target = async () => {
+      const u = typeof url === "function" ? await url() : url;
+      const q = Object.assign({}, query || {});
+      if (q.state == null) q.state = navState();
+      state = String(q.state);
+      return urlSafe(urlWith(String(u), q));
+    };
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (r) => {
+        if (done) return;
+        done = true;
+        clearInterval(watch);
+        clearTimeout(limit);
+        window.removeEventListener("message", onReply);
+        try { win.close(); } catch (_) {}
+        resolve(r);
+      };
+      const onReply = (e) => {
+        if (e.origin === location.origin && e.source === win && e.data && "$elyReply" in e.data) finish(ok(e.data.$elyReply));
+      };
+      window.addEventListener("message", onReply);
+      target().then((address) => { try { win.location.href = address; } catch (_) { finish(err("blocked")); } }, () => finish(err("closed")));
+      const watch = setInterval(() => {
+        if (win.closed) return finish(err("closed"));
+        let href = null;
+        try { href = win.location.href; } catch (_) { return; }
+        if (!href || href === "about:blank" || !href.startsWith(location.origin)) return;
+        const back = navCameBack(href);
+        if (navReturns.size && ![...navReturns].some((p) => back.path === p || back.path.startsWith(p.replace(/\/$/, "") + "/"))) return;
+        if (state != null && back.query.state !== state) return finish(err("state differs"));
+        finish(ok(back));
+      }, 200);
+      const limit = setTimeout(() => finish(err("timed out")), Math.max(1, typeof o.timeout === "number" ? o.timeout : 600) * 1000);
+    });
+  };
+
+  // ---------- tabs: messages between the app's tabs and windows ----------
+  const tabHandlers = [], tabSent = [], tabPeers = new Set();
+  const tabId = Math.random().toString(36).slice(2);
+  let tabChannel = null;
+  const tabOpen = () => {
+    if (tabChannel || typeof BroadcastChannel === "undefined" || !navPage) return tabChannel;
+    tabChannel = new BroadcastChannel("ely:" + location.origin + (navBase || ""));
+    tabChannel.onmessage = (e) => {
+      const m = e.data || {};
+      if (m.$hello) { tabPeers.add(m.$hello); tabChannel.postMessage({ $here: tabId }); return; }
+      if (m.$here) { tabPeers.add(m.$here); return; }
+      if (m.$bye) { tabPeers.delete(m.$bye); return; }
+      if ("$value" in m) tabRun(m.$value);
+    };
+    tabChannel.postMessage({ $hello: tabId });
+    addEventListener("pagehide", () => tabChannel.postMessage({ $bye: tabId }));
+    return tabChannel;
+  };
+  const tabRun = (v) => {
+    for (const f of tabHandlers) { try { f(v); } catch (e) { report(e); } }
+    if (uiRedraw) uiRedraw();
+  };
+  const tabs = {
+    send: (v) => {
+      const plain = v === undefined ? null : JSON.parse(JSON.stringify(v));
+      tabSent.push(plain);
+      const c = tabOpen();
+      if (c) c.postMessage({ $value: plain });
+      return null;
+    },
+    onMessage: (f) => { tabHandlers.push(f); tabOpen(); return null; },
+    count: () => (tabOpen(), tabPeers.size + 1),
+    simulate: (v) => { tabRun(v); return null; },
+    sent: () => tabSent.slice(),
+  };
+
   const nav = {
     path: () => navDecode(navNoQuery(navRaw())),
     // The address's query ("?checkout_id=7") as a record of text; {} when it has none.
@@ -2092,6 +2202,26 @@ const __ely = (() => {
       return m != null;
     },
     params: () => navParams,
+    // The full address that comes back to `path` in this app, for a
+    // provider's redirect_uri. The popup is waited for until it's there.
+    returnAddress: (path) => {
+      const p = String(path).startsWith("/") ? String(path) : "/" + path;
+      navReturns.add(p);
+      return navPage ? location.origin + (navPaths ? navBase + urlSafe(p) : location.pathname + "#" + urlSafe(p)) : p;
+    },
+    // A popup that reports back: ok({path, query}) once it comes back to
+    // this app's address, decoded; err("closed"), err("blocked"),
+    // err("timed out") or err("state differs").
+    popup: (url, query, opts) => navPopup(url, query, opts),
+    // On the page a popup came back to: hand a record to the waiting popup.
+    reply: (record) => {
+      if (!navPage || !window.opener) return false;
+      try { window.opener.postMessage({ $elyReply: record }, location.origin); } catch (_) { return false; }
+      window.close();
+      return true;
+    },
+    // Specs: the next nav.popup gives this, or err("closed") for nil.
+    simulatePopup: (v) => { navSimulated = { v }; return null; },
   };
 
   // i2c: a sensor's bus. Real buses are the native target's (a Raspberry Pi)
@@ -4802,7 +4932,7 @@ const __ely = (() => {
     sum: (...xs) => (xs.length === 1 && Array.isArray(xs[0]) ? xs[0] : xs).reduce((a, b) => a + b, 0),
     assert: (c, m) => { if (c !== true) panic("assertion failed" + (m ? ": " + m : "")); return null; },
     console: console_, process: processMod, fs, string, regex, datetime, math, json, js: jsm, set, dict, env, exception, unique, jsobject, jsreflect, auth, screen, storage, share, clipboard,
-    transport, http, server, gpio, wifi, i2c, mqtt, tcp, crypto: cryptoMod, sqlite, timer, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
+    transport, http, server, gpio, wifi, i2c, mqtt, tcp, crypto: cryptoMod, tabs, sqlite, timer, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
     langchain: notYet("langchain"), langgraph: notYet("langgraph"),
   };
 })();

@@ -219,6 +219,16 @@ const MODULES: &[(&str, &str, &[(&str, Level, &str)])] = {
             ("android", No, "native only for now"),
             ("flutter", No, "native only for now"),
         ]),
+        ("tabs", "Messages between the app's tabs and windows", &[
+            ("web", Yes, "BroadcastChannel"),
+            ("webgpu", Partly, "one page: a message reaches no other"),
+            ("node", Partly, "one program: a message reaches no other"),
+            ("desktop", Partly, "one window: a message reaches no other"),
+            ("pi", Partly, "one window: a message reaches no other"),
+            ("ios", Partly, "one window: a message reaches no other"),
+            ("android", Partly, "one window: a message reaches no other"),
+            ("flutter", Partly, "one window: a message reaches no other"),
+        ]),
         ("sqlite", "SQLite databases (the sql module)", &[
             ("web", No, "a page has no database files"),
             ("webgpu", No, "a page has no database files"),

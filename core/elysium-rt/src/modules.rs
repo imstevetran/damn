@@ -81,6 +81,7 @@ pub fn try_call(module: &str, name: &str, a: Vec<V>) -> Option<R> {
         "mqtt" => crate::mqtt::call(name, &a),
         "tcp" => crate::tcp::call(name, &a),
         "crypto" => crate::crypto::call(name, &a),
+        "tabs" => crate::nav::tabs(name, &a),
         "timer" => crate::timer::call(name, &a),
         "nav" => Some(crate::nav::call(name, &a)),
         "sqlite" => crate::sqlite::call(name, &a),
