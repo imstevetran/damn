@@ -335,6 +335,82 @@ fn fetches_on_dart() {
     }
 }
 
+/// tcp.startTls: a connection made TLS after it opens, with a certificate
+/// of its own, reads the HTTPS example's page.
+fn tls_on_an_open_connection(target: &str) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let cert = root.join("tests/tls/cert.pem").to_string_lossy().to_string();
+    let key = root.join("tests/tls/key.pem").to_string_lossy().to_string();
+    let (mut child, port) = start_with("js", "examples/server/secure.ely", &[("CERT", cert.clone()), ("KEY", key.clone())]);
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
+        .args(["run", "--target", target])
+        .arg(root.join("examples/server/tls_client.ely"))
+        .env("SERVER", format!("localhost:{}", port))
+        .env("CERT", &cert)
+        .env("KEY", &key)
+        .output()
+        .unwrap();
+    stop(&mut child);
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "secure: true\nthe page came\n", "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+#[test]
+fn tls_on_an_open_connection_natively() {
+    if have("cargo") && have("node") {
+        tls_on_an_open_connection("native");
+    }
+}
+
+#[test]
+fn tls_on_an_open_connection_on_node() {
+    if have("node") {
+        tls_on_an_open_connection("js");
+    }
+}
+
+/// tcp.connect("unix:/path"): a Unix socket, here one that echoes.
+#[cfg(unix)]
+fn unix_socket(target: &str) {
+    use std::io::{Read, Write};
+    let path = std::env::temp_dir().join(format!("ely-echo-{}-{}.sock", target, std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+    std::thread::spawn(move || {
+        if let Ok((mut s, _)) = listener.accept() {
+            let mut buf = [0u8; 4096];
+            if let Ok(n) = s.read(&mut buf) {
+                let _ = s.write_all(&buf[..n]);
+            }
+        }
+    });
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
+        .args(["run", "--target", target])
+        .arg(root.join("examples/server/tls_client.ely"))
+        .env("SERVER", format!("unix:{}", path.display()))
+        .env("PLAIN", "1")
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "echoed\n", "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+#[cfg(unix)]
+#[test]
+fn unix_sockets_natively() {
+    if have("cargo") {
+        unix_socket("native");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn unix_sockets_on_node() {
+    if have("node") {
+        unix_socket("js");
+    }
+}
+
 #[test]
 fn routes_on_node() {
     if have("node") {

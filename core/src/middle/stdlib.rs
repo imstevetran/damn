@@ -431,6 +431,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("tcp", "connect", "(String, Int=) -> Int?"),
     ("tcp", "send", "(Int, [Int]) -> Bool"),
     ("tcp", "receive", "(Int, Int=) -> [Int]?"),
+    ("tcp", "startTls", "(Int, Any=) -> Bool"),
     ("tcp", "close", "(Int) -> Nil"),
     // sqlite: a SQLite database (the sql module's own; use `sql.open`)
     // timer: run a function later (after) or again and again (every), on every target

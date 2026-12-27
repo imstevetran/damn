@@ -1754,24 +1754,43 @@ const __ely = (() => {
     const conns = new Map();
     let next = 1;
     const reply = (err, value) => { port.postMessage([err, value]); Atomics.store(flag, 0, 1); Atomics.notify(flag, 0); return true; };
+    // What arrives on a connection (plain, or TLS over it) waits in chunks.
+    const wire = (c, s) => {
+      c.s = s;
+      s.on("data", (d) => { c.chunks.push(d); if (c.waiting) c.waiting(); });
+      s.on("end", () => { c.ended = true; if (c.waiting) c.waiting(); });
+      s.on("error", (e) => { c.error = e.message; if (c.waiting) c.waiting(); });
+    };
     port.on("message", ([op, a, b]) => {
+      if (op === "startTls") {
+        const c = conns.get(a);
+        if (!c || c.tls || c.error || c.ended) return reply(null, false);
+        const o = b || {};
+        c.s.removeAllListeners("data"); c.s.removeAllListeners("end"); c.s.removeAllListeners("error");
+        // A device's certificate is its own (self-signed): it isn't checked
+        // against the web's authorities.
+        const t = require("tls").connect({ socket: c.s, cert: o.cert || undefined, key: o.key || undefined, servername: o.host || undefined, rejectUnauthorized: false });
+        let done = false;
+        t.once("secureConnect", () => { if (!done) { done = true; c.tls = true; wire(c, t); reply(null, true); } });
+        t.once("error", (e) => { if (!done) { done = true; reply("tcp startTls failed: " + e.message, false); } });
+        return;
+      }
       if (op === "connect") {
         const address = String(a), colon = address.lastIndexOf(":");
+        const unix = address.startsWith("unix:") ? address.slice(5) : null;
         const host = colon > 0 ? address.slice(0, colon).replace(/^\[|\]$/g, "") : address, p = colon > 0 ? Number(address.slice(colon + 1)) : NaN;
-        if (!(p > 0)) return reply("tcp connect to " + address + " failed: an address is host:port", null);
+        if (unix == null && !(p > 0)) return reply("tcp connect to " + address + " failed: an address is host:port or unix:/path", null);
         let done = false;
-        const s = net.connect(p, host);
+        const s = unix != null ? net.connect({ path: unix }) : net.connect(p, host);
         const timer = setTimeout(() => { if (!done) { done = true; s.destroy(); reply("tcp connect to " + address + " failed: it didn't answer", null); } }, b);
         s.once("error", (e) => { if (!done) { done = true; clearTimeout(timer); reply("tcp connect to " + address + " failed: " + e.message, null); } });
         s.once("connect", () => {
           if (done) return;
           done = true;
           clearTimeout(timer);
-          s.setNoDelay(true);
+          if (unix == null) s.setNoDelay(true);
           const c = { s, chunks: [], ended: false, error: null, waiting: null };
-          s.on("data", (d) => { c.chunks.push(d); if (c.waiting) c.waiting(); });
-          s.on("end", () => { c.ended = true; if (c.waiting) c.waiting(); });
-          s.on("error", (e) => { c.error = e.message; if (c.waiting) c.waiting(); });
+          wire(c, s);
           const id = next++;
           conns.set(id, c);
           reply(null, id);
@@ -1820,6 +1839,7 @@ const __ely = (() => {
     connect: (address, wait) => tcpCall("connect", String(address), wait == null ? 10000 : Math.max(1, Number(wait))),
     send: (conn, bytes) => tcpCall("send", conn, Array.from(bytes || [], Number)),
     receive: (conn, wait) => tcpCall("receive", conn, wait == null ? 10000 : Math.max(1, Number(wait))),
+    startTls: (conn, opts) => tcpCall("startTls", conn, opts == null ? {} : { cert: opts.cert == null ? null : String(opts.cert), key: opts.key == null ? null : String(opts.key), host: opts.host == null ? null : String(opts.host) }) === true,
     close: (conn) => { if (tcpWorker) tcpCall("close", conn); return null; },
   };
 

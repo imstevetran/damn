@@ -5767,6 +5767,11 @@ var _tcpNext = 1;
 final Map<String, dynamic Function(List<dynamic>)> _tcp = {
   'connect': (a) {
     final address = show(a[0]);
+    // Dart's sockets that wait for each answer take network addresses only.
+    if (address.startsWith('unix:')) {
+      writeErr('tcp connect to $address failed: Unix sockets aren\'t on the Dart target yet (use the native target)\n');
+      return null;
+    }
     final colon = address.lastIndexOf(':');
     final port = colon > 0 ? int.tryParse(address.substring(colon + 1)) : null;
     if (port == null) {
@@ -5814,6 +5819,12 @@ final Map<String, dynamic Function(List<dynamic>)> _tcp = {
       if (!DateTime.now().isBefore(until)) return null;
       io.sleep(const Duration(milliseconds: 1));
     }
+  },
+  // Dart's TLS only works without waiting for each answer, which this
+  // module does: on Dart a connection can't turn into TLS yet.
+  'startTls': (a) {
+    writeErr('tcp startTls: not on the Dart target yet (use the native target)\n');
+    return false;
   },
   'close': (a) {
     final s = _tcpConns.remove((a[0] as num).toInt());
