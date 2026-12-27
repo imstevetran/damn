@@ -136,7 +136,7 @@ func toastDrop(toasts: [Any], id: Int) -> [Any] {
 /// Summary: The icon a toast of a kind shows ("success", "error", "info", "warning"), or "" for a plain one.
 func toastIcon(kind: String) -> String {
     if kind == "success" { iconCircleCheck }
-    else if kind == "error" { iconCircleAlert }
+    else if kind == "error" { iconOctagonX }
     else if kind == "info" { iconInfo }
     else if kind == "warning" { iconTriangleAlert }
     else { "" }
@@ -165,6 +165,27 @@ func menuLabel(text: String) -> Any {
 /// Summary: A line between groups of a Dropdown menu's items.
 func menuSeparator() -> Any {
     {"kind": "separator", "label": "", "shortcut": "", "destructive": false, "disabled": true}
+}
+
+/// Summary: The numbers 0 up to n - 1, to walk a Table's columns and rows by place.
+func indexes(n: Int) -> [Int] {
+    var out: [Int] = []
+    var i = 0
+    while i < n {
+        out = out + [i]
+        i = i + 1
+    }
+    out
+}
+
+/// Summary: Where a Table's column `i` puts its text ("start", or "end" for figures), from the list given (start when it says nothing).
+func cellJustify(align: [String], i: Int) -> String {
+    if i < align.length && align[i] == "end" { "end" } else if i < align.length && align[i] == "center" { "center" } else { "start" }
+}
+
+/// Summary: A Table's cell, or "" past the end of a short row.
+func cellText(row: [String], i: Int) -> String {
+    if i < row.length { row[i] } else { "" }
 }
 
 /// Summary: How far a centred panel of at most `most` points sits from each side of a screen `width` wide (16 at least).
@@ -226,6 +247,21 @@ spec "menus" {
         expect menuDisabled("API").disabled == true
         expect menuLabel("My Account").kind == "label"
         expect menuSeparator().kind == "separator"
+    }
+}
+
+spec "tables" {
+    it "walks columns by place" {
+        expect indexes(3) == [0, 1, 2]
+        expect indexes(0) == []
+    }
+    it "aligns figures at the end" {
+        expect cellJustify(["start", "end"], 1) == "end"
+        expect cellJustify([], 2) == "start"
+    }
+    it "fills a short row with blanks" {
+        expect cellText(["a"], 0) == "a"
+        expect cellText(["a"], 3) == ""
     }
 }
 

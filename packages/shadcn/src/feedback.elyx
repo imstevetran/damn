@@ -1,0 +1,105 @@
+// Toast (shadcn/ui's sonner), Alert and Table.
+//
+// Toasts are a list the app keeps (`state toasts: [Any] = []`): add one
+// with `toasts = toastPush(toasts, "Saved", "", "success")` and show them
+// with a UiToaster pinned in a corner of the app's outermost Stack:
+//
+//     <UiToaster bottom={24} right={24} toasts={toasts} onDismiss={(id) -> { toasts = toastDrop(toasts, id) }} />
+//
+// Each toast leaves by itself after `duration` milliseconds.
+
+import "./icons.ely"
+import "./logic.ely"
+
+/// Summary: shadcn/ui's Toaster (Sonner): the app's toasts one under another, newest last; each leaves after `duration` ms.
+component UiToaster(toasts: [Any], onDismiss: (Int) -> Nil, duration: Int = 4000) {
+    render {
+        <Column spacing={8} width={356} align="stretch">
+            for t in toasts {
+                <UiToast key={t.id} toast={t} duration={duration} onDismiss={(id) -> { onDismiss(id) }} />
+            }
+        </Column>
+    }
+}
+
+/// Summary: One toast: its kind's icon, its title and description; it asks to be dismissed when its time is up.
+component UiToast(toast: Any, duration: Int, onDismiss: (Int) -> Nil) {
+    render {
+        <Row padding={16} spacing={6} radius={10} border="1 border" background="popover" shadow="0 4 12 #0000001a" align="start" transition="slide" onAppear={timer.after(duration, () -> { onDismiss(toast.id) })} description={toast.title}>
+            if toastIcon(toast.kind) != "" {
+                <Column padding="1 4 0 0">
+                    <Svg path={toastIcon(toast.kind)} stroke="onPopover" strokeWidth={2} viewBox="0 0 24 24" width={16} height={16} />
+                </Column>
+            }
+            <Column spacing={2} grow={1} align="start">
+                <Text size={13} weight={500} lineHeight={1.4} color="onPopover">{toast.title}</Text>
+                if toast.description != "" {
+                    <Text size={13} lineHeight={1.4} color="mutedForeground">{toast.description}</Text>
+                }
+            </Column>
+        </Row>
+    }
+}
+
+/// Summary: shadcn/ui's Alert: a bordered note with an icon, a title and a description ("default" or "destructive").
+component UiAlert(title: String, description: String = "", variant: String = "default", icon: String = "") {
+    render {
+        <Row padding="12 16" spacing={12} radius={10} border="1 border" background="card" align="start">
+            if icon != "" {
+                <Column padding="2 0 0 0">
+                    <Svg path={icon} stroke={if variant == "destructive" { "destructive" } else { "onCard" }} strokeWidth={2} viewBox="0 0 24 24" width={16} height={16} />
+                </Column>
+            }
+            <Column spacing={2} grow={1} align="start">
+                <Text size={14} weight={500} lineHeight={1.43} letterSpacing={-0.2} lines={1} color={if variant == "destructive" { "destructive" } else { "onCard" }}>{title}</Text>
+                if description != "" {
+                    <Text size={14} lineHeight={1.6} color={if variant == "destructive" { "destructive/90" } else { "mutedForeground" }}>{description}</Text>
+                }
+            </Column>
+        </Row>
+    }
+}
+
+/// Summary: shadcn/ui's Table: a header row, rows that light up under the mouse, an optional footer row and a caption under it.
+component UiTable(columns: [String], rows: [[String]], footer: [String] = [], caption: String = "", align: [String] = []) {
+    render {
+        <Column align="stretch">
+            <Row height={40} spacing={0} align="center">
+                for i in indexes(columns.length) {
+                    <Row grow={1} padding="0 8" justify={cellJustify(align, i)} align="center">
+                        <Text size={14} weight={500} lineHeight={1.43} lines={1} color="text">{columns[i]}</Text>
+                    </Row>
+                }
+            </Row>
+            <Column height={1} background="border" />
+            for r in indexes(rows.length) {
+                <Column key={r} align="stretch" hoverBackground="muted/50">
+                    <Row spacing={0} align="center">
+                        for i in indexes(columns.length) {
+                            <Row grow={1} padding={8} justify={cellJustify(align, i)} align="center">
+                                <Text size={14} lineHeight={1.43} lines={1} color="text">{cellText(rows[r], i)}</Text>
+                            </Row>
+                        }
+                    </Row>
+                    if r < rows.length - 1 || footer.length > 0 {
+                        <Column height={1} background="border" />
+                    }
+                </Column>
+            }
+            if footer.length > 0 {
+                <Row spacing={0} align="center" background="muted/50">
+                    for i in indexes(columns.length) {
+                        <Row grow={1} padding={8} justify={cellJustify(align, i)} align="center">
+                            <Text size={14} weight={500} lineHeight={1.43} lines={1} color="text">{cellText(footer, i)}</Text>
+                        </Row>
+                    }
+                </Row>
+            }
+            if caption != "" {
+                <Column padding="16 0 0 0" align="center">
+                    <Text size={14} color="mutedForeground">{caption}</Text>
+                </Column>
+            }
+        </Column>
+    }
+}
