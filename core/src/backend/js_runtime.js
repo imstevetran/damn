@@ -3051,8 +3051,9 @@ const __ely = (() => {
     // ---------- a <Game> view drawn with WebGPU ----------
     // Where the build made the renderer (gpu/view.js, the game runtime as
     // WebAssembly) and the browser has WebGPU, the first view's frames run
-    // on the renderer's canvas, laid over the view's own: its game.* calls go
-    // there. Until it runs, and if it can't, the 2D canvas draws.
+    // on the renderer's canvas, put in place of the view's own (right after
+    // it, with its class and style, so what comes after stays on top): its
+    // game.* calls go there. Until it runs, and if it can't, the 2D canvas draws.
     let gpuView = null, gpuMod = null, gpuOn = false;
     const gpuLocal = new Set(["_embed", "_draw", "inspect", "run", "sound", "tone", "snapshot", "ui", "uiLayout", "component", "theme"]);
     const gpuCall = (name, args) => JSON.parse(gpuMod.ely_game(name, JSON.stringify(args.map((x) => (x === undefined ? null : x)))) ?? "null");
@@ -3060,25 +3061,30 @@ const __ely = (() => {
       if (gpuView || typeof globalThis.__elyGpu !== "string" || typeof navigator === "undefined" || !navigator.gpu || typeof document === "undefined") return;
       gpuView = st;
       const c = document.createElement("canvas");
-      c.style.cssText = "position:absolute;display:block;outline:none;touch-action:none;visibility:hidden";
-      // Over the view's canvas, in its parent: it scrolls and clips with it.
+      c.$elyOver = true;
+      c.style.display = "none";
+      // Right after the view's canvas, laid out as it is (its class and the
+      // style the page gives it); once running, the view's canvas is hidden.
       const place = () => {
         const d = st.canvas, p = d.parentElement;
         if (!p) return false;
         if (c.parentElement !== p) {
           if (c.parentElement) c.parentElement.$elyOvers = Math.max(0, (c.parentElement.$elyOvers || 1) - 1);
-          if (getComputedStyle(p).position === "static") p.style.position = "relative";
-          p.append(c);
           p.$elyOvers = (p.$elyOvers || 0) + 1;
         }
-        c.style.left = d.offsetLeft + "px"; c.style.top = d.offsetTop + "px";
-        c.style.width = d.offsetWidth + "px"; c.style.height = d.offsetHeight + "px";
-        c.style.borderRadius = getComputedStyle(d).borderRadius;
+        if (d.nextSibling !== c) d.after(c);
+        if (st.gpu) {
+          const css = d.style.cssText.replace(/(^|;)\s*display:\s*none\s*;?/, "$1");
+          if (c.className !== d.className) c.className = d.className;
+          if (c.style.cssText !== css) c.style.cssText = css;
+          if (d.style.display !== "none") d.style.display = "none";
+        }
         return true;
       };
       const back = (why) => {
         if (why) console.warn("the <Game> view draws on a 2D canvas: " + why);
         if (c.parentElement) c.parentElement.$elyOvers = Math.max(0, (c.parentElement.$elyOvers || 1) - 1);
+        st.canvas.style.display = "";
         c.remove();
         st.gpu = false;
         if (!embeds.has(st) && st.canvas.isConnected) { embeds.add(st); st.last = performance.now(); if (!embedLoop) { embedLoop = true; requestAnimationFrame(embedTick); } }
@@ -3097,17 +3103,16 @@ const __ely = (() => {
         // Kept over the view each frame (a redraw may move or rebuild its parent).
         const keep = () => {
           if (!c.isConnected && !st.canvas.isConnected && st.gpu === false) return;
-          if (!st.canvas.isConnected) c.style.visibility = "hidden";
-          else if (place() && st.gpu) c.style.visibility = "";
+          if (st.canvas.isConnected) place();
           requestAnimationFrame(keep);
         };
         requestAnimationFrame(keep);
         const step = (dt) => {
-          if (!st.canvas.isConnected) { c.style.visibility = "hidden"; return; }
+          if (!st.canvas.isConnected) return;
           if (!st.gpu) {
-            // Running: the renderer draws from here on.
+            // Running: the renderer draws from here on, in the view's place.
             st.gpu = true;
-            c.style.visibility = "";
+            place();
             embeds.delete(st);
           }
           gpuOn = true;
@@ -4625,10 +4630,21 @@ const __ely = (() => {
       const f = api[k];
       api[k] = (...a) => { flush3(); return f(...a); };
     }
-    // In a view's WebGPU frame, its game.* calls go to the renderer.
+    // In a view's WebGPU frame, its game.* calls go to the renderer. A
+    // font is the page's: its theme's "body" or "heading", or a file of its
+    // assets, loaded as the 2D canvas loads it, then named by its family.
     for (const k of Object.keys(api)) {
       if (gpuLocal.has(k)) continue;
       const f = api[k];
+      if (k === "font") {
+        api[k] = (...a) => {
+          if (!gpuOn) return f(...a);
+          f(...a);
+          const family = gameFont ? (gameFont.family.startsWith('"') ? JSON.parse(gameFont.family) : gameFont.family) : "";
+          return gpuCall(k, [family, gameFont ? gameFont.weight : a[1]]);
+        };
+        continue;
+      }
       api[k] = (...a) => (gpuOn ? gpuCall(k, a) : f(...a));
     }
     return api;

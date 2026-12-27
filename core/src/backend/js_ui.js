@@ -789,9 +789,14 @@ const __ui = (() => {
       if (v.key == null && n < loose.length) return patch(loose[n++], v);
       return create(v);
     });
+    // What the runtime puts in place of a view (a <Game> view's WebGPU
+    // canvas, right after it) isn't one of the views, wherever it is.
+    const over = parent.$elyOvers || 0;
+    const at = over ? (i) => [...parent.childNodes].filter((n) => !n.$elyOver)[i] : (i) => parent.childNodes[i];
     next.forEach((k, i) => {
-      if (parent.childNodes[i] !== k.dom) {
-        if (parent.childNodes[i]) parent.insertBefore(k.dom, parent.childNodes[i]);
+      const here = at(i);
+      if (here !== k.dom) {
+        if (here) parent.insertBefore(k.dom, here);
         else parent.appendChild(k.dom);
       }
       // A control takes the row's free width, unless it's given a width of its own.
@@ -799,8 +804,7 @@ const __ui = (() => {
     });
     // What the runtime lays over a view (a <Game> view's WebGPU canvas)
     // stays after the views, and isn't theirs to remove.
-    const over = parent.$elyOvers || 0;
-    while (parent.childNodes.length > next.length + over) parent.childNodes[next.length].remove();
+    for (let extra = at(next.length); extra; extra = at(next.length)) extra.remove();
     rec.kids = next;
   }
 

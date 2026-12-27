@@ -1963,7 +1963,8 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     // A <Game> view draws with WebGPU where the browser has it: the game
     // runtime as WebAssembly, in gpu/ (the same for every program).
     let _ = fs::remove_dir_all(dir.join("gpu"));
-    if code.contains("__ui.view(\"Game\"") && project.as_ref().map_or(true, |(_, m)| m.ui.browser.webgpu != Some(false)) {
+    // (`.view("Game"`: a release build has shortened the module's name.)
+    if code.contains(".view(\"Game\"") && project.as_ref().map_or(true, |(_, m)| m.ui.browser.webgpu != Some(false)) {
         match build_view_gpu(file, &dir.join("gpu")) {
             Ok(()) => code = format!("globalThis.__elyGpu=\"gpu/view.js\";\n{}", code),
             Err(why) => eprintln!("note: the <Game> view draws on a 2D canvas: {}", why),

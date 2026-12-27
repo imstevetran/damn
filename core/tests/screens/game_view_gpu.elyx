@@ -1,8 +1,10 @@
 // A <Game> view where WebGPU may or may not be there: it draws either way,
-// and game.gpu() says which (WebGPU on the renderer's canvas, laid over the
-// view's own; the 2D canvas without it).
+// and game.gpu() says which (WebGPU on the renderer's canvas, put in place
+// of the view's own; the 2D canvas without it). A button laid over the
+// view in a Stack stays on top either way.
 
 var drawn = "not yet"
+var pressed = 0
 
 func frame(dt: Float) {
     drawn = if game.gpu() { "WebGPU" } else { "2D canvas" }
@@ -17,7 +19,11 @@ component App {
     render {
         <Row spacing={12}>
             <Text>{"drawn with " + drawn}</Text>
-            <Game width={320} height={200} onFrame={(dt) -> { frame(dt) }} />
+            <Stack>
+                <Game width={320} height={200} onFrame={(dt) -> { frame(dt) }} />
+                <Button label="Over" top={150} left={12} onClick={pressed = pressed + 1} />
+            </Stack>
+            <Text>{"pressed " + pressed}</Text>
         </Row>
     }
 }

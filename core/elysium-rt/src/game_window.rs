@@ -2113,6 +2113,9 @@ struct Gpu {
     buffer: Option<wgpu::Buffer>,
     /// The surface stores sRGB: colours are made linear before drawing.
     srgb: bool,
+    /// A page's view: the canvas is see-through where the frame clears to a
+    /// see-through colour (premultiplied), showing the page under it.
+    clear_through: bool,
 }
 
 struct App {
@@ -2302,7 +2305,7 @@ fn linear(c: f32) -> f32 {
 }
 
 impl Gpu {
-    async fn new(window: Arc<Window>) -> Result<Gpu, String> {
+    async fn new(window: Arc<Window>, through: bool) -> Result<Gpu, String> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
         let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
         let adapter = instance
@@ -2327,10 +2330,14 @@ impl Gpu {
         if surface.get_capabilities(&adapter).usages.contains(wgpu::TextureUsages::COPY_SRC) {
             config.usage |= wgpu::TextureUsages::COPY_SRC;
         }
+        let clear_through = through && surface.get_capabilities(&adapter).alpha_modes.contains(&wgpu::CompositeAlphaMode::PreMultiplied);
+        if clear_through {
+            config.alpha_mode = wgpu::CompositeAlphaMode::PreMultiplied;
+        }
         surface.configure(&device, &config);
         let srgb = config.format.remove_srgb_suffix() != config.format;
         let painter = Painter::new(&device, &queue, config.format, srgb);
-        Ok(Gpu { window, surface, device, queue, config, painter, buffer: None, srgb })
+        Ok(Gpu { window, surface, device, queue, config, painter, buffer: None, srgb, clear_through })
     }
 
     fn resize(&mut self, w: u32, h: u32) {
@@ -2371,7 +2378,9 @@ impl Gpu {
         let view = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let fix = |c: f32| if self.srgb { linear(c) } else { c };
-        let clear = wgpu::Color { r: fix(clear[0]) as f64, g: fix(clear[1]) as f64, b: fix(clear[2]) as f64, a: clear[3] as f64 };
+        // Premultiplied where the page shows through; opaque otherwise.
+        let a = if self.clear_through { clear[3] } else { 1.0 };
+        let clear = wgpu::Color { r: (fix(clear[0]) * a) as f64, g: (fix(clear[1]) * a) as f64, b: (fix(clear[2]) * a) as f64, a: a as f64 };
         let picture = (self.config.width, self.config.height);
         self.painter.encode(&self.device, &mut encoder, &view, picture, buffer, runs, runs3, verts.len() / STRIDE, verts3.len() / STRIDE3, clear, size, corners);
         let (pw, ph) = picture;
@@ -2676,7 +2685,7 @@ impl ApplicationHandler for App {
             }
         };
         #[cfg(not(target_arch = "wasm32"))]
-        match pollster::block_on(Gpu::new(window)) {
+        match pollster::block_on(Gpu::new(window, false)) {
             Ok(gpu) => {
                 gpu.window.request_redraw();
                 self.gpu = Some(gpu);
@@ -2706,9 +2715,10 @@ impl ApplicationHandler for App {
         #[cfg(target_arch = "wasm32")]
         {
             let pending = self.pending.clone();
+            let through = self.canvas.is_some();
             wasm_bindgen_futures::spawn_local(async move {
                 let redraw = window.clone();
-                *pending.borrow_mut() = Some(Gpu::new(window).await);
+                *pending.borrow_mut() = Some(Gpu::new(window, through).await);
                 redraw.request_redraw();
             });
         }
