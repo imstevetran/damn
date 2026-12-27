@@ -156,6 +156,10 @@ pub fn load_checked(file: &PathBuf, env: &str, target: &str) -> error::Result<(a
         filter_stubs_raw(program, env)
     };
     super::platform::select_platform(&mut program, Some(target))?;
+    // A server's own page: built now, its files written into the program.
+    if matches!(target, "js" | "native" | "dart") {
+        embed_pages(&mut program, file, env)?;
+    }
     desugar_destructuring(&mut program);
     desugar_implicit_self(&mut program);
     desugar_contracts(&mut program);
@@ -180,6 +184,101 @@ pub fn load_checked(file: &PathBuf, env: &str, target: &str) -> error::Result<(a
         type_checker = again;
     }
     Ok((program, type_checker))
+}
+
+/// `server.page("app.elyx", req)`: the page is built for the web now, and the
+/// call becomes `server._page({path: base64 of the file, ...}, req)`, so the
+/// program carries its page and serves it from memory, with no folder of
+/// files beside it (one .exe on a computer with no internet).
+fn embed_pages(program: &mut ast::Program, file: &Path, env: &str) -> error::Result<()> {
+    use ast::Expr;
+    let base = file.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+    let mut built: std::collections::HashMap<String, Vec<(String, String)>> = std::collections::HashMap::new();
+    let mut problem: Option<error::CompileError> = None;
+    let mut visit = |e: &mut Expr| {
+        let Expr::MethodCall { object, method, args } = e else { return };
+        if method != "page" || !matches!(&object.value, Expr::Identifier(m) if m == "server") || args.len() != 2 {
+            return;
+        }
+        let Expr::Literal(l) = &args[0].value else {
+            problem.get_or_insert(error::CompileError::new("`server.page` takes the page's file as written text: `server.page(\"app.elyx\", req)`, so it can be built into the program"));
+            return;
+        };
+        let ast::Literal::String(name) = &l.value else { return };
+        if !built.contains_key(name) {
+            match build_page(&base.join(name), env) {
+                Ok(files) => {
+                    built.insert(name.clone(), files);
+                }
+                Err(err) => {
+                    problem.get_or_insert(error::CompileError::new(&format!("the page `{}` given to server.page doesn't build: {}", name, err.message)));
+                    return;
+                }
+            }
+        }
+        let at = args[0].span.clone();
+        let files = built[name].iter().map(|(path, data)| (path.clone(), ast::Node::new(Expr::Literal(ast::Node::new(ast::Literal::String(data.clone()), at.clone())), at.clone()))).collect();
+        args[0] = ast::Node::new(Expr::Record(files), at);
+        *method = "_page".into();
+    };
+    for item in &mut program.items {
+        match &mut item.value {
+            ast::Item::Function(f) => ast::walk_block_exprs_mut(&mut f.body, &mut visit),
+            ast::Item::Class(c) => {
+                for m in &mut c.methods {
+                    ast::walk_block_exprs_mut(&mut m.body, &mut visit);
+                }
+            }
+            _ => {}
+        }
+    }
+    match problem {
+        Some(p) => Err(p),
+        None => Ok(()),
+    }
+}
+
+/// A page built for the web, as (its path in the site, base64 of the file).
+fn build_page(page: &Path, env: &str) -> error::Result<Vec<(String, String)>> {
+    let dir = std::env::temp_dir().join(format!("ely-page-{}-{}", std::process::id(), content_hash(page.to_string_lossy().as_bytes())));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(|e| error::CompileError::new(&format!("can't make a folder for the page: {}", e)))?;
+    let result = build_web(&page.to_path_buf(), &dir, env, false).and_then(|_| {
+        let mut files = Vec::new();
+        let mut stack = vec![dir.clone()];
+        while let Some(d) = stack.pop() {
+            for entry in std::fs::read_dir(&d).map_err(|e| error::CompileError::new(&e.to_string()))? {
+                let p = entry.map_err(|e| error::CompileError::new(&e.to_string()))?.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else {
+                    let rel = p.strip_prefix(&dir).unwrap_or(&p).to_string_lossy().replace('\\', "/");
+                    let bytes = std::fs::read(&p).map_err(|e| error::CompileError::new(&e.to_string()))?;
+                    files.push((rel, base64_of(&bytes)));
+                }
+            }
+        }
+        files.sort();
+        Ok(files)
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+fn base64_of(bytes: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len() * 4 / 3 + 4);
+    for chunk in bytes.chunks(3) {
+        let n = (chunk[0] as u32) << 16 | (*chunk.get(1).unwrap_or(&0) as u32) << 8 | *chunk.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(ABC[(n >> (18 - 6 * i) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
 }
 
 /// What a page of the website's playground runs.

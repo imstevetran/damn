@@ -88,7 +88,8 @@ fn the_javascript_runtime_has_what_the_page_promises() {
     let runtime: BTreeMap<String, Vec<String>> = serde_json::from_slice(&out.stdout).unwrap();
     let levels = levels();
     check(&runtime, "web", &levels, &[]);
-    check(&runtime, "node", &levels, &[]);
+    // server.page is built by the compiler into server._page.
+    check(&runtime, "node", &levels, &["server.page"]);
 }
 
 #[test]
@@ -106,5 +107,5 @@ fn the_dart_runtime_has_what_the_page_promises() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let runtime: BTreeMap<String, Vec<String>> = serde_json::from_slice(&out.stdout).unwrap();
     // The page names this limit on Flutter.
-    check(&runtime, "flutter", &levels(), &["string.match"]);
+    check(&runtime, "flutter", &levels(), &["string.match", "server.page"]);
 }

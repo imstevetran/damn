@@ -2402,6 +2402,17 @@ const __ely = (() => {
       try { return { status: 200, headers: { "content-type": serverTypes[String(path).split(".").pop().toLowerCase()] || "application/octet-stream" }, body: Array.from(nodeFs.readFileSync(String(path))) }; }
       catch (_) { return null; }
     },
+    // server.page's files, built into the program: the one a GET asks for,
+    // index.html for "/" and for a path with no file of its own (a screen's
+    // path), or nil (for the program's own routes).
+    _page(files, req) {
+      if (req == null || (req.method !== "GET" && req.method !== "HEAD")) return null;
+      const path = String(req.path || "/").replace(/^\/+/, "");
+      const own = (k) => Object.prototype.hasOwnProperty.call(files, k);
+      const key = path === "" ? "index.html" : own(path) ? path : path.split("/").pop().includes(".") ? null : "index.html";
+      if (key == null || !own(key)) return null;
+      return { status: 200, headers: { "content-type": serverTypes[key.split(".").pop().toLowerCase()] || "application/octet-stream" }, body: Array.from(Buffer.from(String(files[key]), "base64")) };
+    },
     route: serverRoute,
     send: (id, text) => wsSend(id, typeof text === "string" ? text : show(text)),
     broadcast: (text) => { let n = 0; for (const id of [...serverSockets.keys()]) if (wsSend(id, typeof text === "string" ? text : show(text))) n++; return n; },

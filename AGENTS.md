@@ -270,7 +270,7 @@ func main() {
 }
 ```
 
-In place of the handler, a route table: `server.listen(port, {"GET /users/:id": showUser, "POST /users": addUser})` gives each function the request with the path's parts as `req.params`, a `405` for a path only other methods take, and a `404` for no route.
+`server.page("app.elyx", req)` serves a page built into the server itself (its index.html for `/` and a screen's path, its files by path, nil for anything else), so one program carries its page and its API, with no internet. In place of the handler, a route table: `server.listen(port, {"GET /users/:id": showUser, "POST /users": addUser})` gives each function the request with the path's parts as `req.params`, a `405` for a path only other methods take, and a `404` for no route.
 
 A server listens only on this computer. To serve other machines (deployed,
 in a container), write `server.listen({"port": 8080, "host": "0.0.0.0"}, handle)`

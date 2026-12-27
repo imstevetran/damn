@@ -235,7 +235,7 @@ pub(crate) fn encode(b: &[u8], enc: &str) -> String {
     }
 }
 
-fn from_b64(v: &V) -> Option<Vec<u8>> {
+pub(crate) fn from_b64(v: &V) -> Option<Vec<u8>> {
     let t = show(v).replace('-', "+").replace('_', "/");
     let body = t.trim_end_matches('=');
     if t.len() - body.len() > 2 || !body.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/') {

@@ -865,6 +865,38 @@ pub fn call_module(name: &str, a: &[V]) -> Option<R> {
                 _ => V::Nil,
             })
         }
+        // server.page's files, built into the program: the one a GET asks for,
+        // index.html for "/" and for a path with no file of its own (a
+        // screen's path), or nil (for the program's own routes).
+        "_page" => {
+            let (files, req) = (a.first().cloned().unwrap_or(V::Nil), a.get(1).cloned().unwrap_or(V::Nil));
+            let method = text_of(&field(&req, "method"));
+            if method != "GET" && method != "HEAD" {
+                return Some(Ok(V::Nil));
+            }
+            let path = text_of(&field(&req, "path")).trim_start_matches('/').to_string();
+            let has = |k: &str| !matches!(field(&files, k), V::Nil);
+            let key = if path.is_empty() {
+                Some("index.html".to_string())
+            } else if has(&path) {
+                Some(path.clone())
+            } else if path.rsplit('/').next().unwrap_or("").contains('.') {
+                None
+            } else {
+                Some("index.html".to_string())
+            };
+            Ok(match key.filter(|k| has(k)) {
+                Some(k) => match crate::modules::from_b64(&field(&files, &k)) {
+                    Some(bytes) => rec(vec![
+                        ("status", V::Int(200)),
+                        ("headers", dyn_rec(vec![("content-type".into(), s(content_type(&k)))])),
+                        ("body", list(bytes.into_iter().map(|b| V::Int(b as i64)).collect())),
+                    ]),
+                    None => V::Nil,
+                },
+                None => V::Nil,
+            })
+        }
         "route" => Ok(match route(&a.first().map(text_of).unwrap_or_default(), &a.get(1).map(text_of).unwrap_or_default()) {
             Some(params) => dyn_rec(params.into_iter().map(|(k, v)| (k, s(&v))).collect()),
             None => V::Nil,

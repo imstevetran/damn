@@ -477,6 +477,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("server", "json", "(Any, Int=) -> Any"),
     ("server", "response", "(Int, Any, Any=) -> Any"),
     ("server", "file", "(String) -> Any"),
+    ("server", "page", "(String, Any) -> Any"),
+    ("server", "_page", "(Any, Any) -> Any"),
     ("server", "route", "(String, String) -> Any"),
     // http / transport: a failed request gives nil
     ("http", "request", "(String, String, Any=, Any=) -> String?"),

@@ -6289,5 +6289,21 @@ final Map<String, dynamic Function(List<dynamic>)> _server = {
       'body': f.readAsBytesSync().toList(),
     };
   },
+  // server.page's files, built into the program: the one a GET asks for,
+  // index.html for "/" and for a path with no file of its own (a screen's
+  // path), or nil (for the program's own routes).
+  '_page': (a) {
+    final files = a[0] as Map;
+    final req = a[1];
+    if (req is! Map || (req['method'] != 'GET' && req['method'] != 'HEAD')) return null;
+    final path = '${req['path'] ?? '/'}'.replaceFirst(RegExp(r'^/+'), '');
+    final key = path.isEmpty ? 'index.html' : files.containsKey(path) ? path : path.split('/').last.contains('.') ? null : 'index.html';
+    if (key == null || !files.containsKey(key)) return null;
+    return <String, dynamic>{
+      'status': 200,
+      'headers': <String, dynamic>{'content-type': _serverTypes[key.split('.').last.toLowerCase()] ?? 'application/octet-stream'},
+      'body': cv.base64Decode('${files[key]}').toList(),
+    };
+  },
   'route': (a) => _serverRoute('${a[0]}', '${a[1]}'),
 };

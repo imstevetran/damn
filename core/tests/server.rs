@@ -248,6 +248,51 @@ fn routes(target: &str) {
     }
 }
 
+/// A server that carries its page (server.page): "/" and a screen's path
+/// are its index.html, its script is served with its type, an unknown file
+/// is a 404, and the program's own routes still answer.
+fn page(target: &str) {
+    let (mut child, port) = start_example(target, "examples/server/page/server.ely");
+    let result = std::panic::catch_unwind(|| {
+        let (st, ty, html) = ask(port, "GET", "/", "");
+        assert_eq!((st, ty.as_str()), (200, "text/html; charset=utf-8"), "{}", html);
+        assert!(html.contains("<script"), "the page's index.html: {}", html);
+        assert_eq!(ask(port, "GET", "/notes/3", "").2, html, "a screen's path is the page too");
+        let script = html.split("src=\"").nth(1).and_then(|r| r.split('"').next()).unwrap_or("").trim_start_matches("./").to_string();
+        let (st, ty, js) = ask(port, "GET", &format!("/{}", script), "");
+        assert_eq!((st, ty.as_str()), (200, "text/javascript; charset=utf-8"), "{}", script);
+        assert!(js.len() > 1000, "the page's script");
+        assert_eq!(ask(port, "GET", "/nothing.png", "").0, 404);
+        assert_eq!(ask(port, "GET", "/api/notes", ""), (200, "application/json".into(), r#"{"notes":["Buy milk"]}"#.into()));
+        assert_eq!(ask(port, "POST", "/", "").0, 404, "only GET and HEAD are the page's");
+    });
+    stop(&mut child);
+    if let Err(e) = result {
+        std::panic::resume_unwind(e);
+    }
+}
+
+#[test]
+fn page_on_node() {
+    if have("node") {
+        page("js");
+    }
+}
+
+#[test]
+fn page_natively() {
+    if have("cargo") {
+        page("native");
+    }
+}
+
+#[test]
+fn page_on_dart() {
+    if have("dart") {
+        page("dart");
+    }
+}
+
 #[test]
 fn routes_on_node() {
     if have("node") {

@@ -81,6 +81,7 @@ spec "the service" {
   - a record or a list is sent as JSON;
   - `server.text(t, status)`, `server.html(h, status)`, `server.json(v, status)`, `server.response(status, body, headers)` and `server.file(path)` say exactly what to send. Any other record is sent as JSON, even one with a `"status"` of its own, such as `{"status": "ok"}`.
 - `server.route("/users/:id", path)` matches a path: `{id: "42"}`, or `nil`. A last `*` takes the rest of the path.
+- `server.page("app.elyx", req)` serves a page the program carries inside itself: the compiler builds `app.elyx` for the web and writes it into the server, so one file serves the page and the API, even on a computer with no internet. It gives `nil` for an address that isn't the page's (`examples/server/page/`).
 - Or give `server.listen` a route table: `server.listen(port, {"GET /users/:id": showUser, "POST /users": addUser})`. Each function gets the request with the path's parts as `req.params`; a path that only other methods take is a `405` with `Allow`, and an unknown path a `404` (`examples/server/routes.ely`).
 - An error the handler throws is a `500` with its message, and the server goes on.
 - The same rules hold natively, on Node and on Dart, and the test suite sends the same requests to all three.
