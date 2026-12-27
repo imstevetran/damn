@@ -344,6 +344,37 @@ component Notes {
 
 **Props that may be left out.** A prop with a default after `=`, or with an optional type, needn't be given: `component Chip(label: String, size: Int = 14, tone: String = "#1f3a5f", note: String?)` is used as `<Chip label="Plain" />` (size 14, the default tone, no note) or `<Chip label="Big" size={20} />`. A default is a value written out: a number, text, `true` or `false`, `nil`, or a list or record of those. A built-in view's prop given an optional (`pressed={on}` with `state on: Bool? = nil`) is left out while it's nil. Any view takes `onLayout={(size) -> { cardHeight = size.height }}`: its size after layout, `{width, height}` in points, each time it changes (the first layout too), so layout code can use measured sizes; see `examples/measured.elyx`. A component also takes the layout props it doesn't have itself, `top`, `left`, `right`, `bottom`, `grow`, `width`, `height` and their `min`/`max` limits, to place it: `<Chip label="Share" top={8} right={8} />` is pinned in its Stack, and `<Chip grow={1} />` takes a Row's room. See `examples/props.elyx`.
 
+**A component's own functions.** A `func` written in a component, before its `render`, sees its props and state, and a handler that calls it may change the state; an `async func` there may `await`, and the screen shows what it changes after each await (`tests/screens/component_funcs.elyx`). Write each before what calls it.
+
+```elysium
+async func fetchCount() -> Int {
+    41
+}
+
+component Loader {
+    state count = 0
+    state note = "ready"
+
+    func bump(by: Int) {
+        count = count + by
+    }
+
+    async func load() {
+        note = "loading"
+        count = await fetchCount()
+        note = "loaded"
+    }
+
+    render {
+        <Column>
+            <Text>"Count: " + count + " (" + note + ")"</Text>
+            <Button label="Add" onClick={bump(2)} />
+            <Button label="Load" onClick={load()} />
+        </Column>
+    }
+}
+```
+
 **Views inside a component.** A component that holds other views, like a card or a dialog, takes a prop `children: Views`. The views written between its tags become `children`, and `{children}` in its markup puts them in. Their handlers change the state of the component that wrote them, as if they were written there. With nothing between its tags, `children` is empty.
 
 ```elysium

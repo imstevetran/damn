@@ -1,0 +1,32 @@
+async func fetchCount() -> Int {
+    41
+}
+
+component App {
+    state count = 0
+    state note = "ready"
+
+    func bump(by: Int) {
+        count = count + by
+    }
+
+    func label() -> String {
+        "Count: " + count
+    }
+
+    async func load() {
+        note = "loading"
+        let n = await fetchCount()
+        count = n + 1
+        note = "loaded"
+    }
+
+    render {
+        <Column>
+            <Text>{label()}</Text>
+            <Text>{note}</Text>
+            <Button label="Add" onClick={bump(2)} />
+            <Button label="Load" onClick={load()} />
+        </Column>
+    }
+}

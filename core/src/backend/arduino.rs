@@ -944,7 +944,7 @@ impl Emitter {
                 };
                 format!("(truthy({}) ? ({}) : ({}))", c, a, z)
             }
-            Expr::Lambda { params, body } => self.lambda(params, &body.value)?,
+            Expr::Lambda { params, body, .. } => self.lambda(params, &body.value)?,
             Expr::Block(b) => self.inline_block(b)?,
             Expr::Array(items) => {
                 if items.iter().any(|x| matches!(x.value, Expr::Spread(_))) {

@@ -1362,11 +1362,12 @@ impl<'a> DartEmitter<'a> {
                 };
                 format!("({} ? {} : {})", c, t, f)
             }
-            Expr::Lambda { params, body } => {
+            Expr::Lambda { params, body, is_async } => {
                 let saved_async = self.in_async;
-                self.in_async = false;
+                self.in_async = *is_async;
                 self.push_scope();
                 let plist = self.param_decls(params);
+                let tail = if *is_async { " async" } else { "" };
                 let text = match &body.value {
                     Expr::Block(b) => {
                         let saved = std::mem::take(&mut self.out);
@@ -1375,11 +1376,11 @@ impl<'a> DartEmitter<'a> {
                         self.emit_block_stmts(b, true);
                         let inner = std::mem::replace(&mut self.out, saved);
                         self.indent = saved_indent;
-                        format!("(({}) {{\n{}}})", plist, inner)
+                        format!("(({}){} {{\n{}}})", plist, tail, inner)
                     }
                     other => {
                         let v = self.expr(other);
-                        format!("(({}) => {})", plist, v)
+                        format!("(({}){} => {})", plist, tail, v)
                     }
                 };
                 self.pop_scope();
@@ -1735,7 +1736,7 @@ impl<'a> DartEmitter<'a> {
                     let n = a.name.clone().unwrap_or_else(|| props.get(i).cloned().unwrap_or_default());
                     let value = match &a.value {
                         // A callback that changes something runs in `setState`, so this view redraws.
-                        Expr::Lambda { params, body } if format!("{:?}", body).contains("Assign(") => {
+                        Expr::Lambda { params, body, .. } if format!("{:?}", body).contains("Assign(") => {
                             let label = format!("{}: {}", self.component, n);
                             self.callback(&label, params, &body.value)
                         }

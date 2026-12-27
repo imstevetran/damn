@@ -876,7 +876,7 @@ impl<'a> JsEmitter<'a> {
                 .map(|(i, a)| {
                     let n = a.name.clone().unwrap_or_else(|| props.get(i).cloned().unwrap_or_default());
                     let value = match &a.value {
-                        Expr::Lambda { params, body } if format!("{:?}", body).contains("Assign(") => {
+                        Expr::Lambda { params, body, .. } if format!("{:?}", body).contains("Assign(") => {
                             let label = format!("{}: {}", self.component, n);
                             self.callback(&label, params, &body.value)
                         }
@@ -1591,10 +1591,11 @@ impl<'a> JsEmitter<'a> {
                 };
                 format!("({} ? {} : {})", c, t, f)
             }
-            Expr::Lambda { params, body } => {
+            Expr::Lambda { params, body, is_async } => {
                 let plist = self.param_list(params);
                 let saved_async = self.in_async;
-                self.in_async = false;
+                self.in_async = *is_async;
+                let lead = if *is_async { "async " } else { "" };
                 self.push_scope();
                 for p in params {
                     self.declare(&p.name);
@@ -1607,15 +1608,15 @@ impl<'a> JsEmitter<'a> {
                         self.emit_block_stmts(b, true);
                         let inner = std::mem::replace(&mut self.out, saved);
                         self.indent = saved_indent;
-                        format!("(({}) => {{\n{}}})", plist, inner)
+                        format!("({}({}) => {{\n{}}})", lead, plist, inner)
                     }
                     other => {
                         let v = self.expr(other);
                         // An object literal as the body needs brackets, or it reads as a block.
                         if v.starts_with('{') {
-                            format!("(({}) => ({}))", plist, v)
+                            format!("({}({}) => ({}))", lead, plist, v)
                         } else {
-                            format!("(({}) => {})", plist, v)
+                            format!("({}({}) => {})", lead, plist, v)
                         }
                     }
                 };

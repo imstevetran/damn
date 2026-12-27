@@ -464,3 +464,13 @@ fn a_form_checks_its_fields() {
     let words = s.words();
     assert_eq!(words.iter().filter(|w| *w == "Fill this in.").count(), 5, "{:?}", words);
 }
+
+#[test]
+fn a_component_has_functions_of_its_own() {
+    let mut s = Screen::start("../tests/screens/component_funcs.elyx");
+    assert_eq!(s.words(), ["Count: 0", "ready"]);
+    s.event("Button", "Add", "onClick", "null");
+    assert_eq!(s.words(), ["Count: 2", "ready"]);
+    s.event("Button", "Load", "onClick", "null");
+    assert_eq!(s.words(), ["Count: 42", "loaded"]);
+}

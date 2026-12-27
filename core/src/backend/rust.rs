@@ -1470,7 +1470,7 @@ impl<'a> RustEmitter<'a> {
                 };
                 format!("(if {} {{ {} }} else {{ {} }})", c, t, f)
             }
-            Expr::Lambda { params, body } => self.lambda(params, &body.value),
+            Expr::Lambda { params, body, .. } => self.lambda(params, &body.value),
             Expr::Block(b) => {
                 let r = self.fresh("r");
                 let saved = std::mem::take(&mut self.out);

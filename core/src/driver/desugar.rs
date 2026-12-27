@@ -1137,7 +1137,7 @@ pub fn desugar_forms(program: &mut ast::Program) {
                         // (a function it calls when it's pressed) sends the form.
                         if is_true(&v.args[i].value) && !v.args.iter().any(|a| a.name.as_deref() == Some("onClick")) {
                             let body = ast::Expr::Block(send.body.clone());
-                            v.args.push(arg("onClick", ast::Expr::Lambda { params: Vec::new(), body: Box::new(ast::Node::new(body, at())) }));
+                            v.args.push(arg("onClick", ast::Expr::Lambda { params: Vec::new(), body: Box::new(ast::Node::new(body, at())), is_async: false }));
                         }
                         // One that takes a submit prop of its own keeps it, to
                         // give its Button (on the web, a real submit button:

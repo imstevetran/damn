@@ -62,7 +62,7 @@ fn this_field(name: &str) -> Expr {
 }
 
 fn lambda(param: &str, statements: Vec<Node<Stmt>>) -> Expr {
-    Expr::Lambda { params: vec![any_param(param)], body: b(Expr::Block(Block { statements })) }
+    Expr::Lambda { params: vec![any_param(param)], body: b(Expr::Block(Block { statements })), is_async: false }
 }
 
 fn call_screen(f: &str, args: Vec<Expr>) -> Expr {
@@ -195,7 +195,7 @@ fn children(cs: &[ViewChild], props: &std::collections::HashMap<String, Vec<Stri
                 "each",
                 vec![
                     iter.clone(),
-                    Expr::Lambda { params: vec![any_param(var)], body: b(children(body, props)) },
+                    Expr::Lambda { params: vec![any_param(var)], body: b(children(body, props)), is_async: false },
                 ],
             )),
         })

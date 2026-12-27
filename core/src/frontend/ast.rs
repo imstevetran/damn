@@ -539,6 +539,8 @@ pub enum Expr {
     Lambda {
         params: Vec<Param>,
         body: Box<Node<Expr>>,
+        /// An `async func` in a component: its body may `await`.
+        is_async: bool,
     },
     Block(Block),
     Array(Vec<Node<Expr>>),

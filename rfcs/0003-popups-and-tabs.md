@@ -1,7 +1,7 @@
 # RFC: popups that report back, and tabs that stay in step
 
 - Start date: 2026-12-27
-- Status: accepted; built for the web (popups, return addresses, state, `nav.reply`, `tabs`, the specs' simulations). Still to build: the cover option, phones' and computers' sign-in browsers, and functions (async ones too) inside a component.
+- Status: accepted; built for the web (popups, return addresses, state, `nav.reply`, `tabs`, the specs' simulations). Functions (async ones too) inside a component are built on every target. Still to build: the cover option, and phones' and computers' sign-in browsers.
 
 ## What it adds or changes
 

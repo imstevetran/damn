@@ -4308,7 +4308,7 @@ impl TypeChecker {
                 }
                 if self.try_unify(&else_ty, &then_ty).is_ok() { then_ty } else { Type::Unknown }
             }
-            Expr::Lambda { params, body } => {
+            Expr::Lambda { params, body, is_async } => {
                 // (Taken now: a lambda inside this one gets its own.)
                 let given = self.lambda_params.take().unwrap_or_default();
                 let mut param_types = Vec::new();
@@ -4326,12 +4326,20 @@ impl TypeChecker {
                 // it throws and doesn't catch itself goes in its type.
                 let prev_lambda = self.lambda_throws.replace(false);
                 let prev_try = std::mem::replace(&mut self.try_depth, 0);
+                // It runs later, as a handler does (a component's function that
+                // a button calls): it may change the component's state.
+                let prev_handler = std::mem::replace(&mut self.in_handler, true);
+                // Only a component's `async func` may `await` (a plain lambda
+                // runs at once on every target).
+                let prev_async = std::mem::replace(&mut self.in_async, *is_async);
                 self.push_scope();
                 for (p, t) in params.iter().zip(param_types.iter()) {
                     self.declare(&p.name, t.clone(), BindKind::Param);
                 }
                 let ret_ty = self.check_expr(&body.value);
                 self.pop_scope();
+                self.in_handler = prev_handler;
+                self.in_async = prev_async;
                 let throws = self.lambda_throws.unwrap_or(false);
                 self.lambda_throws = prev_lambda;
                 self.try_depth = prev_try;

@@ -1116,6 +1116,13 @@ impl Parser {
             if self.peek_state_decl() {
                 return Err(self.error("declare `state` at the top of the component"));
             }
+            // A function of the component (`func`, or `async func` that may
+            // `await`): made as it draws, so it sees its props and state, and
+            // a handler that calls it may change the state.
+            if self.peek_is(&Token::Func) || (self.peek_is(&Token::Async) && matches!(self.tok_at(1), Some(Token::Func))) {
+                stmts.push(self.parse_component_func()?);
+                continue;
+            }
             stmts.push(self.parse_stmt()?);
         }
         if view.is_some() || !stmts.is_empty() {
@@ -1175,6 +1182,20 @@ impl Parser {
             }),
             crate::error::SourceSpan::new(start, end - start),
         ))
+    }
+
+    /// A component's `func` or `async func`: a `let` of a function, in order
+    /// with the component's other statements (so it's written before what calls it).
+    fn parse_component_func(&mut self) -> Result<Node<Stmt>> {
+        let item = if self.peek_is(&Token::Async) { self.parse_async_func_def(false, false, None)? } else { self.parse_func_def(false, false, None)? };
+        let span = item.span.clone();
+        let Item::Function(f) = item.value else { return Err(self.error("expected a function")) };
+        if !f.type_params.is_empty() {
+            return Err(self.error("a component's function can't be generic: write it outside the component"));
+        }
+        let lambda = Expr::Lambda { params: f.params, body: Box::new(Node::new(Expr::Block(f.body), span.clone())), is_async: f.is_async };
+        let decl = Let { name: f.name, type_ann: None, value: Some(lambda), is_mutable: false, is_only: false, is_private: false, is_lazy: false, bc_reason: None };
+        Ok(Node::new(Stmt::Let(Box::new(Node::new(decl, span.clone()))), span))
     }
 
     fn parse_worker_def(&mut self) -> Result<Node<Item>> {
@@ -2631,6 +2652,7 @@ impl Parser {
                         default: None,
                     }],
                     body: Box::new(Node::new(body, crate::error::SourceSpan::new(0, 0))),
+                    is_async: false,
                 })
             } else {
                 Ok(Expr::Identifier(name))
@@ -2669,6 +2691,7 @@ impl Parser {
                     return Ok(Expr::Lambda {
                         params,
                         body: Box::new(Node::new(body, crate::error::SourceSpan::new(0, 0))),
+                        is_async: false,
                     });
                 }
             }
