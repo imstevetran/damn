@@ -3044,7 +3044,83 @@ const __ely = (() => {
       embeds.add(st);
       if (!start) start = performance.now();
       if (!embedLoop) { embedLoop = true; requestAnimationFrame(embedTick); }
+      gpuTry(st);
       return st;
+    }
+
+    // ---------- a <Game> view drawn with WebGPU ----------
+    // Where the build made the renderer (gpu/view.js, the game runtime as
+    // WebAssembly) and the browser has WebGPU, the first view's frames run
+    // on the renderer's canvas, laid over the view's own: its game.* calls go
+    // there. Until it runs, and if it can't, the 2D canvas draws.
+    let gpuView = null, gpuMod = null, gpuOn = false;
+    const gpuLocal = new Set(["_embed", "_draw", "inspect", "run", "sound", "tone", "snapshot", "ui", "uiLayout", "component", "theme"]);
+    const gpuCall = (name, args) => JSON.parse(gpuMod.ely_game(name, JSON.stringify(args.map((x) => (x === undefined ? null : x)))) ?? "null");
+    function gpuTry(st) {
+      if (gpuView || typeof globalThis.__elyGpu !== "string" || typeof navigator === "undefined" || !navigator.gpu || typeof document === "undefined") return;
+      gpuView = st;
+      const c = document.createElement("canvas");
+      c.style.cssText = "position:absolute;display:block;outline:none;touch-action:none;visibility:hidden";
+      // Over the view's canvas, in its parent: it scrolls and clips with it.
+      const place = () => {
+        const d = st.canvas, p = d.parentElement;
+        if (!p) return false;
+        if (c.parentElement !== p) {
+          if (c.parentElement) c.parentElement.$elyOvers = Math.max(0, (c.parentElement.$elyOvers || 1) - 1);
+          if (getComputedStyle(p).position === "static") p.style.position = "relative";
+          p.append(c);
+          p.$elyOvers = (p.$elyOvers || 0) + 1;
+        }
+        c.style.left = d.offsetLeft + "px"; c.style.top = d.offsetTop + "px";
+        c.style.width = d.offsetWidth + "px"; c.style.height = d.offsetHeight + "px";
+        c.style.borderRadius = getComputedStyle(d).borderRadius;
+        return true;
+      };
+      const back = (why) => {
+        if (why) console.warn("the <Game> view draws on a 2D canvas: " + why);
+        if (c.parentElement) c.parentElement.$elyOvers = Math.max(0, (c.parentElement.$elyOvers || 1) - 1);
+        c.remove();
+        st.gpu = false;
+        if (!embeds.has(st) && st.canvas.isConnected) { embeds.add(st); st.last = performance.now(); if (!embedLoop) { embedLoop = true; requestAnimationFrame(embedTick); } }
+      };
+      (async () => {
+        const m = await import(new URL(globalThis.__elyGpu, document.baseURI).href);
+        await m.default();
+        // The assets its 3D loads (models, pictures), as the game build does.
+        const names = await fetch(new URL("gpu/assets.json", document.baseURI)).then((r) => (r.ok ? r.json() : []), () => []);
+        for (const n of names) {
+          const r = await fetch(assetUrl("assets/" + n)).catch(() => null);
+          if (r && r.ok) m.ely_asset(n, new Uint8Array(await r.arrayBuffer()));
+        }
+        gpuMod = m;
+        if (!place()) return back("");
+        // Kept over the view each frame (a redraw may move or rebuild its parent).
+        const keep = () => {
+          if (!c.isConnected && !st.canvas.isConnected && st.gpu === false) return;
+          if (!st.canvas.isConnected) c.style.visibility = "hidden";
+          else if (place() && st.gpu) c.style.visibility = "";
+          requestAnimationFrame(keep);
+        };
+        requestAnimationFrame(keep);
+        const step = (dt) => {
+          if (!st.canvas.isConnected) { c.style.visibility = "hidden"; return; }
+          if (!st.gpu) {
+            // Running: the renderer draws from here on.
+            st.gpu = true;
+            c.style.visibility = "";
+            embeds.delete(st);
+          }
+          gpuOn = true;
+          try { st.frame(dt); } finally { gpuOn = false; }
+        };
+        if (!m.ely_view(c, step)) return back("");
+        const watch = () => {
+          const s = m.ely_view_state();
+          if (s.startsWith("failed") || s.startsWith("stopped")) return back(s.replace(/^\w+: /, ""));
+          if (c.isConnected) setTimeout(watch, 250);
+        };
+        watch();
+      })().catch((e) => back(String(e && e.message || e)));
     }
     function embedTick(now) {
       for (const st of [...embeds]) {
@@ -4548,6 +4624,12 @@ const __ely = (() => {
       if (queries.has(k)) continue;
       const f = api[k];
       api[k] = (...a) => { flush3(); return f(...a); };
+    }
+    // In a view's WebGPU frame, its game.* calls go to the renderer.
+    for (const k of Object.keys(api)) {
+      if (gpuLocal.has(k)) continue;
+      const f = api[k];
+      api[k] = (...a) => (gpuOn ? gpuCall(k, a) : f(...a));
     }
     return api;
   })();

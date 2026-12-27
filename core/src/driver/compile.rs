@@ -651,6 +651,63 @@ const WASM_BINDGEN: &str = "0.2.129";
 /// program and the native game runtime are built for wasm32 (the same
 /// drawing, input and sound as on this computer); wasm-bindgen writes the
 /// glue, and the page fetches the assets before the game starts.
+/// wasm-bindgen's tool, at the version the runtime is built with.
+fn wasm_bindgen_tool() -> Result<PathBuf, String> {
+    let tool = which("wasm-bindgen").ok_or_else(|| format!("WebGPU needs wasm-bindgen's tool: `cargo install wasm-bindgen-cli --version {WASM_BINDGEN}`"))?;
+    let version = Command::new(&tool).arg("--version").output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+    if !version.contains(WASM_BINDGEN) {
+        return Err(format!(
+            "WebGPU needs wasm-bindgen {WASM_BINDGEN}, and this computer has {}: `cargo install wasm-bindgen-cli --version {WASM_BINDGEN} --force`",
+            version.trim()
+        ));
+    }
+    Ok(tool)
+}
+
+/// A page's <Game> view renderer: the game runtime as WebAssembly with its
+/// WebGPU drawing (`ely_view`, `ely_game`), with the assets the view's 3D
+/// loads listed in `assets.json`. The same for every program, so it's built
+/// once (and again when the runtime changes).
+fn build_view_gpu(file: &Path, dir: &Path) -> Result<(), String> {
+    if which("cargo").is_none() {
+        return Err("WebGPU needs Rust (https://rustup.rs)".into());
+    }
+    let tool = wasm_bindgen_tool()?;
+    let name = "ely_view_webgpu";
+    let app = native_cache().join("apps").join(name);
+    let rt = native_cache().join("elysium-rt");
+    write_runtime(&rt).map_err(|e| e.message)?;
+    let manifest = format!(
+        "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\nelysium-rt = {{ path = \"../../elysium-rt\", features = [\"webgpu\"] }}\nwasm-bindgen = \"={WASM_BINDGEN}\"\n\n[profile.dev]\nopt-level = 1\n\n[profile.dev.package.\"*\"]\ndebug = false\nopt-level = 2\n\n[profile.release]\nopt-level = \"s\"\nlto = true\ncodegen-units = 1\ndebug = false\nstrip = true\n\n[workspace]\n"
+    );
+    // Only the runtime's exports: the page's own code stays JavaScript.
+    let code = "pub use elysium_rt;\n";
+    write_if_changed(&app.join("Cargo.toml"), &manifest).map_err(|e| e.message)?;
+    write_if_changed(&app.join("src/lib.rs"), code).map_err(|e| e.message)?;
+    let release = super::options::get().release;
+    cargo_build(&app, Some("wasm32-unknown-unknown"), release, &[]).map_err(|e| e.message)?;
+    let wasm = native_target()
+        .join("wasm32-unknown-unknown")
+        .join(if release { "release" } else { "debug" })
+        .join(format!("{name}.wasm"));
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let out = Command::new(&tool)
+        .args(["--target", "web", "--no-typescript", "--out-name", "view", "--out-dir"])
+        .arg(dir)
+        .arg(&wasm)
+        .output()
+        .map_err(|e| format!("couldn't run wasm-bindgen: {}", e))?;
+    if !out.status.success() {
+        return Err(format!("wasm-bindgen failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    let mut files = Vec::new();
+    if let Some(from) = assets_of(&file.to_path_buf()) {
+        list_files(&from, "", &mut files);
+    }
+    files.retain(|f| ![".mp4", ".webm", ".mov", ".m4v"].iter().any(|e| f.to_lowercase().ends_with(e)));
+    fs::write(dir.join("assets.json"), serde_json::to_string(&files).unwrap_or_else(|_| "[]".into())).map_err(|e| e.to_string())
+}
+
 pub fn build_webgpu(file: &PathBuf, dir: &Path, env: &str) -> error::Result<PathBuf> {
     use crate::backend::rust;
     let (program, type_checker) = load_checked(file, env, "native")?;
@@ -1893,6 +1950,15 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     if !assets.is_empty() {
         let pairs: Vec<String> = assets.iter().map(|(k, v)| format!("{}:\"{}\"", serde_json::to_string(k).unwrap_or_default(), v)).collect();
         code = format!("globalThis.__elyV={{{}}};\n{}", pairs.join(","), code);
+    }
+    // A <Game> view draws with WebGPU where the browser has it: the game
+    // runtime as WebAssembly, in gpu/ (the same for every program).
+    let _ = fs::remove_dir_all(dir.join("gpu"));
+    if code.contains("__ui.view(\"Game\"") && project.as_ref().map_or(true, |(_, m)| m.ui.browser.webgpu != Some(false)) {
+        match build_view_gpu(file, &dir.join("gpu")) {
+            Ok(()) => code = format!("globalThis.__elyGpu=\"gpu/view.js\";\n{}", code),
+            Err(why) => eprintln!("note: the <Game> view draws on a 2D canvas: {}", why),
+        }
     }
     let app_version = content_hash(code.as_bytes());
     write_file(&dir.join("app.js"), &code)?;

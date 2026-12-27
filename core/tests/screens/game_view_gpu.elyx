@@ -1,0 +1,23 @@
+// A <Game> view where WebGPU may or may not be there: it draws either way,
+// and game.gpu() says which (WebGPU on the renderer's canvas, laid over the
+// view's own; the 2D canvas without it).
+
+var drawn = "not yet"
+
+func frame(dt: Float) {
+    drawn = if game.gpu() { "WebGPU" } else { "2D canvas" }
+    game.clear("#1b2330")
+    game.camera(4.0, 3.0, 5.0, 0.0, 0.5, 0.0)
+    game.light(3.0, 6.0, 2.0)
+    game.plane(0.0, 0.0, 0.0, 8.0, 8.0, "#cfc6b4")
+    game.box(0.0, 0.5, 0.0, 1.0, 1.0, 1.0, "#3a86ff")
+}
+
+component App {
+    render {
+        <Row spacing={12}>
+            <Text>{"drawn with " + drawn}</Text>
+            <Game width={320} height={200} onFrame={(dt) -> { frame(dt) }} />
+        </Row>
+    }
+}

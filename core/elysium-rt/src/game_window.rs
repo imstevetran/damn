@@ -2120,6 +2120,9 @@ struct App {
     size: (f64, f64),
     frame: V,
     gpu: Option<Gpu>,
+    /// A page's <Game> view: the canvas it draws on (the page sizes it).
+    #[cfg(target_arch = "wasm32")]
+    canvas: Option<web_sys::HtmlCanvasElement>,
     /// In a browser the GPU answers later: it lands here, then in `gpu`.
     #[cfg(target_arch = "wasm32")]
     pending: std::rc::Rc<std::cell::RefCell<Option<Result<Gpu, String>>>>,
@@ -2152,6 +2155,8 @@ impl App {
             size,
             frame,
             gpu: None,
+            #[cfg(target_arch = "wasm32")]
+            canvas: None,
             #[cfg(target_arch = "wasm32")]
             pending: Default::default(),
             start: now,
@@ -2192,6 +2197,71 @@ pub fn run(title: String, w: f64, h: f64, frame: V) -> R {
     }
     event_loop.spawn_app(App::new(title, (w, h), frame));
     Ok(V::Nil)
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// A page's <Game> view: "", "starting", "running", "failed: why" or
+    /// "stopped: why" (the page draws it on a 2D canvas again).
+    static VIEW: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// A page's <Game> view drawn with WebGPU: the app runs on the page's canvas,
+/// and each frame calls the page's own frame function (JavaScript), whose
+/// game.* calls come back through `ely_game`. One view a page: the first.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn ely_view(canvas: web_sys::HtmlCanvasElement, frame: js_sys::Function) -> bool {
+    use winit::platform::web::EventLoopExtWebSys;
+    if VIEW.with(|v| !v.borrow().is_empty()) {
+        return false;
+    }
+    let Ok(event_loop) = EventLoop::new() else { return false };
+    event_loop.set_control_flow(ControlFlow::Poll);
+    VIEW.with(|v| *v.borrow_mut() = "starting".into());
+    STATE.with(|s| s.borrow_mut().fill = true);
+    let call = crate::value::fun(move |a: Vec<V>| {
+        let dt = match a.first() {
+            Some(V::Float(f)) => *f,
+            _ => 0.0,
+        };
+        frame
+            .call1(&wasm_bindgen::JsValue::NULL, &wasm_bindgen::JsValue::from_f64(dt))
+            .map(|_| V::Nil)
+            .map_err(|e| {
+                use wasm_bindgen::JsCast;
+                let why = e.as_string().or_else(|| e.dyn_ref::<js_sys::Error>().map(|x| String::from(x.message())));
+                Ctl::Panic(why.unwrap_or_else(|| "the frame failed".into()))
+            })
+    });
+    let (w, h) = (canvas.client_width().max(1) as f64, canvas.client_height().max(1) as f64);
+    let mut app = App::new(String::new(), (w, h), call);
+    app.canvas = Some(canvas);
+    event_loop.spawn_app(app);
+    true
+}
+
+/// Where the page's <Game> view is: see `VIEW`.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn ely_view_state() -> String {
+    VIEW.with(|v| v.borrow().clone())
+}
+
+/// One game.* call of the page's frame: its arguments and answer as JSON.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn ely_game(name: &str, args: &str) -> Result<String, wasm_bindgen::JsValue> {
+    let a = match crate::modules::json_parse(args) {
+        V::List(l) => l.borrow().clone(),
+        _ => Vec::new(),
+    };
+    match crate::game::call(name, &a) {
+        Some(Ok(v)) => Ok(crate::modules::json_stringify(&v)),
+        Some(Err(Ctl::Panic(m))) => Err(wasm_bindgen::JsValue::from_str(&m)),
+        Some(Err(_)) => Err(wasm_bindgen::JsValue::from_str(&format!("game.{} failed", name))),
+        None => Err(wasm_bindgen::JsValue::from_str(&format!("game has no `{}`", name))),
+    }
 }
 
 /// Pixels copied from a texture (rows padded to `row` bytes) as tight RGBA
@@ -2453,6 +2523,16 @@ impl App {
     fn fail(&mut self, event_loop: &ActiveEventLoop, e: Ctl) {
         #[cfg(target_arch = "wasm32")]
         {
+            // A page's view goes back to its 2D canvas instead.
+            if self.canvas.is_some() {
+                let why = match &e {
+                    Ctl::Panic(m) => m.clone(),
+                    _ => "the frame failed".to_string(),
+                };
+                VIEW.with(|v| *v.borrow_mut() = if self.gpu.is_some() { format!("stopped: {}", why) } else { format!("failed: {}", why) });
+                self.error = Some(Ctl::Panic("stopped".into()));
+                return;
+            }
             report(e);
             let _ = event_loop;
             // No more frames.
@@ -2470,7 +2550,12 @@ impl App {
     fn arrived(&mut self, event_loop: &ActiveEventLoop) {
         let answer = self.pending.borrow_mut().take();
         match answer {
-            Some(Ok(gpu)) => self.gpu = Some(gpu),
+            Some(Ok(gpu)) => {
+                self.gpu = Some(gpu);
+                if self.canvas.is_some() {
+                    VIEW.with(|v| *v.borrow_mut() = "running".into());
+                }
+            }
             Some(Err(e)) => self.fail(event_loop, Ctl::Panic(format!("can't draw with the GPU: {}", e))),
             None => {}
         }
@@ -2578,7 +2663,10 @@ impl ApplicationHandler for App {
         #[cfg(target_arch = "wasm32")]
         let attrs = {
             use winit::platform::web::WindowAttributesExtWebSys;
-            attrs.with_append(true).with_focusable(true)
+            match self.canvas.clone() {
+                Some(c) => attrs.with_canvas(Some(c)).with_focusable(true),
+                None => attrs.with_append(true).with_focusable(true),
+            }
         };
         let window = match event_loop.create_window(attrs) {
             Ok(w) => Arc::new(w),
@@ -2598,7 +2686,7 @@ impl ApplicationHandler for App {
         // The game fits the page: as large as it is, or smaller to fit the
         // window (same shape), as on the canvas target.
         #[cfg(target_arch = "wasm32")]
-        {
+        if self.canvas.is_none() {
             use winit::platform::web::WindowExtWebSys;
             let (w, h) = self.size;
             let fill = STATE.with(|s| s.borrow().fill);

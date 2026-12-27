@@ -135,6 +135,11 @@ pub struct BrowserTarget {
     /// it isn't the domain's root. Its screens' paths are under it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<String>,
+    /// A <Game> view draws with WebGPU where the browser has it (the 2D
+    /// canvas elsewhere). `false`: always the 2D canvas, and no renderer to
+    /// build or load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webgpu: Option<bool>,
 }
 
 impl Default for BrowserTarget {
@@ -145,6 +150,7 @@ impl Default for BrowserTarget {
             launch: None,
             paths: false,
             base: None,
+            webgpu: None,
         }
     }
 }

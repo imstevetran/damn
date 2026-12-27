@@ -797,7 +797,10 @@ const __ui = (() => {
       // A control takes the row's free width, unless it's given a width of its own.
       if (k.v.t === "el") k.dom.classList.toggle("ely-wide", WIDE.has(k.v.name) && typeof k.v.a.width !== "number");
     });
-    while (parent.childNodes.length > next.length) parent.lastChild.remove();
+    // What the runtime lays over a view (a <Game> view's WebGPU canvas)
+    // stays after the views, and isn't theirs to remove.
+    const over = parent.$elyOvers || 0;
+    while (parent.childNodes.length > next.length + over) parent.childNodes[next.length].remove();
     rec.kids = next;
   }
 
