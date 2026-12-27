@@ -33,6 +33,22 @@ pub struct Manifest {
     /// which the app's UI code calls through generated bindings.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub core: Vec<String>,
+    /// A program built for Windows: `"console": false` opens no console
+    /// window (a server or tray tool started by a double-click).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub windows: Option<WindowsConfig>,
+}
+
+/// How a program built for Windows starts.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct WindowsConfig {
+    /// false: no console window (what it prints goes nowhere).
+    #[serde(default = "yes")]
+    pub console: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// UI build targets.

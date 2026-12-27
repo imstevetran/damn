@@ -1094,12 +1094,20 @@ fn process(name: &str, a: &[V]) -> Option<R> {
     let done = |code: i64, out: String, err: String| Ok(rec(vec![("code", V::Int(code)), ("out", s(&out)), ("err", s(&err))]));
     use std::io::{Read, Write};
     use std::process::Stdio;
-    let mut child = match std::process::Command::new(&cmd)
+    let mut command = std::process::Command::new(&cmd);
+    command
         .args(&args)
         .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+        .stderr(Stdio::piped());
+    // On Windows a command run from a program with no console would open a
+    // console window of its own for a moment: CREATE_NO_WINDOW stops that.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    let mut child = match command.spawn()
     {
         Ok(c) => c,
         Err(e) => return Some(done(-1, String::new(), format!("couldn't run {}: {}", cmd, e))),

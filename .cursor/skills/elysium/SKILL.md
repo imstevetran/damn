@@ -267,7 +267,7 @@ func main() {
 
 A server listens only on this computer. To serve other machines (deployed,
 in a container), write `server.listen({"port": 8080, "host": "0.0.0.0"}, handle)`
-or set `HOST=0.0.0.0` where it runs.
+or set `HOST=0.0.0.0` where it runs. A program for Windows (`elysium build --target windows`) that shouldn't open a console window, such as a server started by a double-click, puts `"windows": {"console": false}` in elysium.json.
 
 A background service (`elysium new service my-job`): a function runs on a
 schedule while the program waits, here a server with a health page. The

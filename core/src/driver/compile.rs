@@ -281,6 +281,18 @@ fn base64_of(bytes: &[u8]) -> String {
     out
 }
 
+/// Whether a program built for Windows opens a console window: yes, unless
+/// its project's elysium.json says `"windows": {"console": false}`.
+fn windows_console(file: &Path) -> bool {
+    file.canonicalize()
+        .ok()
+        .and_then(|f| f.parent().map(|d| d.to_path_buf()))
+        .and_then(|d| crate::epm::manifest::find_project_root(&d))
+        .and_then(|root| crate::epm::manifest::load_manifest(&root).ok())
+        .and_then(|m| m.windows)
+        .map_or(true, |w| w.console)
+}
+
 /// What a page of the website's playground runs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Playground {
@@ -579,7 +591,12 @@ fn build_native_with(file: &PathBuf, output: Option<PathBuf>, env: &str, test: b
     use crate::backend::rust;
     let (program, type_checker) = load_checked(file, env, "native")?;
     let mode = if test { rust::RustMode::Test } else { rust::RustMode::Run };
-    let code = rust::emit_program(&program, Some(&type_checker), mode);
+    let mut code = rust::emit_program(&program, Some(&type_checker), mode);
+    // elysium.json `"windows": {"console": false}`: a Windows program with
+    // no console window (other systems have none to open).
+    if !test && !windows_console(file) {
+        code = format!("#![windows_subsystem = \"windows\"]\n{}", code);
+    }
 
     let name = format!("ely_{}{}", cache_name(file), if test { "_test" } else { "" });
     let app = native_cache().join("apps").join(&name);

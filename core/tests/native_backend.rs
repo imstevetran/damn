@@ -624,6 +624,37 @@ fn windows_programs_are_cross_built_and_need_only_windows() {
     assert!(dlls.iter().any(|d| d == "user32.dll"), "{:?}", dlls);
     // MinGW's own libraries aren't on a Windows PC: they're inside the program.
     assert!(!dlls.iter().any(|d| d.starts_with("libstdc++") || d.starts_with("libgcc") || d.starts_with("libwinpthread")), "{:?}", dlls);
+    assert!(String::from_utf8_lossy(&dump.stdout).contains("(Windows CUI)"), "a program opens its console by default");
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+/// elysium.json `"windows": {"console": false}`: the .exe is a Windows GUI
+/// program, which opens no console window when it's double-clicked.
+#[test]
+fn windows_programs_can_open_no_console() {
+    let has = |p: &str| std::process::Command::new(p).arg("--version").output().is_ok_and(|o| o.status.success());
+    if !has("x86_64-w64-mingw32-gcc") || !has("x86_64-w64-mingw32-objdump") {
+        return;
+    }
+    let installed = std::process::Command::new("rustup").args(["target", "list", "--installed"]).output();
+    if !installed.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("x86_64-pc-windows-gnu")) {
+        return;
+    }
+    let work = std::env::temp_dir().join(format!("ely-quiet-{}", std::process::id()));
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(work.join("elysium.json"), r#"{"name": "quiet", "version": "0.1.0", "windows": {"console": false}}"#).unwrap();
+    std::fs::write(work.join("app.ely"), "func main() {\n    let r = process.run(\"cmd\", [\"/c\", \"echo hi\"])\n    print(r.out)\n}\n").unwrap();
+    let exe = work.join("quiet.exe");
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
+        .args(["build", "--target", "windows"])
+        .arg(work.join("app.ely"))
+        .arg("-o")
+        .arg(&exe)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let dump = Command::new("x86_64-w64-mingw32-objdump").arg("-p").arg(&exe).output().unwrap();
+    assert!(String::from_utf8_lossy(&dump.stdout).contains("(Windows GUI)"), "no console window");
     let _ = std::fs::remove_dir_all(&work);
 }
 
