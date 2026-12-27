@@ -431,8 +431,8 @@ const __ui = (() => {
         if (!v.children.length) set(d, "textContent", v.values.map(text).join(""));
         d.classList.toggle("ely-link-views", v.children.length > 0);
         const to = typeof a.to === "string" ? a.to : "";
-        // "#plans": a section of this screen.
-        const href = external(to) ? to : __ely.nav._href(to);
+        // "#plans": a section of this screen. Its query's keys and values are encoded on.
+        const href = external(to) ? __ely.nav._external(to, a.query) : __ely.nav._href(to, a.query);
         if (d.getAttribute("href") !== href) d.setAttribute("href", href);
         if (external(to)) { d.target = "_blank"; d.rel = "noopener"; } else { d.removeAttribute("target"); d.removeAttribute("rel"); }
         s.fontSize = px(a.size) || "";

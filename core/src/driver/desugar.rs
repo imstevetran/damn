@@ -9,6 +9,7 @@ pub fn desugar_destructuring(program: &mut ast::Program) {
     // (Also: forms and labelled fields, and components given layout props,
     // placed in a Column; and a debug game's inspector.)
     inspect_game_values(program);
+    desugar_routers(program);
     desugar_forms(program);
     desugar_placed_components(program);
     for item in &mut program.items {
@@ -967,6 +968,113 @@ pub fn desugar_placed_components(program: &mut ast::Program) {
         if let ast::Item::Component(c) = &mut item.value {
             if let Some(v) = &mut c.view {
                 place_node(v, &props);
+            }
+        }
+    }
+}
+
+/// `<Router>` holding `<Route path="/house/:id">` views draws the first
+/// route whose path matches `nav.path()`, and a `<Route>` without a path
+/// when none does. Each route is `if nav.at(path)`, which also makes the
+/// path's parts `nav.params()`. A route ending in `/*` holds a Router whose
+/// paths go under its own (`/house/:id/*` then `/plans` is
+/// `/house/:id/plans`). Other views in a Router are drawn as they are.
+pub fn desugar_routers(program: &mut ast::Program) {
+    fn at() -> crate::error::SourceSpan {
+        crate::error::SourceSpan::new(0, 0)
+    }
+    fn under(prefix: &str, path: &str) -> String {
+        if prefix.is_empty() {
+            return path.to_string();
+        }
+        if path == "/" || path.is_empty() {
+            prefix.to_string()
+        } else {
+            format!("{}/{}", prefix.trim_end_matches('/'), path.trim_start_matches('/'))
+        }
+    }
+    fn path_of(v: &ast::ViewNode) -> Option<String> {
+        v.args.iter().find(|a| a.name.as_deref() == Some("path")).and_then(|a| match &a.value {
+            ast::Expr::Literal(l) => match &l.value {
+                ast::Literal::String(p) => Some(p.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+    }
+    fn at_call(pattern: &str) -> ast::Expr {
+        ast::Expr::MethodCall {
+            object: Box::new(ast::Node::new(ast::Expr::Identifier("nav".into()), at())),
+            method: "at".into(),
+            args: vec![ast::Node::new(ast::Expr::Literal(ast::Node::new(ast::Literal::String(pattern.into()), at())), at())],
+        }
+    }
+    fn children(list: &mut Vec<ast::ViewChild>, prefix: &str) {
+        for c in list.iter_mut() {
+            child(c, prefix);
+        }
+    }
+    fn child(c: &mut ast::ViewChild, prefix: &str) {
+        match c {
+            ast::ViewChild::View(v) => node(v, prefix),
+            ast::ViewChild::If { then, els, .. } => {
+                children(then, prefix);
+                children(els, prefix);
+            }
+            ast::ViewChild::For { body, .. } => children(body, prefix),
+            ast::ViewChild::Splice { .. } => {}
+        }
+    }
+    fn node(v: &mut ast::ViewNode, prefix: &str) {
+        if v.name != "Router" {
+            children(&mut v.children, prefix);
+            return;
+        }
+        // The routes, in order, become one if-chain where the first one was.
+        let mut routes: Vec<(Option<String>, Vec<ast::ViewChild>)> = Vec::new();
+        let mut kept: Vec<ast::ViewChild> = Vec::new();
+        let mut chain_at: Option<usize> = None;
+        for c in std::mem::take(&mut v.children) {
+            match c {
+                ast::ViewChild::View(r) if r.name == "Route" => {
+                    let path = path_of(&r).map(|p| under(prefix, &p));
+                    let mut body = r.children;
+                    // Inside `/house/:id/*`, a Router's paths are under `/house/:id`.
+                    let inner = path.as_deref().map(|p| p.strip_suffix("/*").unwrap_or(if p == "*" { "" } else { p }).to_string()).unwrap_or_else(|| prefix.to_string());
+                    children(&mut body, &inner);
+                    if chain_at.is_none() {
+                        chain_at = Some(kept.len());
+                    }
+                    routes.push((path, body));
+                }
+                mut other => {
+                    child(&mut other, prefix);
+                    kept.push(other);
+                }
+            }
+        }
+        // The one without a path is drawn when none matches (and its parts, `*`, are the whole path).
+        let fallback = routes.iter().position(|(p, _)| p.is_none()).map(|i| routes.remove(i).1);
+        let mut chain: Vec<ast::ViewChild> = match fallback {
+            Some(body) => vec![ast::ViewChild::If { cond: at_call(&under(prefix, "*")), then: body, els: Vec::new(), at: None }],
+            None => Vec::new(),
+        };
+        for (path, body) in routes.into_iter().rev() {
+            let pattern = path.unwrap_or_default();
+            chain = vec![ast::ViewChild::If { cond: at_call(&pattern), then: body, els: chain, at: None }];
+        }
+        if let Some(i) = chain_at {
+            for (k, c) in chain.into_iter().enumerate() {
+                kept.insert(i + k, c);
+            }
+        }
+        v.name = "Column".into();
+        v.children = kept;
+    }
+    for item in &mut program.items {
+        if let ast::Item::Component(c) = &mut item.value {
+            if let Some(v) = &mut c.view {
+                node(v, "");
             }
         }
     }

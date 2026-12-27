@@ -1,0 +1,150 @@
+/// Summary: Web addresses, encoded and decoded for you: `url.make("/search", {"q": "salt & pepper"})` builds one with its query, and `url.parse(text)` reads one into its parts, decoded. The same on every target.
+
+let hexDigits = "0123456789ABCDEF"
+
+// The characters a part keeps as they are (RFC 3986's unreserved ones).
+private func plain(b: Int) -> Bool {
+    (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 45 || b == 46 || b == 95 || b == 126
+}
+
+// What a whole address may hold as it is, besides the plain characters: the
+// characters that give it its shape (/ ? # : @ & = + $ , ; ! ' ( ) * [ ]) and %.
+private func shaping(b: Int) -> Bool {
+    b == 47 || b == 63 || b == 35 || b == 58 || b == 64 || b == 38 || b == 61 || b == 43 || b == 36 || b == 44 || b == 59 || b == 33 || b == 39 || b == 40 || b == 41 || b == 42 || b == 91 || b == 93
+}
+
+private func hexValue(b: Int) -> Int {
+    if b >= 48 && b <= 57 { b - 48 } else if b >= 65 && b <= 70 { b - 55 } else if b >= 97 && b <= 102 { b - 87 } else { -1 }
+}
+
+private func percent(b: Int) -> String {
+    "%" + hexDigits.charAt(b / 16) + hexDigits.charAt(b % 16)
+}
+
+/// Summary: One value encoded to go in an address: everything but letters, digits and `- . _ ~` as %XX of its UTF-8 bytes ("salt & pepper" is "salt%20%26%20pepper").
+func encode(text: String) -> String {
+    var out = ""
+    for b in string.toBytes(text) {
+        out = out + (if plain(b) { string.fromBytes([b]) ?? "" } else { percent(b) })
+    }
+    out
+}
+
+/// Summary: An address with what can't be in one encoded, and what's already encoded left as it is, so it's safe to do twice: "/houses/Oak Lane" is "/houses/Oak%20Lane".
+func safe(address: String) -> String {
+    let bytes = string.toBytes(address)
+    var out = ""
+    var i = 0
+    while i < bytes.length {
+        let b = bytes[i]
+        if b == 37 {
+            // A % that starts an escape stays; a lone one is encoded.
+            let escape = i + 2 < bytes.length && hexValue(bytes[i + 1]) >= 0 && hexValue(bytes[i + 2]) >= 0
+            out = out + (if escape { "%" } else { "%25" })
+        } else if plain(b) || shaping(b) {
+            out = out + (string.fromBytes([b]) ?? "")
+        } else {
+            out = out + percent(b)
+        }
+        i = i + 1
+    }
+    out
+}
+
+/// Summary: An encoded value decoded: %XX back to its bytes, read as UTF-8 ("salt%20%26%20pepper" is "salt & pepper"). A `+` stays a `+`; `url.decodeQuery` reads it as a space, as forms send it.
+func decode(text: String) -> String {
+    let bytes = string.toBytes(text)
+    var out: [Int] = []
+    var i = 0
+    while i < bytes.length {
+        let b = bytes[i]
+        if b == 37 && i + 2 < bytes.length && hexValue(bytes[i + 1]) >= 0 && hexValue(bytes[i + 2]) >= 0 {
+            out.push(hexValue(bytes[i + 1]) * 16 + hexValue(bytes[i + 2]))
+            i = i + 3
+        } else {
+            out.push(b)
+            i = i + 1
+        }
+    }
+    string.fromBytes(out) ?? text
+}
+
+/// Summary: A query's value decoded, with `+` as a space (as a browser sends a form).
+func decodeQuery(text: String) -> String {
+    decode(text.replaceAll("+", " "))
+}
+
+/// Summary: An address with a query from a record, each key and value encoded: `url.make("/search", {"q": "salt & pepper", "page": 2})` is "/search?q=salt%20%26%20pepper&page=2". A nil value is left out, and a query the address already has is kept.
+func make(address: String, query: Any) -> String {
+    let at = address.indexOf("#")
+    let base = if at < 0 { address } else { address.substring(0, at) }
+    let fragment = if at < 0 { "" } else { address.substring(at) }
+    var parts: [String] = []
+    for key in query {
+        let v: Any = query[key]
+        if v != nil {
+            parts.push(encode(key) + "=" + encode("" + v))
+        }
+    }
+    let joined = parts.join("&")
+    let sep = if joined == "" { "" } else if base.contains("?") { if base.endsWith("?") || base.endsWith("&") { "" } else { "&" } } else { "?" }
+    safe(base) + sep + joined + safe(fragment)
+}
+
+/// Summary: A query ("a=1&b=two+words", with or without its "?") as a record of decoded text: {a: "1", b: "two words"}. A key given twice keeps the last.
+func queryOf(text: String) -> Any {
+    var out = {}
+    let q = if text.startsWith("?") { text.substring(1) } else { text }
+    for part in q.split("&") {
+        if part != "" {
+            let eq = part.indexOf("=")
+            let key = decodeQuery(if eq < 0 { part } else { part.substring(0, eq) })
+            let value = decodeQuery(if eq < 0 { "" } else { part.substring(eq + 1) })
+            out[key] = value
+        }
+    }
+    out
+}
+
+/// Summary: An address in its parts, decoded: url.parse("https://example.com:8443/houses/Oak%20Lane?q=a+b#plans") is {scheme: "https", host: "example.com", port: 8443, path: "/houses/Oak Lane", query: {q: "a b"}, fragment: "plans"}. A part it doesn't have is "" (port: nil).
+func parse(address: String) -> Any {
+    var rest = address.trim()
+    var fragment = ""
+    let hash = rest.indexOf("#")
+    if hash >= 0 {
+        fragment = decode(rest.substring(hash + 1))
+        rest = rest.substring(0, hash)
+    }
+    var query = ""
+    let q = rest.indexOf("?")
+    if q >= 0 {
+        query = rest.substring(q + 1)
+        rest = rest.substring(0, q)
+    }
+    var scheme = ""
+    var host = ""
+    var port: Int? = nil
+    let colon = rest.indexOf(":")
+    let slash = rest.indexOf("/")
+    if colon > 0 && (slash < 0 || colon < slash) {
+        scheme = rest.substring(0, colon).toLower()
+        rest = rest.substring(colon + 1)
+    }
+    if rest.startsWith("//") {
+        rest = rest.substring(2)
+        let end = rest.indexOf("/")
+        var authority = if end < 0 { rest } else { rest.substring(0, end) }
+        rest = if end < 0 { "" } else { rest.substring(end) }
+        let user = authority.lastIndexOf("@")
+        if user >= 0 {
+            authority = authority.substring(user + 1)
+        }
+        let p = authority.lastIndexOf(":")
+        if p >= 0 && !authority.endsWith("]") {
+            port = authority.substring(p + 1).toInt()
+            authority = authority.substring(0, p)
+        }
+        host = authority.toLower()
+    }
+    {"scheme": scheme, "host": host, "port": port, "path": decode(rest), "query": queryOf(query), "fragment": fragment}
+}

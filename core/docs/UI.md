@@ -286,6 +286,36 @@ component App {
 }
 ```
 
+**A Router** does that choosing: `<Router>` holds `<Route path="/house/:id">` views and draws the first one whose path matches, with the path's parts in `nav.params()`; a `<Route>` without a path is drawn when none matches (a "not found" screen). A route whose path ends in `/*` holds a Router of its own, whose paths go under it, so `/plans` inside `/house/:id/*` is `/house/:id/plans` and `nav.params().id` is still there. Views in a Router that aren't routes are drawn as they are. `nav.at("/house/:id")` is the same test in code: whether the path matches, making its parts `nav.params()` when it does.
+
+```elysium
+component App {
+    render {
+        <Router>
+            <Route path="/">
+                <Link to="/house/Oak Lane/plans">"Oak Lane"</Link>
+            </Route>
+            <Route path="/house/:id/*">
+                <Text>{"House " + nav.params().id}</Text>
+                <Router>
+                    <Route path="/plans">
+                        <Text>"Its plans"</Text>
+                    </Route>
+                    <Route>
+                        <Text>"No such part"</Text>
+                    </Route>
+                </Router>
+            </Route>
+            <Route>
+                <Text>{"Nothing at " + nav.path()}</Text>
+            </Route>
+        </Router>
+    }
+}
+```
+
+**Addresses are encoded and decoded for you.** Whatever goes into an address (`nav.go`, `nav.replace`, `nav.leave`, a Link's `to`, `http.get`) has what can't be in one encoded, a space as `%20` and an accent as its UTF-8 bytes, and what's already encoded is left as it is, so encoding twice changes nothing. Whatever is read from one (`nav.path()`, `nav.query()`, `nav.match`, `nav.params()`, a server's `req.path`, `req.query` and `req.params`) is decoded, once: `<Link to="/house/Oak Lane">` makes the address `#/house/Oak%20Lane`, and `nav.params().id` is `"Oak Lane"`. A query is a record: `nav.go("/search", {"q": "salt & pepper", "page": 2})`, or `<Link to="/search" query={{"q": term}}>`, encodes each key and value (`&`, `=` and `#` too) and leaves out a nil one. The `url` module (no import) does the same for any address: `url.make("/search", {"q": "salt & pepper"})` is `"/search?q=salt%20%26%20pepper"`, `url.parse("https://example.com:8443/a%20b?q=x+y#top")` is `{scheme, host, port, path, query, fragment}` decoded (`path: "/a b"`, `query: {q: "x y"}`), `url.queryOf("a=1&b=two+words")` reads a query, and `url.encode(text)`, `url.decode(text)` and `url.safe(address)` are its pieces.
+
 On the web the path is in the page's address (`index.html#/house/3`), so a screen can be bookmarked, shared and reloaded, the browser's back and forward buttons move through the screens, and a new screen starts at the top of the page; a click that asks for a new tab opens one. Flutter and Android's back gesture goes back through the screens too, and leaves the app from the first. A `to` that is a web address (`"https://..."`, `"mailto:..."`) opens in the browser (a new tab on the web). A page starts titled with the project's name (`name` in elysium.json), and a `<Screen title={...}>` names the browser's tab as it shows, so each screen can name its own. A Screen also draws its title (a heading on the web, the app bar on phones) and pads its views by 16; a designed page that has its own heading writes `<Screen title="Pricing · Acme" showTitle={false} padding={0}>`: the title only names the tab (or the window, or the app in the app switcher), and the page draws from the screen's edge (`examples/titled.elyx`). A Link's text takes Text's type (`size`, `weight={500}`, `font`, `letterSpacing`) and is underlined unless `underline={false}`, and a Link holds views when given some: `<Link to="/"><Svg ... description="Home" /></Link>` (a logo that goes home) or `<Link to="/start"><Row padding="10 18" radius={999} background="primary">...</Row></Link>` (a pill), not underlined. Each is a real link, so on the web a middle click or Ctrl-click opens it in a new tab (`examples/links.elyx`). **A section of a screen**: any view takes `anchor="pricing"`, and `<Link to="/#pricing">` (or `nav.go("/#pricing")`) goes to the screen `/` and scrolls that view to the top once it has drawn; `"#pricing"` is a section of this screen. `nav.path()` stays `"/"`. On the web the address keeps the section (`index.html#/#pricing`), so a reload or a shared link lands on it; on phones it scrolls the screen's list, even to a row not drawn yet (`examples/sections.elyx`). From code, `nav.scrollTo("pricing")` scrolls there smoothly and `nav.jumpTo("pricing")` at once, leaving the address as it is, so a section can have a path of its own: the screen at `/pricing` draws the home screen and calls `nav.jumpTo("pricing")` in its `onAppear`. A section asked for before its view is drawn (an address opened behind a launch screen, or a view that comes later) waits for it, until the screen changes; a page that opens at a section is there at once, and a click glides. `nav.section()` is the section in the address (`"pricing"` for `/#pricing`, or nil), for a list of sections that marks the current one, and `nav.replace("/#pricing")` keeps the section, so an old address can lead to the new one without a step in the history (`examples/section_paths.elyx`). **Real paths**: `"ui": {"browser": {"paths": true}}` in elysium.json puts the path in the address itself (`example.com/house/3`, through the history API) and a section in its hash (`example.com/#pricing`), so search engines, link previews and a server's logs see each screen's own address, and Links get those hrefs. Its host must serve index.html for any path: the build writes `404.html` (GitHub Pages) and `_redirects` (Netlify, Cloudflare Pages); elsewhere, send every path without a file to index.html. `elysium dev` does that by itself. A site served from a folder rather than its domain's root says so with `"base": "/docs/"` beside `paths` (or `elysium build --base /docs/`): its screens' paths are under it (`example.com/docs/house/3` is `"/house/3"`). `elysium build --target web --paths` or `--hash` chooses for one build whatever elysium.json says, so one project can build both. A view keyed by the path, `<Column key={nav.path()} onAppear={...}>`, starts over on each address, Back and Forward too, even when the screen it's on stays the same. See `examples/screens.elyx`.
 
 A browser slows a background tab's timers but doesn't stop them, as it stops animation frames, so time a splash with a timer, not a `<Game>`'s frames. A web page shows its app's first draw before its code has loaded: the build runs the app once (on Node) and writes that draw into `index.html`, so a splash is on the screen at once and stays exactly where it is when the app takes over (`examples/splash.elyx`). Where that first draw reads what differs between visitors (the window's size, saved storage) the page shows a launch screen instead, as it does on a screen's own address (`#/house/3`) or when Node isn't installed: the theme's background (its dark one in dark mode) with the app's name in its primary colour, or a picture: `"ui": {"browser": {"launch": "logo.png"}}` in elysium.json. It fades out once the app has drawn. `ELYSIUM_NO_PRERENDER=1` leaves the first draw out.

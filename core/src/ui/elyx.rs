@@ -318,10 +318,15 @@ pub fn to_view(node: &ElyxNode) -> Result<ViewNode> {
             }
             if tag == "Link" && !v.handlers.iter().any(|h| h.event == "onClick") {
                 if let Some(to) = v.args.iter().find(|a| a.name.as_deref() == Some("to")).map(|a| a.value.clone()) {
-                    let mut stmts = Parser::new("nav.go(0)").parse_all_statements()?;
+                    // With a query record, nav.go(to, query): its keys and values encoded on.
+                    let query = v.args.iter().find(|a| a.name.as_deref() == Some("query")).map(|a| a.value.clone());
+                    let mut stmts = Parser::new(if query.is_some() { "nav.go(0, 0)" } else { "nav.go(0)" }).parse_all_statements()?;
                     if let Some(Stmt::Expr(e)) = stmts.first_mut().map(|s| &mut s.value) {
                         if let Expr::MethodCall { args, .. } = &mut e.value {
                             args[0].value = to;
+                            if let Some(q) = query {
+                                args[1].value = q;
+                            }
                         }
                     }
                     v.handlers.push(ViewHandler { event: "onClick".into(), param: None, body: Block { statements: stmts } });

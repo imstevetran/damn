@@ -9,6 +9,8 @@ use std::rc::Rc;
 
 thread_local! {
     static STACK: RefCell<Vec<String>> = RefCell::new(vec!["/".to_string()]);
+    // The parts of the route drawn last (nav.at).
+    static PARAMS: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
     // The section to scroll to (its anchor, and whether smoothly): kept until
     // a view with that anchor is drawn, or the screen changes.
     static SECTION: RefCell<Option<(String, bool)>> = const { RefCell::new(None) };
@@ -85,14 +87,87 @@ pub fn can_go_back() -> bool {
     STACK.with(|s| s.borrow().len() > 1)
 }
 
-/// The path shown now, without its query ("/done?id=7" is "/done").
+/// The path shown now, without its query and decoded ("/houses/Oak%20Lane?id=7" is "/houses/Oak Lane").
 pub fn path() -> String {
+    decode(&raw_path())
+}
+
+/// The path shown now, as the address holds it (encoded), without its query.
+fn raw_path() -> String {
     let p = full_path();
     match p.find('?') {
         Some(0) => "/".into(),
         Some(i) => p[..i].to_string(),
         None => p,
     }
+}
+
+/// %XX back to its bytes, read as UTF-8 (a `+` stays: it's a space only in a query).
+fn decode(t: &str) -> String {
+    let b = t.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Some(n) = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                out.push(n);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// An address with what can't be in one encoded (spaces, accents, quotes) and
+/// what's already encoded left alone, so it's safe to do twice (std/url.ely's url.safe).
+pub fn safe(a: &str) -> String {
+    let b = a.as_bytes();
+    let hex = |c: u8| c.is_ascii_hexdigit();
+    let mut out = String::with_capacity(b.len());
+    for (i, &c) in b.iter().enumerate() {
+        let keep = c.is_ascii_alphanumeric() || b"-._~/?#:@&=+$,;!'()*[]".contains(&c);
+        if c == b'%' {
+            out.push_str(if i + 2 < b.len() && hex(b[i + 1]) && hex(b[i + 2]) { "%" } else { "%25" });
+        } else if keep {
+            out.push(c as char);
+        } else {
+            out.push_str(&format!("%{:02X}", c));
+        }
+    }
+    out
+}
+
+/// One value encoded for a query: everything but letters, digits and `- . _ ~`.
+fn encode(t: &str) -> String {
+    t.bytes().map(|c| if c.is_ascii_alphanumeric() || b"-._~".contains(&c) { (c as char).to_string() } else { format!("%{:02X}", c) }).collect()
+}
+
+/// An address with a query record's keys and values encoded on (nil ones left out), then made safe.
+pub fn with_query(a: &str, q: Option<&V>) -> String {
+    let parts: Vec<String> = match q {
+        Some(V::Rec(r)) => r
+            .borrow()
+            .iter()
+            .filter(|(_, v)| !matches!(v, V::Nil))
+            .map(|(k, v)| format!("{}={}", encode(k), encode(&match v {
+                V::Str(t) => t.to_string(),
+                other => crate::value::show(other),
+            })))
+            .collect(),
+        _ => Vec::new(),
+    };
+    if parts.is_empty() {
+        return safe(a);
+    }
+    let (base, frag) = match a.find('#') {
+        Some(h) => (&a[..h], &a[h..]),
+        None => (a, ""),
+    };
+    let sep = if !base.contains('?') { "?" } else if base.ends_with('?') || base.ends_with('&') { "" } else { "&" };
+    safe(&format!("{}{}{}{}", base, sep, parts.join("&"), frag))
 }
 
 /// The path shown now, with its query.
@@ -131,7 +206,7 @@ fn query_of(q: &str) -> Vec<(String, String)> {
 }
 
 fn path_now() -> String {
-    path()
+    raw_path()
 }
 
 pub fn call(name: &str, a: &[V]) -> R {
@@ -145,11 +220,11 @@ pub fn call(name: &str, a: &[V]) -> R {
         }
         // Leave the app for another address (a payment page, a sign-in provider): the browser opens it.
         "leave" => {
-            open_url(&text(a.first()));
+            open_url(&with_query(&text(a.first()), a.get(1)));
             V::Nil
         }
         "go" => {
-            let to = text(a.first());
+            let to = with_query(&text(a.first()), a.get(1));
             if external(&to) {
                 open_url(&to);
                 return Ok(V::Nil);
@@ -179,7 +254,7 @@ pub fn call(name: &str, a: &[V]) -> R {
             V::Nil
         }
         "replace" => {
-            let (path, section) = split(&text(a.first()));
+            let (path, section) = split(&with_query(&text(a.first()), a.get(1)));
             let p = path.map(|p| tidy(&p)).unwrap_or_else(path_now);
             if section.is_some() || p != path_now() {
                 seek(section.clone(), true);
@@ -204,10 +279,20 @@ pub fn call(name: &str, a: &[V]) -> R {
             }
         })),
         "canGoBack" => V::Bool(STACK.with(|s| s.borrow().len() > 1)),
-        "match" => match crate::server::route(&text(a.first()), &path()) {
+        // On the path as the address holds it: route decodes each part once.
+        "match" => match crate::server::route(&text(a.first()), &raw_path()) {
             Some(params) => V::Rec(Rc::new(RefCell::new(params.into_iter().map(|(k, v)| (Rc::from(k.as_str()), s(&v))).collect()))),
             None => V::Nil,
         },
+        // Whether the path matches; if it does, its parts are nav.params() (a Router's routes).
+        "at" => match crate::server::route(&text(a.first()), &raw_path()) {
+            Some(params) => {
+                PARAMS.with(|p| *p.borrow_mut() = params);
+                V::Bool(true)
+            }
+            None => V::Bool(false),
+        },
+        "params" => V::Rec(Rc::new(RefCell::new(PARAMS.with(|p| p.borrow().iter().map(|(k, v)| (Rc::from(k.as_str()), s(v))).collect())))),
         other => return panic(format!("nav has no `{}`", other)),
     })
 }

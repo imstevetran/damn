@@ -19,6 +19,8 @@ pub enum ArgType {
     List,
     /// A view's size after layout: `{width, height}` in points (onLayout).
     Size,
+    /// A record (a Link's `query`: its keys and values, encoded into the address).
+    Record,
 }
 
 impl ArgType {
@@ -31,6 +33,7 @@ impl ArgType {
             ArgType::Shown => "a String, number or Bool",
             ArgType::List => "a list",
             ArgType::Size => "a size",
+            ArgType::Record => "a record",
         }
     }
     fn state_type(self) -> Type {
@@ -41,6 +44,7 @@ impl ArgType {
             ArgType::Shown => Type::String,
             ArgType::List => Type::Array(Box::new(Type::Unknown)),
             ArgType::Size => Type::Record([("width".to_string(), Type::Float), ("height".to_string(), Type::Float)].into_iter().collect()),
+            ArgType::Record => Type::Unknown,
         }
     }
 }
@@ -191,6 +195,7 @@ pub const VIEWS: &[ViewSpec] = &[
         positional: Some((ArgType::Shown, true)),
         named: &[
             ("to", ArgType::String, false),
+            ("query", ArgType::Record, false),
             ("size", ArgType::Num, false),
             ("bold", ArgType::Bool, false),
             ("weight", ArgType::Num, false),
@@ -368,6 +373,7 @@ impl TypeChecker {
             (Type::Float | Type::Int, ArgType::Float) => true,
             (Type::String | Type::Int | Type::Float | Type::Bool, ArgType::Shown) => true,
             (Type::Array(_), ArgType::List) => true,
+            (Type::Record(_), ArgType::Record) => true,
             _ => false,
         }
     }

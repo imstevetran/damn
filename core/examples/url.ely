@@ -1,0 +1,36 @@
+// Addresses, encoded and decoded for you: the url module, and nav given a
+// path with spaces, accents and a query record.
+
+func main() {
+    // The url module.
+    print(url.make("/search", {"q": "salt & pepper", "page": 2, "sort": nil}))
+    print(url.encode("café ✓"))
+    print(url.decode("caf%C3%A9%20%E2%9C%93"))
+    print(url.safe("/houses/Oak Lane"))
+    print(url.safe(url.safe("/houses/Oak Lane")))
+    let u = url.parse("https://Example.com:8443/houses/Oak%20Lane?q=a+b#plans")
+    print(u.scheme + " " + u.host + " " + u.port + " " + u.path + " " + u.query.q + " " + u.fragment)
+
+    // nav encodes what it's given and decodes what it reads, once.
+    nav.go("/houses/Oak Lane")
+    print(nav.path())
+    let house = nav.match("/houses/:name")
+    if house != nil {
+        print("name " + house.name)
+    }
+    nav.go("/houses/50%25 off")
+    print(nav.path())
+    let off = nav.match("/houses/:name")
+    if off != nil {
+        print("name " + off.name)
+    }
+    nav.go("/search", {"q": "salt & pepper", "page": 2})
+    print(nav.path() + " " + nav.query().q + " " + nav.query().page)
+
+    // nav.at: whether a route matches, and its parts as nav.params().
+    nav.go("/house/7/plans")
+    print(nav.at("/house/:id"))
+    print(nav.at("/house/:id/*"))
+    print(nav.params().id)
+    print(nav.at("/house/:id/plans") && nav.params().id == "7")
+}

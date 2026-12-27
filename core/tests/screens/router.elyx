@@ -1,0 +1,36 @@
+// A Router: the first Route whose path matches is drawn, its parts are
+// nav.params(), a Route ending in /* holds a Router of paths under it, a
+// Route without a path is drawn when none matches, and a Link with a query
+// and a path with a space are encoded for the address.
+
+component App {
+    render {
+        <Column spacing={8}>
+            <Text>"Top"</Text>
+            <Router>
+                <Route path="/">
+                    <Text>"Home"</Text>
+                    <Link to="/house/Oak Lane/plans">"Oak"</Link>
+                    <Link to="/search" query={{"q": "salt & pepper"}}>"Search"</Link>
+                </Route>
+                <Route path="/house/:id/*">
+                    <Text>"House " + nav.params().id</Text>
+                    <Router>
+                        <Route path="/plans">
+                            <Text>"Plans of " + nav.params().id</Text>
+                        </Route>
+                        <Route>
+                            <Text>"No such part"</Text>
+                        </Route>
+                    </Router>
+                </Route>
+                <Route path="/search">
+                    <Text>"Looking for " + (nav.query().q ?? "")</Text>
+                </Route>
+                <Route>
+                    <Text>"Not found " + nav.path()</Text>
+                </Route>
+            </Router>
+        </Column>
+    }
+}

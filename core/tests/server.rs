@@ -216,6 +216,59 @@ fn websockets_on_dart() {
     }
 }
 
+/// The headers of a reply, lowercased ("allow: GET, POST").
+fn head_of(port: u16, method: &str, path: &str) -> String {
+    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    write!(s, "{} {} HTTP/1.1\r\nhost: 127.0.0.1:{}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n", method, path, port).unwrap();
+    let mut text = String::new();
+    s.read_to_string(&mut text).unwrap();
+    text.split_once("\r\n\r\n").map(|(h, _)| h).unwrap_or(&text).to_ascii_lowercase()
+}
+
+/// A route table: each method and path its own function, the path's parts
+/// decoded once, a 405 with Allow for a path only other methods take, and a
+/// 404 for none.
+fn routes(target: &str) {
+    let (mut child, port) = start_example(target, "examples/server/routes.ely");
+    let result = std::panic::catch_unwind(|| {
+        assert_eq!(ask(port, "GET", "/notes", ""), (200, "application/json".into(), r#"{"notes":["Buy milk"]}"#.into()));
+        assert_eq!(ask(port, "POST", "/notes", "Call Ann"), (201, "application/json".into(), r#"{"added":"Call Ann"}"#.into()));
+        assert_eq!(ask(port, "GET", "/notes/1", "").2, r#"{"note":"Call Ann"}"#);
+        assert_eq!(ask(port, "GET", "/notes/9", "").0, 404);
+        assert_eq!(ask(port, "GET", "/hello/Le%20Na", "").2, "Hello, Le Na!");
+        assert_eq!(ask(port, "POST", "/hello/50%2525", "").2, "Hello, 50%25!");
+        assert_eq!(ask(port, "DELETE", "/notes", "").0, 405);
+        assert!(head_of(port, "DELETE", "/notes").contains("allow: get, post"), "{}", head_of(port, "DELETE", "/notes"));
+        assert_eq!(ask(port, "GET", "/nowhere", "").0, 404);
+    });
+    stop(&mut child);
+    if let Err(e) = result {
+        std::panic::resume_unwind(e);
+    }
+}
+
+#[test]
+fn routes_on_node() {
+    if have("node") {
+        routes("js");
+    }
+}
+
+#[test]
+fn routes_natively() {
+    if have("cargo") {
+        routes("native");
+    }
+}
+
+#[test]
+fn routes_on_dart() {
+    if have("dart") {
+        routes("dart");
+    }
+}
+
 #[test]
 fn serves_on_node() {
     if !have("node") {

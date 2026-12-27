@@ -1476,6 +1476,9 @@ fn http_sync(method: &str, url: &str, body: Option<V>, headers: Option<V>) -> R 
 
 /// A request; `aside` lets other turns go on while it runs (in an `async func`).
 fn http_call(method: &str, url: &str, body: Option<V>, headers: Option<V>, aside: bool) -> R {
+    // What can't be in an address is encoded ("/houses/Oak Lane"); what's encoded stays.
+    let safe = crate::nav::safe(url);
+    let url = safe.as_str();
     if let Some(rest) = url.strip_prefix("__") {
         if let Some((dev, _)) = rest.split_once("__/") {
             return panic(format!("{} devices can't be reached from the native target yet", dev.to_uppercase()));

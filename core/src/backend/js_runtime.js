@@ -1577,6 +1577,8 @@ const __ely = (() => {
 
   // HTTP, made synchronous like the native target by running the request in a
   // child Node process. A failed request gives "" and a note on stderr.
+  // An address with what can't be in one encoded ("/houses/Oak Lane"), as url.safe does.
+  const httpSafe = (a) => String(a).replace(/%(?![0-9A-Fa-f]{2})|[^A-Za-z0-9\-._~\/?#:@&=+$,;!'()*\[\]%]/gu, (c) => encodeURIComponent(c));
   function httpSync(method, url, body, headers) {
     needNode("http");
     // Packages reach devices through addresses like `__ble__/scan`; the
@@ -1586,7 +1588,7 @@ const __ely = (() => {
     const cp = nodeRequire("child_process");
     const script = "const [m,u,b,h]=JSON.parse(process.argv[1]);fetch(u,{method:m,body:b??undefined,headers:h??undefined}).then(r=>r.text()).then(t=>process.stdout.write(t),e=>{process.stderr.write(String(e&&e.cause?e.cause.message||e.cause:e));process.exit(3)})";
     try {
-      return cp.execFileSync(process.execPath, ["-e", script, JSON.stringify([method, String(url), body == null ? null : String(body), headers || null])], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      return cp.execFileSync(process.execPath, ["-e", script, JSON.stringify([method, httpSafe(url), body == null ? null : String(body), headers || null])], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     } catch (e) {
       writeErr("http " + method + " " + url + " failed: " + String(e.stderr || e.message).trim() + "\n");
       return null;
@@ -1598,7 +1600,7 @@ const __ely = (() => {
     const [method, url, body, headers] = name === "request" ? [String(a[0]).toUpperCase(), a[1], a[2], a[3]]
       : name === "get" || name === "delete" ? [name.toUpperCase(), a[0], null, a[1]] : [name.toUpperCase(), a[0], a[1], a[2]];
     try {
-      const r = await fetch(String(url), { method, body: body == null ? undefined : String(body), headers: headers || undefined });
+      const r = await fetch(httpSafe(url), { method, body: body == null ? undefined : String(body), headers: headers || undefined });
       return await r.text();
     } catch (e) {
       writeErr("http " + method + " " + url + " failed: " + String(e && e.cause ? e.cause.message || e.cause : e) + "\n");
@@ -1917,10 +1919,32 @@ const __ely = (() => {
     }
     return out;
   };
+  // The parts of the route drawn last (nav.at).
+  let navParams = {};
   const navNoQuery = (p) => { const i = String(p).indexOf("?"); return i < 0 ? p : String(p).slice(0, i) || "/"; };
+  // An address with what can't be in one encoded (spaces, accents, quotes)
+  // and what's already encoded left alone, so it's safe to do twice; the same
+  // rule as std/url.ely's url.safe.
+  const urlSafe = (a) => String(a).replace(/%(?![0-9A-Fa-f]{2})|[^A-Za-z0-9\-._~\/?#:@&=+$,;!'()*\[\]%]/gu, (c) => encodeURIComponent(c));
+  // An address with a query record's keys and values encoded on (nil ones left out).
+  const urlWith = (a, q) => {
+    if (q == null) return String(a);
+    const parts = [];
+    for (const [k, v] of Object.entries(q)) if (v != null) parts.push(encodeURIComponent(k) + "=" + encodeURIComponent(typeof v === "string" ? v : show(v)));
+    if (!parts.length) return String(a);
+    let base = String(a), frag = "";
+    const h = base.indexOf("#");
+    if (h >= 0) { frag = base.slice(h); base = base.slice(0, h); }
+    const sep = !base.includes("?") ? "?" : base.endsWith("?") || base.endsWith("&") ? "" : "&";
+    return base + sep + parts.join("&") + frag;
+  };
+  // A path decoded once, for reading ("/houses/Oak%20Lane" is "/houses/Oak Lane").
+  const navDecode = (p) => { try { return decodeURIComponent(p); } catch { return p; } };
+  // The path as the address holds it (encoded), with its query.
+  const navRaw = () => (navPaths ? navTidy(navUnder(location.pathname || "/")) : navPage ? navTidy(navSplit(location.hash || "#/").path ?? "/") : navStack[navStack.length - 1]);
   const navQueryPart = (p) => { const i = String(p).indexOf("?"); return i < 0 ? "" : String(p).slice(i + 1); };
   const nav = {
-    path: () => navNoQuery(navPaths ? navTidy(navUnder(decodeURI(location.pathname || "/"))) : navPage ? navTidy(navSplit(decodeURI(location.hash || "#/")).path ?? "/") : navStack[navStack.length - 1]),
+    path: () => navDecode(navNoQuery(navRaw())),
     // The address's query ("?checkout_id=7") as a record of text; {} when it has none.
     query: () => {
       if (!navPage) return navQueryOf(navQueryPart(navStack[navStack.length - 1]));
@@ -1932,24 +1956,27 @@ const __ely = (() => {
     // Leave the app for another address, in this tab: a payment page or a
     // sign-in provider that sends the user back. Unlike nav.go with a web
     // address (a new tab), it works after an await, as no popup is opened.
-    leave: (url) => {
-      if (navPage) location.assign(String(url));
+    leave: (url, query) => {
+      if (navPage) location.assign(urlSafe(urlWith(url, query)));
       return null;
     },
     // A Link's href: the address that `to` goes to.
-    _href: (to) => {
-      const { path, section } = navSplit(to);
-      return navAddress(path == null ? nav.path() : navTidy(path), section);
+    // A web address, encoded, with a query record's keys and values on.
+    _external: (to, query) => urlSafe(urlWith(to, query)),
+    _href: (to, query) => {
+      const { path, section } = navSplit(urlSafe(urlWith(to, query)));
+      return navAddress(path == null ? navRaw() : navTidy(path), section);
     },
-    go: (p) => {
+    go: (p0, query) => {
+      const p = urlSafe(urlWith(p0, query));
       // A web address opens in the browser.
       if (/^[a-z][a-z0-9+.-]*:/i.test(String(p))) {
         if (navPage) window.open(String(p), "_blank", "noopener");
         return null;
       }
       const { path, section } = navSplit(p);
-      const to = path == null ? nav.path() : navTidy(path);
-      const here = to === nav.path();
+      const to = path == null ? navRaw() : navTidy(path);
+      const here = to === navRaw();
       if (here && !section) return null;
       if (navPage) {
         const address = navAddress(to, section);
@@ -1981,10 +2008,11 @@ const __ely = (() => {
     },
     _seeked: () => { navSeek = null; return null; },
     // In place of this address (Back skips it), with its section if it has one.
-    replace: (p) => {
+    replace: (p0, query) => {
+      const p = urlSafe(urlWith(p0, query));
       const { path, section } = navSplit(p);
-      const to = navTidy(path ?? nav.path());
-      if (to !== nav.path() && !section) navSeek = null;
+      const to = navTidy(path ?? navRaw());
+      if (to !== navRaw() && !section) navSeek = null;
       if (navPage) history.replaceState({ elyDepth: navDepth() }, "", navAddress(to, section));
       else navStack[navStack.length - 1] = to;
       navShown = section;
@@ -2006,7 +2034,15 @@ const __ely = (() => {
       return true;
     },
     canGoBack: () => (navPage ? navDepth() > 0 : navStack.length > 1),
-    match: (pattern) => serverRoute(String(pattern), nav.path()),
+    // On the path as the address holds it: each part is decoded once, by serverRoute.
+    match: (pattern) => serverRoute(String(pattern), navNoQuery(navRaw())),
+    // Whether the path matches; if it does, its parts are nav.params() (a Router's routes).
+    at: (pattern) => {
+      const m = serverRoute(String(pattern), navNoQuery(navRaw()));
+      if (m) navParams = m;
+      return m != null;
+    },
+    params: () => navParams,
   };
 
   // i2c: a sensor's bus. Real buses are the native target's (a Raspberry Pi)
@@ -2189,6 +2225,29 @@ const __ely = (() => {
     }
     return [200, { "content-type": "application/json" }, JSON.stringify(v)];
   }
+  // server.listen(port, {"GET /users/:id": f, "/health": g}): the first
+  // route whose path matches the request's (as sent, each part decoded once)
+  // and whose method is the request's (none: any) answers, given the request
+  // with its parts as `params`. A path only other methods take is a 405
+  // (with Allow); no path at all, a 404.
+  function serverTable(table) {
+    const routes = Object.entries(table).map(([key, f]) => {
+      const m = String(key).trim().match(/^([A-Za-z]+)\s+(\S.*)$/);
+      return { method: m ? m[1].toUpperCase() : null, pattern: m ? m[2] : String(key).trim(), f };
+    });
+    return (record, raw) => {
+      const allowed = [];
+      for (const r of routes) {
+        const params = serverRoute(r.pattern, raw);
+        if (!params) continue;
+        if (r.method && r.method !== record.method && !(r.method === "GET" && record.method === "HEAD")) { if (!allowed.includes(r.method)) allowed.push(r.method); continue; }
+        record.params = params;
+        return r.f(record);
+      }
+      if (allowed.length) return { status: 405, headers: { allow: allowed.join(", ") }, body: "Method not allowed" };
+      return null;
+    };
+  }
   function serverRoute(pattern, path) {
     const ps = String(pattern).replace(/^\/+|\/+$/g, "").split("/");
     const xs = String(path).split("?")[0].replace(/^\/+|\/+$/g, "").split("/");
@@ -2285,6 +2344,8 @@ const __ely = (() => {
           catch (e) { panic("can't read the certificate or key: " + e.message); }
         }
       }
+      // A record of routes in place of a handler (server.route's table).
+      const table = handler != null && typeof handler === "object" ? serverTable(handler) : null;
       const onRequest = (req, res) => {
         const chunks = [];
         req.on("data", (c) => chunks.push(c));
@@ -2315,7 +2376,7 @@ const __ely = (() => {
             res.end(req.method === "HEAD" ? undefined : body);
           };
           let got;
-          try { got = handler(record); } catch (e) { failed(e); return; }
+          try { got = table ? table(record, path) : handler(record); } catch (e) { failed(e); return; }
           // An `async func` handler gives a promise: other requests are
           // answered while it waits.
           if (got != null && typeof got.then === "function") got.then(send, failed);

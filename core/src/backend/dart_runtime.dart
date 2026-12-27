@@ -4221,7 +4221,7 @@ dynamic _httpSync(String method, dynamic url, dynamic body, dynamic headers) {
   if (io.Platform.isIOS || io.Platform.isAndroid) {
     panic("http calls that wait for the answer aren't available on phones yet (use the native target)");
   }
-  final args = ['-sS', '-X', method, '$url'];
+  final args = ['-sS', '-X', method, _urlSafe('$url')];
   if (headers is Map) {
     for (final e in headers.entries) {
       args.addAll(['-H', '${e.key}: ${e.value}']);
@@ -4251,7 +4251,7 @@ Future<dynamic> httpAsync(String name, List<dynamic> a) async {
           : (name.toUpperCase(), a[0], _arg(a, 1), _arg(a, 2));
   final client = io.HttpClient();
   try {
-    final req = await client.openUrl(method, Uri.parse('$url'));
+    final req = await client.openUrl(method, Uri.parse(_urlSafe('$url')));
     if (headers is Map) {
       for (final e in headers.entries) {
         req.headers.set('${e.key}', '${e.value}');
@@ -5085,6 +5085,36 @@ Future<void> _serverListen(dynamic port, Function handler, [Function? live]) asy
   }
 }
 
+// The path of the request being answered, as it was sent (encoded).
+String _serverRawPath = '/';
+
+// server.listen(port, {"GET /users/:id": f, "/health": g}): the first route
+// whose path matches the request's (each part decoded once) and whose method
+// is the request's (none: any) answers, given the request with its parts as
+// `params`. A path only other methods take is a 405 (with Allow); none, a 404.
+Function _serverTable(Map table) {
+  final routes = table.entries.map((e) {
+    final key = '${e.key}'.trim();
+    final m = RegExp(r'^([A-Za-z]+)\s+(\S.*)$').firstMatch(key);
+    return (m?.group(1)!.toUpperCase(), m == null ? key : m.group(2)!, e.value as Function);
+  }).toList();
+  return (dynamic record) {
+    final allowed = <String>[];
+    for (final (method, pattern, f) in routes) {
+      final params = _serverRoute(pattern, _serverRawPath);
+      if (params == null) continue;
+      if (method != null && method != record['method'] && !(method == 'GET' && record['method'] == 'HEAD')) {
+        if (!allowed.contains(method)) allowed.add(method);
+        continue;
+      }
+      record['params'] = params;
+      return f(record);
+    }
+    if (allowed.isNotEmpty) return <String, dynamic>{'status': 405, 'headers': <String, dynamic>{'allow': allowed.join(', ')}, 'body': 'Method not allowed'};
+    return null;
+  };
+}
+
 /// Answer one request with the handler's reply.
 Future<void> _serveOne(io.HttpRequest req, Function handler) async {
   final bytes = await req.fold<List<int>>(<int>[], (a, b) => a..addAll(b));
@@ -5108,6 +5138,7 @@ Future<void> _serveOne(io.HttpRequest req, Function handler) async {
   try {
     // An `async func` handler gives a Future: other requests are answered
     // while it waits.
+    _serverRawPath = req.uri.path;
     var got = handler(record);
     if (got is Future) got = await got;
     out = _serverToReply(got);
@@ -5545,8 +5576,58 @@ Map<String, dynamic> _navQueryOf(String q) {
   return out;
 }
 
+// An address with what can't be in one encoded (spaces, accents, quotes) and
+// what's already encoded left alone, so it's safe to do twice (url.safe).
+String _urlSafe(String a) {
+  final b = cv.utf8.encode(a);
+  const keep = "-._~/?#:@&=+\$,;!'()*[]";
+  bool hex(int c) => (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102);
+  final out = StringBuffer();
+  for (var i = 0; i < b.length; i++) {
+    final c = b[i];
+    final plain = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c < 128 && keep.contains(String.fromCharCode(c)));
+    if (c == 37) {
+      out.write(i + 2 < b.length && hex(b[i + 1]) && hex(b[i + 2]) ? '%' : '%25');
+    } else if (plain) {
+      out.writeCharCode(c);
+    } else {
+      out.write('%${c.toRadixString(16).toUpperCase().padLeft(2, '0')}');
+    }
+  }
+  return out.toString();
+}
+
+// An address with a query record's keys and values encoded on (nil ones left out), made safe.
+String _urlWith(dynamic a, dynamic q) {
+  final parts = <String>[];
+  if (q is Map) {
+    for (final e in q.entries) {
+      if (e.value != null) parts.add('${Uri.encodeComponent('${e.key}')}=${Uri.encodeComponent(e.value is String ? e.value : show(e.value))}');
+    }
+  }
+  var base = '$a';
+  if (parts.isEmpty) return _urlSafe(base);
+  var frag = '';
+  final h = base.indexOf('#');
+  if (h >= 0) {
+    frag = base.substring(h);
+    base = base.substring(0, h);
+  }
+  final sep = !base.contains('?') ? '?' : (base.endsWith('?') || base.endsWith('&')) ? '' : '&';
+  return _urlSafe('$base$sep${parts.join('&')}$frag');
+}
+
+// A path decoded once, for reading ("/houses/Oak%20Lane" is "/houses/Oak Lane").
+String _navDecode(String p) {
+  try {
+    return Uri.decodeComponent(p);
+  } catch (_) {
+    return p;
+  }
+}
+
 final Map<String, dynamic Function(List<dynamic>)> _nav = {
-  'path': (a) => _navNoQuery(navStack.last),
+  'path': (a) => _navDecode(_navNoQuery(navStack.last)),
   // The address's query as a record of text: a Flutter page's own
   // (Uri.base), then the one in the path given to nav.go ("/done?id=7").
   'query': (a) {
@@ -5561,7 +5642,7 @@ final Map<String, dynamic Function(List<dynamic>)> _nav = {
   // Leave the app for another address (a payment page, a sign-in provider):
   // the browser opens it.
   'leave': (a) {
-    openUrl('${a[0]}');
+    openUrl(_urlWith(a[0], _arg(a, 1)));
     return null;
   },
   'section': (a) => navShown,
@@ -5576,12 +5657,13 @@ final Map<String, dynamic Function(List<dynamic>)> _nav = {
     return null;
   },
   'go': (a) {
+    final address = _urlWith(a[0], _arg(a, 1));
     // A web address opens in the browser.
-    if (RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:').hasMatch('${a[0]}')) {
-      openUrl('${a[0]}');
+    if (RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:').hasMatch(address)) {
+      openUrl(address);
       return null;
     }
-    final (path, section) = _navSplit(a[0]);
+    final (path, section) = _navSplit(address);
     final to = path == null ? navStack.last : _navTidy(path);
     if (navStack.last == to && section == null) return null;
     if (navStack.last != to) {
@@ -5594,7 +5676,7 @@ final Map<String, dynamic Function(List<dynamic>)> _nav = {
     return null;
   },
   'replace': (a) {
-    final (path, section) = _navSplit(a[0]);
+    final (path, section) = _navSplit(_urlWith(a[0], _arg(a, 1)));
     final to = _navTidy(path ?? navStack.last);
     if (to != navStack.last && section == null) navSeek = null;
     navStack[navStack.length - 1] = to;
@@ -5613,7 +5695,17 @@ final Map<String, dynamic Function(List<dynamic>)> _nav = {
   },
   'canGoBack': (a) => navStack.length > 1,
   'match': (a) => _serverRoute('${a[0]}', _navNoQuery(navStack.last)),
+  // Whether the path matches; if it does, its parts are nav.params() (a Router's routes).
+  'at': (a) {
+    final m = _serverRoute('${a[0]}', _navNoQuery(navStack.last));
+    if (m != null) _navParams = m;
+    return m != null;
+  },
+  'params': (a) => _navParams,
 };
+
+// The parts of the route drawn last (nav.at).
+dynamic _navParams = <String, dynamic>{};
 
 final Map<String, dynamic Function(List<dynamic>)> _timer = {
   'after': (a) {
@@ -6155,7 +6247,7 @@ final Map<String, dynamic Function(List<dynamic>)> _server = {
   'listen': (a) {
     // A server keeps the program running: don't exit when main returns.
     exitWhenDone = false;
-    _serverListen(a[0], a[1] as Function, _arg(a, 2) as Function?);
+    _serverListen(a[0], a[1] is Map ? _serverTable(a[1] as Map) : a[1] as Function, _arg(a, 2) as Function?);
     return null;
   },
   'send': (a) {

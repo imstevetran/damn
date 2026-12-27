@@ -29,6 +29,49 @@ fn field(v: &V, k: &str) -> V {
     }
 }
 
+/// The path of a request as it was sent (encoded), from its first line.
+fn sent_path(buf: &[u8]) -> String {
+    let line = buf.split(|&b| b == b'\n').next().unwrap_or(&[]);
+    let target = String::from_utf8_lossy(line).split(' ').nth(1).unwrap_or("/").to_string();
+    target.split('?').next().unwrap_or("/").to_string()
+}
+
+/// server.listen(port, {"GET /users/:id": f, "/health": g}): the first route
+/// whose path matches the request's (each part decoded once) and whose
+/// method is the request's (none: any) answers, given the request with its
+/// parts as `params`. A path only other methods take is a 405 (with Allow);
+/// none, a 404.
+fn by_table(table: &V, req: V, raw: &str) -> R {
+    let V::Rec(t) = table else { return Ok(V::Nil) };
+    let method = text_of(&field(&req, "method"));
+    let mut allowed: Vec<String> = Vec::new();
+    let routes: Vec<(Rc<str>, V)> = t.borrow().clone();
+    for (key, f) in routes {
+        let key = key.trim();
+        let (want, pattern) = match key.split_once(char::is_whitespace) {
+            Some((m, p)) if m.chars().all(|c| c.is_ascii_alphabetic()) => (Some(m.to_ascii_uppercase()), p.trim()),
+            _ => (None, key),
+        };
+        let Some(params) = route(pattern, raw) else { continue };
+        if let Some(w) = &want {
+            if *w != method && !(w == "GET" && method == "HEAD") {
+                if !allowed.contains(w) {
+                    allowed.push(w.clone());
+                }
+                continue;
+            }
+        }
+        if let V::Rec(r) = &req {
+            r.borrow_mut().push((Rc::from("params"), dyn_rec(params.into_iter().map(|(k, v)| (k, s(&v))).collect())));
+        }
+        return call(&f, vec![req]);
+    }
+    if !allowed.is_empty() {
+        return Ok(rec(vec![("status", V::Int(405)), ("headers", rec(vec![("allow", s(&allowed.join(", ")))])), ("body", s("Method not allowed"))]));
+    }
+    Ok(V::Nil)
+}
+
 fn dyn_rec(fields: Vec<(String, V)>) -> V {
     V::Rec(Rc::new(std::cell::RefCell::new(fields.into_iter().map(|(k, v)| (Rc::from(k.as_str()), v)).collect())))
 }
@@ -728,7 +771,10 @@ fn listen(a: &[V]) -> R {
                 }
             }
             match parse_request(&p.buf) {
-                Ok(Some((req, _))) => ready.push((pending.swap_remove(i), req)),
+                Ok(Some((req, _))) => {
+                    let raw = sent_path(&p.buf);
+                    ready.push((pending.swap_remove(i), req, raw))
+                }
                 Ok(None) if !gone && p.since.elapsed() < REQUEST_TIME => i += 1,
                 Ok(None) => {
                     pending.swap_remove(i);
@@ -741,7 +787,7 @@ fn listen(a: &[V]) -> R {
                 }
             }
         }
-        for (conn, req) in ready {
+        for (conn, req, raw) in ready {
             let mut stream = conn.stream;
             let method = text_of(&field(&req, "method"));
             let headers = field(&req, "headers");
@@ -770,7 +816,7 @@ fn listen(a: &[V]) -> R {
             // The handler runs as a turn: an `async func` handler that waits
             // (`wait`, `http`) steps aside, and the loop goes on serving.
             let h = handler.clone();
-            let (turn, done) = crate::fiber::Turn::start(move || call(&h, vec![req]));
+            let (turn, done) = crate::fiber::Turn::start(move || if matches!(h, V::Rec(_)) { by_table(&h, req, &raw) } else { call(&h, vec![req]) });
             match done {
                 Some(out) => answer(&mut stream, &method, out)?,
                 None => running.push((turn, stream, method)),
