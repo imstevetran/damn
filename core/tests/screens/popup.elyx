@@ -23,6 +23,15 @@ async func closedOne() {
     }
 }
 
+async func covered() {
+    // A provider that never sends the user back (an address that goes nowhere).
+    let r = await nav.popup("https://example.invalid/authorize", {}, {"cover": "Finish in the other window"})
+    match r {
+        case ok(address) => { result = "unexpected" }
+        case err(why) => { result = "covered " + why }
+    }
+}
+
 func listen() {
     tabs.onMessage((m) -> { heard = "heard " + m.hi })
 }
@@ -32,6 +41,7 @@ component App {
         <Column spacing={8} onAppear={listen()}>
             <Button label="Sign in" onClick={signIn()} />
             <Button label="Closed" onClick={closedOne()} />
+            <Button label="Covered" onClick={covered()} />
             <Button label="Tell" onClick={tabs.send({"hi": 1})} />
             <Button label="Simulate" onClick={tabs.simulate({"hi": 2})} />
             <Text>{result}</Text>

@@ -2013,6 +2013,46 @@ const __ely = (() => {
     }
     return { path: navDecode(path), query };
   };
+  // {"cover": true} (or the text to show): the app is covered while the
+  // popup is open, with Show it (the popup back in front) and Cancel.
+  const navCover = (text, win, cancel) => {
+    const el = document.createElement("div");
+    el.className = "ely-popup-cover";
+    el.setAttribute("role", "alertdialog");
+    el.setAttribute("aria-modal", "true");
+    el.style.cssText = "position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);font:inherit;";
+    const box = document.createElement("div");
+    box.style.cssText = "max-width:360px;margin:16px;padding:20px 24px;border-radius:var(--ely-radius,12px);background:var(--ely-background,#fff);color:var(--ely-text,#1c1b1f);box-shadow:0 8px 32px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:16px;";
+    const p = document.createElement("p");
+    p.style.margin = "0";
+    p.id = "ely-popup-cover-text";
+    p.textContent = typeof text === "string" && text ? text : "This goes on in the other window.";
+    el.setAttribute("aria-labelledby", p.id);
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:8px;justify-content:flex-end;";
+    const button = (label, filled, act) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.style.cssText = "font:inherit;padding:8px 16px;border-radius:999px;cursor:pointer;border:1px solid var(--ely-primary,#6750a4);" + (filled ? "background:var(--ely-primary,#6750a4);color:var(--ely-on-primary,#fff);" : "background:transparent;color:var(--ely-primary,#6750a4);");
+      b.addEventListener("click", act);
+      return b;
+    };
+    const cancelB = button("Cancel", false, cancel);
+    const show = button("Show it", true, () => { try { win.focus(); } catch (_) {} });
+    row.append(cancelB, show);
+    box.append(p, row);
+    el.append(box);
+    // The keyboard stays on its two buttons; Escape cancels.
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); cancel(); }
+      else if (e.key === "Tab") { e.preventDefault(); (document.activeElement === show ? cancelB : show).focus(); }
+    });
+    const before = document.activeElement;
+    document.body.append(el);
+    show.focus();
+    return () => { el.remove(); if (before && before.focus && before.isConnected) before.focus(); };
+  };
   const navPopup = (url, query, opts) => {
     if (navSimulated) {
       const s = navSimulated;
@@ -2037,10 +2077,11 @@ const __ely = (() => {
       return urlSafe(urlWith(String(u), q));
     };
     return new Promise((resolve) => {
-      let done = false;
+      let done = false, uncover = null;
       const finish = (r) => {
         if (done) return;
         done = true;
+        if (uncover) uncover();
         clearInterval(watch);
         clearTimeout(limit);
         window.removeEventListener("message", onReply);
@@ -2051,6 +2092,7 @@ const __ely = (() => {
         if (e.origin === location.origin && e.source === win && e.data && "$elyReply" in e.data) finish(ok(e.data.$elyReply));
       };
       window.addEventListener("message", onReply);
+      if (o.cover === true || (typeof o.cover === "string" && o.cover)) uncover = navCover(o.cover, win, () => finish(err("closed")));
       target().then((address) => { try { win.location.href = address; } catch (_) { finish(err("blocked")); } }, () => finish(err("closed")));
       const watch = setInterval(() => {
         if (win.closed) return finish(err("closed"));

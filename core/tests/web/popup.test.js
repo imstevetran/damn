@@ -12,6 +12,15 @@ export default async (t) => {
   t.click("Closed");
   await until(() => t.texts()[0].startsWith("simulated"), 2000);
   t.eq(t.texts()[0], "simulated closed", "a simulated popup the user closed");
+  t.click("Covered");
+  await until(() => document.querySelector(".ely-popup-cover"), 2000);
+  const cover = document.querySelector(".ely-popup-cover");
+  t.eq(cover && cover.getAttribute("role"), "alertdialog", "the app is covered while the popup is open");
+  t.eq(cover.textContent.startsWith("Finish in the other window"), true, "with the text given");
+  t.eq(document.activeElement.textContent, "Show it", "the keyboard's focus on it");
+  cover.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await until(() => t.texts()[0].startsWith("covered"), 2000);
+  t.eq([t.texts()[0], document.querySelector(".ely-popup-cover")], ["covered closed", null], "Escape cancels: the popup closes and the cover goes");
   t.click("Simulate");
   await wait(100);
   t.eq(t.texts()[1], "heard 2", "a message from another tab runs the handler and redraws");

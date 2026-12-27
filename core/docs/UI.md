@@ -712,6 +712,7 @@ async func signIn() {
 - The popup opens on the click itself, so the browser doesn't block it. `nav.popup(() -> url)` works the address out after the click (an `async` function), sending the open popup there when it's known.
 - It gives `ok({path, query})`, or `err("closed")`, `err("blocked")`, `err("timed out")` (after 10 minutes, or `{"timeout": seconds}`) or `err("state differs")`. A random `state` is added to the query unless the call gives one, and a return with another `state` is refused: the check OAuth asks for.
 - The size is a hint, 500 by 600 if left out, centred over the app.
+- `{"cover": true}` covers the app while the popup is open (a click on the app can hide the popup behind it): a dimmed layer in the theme's colours that says it goes on in the other window, or the text given (`{"cover": "Finish paying in the other window"}`), with **Show it** (the popup back in front) and **Cancel** (it closes, and `nav.popup` gives `err("closed")`). It takes the keyboard's focus, and Escape cancels.
 - A callback page that has to send more than its address calls `nav.reply(record)`, and the waiting popup gives `ok(record)`.
 - In specs, `nav.simulatePopup({"path": "/signed-in", "query": {"code": "x"}})` makes the next `nav.popup` give that, and `nav.simulatePopup(nil)` gives `err("closed")`.
 - Popups are a web page's for now. Elsewhere `nav.popup` gives an error, and `nav.leave` (the same flow in one tab) works on every target.
