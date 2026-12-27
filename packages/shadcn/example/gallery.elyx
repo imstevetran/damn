@@ -1,0 +1,46 @@
+// Every shadcn/ui component of the package, on one page: build it for the
+// web (`elysium build --target web gallery.elyx -o site/`) or Flutter
+// (`elysium build --target flutter gallery.elyx -o app/`).
+
+import "../src/shadcn.elyx"
+
+component Section(title: String, children: Views) {
+    render {
+        <Column spacing={12} align="start">
+            <Text size={18} weight={600} heading={2}>{title}</Text>
+            {children}
+        </Column>
+    }
+}
+
+component Gallery {
+    state clicks = 0
+
+    render {
+        <Column spacing={32} padding={24} align="stretch">
+            <Column spacing={4}>
+                <Text size={24} weight={700} heading={1}>"shadcn/ui for Elysium"</Text>
+                <Text size={14} color="mutedForeground">{"Clicked " + clicks + " times"}</Text>
+            </Column>
+            <Section title="Button">
+                <Row spacing={8} wrap={true} align="center">
+                    <UiButton label="Default" onClick={() -> { clicks = clicks + 1 }} />
+                    <UiButton label="Secondary" variant="secondary" onClick={() -> { clicks = clicks + 1 }} />
+                    <UiButton label="Outline" variant="outline" onClick={() -> { clicks = clicks + 1 }} />
+                    <UiButton label="Ghost" variant="ghost" onClick={() -> { clicks = clicks + 1 }} />
+                    <UiButton label="Destructive" variant="destructive" onClick={() -> { clicks = clicks + 1 }} />
+                    <UiButton label="Link" variant="link" onClick={() -> { clicks = clicks + 1 }} />
+                </Row>
+                <Row spacing={8} wrap={true} align="center">
+                    <UiButton label="Extra small" size="xs" onClick={() -> { clicks = clicks + 1 }} />
+                    <UiButton label="Small" size="sm" onClick={() -> { clicks = clicks + 1 }} />
+                    <UiButton label="Default" onClick={() -> { clicks = clicks + 1 }} />
+                    <UiButton label="Large" size="lg" onClick={() -> { clicks = clicks + 1 }} />
+                    <UiButton icon={iconPlus} size="icon" variant="outline" description="Add" onClick={() -> { clicks = clicks + 1 }} />
+                    <UiButton label="New item" icon={iconPlus} onClick={() -> { clicks = clicks + 1 }} />
+                    <UiButton label="Disabled" disabled={true} onClick={() -> { clicks = clicks + 1 }} />
+                </Row>
+            </Section>
+        </Column>
+    }
+}

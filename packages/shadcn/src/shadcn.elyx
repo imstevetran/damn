@@ -1,0 +1,9 @@
+// shadcn/ui for Elysium: import this file (`import "#/shadcn"`) to get the
+// theme and every component. Each component is named after shadcn's with
+// `Ui` in front (UiButton, UiCard, UiDialog...), so it never hides one of
+// Elysium's own views (Button, Card, Sheet...).
+
+import "./theme.elyx"
+import "./icons.ely"
+import "./logic.ely"
+import "./button.elyx"

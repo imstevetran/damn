@@ -1,0 +1,215 @@
+import "./icons.ely"
+
+// What shadcn/ui's components decide, apart from how they're drawn: the
+// colours and sizes of each variant (its cva tables), and the state changes
+// of accordions, toasts, selects and dialogs. Kept in plain functions so the
+// specs below check them on every target.
+
+/// Summary: A Button variant's colours as theme roles: {fill, text, hover, line, shadow}.
+func buttonLook(variant: String) -> Any {
+    if variant == "destructive" {
+        return {"fill": "destructiveFill", "text": "#ffffff", "hover": "destructive/90", "line": "", "shadow": "none"}
+    }
+    if variant == "outline" {
+        return {"fill": "outlineFill", "text": "text", "hover": "outlineHover", "line": "1 outlineBorder", "shadow": "0 1 2 #0000000d"}
+    }
+    if variant == "secondary" {
+        return {"fill": "secondary", "text": "onSecondary", "hover": "secondary/80", "line": "", "shadow": "none"}
+    }
+    if variant == "ghost" {
+        return {"fill": "#ffffff00", "text": "text", "hover": "ghostHover", "line": "", "shadow": "none"}
+    }
+    if variant == "link" {
+        return {"fill": "#ffffff00", "text": "primary", "hover": "#ffffff00", "line": "", "shadow": "none"}
+    }
+    {"fill": "primary", "text": "onPrimary", "hover": "primary/90", "line": "", "shadow": "none"}
+}
+
+/// Summary: A Button size's height in points: xs 24, sm 32, default 36, lg 40 (the icon sizes too).
+func buttonHeight(size: String) -> Int {
+    if size == "xs" || size == "icon-xs" { 24 }
+    else if size == "sm" || size == "icon-sm" { 32 }
+    else if size == "lg" || size == "icon-lg" { 40 }
+    else { 36 }
+}
+
+/// Summary: A Button size's padding at its sides: less beside an icon (has-[>svg]), and the icon centred in the square icon sizes.
+func buttonPadding(size: String, hasIcon: Bool) -> String {
+    if size.startsWith("icon") { return "0 " + (buttonHeight(size) - buttonIconSize(size)) / 2 }
+    if size == "xs" { return if hasIcon { "0 6" } else { "0 8" } }
+    if size == "sm" { return if hasIcon { "0 10" } else { "0 12" } }
+    if size == "lg" { return if hasIcon { "0 16" } else { "0 24" } }
+    if hasIcon { "0 12" } else { "0 16" }
+}
+
+/// Summary: A Button size's type size: 12 for xs, else 14.
+func buttonTextSize(size: String) -> Int {
+    if size == "xs" || size == "icon-xs" { 12 } else { 14 }
+}
+
+/// Summary: The size of a Button's icon: 12 for the xs sizes, else 16.
+func buttonIconSize(size: String) -> Int {
+    if size == "xs" || size == "icon-xs" { 12 } else { 16 }
+}
+
+/// Summary: A Badge variant's colours as theme roles: {fill, text, line}.
+func badgeLook(variant: String) -> Any {
+    if variant == "secondary" { return {"fill": "secondary", "text": "onSecondary", "line": "1 #ffffff00"} }
+    if variant == "destructive" { return {"fill": "destructiveFill", "text": "#ffffff", "line": "1 #ffffff00"} }
+    if variant == "outline" { return {"fill": "#ffffff00", "text": "text", "line": "1 border"} }
+    if variant == "ghost" { return {"fill": "#ffffff00", "text": "text", "line": "1 #ffffff00"} }
+    if variant == "link" { return {"fill": "#ffffff00", "text": "primary", "line": "1 #ffffff00"} }
+    {"fill": "primary", "text": "onPrimary", "line": "1 #ffffff00"}
+}
+
+/// Summary: An Avatar size's width in points: sm 24, default 32, lg 40.
+func avatarSize(size: String) -> Int {
+    if size == "sm" { 24 } else if size == "lg" { 40 } else { 32 }
+}
+
+/// Summary: Up to two initials of a name, for an Avatar's fallback ("Ada Lovelace" is "AL").
+func initials(name: String) -> String {
+    let words = name.trim().split(" ").filter((w) -> w != "")
+    if words.length == 0 { return "" }
+    if words.length == 1 { return words[0].substring(0, 1).toUpper() }
+    words[0].substring(0, 1).toUpper() + words[words.length - 1].substring(0, 1).toUpper()
+}
+
+/// Summary: A progress value kept between 0 and 100.
+func clampPercent(value: Float) -> Float {
+    if value < 0.0 { 0.0 } else if value > 100.0 { 100.0 } else { value }
+}
+
+/// Summary: The open items of an Accordion after a click on one: it closes if open; else it opens (alone, unless several may be open).
+func accordionToggle(open: [String], item: String, multiple: Bool) -> [String] {
+    if open.contains(item) {
+        return open.filter((x) -> x != item)
+    }
+    if multiple { open + [item] } else { [item] }
+}
+
+/// Summary: The text a Select's trigger shows: the chosen option, or the placeholder when none is.
+func selectShown(value: String, placeholder: String) -> String {
+    if value == "" { placeholder } else { value }
+}
+
+/// Summary: The toasts with a new one at the end: {id, title, description, kind}, its id one past the highest.
+func toastPush(toasts: [Any], title: String, description: String, kind: String) -> [Any] {
+    var next = 1
+    for t in toasts {
+        let id: Int = t.id
+        if id >= next { next = id + 1 }
+    }
+    toasts + [{"id": next, "title": title, "description": description, "kind": kind}]
+}
+
+/// Summary: The toasts without the one with this id (dismissed, or its time up).
+func toastDrop(toasts: [Any], id: Int) -> [Any] {
+    toasts.filter((t) -> t.id != id)
+}
+
+/// Summary: The icon a toast of a kind shows ("success", "error", "info", "warning"), or "" for a plain one.
+func toastIcon(kind: String) -> String {
+    if kind == "success" { iconCircleCheck }
+    else if kind == "error" { iconCircleAlert }
+    else if kind == "info" { iconInfo }
+    else if kind == "warning" { iconTriangleAlert }
+    else { "" }
+}
+
+/// Summary: How far a centred panel of at most `most` points sits from each side of a screen `width` wide (16 at least).
+func centredInset(width: Float, most: Float) -> Float {
+    let side = (width - most) / 2.0
+    if side < 16.0 { 16.0 } else { side }
+}
+
+/// Summary: How far from the top a panel `height` tall sits to be centred on a screen (16 at least).
+func centredTop(screenHeight: Float, height: Float) -> Float {
+    let top = (screenHeight - height) / 2.0
+    if top < 16.0 { 16.0 } else { top }
+}
+
+/// Summary: A side Sheet's width: three quarters of the screen, at most 384 (sm:max-w-sm).
+func sheetWidth(screenWidth: Float) -> Float {
+    let w = screenWidth * 0.75
+    if w > 384.0 { 384.0 } else { w }
+}
+
+spec "buttons" {
+    it "takes each variant's colours" {
+        expect buttonLook("default").fill == "primary"
+        expect buttonLook("outline").line == "1 outlineBorder"
+        expect buttonLook("destructive").text == "#ffffff"
+        expect buttonLook("nonsense").fill == "primary"
+    }
+    it "is as tall as its size" {
+        expect buttonHeight("sm") == 32
+        expect buttonHeight("default") == 36
+        expect buttonHeight("lg") == 40
+        expect buttonHeight("icon-xs") == 24
+        expect buttonTextSize("xs") == 12
+        expect buttonPadding("default", false) == "0 16"
+        expect buttonPadding("sm", true) == "0 10"
+        expect buttonPadding("icon", false) == "0 10"
+        expect buttonPadding("icon-xs", false) == "0 6"
+    }
+}
+
+spec "avatars" {
+    it "shows up to two initials" {
+        expect initials("Ada Lovelace") == "AL"
+        expect initials("  grace  ") == "G"
+        expect initials("John Ronald Tolkien") == "JT"
+        expect initials("") == ""
+    }
+    it "is as big as its size" {
+        expect avatarSize("sm") == 24
+        expect avatarSize("lg") == 40
+    }
+}
+
+spec "accordions" {
+    it "opens one item at a time" {
+        expect accordionToggle(["a"], "b", false) == ["b"]
+        expect accordionToggle(["a"], "a", false) == []
+    }
+    it "opens several when it may" {
+        expect accordionToggle(["a"], "b", true) == ["a", "b"]
+        expect accordionToggle(["a", "b"], "a", true) == ["b"]
+    }
+}
+
+spec "toasts" {
+    it "numbers them and drops one" {
+        let one = toastPush([], "Saved", "", "success")
+        let two = toastPush(one, "Sent", "To Ann", "")
+        expect two.length == 2
+        expect two[1].id == 2
+        expect toastDrop(two, 1).length == 1
+        expect toastDrop(two, 1)[0].title == "Sent"
+    }
+    it "picks an icon for its kind" {
+        expect toastIcon("success") == iconCircleCheck
+        expect toastIcon("") == ""
+    }
+}
+
+spec "layout" {
+    it "centres a dialog, keeping 16 from the edges" {
+        expect centredInset(1024.0, 512.0) == 256.0
+        expect centredInset(400.0, 512.0) == 16.0
+        expect centredTop(800.0, 200.0) == 300.0
+    }
+    it "sizes a side sheet" {
+        expect sheetWidth(400.0) == 300.0
+        expect sheetWidth(1200.0) == 384.0
+    }
+    it "keeps progress between 0 and 100" {
+        expect clampPercent(140.0) == 100.0
+        expect clampPercent(-3.0) == 0.0
+    }
+    it "shows the placeholder until something is chosen" {
+        expect selectShown("", "Pick a fruit") == "Pick a fruit"
+        expect selectShown("Apple", "Pick a fruit") == "Apple"
+    }
+}

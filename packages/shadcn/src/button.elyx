@@ -1,0 +1,42 @@
+// Button (shadcn/ui's button.tsx): six variants (default, secondary,
+// outline, ghost, destructive, link) and the sizes xs, sm, default, lg and
+// the square icon sizes. It is the platform's own button underneath, so the
+// keyboard reaches it, Enter and Space press it, the focus ring shows (the
+// theme's ring at 50%, 3 wide, as shadcn's focus-visible:ring-[3px]), and a
+// screen reader calls it a button.
+
+import "./icons.ely"
+import "./logic.ely"
+
+/// Summary: shadcn/ui's Button: a label, an icon before or after it, or views of its own.
+component UiButton(label: String = "", variant: String = "default", size: String = "default", icon: String = "", iconRight: String = "", disabled: Bool = false, description: String = "", onClick: () -> Nil, children: Views) {
+    render {
+        <Button
+            onClick={onClick()}
+            enabled={!disabled}
+            height={buttonHeight(size)}
+            radius={8}
+            background={buttonLook(variant).fill}
+            hoverBackground={buttonLook(variant).hover}
+            border={buttonLook(variant).line}
+            shadow={buttonLook(variant).shadow}
+            focusRing="3 focus"
+            padding={0}
+            opacity={if disabled { 0.5 } else { 1.0 }}
+            description={if description == "" { label } else { description }}
+        >
+            <Row spacing={if size == "xs" { 4 } else if size == "sm" { 6 } else { 8 }} align="center" height={buttonHeight(size)} padding={buttonPadding(size, icon != "" || iconRight != "")}>
+                if icon != "" {
+                    <Svg path={icon} stroke={buttonLook(variant).text} strokeWidth={2} viewBox="0 0 24 24" width={buttonIconSize(size)} height={buttonIconSize(size)} />
+                }
+                if label != "" {
+                    <Text size={buttonTextSize(size)} weight={500} color={buttonLook(variant).text} lines={1} lineHeight={1.0}>{label}</Text>
+                }
+                {children}
+                if iconRight != "" {
+                    <Svg path={iconRight} stroke={buttonLook(variant).text} strokeWidth={2} viewBox="0 0 24 24" width={buttonIconSize(size)} height={buttonIconSize(size)} />
+                }
+            </Row>
+        </Button>
+    }
+}
