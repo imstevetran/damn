@@ -2,7 +2,7 @@
 
 - Start date: 2026-12-27
 - Issue: #24
-- Status: accepted (decided by the maintainers while building it; change it with a new RFC)
+- Status: accepted (decided by the maintainers while building it; change it with a new RFC). Built: the names, reading the bytes (in `input`, the same on every target), the web's Web MIDI and `input.midiReceive`. Still to build: midir natively, then WebGPU and phones.
 
 ## What it adds or changes
 

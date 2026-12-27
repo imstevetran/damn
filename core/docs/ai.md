@@ -214,7 +214,7 @@ Controls go through `input` (no import): keyboards, mice, game controllers
 and joysticks are each an `InputDevice` (`input.devices()`, with `down`,
 `pressed`, `value`, `connected`). Name actions instead of reading keys, so
 players can remap them. A binding is a key or a button (`"Space"`,
-`"pad:A"`, `"mouse:right"`), a combination (`"Ctrl+S"`, `"pad:LB+A"`) or a
+`"pad:A"`, `"mouse:right"`, a MIDI key `"midi:C4"` or knob `"midi:cc74"`), a combination (`"Ctrl+S"`, `"pad:LB+A"`) or a
 sequence (`"Down, Right, pad:A"`, each step within half a second). Ask
 `input.pressed` every frame.
 

@@ -17,7 +17,7 @@ var heldBefore: [String] = []
 
 /// Summary: One device that gives input: the keyboard, the mouse, or a game controller or joystick. Its controls are named as in bindings, without the device part: "A", "Space", "Ctrl" on a keyboard; "left", "right", "middle" on a mouse; "A", "LB", "LX", "button5", "axis3" on a controller.
 class InputDevice {
-    /// Summary: "keyboard", "mouse", "gamepad" (a game controller or a joystick) or "rc" (a radio-control receiver).
+    /// Summary: "keyboard", "mouse", "gamepad" (a game controller or a joystick), "midi" (a MIDI keyboard or controller) or "rc" (a radio-control receiver).
     let kind: String
     /// Summary: Which one of its kind, from 1 (controllers are numbered as they connect).
     let number: Int
@@ -47,6 +47,9 @@ class InputDevice {
         if kind == "rc" {
             return receiverConnected()
         }
+        if kind == "midi" {
+            return number <= midiCount()
+        }
         true
     }
 }
@@ -62,6 +65,10 @@ func receiverConnected() -> Bool {
 
 /// The control's full name, with its device: "pad2:A", "mouse:left", "Space".
 func full(kind: String, number: Int, control: String) -> String {
+    // A MIDI device's control may name its channel: "ch10:C2".
+    if kind == "midi" && !control.startsWith("midi") {
+        return "midi" + number + ":" + control
+    }
     if control.contains(":") {
         return control
     }
@@ -77,13 +84,18 @@ func full(kind: String, number: Int, control: String) -> String {
     control
 }
 
-/// Summary: Every input device there is now: the keyboard, the mouse, then each controller and joystick, then the RC receiver given to rc.use.
+/// Summary: Every input device there is now: the keyboard, the mouse, then each controller and joystick, each MIDI keyboard or controller, then the RC receiver given to rc.use.
 func devices() -> [InputDevice] {
     var all = [InputDevice("keyboard", 1, "Keyboard"), InputDevice("mouse", 1, "Mouse")]
     var i = 0
     while i < rawPads() {
         all.push(InputDevice("gamepad", i + 1, rawPadName(i)))
         i = i + 1
+    }
+    var m = 0
+    while m < midiCount() {
+        all.push(InputDevice("midi", m + 1, midiName(m)))
+        m = m + 1
     }
     let rx = receiver()
     if rx != nil {
@@ -121,6 +133,7 @@ func pad(number: Int) -> InputDevice? {
 
 /// Summary: Name an action and what does it: keys ("Space"), buttons ("pad:A", "mouse:left"), combinations ("Ctrl+S", "pad:LB+A") and sequences ("Down, Right, pad:A"). It replaces what the action had.
 func bind(action: String, controls: [String]) {
+    askMidi(controls)
     dict.set(actions, action, controls)
     dict.delete(progress, action)
 }
@@ -132,6 +145,7 @@ func rebind(action: String, controls: [String]) {
 
 /// Summary: An axis from -1 to 1: the negative controls pull it down, the positive ones up, and a stick ("pad:LX") gives its own value.
 func axis(name: String, negative: [String], positive: [String]) {
+    askMidi(negative.concat(positive))
     dict.set(axes, name, {"negative": negative, "positive": positive})
 }
 
@@ -264,6 +278,9 @@ func nextPress() -> String? {
             i = i + 1
         }
     }
+    if found == nil {
+        found = midiFirstStruck()
+    }
     heldBefore = downNow
     found
 }
@@ -377,6 +394,9 @@ func anyPress() -> Bool {
 
 /// Whether one control is held: "A", "Space", "mouse:left", "pad:A", "pad2:LX+", "pad:button5"; an RC channel ("rc:ch5") when it's above 0.5 (a switch up).
 func held(control: String) -> Bool {
+    if isMidi(control) {
+        return midiHeld(control.trim())
+    }
     let v = amount(control)
     if control.trim().startsWith("rc:") {
         return v > 0.5
@@ -389,6 +409,9 @@ func hit(control: String) -> Bool {
     let c = control.trim()
     if c.startsWith("rc:") {
         return rcRose(c)
+    }
+    if isMidi(c) {
+        return midiHit(c)
     }
     if c.startsWith("mouse:") {
         let b = mouseButton(c.substring(6))
@@ -419,6 +442,9 @@ func amount(control: String) -> Float {
     let c = control.trim()
     if c.startsWith("rc:") {
         return rcAmount(c)
+    }
+    if isMidi(c) {
+        return midiAmount(c)
     }
     if c.startsWith("mouse:") {
         let b = mouseButton(c.substring(6))
@@ -766,4 +792,304 @@ func rcRose(c: String) -> Bool {
     dict.set(rcLast, c, v)
     let before: Float? = dict.get(rcBefore, c)
     v > 0.5 && (before ?? 0.0) <= 0.5
+}
+
+// ---- MIDI keyboards and controllers (RFC 0001) ----
+// The runtime gives each device's bytes; they're read here, the same on every target.
+
+// What the devices have now, by "device:channel:number": held notes' velocities, control changes; by "device:channel": the pitch wheel and channel pressure.
+var midiNotes = dict.create()
+var midiChanges = dict.create()
+var midiPitches = dict.create()
+var midiPressures = dict.create()
+// The notes struck in this frame ("device:channel:note").
+var midiStruck: [String] = []
+var midiReadAt = -1
+// Bytes given to input.midiReceive, read as one more device after the real ones.
+var midiGiven: [Int] = []
+var midiGivenEver = false
+
+/// Summary: Take MIDI bytes as if a device sent them (for specs, or MIDI that comes another way: a serial port, the network). They count as one more device, after the connected ones.
+func midiReceive(bytes: [Int]) {
+    midiGiven = midiGiven.concat(bytes)
+    midiGivenEver = true
+}
+
+/// The MIDI devices: the connected ones, then the bytes given to midiReceive.
+func midiCount() -> Int {
+    game.midis() + (if midiGivenEver { 1 } else { 0 })
+}
+
+func midiName(i: Int) -> String {
+    if i < game.midis() { game.midiName(i) } else { "MIDI received" }
+}
+
+/// Reads the bytes that came since the last frame.
+func midiRead() {
+    let f = rawFrame()
+    if f == midiReadAt {
+        return
+    }
+    midiReadAt = f
+    midiStruck = []
+    let real = game.midis()
+    var i = 0
+    while i < real {
+        midiMessages(i, game.midiBytes(i))
+        i = i + 1
+    }
+    if midiGiven.length > 0 {
+        let given = midiGiven
+        midiGiven = []
+        midiMessages(real, given)
+    }
+}
+
+/// Reads MIDI messages (with running status) from a device's bytes: system exclusive and real-time bytes are skipped.
+func midiMessages(device: Int, bytes: [Int]) {
+    var k = 0
+    var status = 0
+    while k < bytes.length {
+        let b = bytes[k] % 256
+        if b >= 248 {
+            k = k + 1
+        } else if b == 240 {
+            while k < bytes.length && bytes[k] % 256 != 247 {
+                k = k + 1
+            }
+            k = k + 1
+            status = 0
+        } else if b >= 240 {
+            status = 0
+            k = k + 1
+        } else if b >= 128 {
+            status = b
+            k = k + 1
+        } else if status == 0 {
+            k = k + 1
+        } else {
+            let kind = status - status % 16
+            let size = if kind == 192 || kind == 208 { 1 } else { 2 }
+            if k + size > bytes.length {
+                k = bytes.length
+            } else {
+                let second = if size == 2 { bytes[k + 1] % 128 } else { 0 }
+                midiMessage(device, kind, status % 16 + 1, b, second)
+                k = k + size
+            }
+        }
+    }
+}
+
+func midiMessage(device: Int, kind: Int, channel: Int, first: Int, second: Int) {
+    let at = "" + device + ":" + channel
+    let key = at + ":" + first
+    if kind == 144 && second > 0 {
+        dict.set(midiNotes, key, second.toFloat() / 127.0)
+        midiStruck.push(key)
+    } else if kind == 128 || kind == 144 {
+        dict.delete(midiNotes, key)
+    } else if kind == 176 {
+        dict.set(midiChanges, key, second.toFloat() / 127.0)
+    } else if kind == 224 {
+        let bend = first + second * 128 - 8192
+        dict.set(midiPitches, at, if bend >= 0 { bend.toFloat() / 8191.0 } else { bend.toFloat() / 8192.0 })
+    } else if kind == 208 {
+        dict.set(midiPressures, at, first.toFloat() / 127.0)
+    }
+}
+
+/// A MIDI control's parts: its devices, its channel (0 for any), its kind ("note", "cc", "pitch", "pressure", or "" when it isn't one) and number.
+class MidiControl {
+    var devices: [Int]
+    var channel: Int
+    var kind: String
+    var number: Int
+}
+
+let noteLetters = ["C", "D", "E", "F", "G", "A", "B"]
+let noteSteps = [0, 2, 4, 5, 7, 9, 11]
+let sharpNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+
+/// Summary: A MIDI note's number from its name: "C4" is 60 (middle C), "F#3" 54, "Bb5" 82; -1 for a name that isn't a note.
+func midiNote(name: String) -> Int {
+    let n = name.trim()
+    if n.length < 2 {
+        return -1
+    }
+    let letter = noteLetters.indexOf(n.substring(0, 1).toUpper())
+    if letter < 0 {
+        return -1
+    }
+    var step = noteSteps[letter]
+    var rest = n.substring(1)
+    if rest.startsWith("#") {
+        step = step + 1
+        rest = rest.substring(1)
+    } else if rest.startsWith("b") {
+        step = step - 1
+        rest = rest.substring(1)
+    }
+    let octave = rest.toInt()
+    if octave == nil {
+        return -1
+    }
+    let number = ((octave ?? 0) + 1) * 12 + step
+    if number < 0 || number > 127 { -1 } else { number }
+}
+
+/// Summary: A MIDI note's name from its number, with sharps: 60 is "C4", 61 "C#4".
+func midiNoteName(number: Int) -> String {
+    sharpNames[number % 12] + (number / 12 - 1)
+}
+
+func midiControl(c: String) -> MidiControl {
+    let none = MidiControl([], 0, "", 0)
+    let at = c.indexOf(":")
+    if at < 4 {
+        return none
+    }
+    let prefix = c.substring(0, at)
+    var rest = c.substring(at + 1)
+    let count = midiCount()
+    var devices: [Int] = []
+    if prefix == "midi" {
+        var i = 0
+        while i < count {
+            devices.push(i)
+            i = i + 1
+        }
+    } else {
+        let k = prefix.substring(4).toInt() ?? 0
+        if k >= 1 && k <= count {
+            devices.push(k - 1)
+        }
+    }
+    var channel = 0
+    if rest.startsWith("ch") && rest.contains(":") {
+        channel = rest.substring(2, rest.indexOf(":")).toInt() ?? 0
+        rest = rest.substring(rest.indexOf(":") + 1)
+    }
+    if rest == "pitch" || rest == "pressure" {
+        return MidiControl(devices, channel, rest, 0)
+    }
+    if rest.startsWith("cc") {
+        return MidiControl(devices, channel, "cc", rest.substring(2).toInt() ?? -1)
+    }
+    if rest.startsWith("note") {
+        return MidiControl(devices, channel, "note", rest.substring(4).toInt() ?? -1)
+    }
+    let note = midiNote(rest)
+    if note < 0 { none } else { MidiControl(devices, channel, "note", note) }
+}
+
+/// The table a kind's readings are in, and the key of one reading.
+func midiKeys(m: MidiControl, device: Int) -> [String] {
+    var out: [String] = []
+    var ch = if m.channel == 0 { 1 } else { m.channel }
+    let last = if m.channel == 0 { 16 } else { m.channel }
+    while ch <= last {
+        let at = "" + device + ":" + ch
+        out.push(if m.kind == "pitch" || m.kind == "pressure" { at } else { at + ":" + m.number })
+        ch = ch + 1
+    }
+    out
+}
+
+func midiAmount(c: String) -> Float {
+    let simulated: Float? = dict.get(simHeld, c)
+    if simulated != nil {
+        return simulated ?? 0.0
+    }
+    midiRead()
+    let m = midiControl(c)
+    let table = if m.kind == "note" { midiNotes } else if m.kind == "cc" { midiChanges } else if m.kind == "pitch" { midiPitches } else { midiPressures }
+    var best = 0.0
+    if m.kind == "" {
+        return best
+    }
+    for d in m.devices {
+        for key in midiKeys(m, d) {
+            let v: Float? = dict.get(table, key)
+            let got = v ?? 0.0
+            if abs(got) > abs(best) {
+                best = got
+            }
+        }
+    }
+    best
+}
+
+func midiHeld(c: String) -> Bool {
+    let simulated: Float? = dict.get(simHeld, c)
+    if simulated != nil {
+        return (simulated ?? 0.0) > 0.0
+    }
+    let m = midiControl(c)
+    let v = midiAmount(c)
+    if m.kind == "note" { v > 0.0 } else if m.kind == "pitch" { false } else { v > 0.5 }
+}
+
+func midiHit(c: String) -> Bool {
+    let simulated: Float? = dict.get(simHeld, c)
+    if simulated != nil {
+        let was: Float? = dict.get(simBefore, c)
+        return (simulated ?? 0.0) > 0.0 && (was ?? 0.0) <= 0.0
+    }
+    midiRead()
+    let m = midiControl(c)
+    if m.kind != "note" {
+        return midiRose(c)
+    }
+    for d in m.devices {
+        for key in midiKeys(m, d) {
+            if midiStruck.contains(key) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+// A knob's value in the frame it was last asked, and in the frame before, so turning it past half way counts as a press.
+var midiLast = dict.create()
+var midiLastFrame = dict.create()
+var midiBefore = dict.create()
+
+func midiRose(c: String) -> Bool {
+    let v = midiAmount(c)
+    let frame = rawFrame()
+    let at: Int? = dict.get(midiLastFrame, c)
+    if at == nil || (at ?? 0) != frame {
+        let last: Float? = dict.get(midiLast, c)
+        dict.set(midiBefore, c, if at == nil { v } else { last ?? 0.0 })
+        dict.set(midiLastFrame, c, frame)
+    }
+    dict.set(midiLast, c, v)
+    let before: Float? = dict.get(midiBefore, c)
+    v > 0.5 && (before ?? 0.0) <= 0.5
+}
+
+/// The first MIDI note struck in this frame, named as a binding names it; nil when none was.
+func midiFirstStruck() -> String? {
+    midiRead()
+    if midiStruck.length == 0 {
+        return nil
+    }
+    let parts = midiStruck[0].split(":")
+    let device = parts[0].toInt() ?? 0
+    let prefix = if midiCount() > 1 { "midi" + (device + 1) } else { "midi" }
+    prefix + ":" + midiNoteName(parts[2].toInt() ?? 0)
+}
+
+/// Asks for the MIDI devices (a browser asks the user) the first time a binding names a MIDI control.
+func askMidi(controls: [String]) {
+    if controls.any((c) -> c.contains("midi")) {
+        game.midiStart()
+    }
+}
+
+/// Whether a binding names a MIDI control.
+func isMidi(c: String) -> Bool {
+    c.trim().startsWith("midi") && c.contains(":")
 }

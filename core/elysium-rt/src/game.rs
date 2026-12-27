@@ -951,6 +951,11 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         }
         "frame" => Ok(V::Int(STATE.with(|s| s.borrow().frame))),
         "pads" => Ok(V::Int(STATE.with(|s| s.borrow().pads.len()) as i64)),
+        // MIDI devices: none natively yet (RFC 0001 reads them through midir next).
+        "midiStart" => Ok(V::Nil),
+        "midis" => Ok(V::Int(0)),
+        "midiName" => Ok(crate::value::string(String::new())),
+        "midiBytes" => Ok(crate::value::list(vec![])),
         "padName" => Ok(crate::value::string(STATE.with(|s| s.borrow().pads.get(num_at(a, 0) as usize).map(|p| p.name.clone()).unwrap_or_default()))),
         "padButton" | "padAxis" | "padPressed" => {
             let (i, k) = (num_at(a, 0) as usize, num_at(a, 1) as usize);

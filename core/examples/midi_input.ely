@@ -1,0 +1,55 @@
+// MIDI keyboards and controllers as input: keys, knobs, the pitch wheel
+// and channels, read from a device's bytes the same on every target.
+// input.midiReceive gives bytes as a device would.
+
+/// Summary: A value rounded to two places, as text.
+func two(v: Float) -> String {
+    "" + (v * 100.0).round().toFloat() / 100.0
+}
+
+func main() {
+    print("C4 is " + input.midiNote("C4") + ", F#3 " + input.midiNote("F#3") + ", Bb5 " + input.midiNote("Bb5") + ", 61 is " + input.midiNoteName(61))
+
+    input.bind("kick", ["midi:C2", "Space"])
+    input.bind("drum", ["midi:ch10:C2"])
+    input.bind("chord", ["midi:C4+midi:E4+midi:G4"])
+    input.axis("filter", [], ["midi:cc74"])
+    input.axis("bend", [], ["midi:pitch"])
+
+    // Note on, C2 (36), velocity 100, on channel 1.
+    input.midiReceive([144, 36, 100])
+    print("kick pressed " + input.pressed("kick") + ", down " + input.down("kick") + ", velocity " + two(input.value("kick")))
+    print("drum (channel 10 only) " + input.down("drum"))
+    print("learned " + (input.nextPress() ?? "nothing"))
+
+    input.tick(0.016)
+    print("next frame: pressed " + input.pressed("kick") + ", still down " + input.down("kick"))
+
+    // Running status: one status byte, then three notes; a clock byte in between is skipped.
+    input.midiReceive([144, 60, 90, 248, 64, 90, 67, 90])
+    input.tick(0.016)
+    print("chord " + input.pressed("chord"))
+
+    // A knob (control 74) half way, the pitch wheel all the way up, a system exclusive message skipped.
+    input.midiReceive([176, 74, 64, 240, 1, 2, 3, 247, 224, 127, 127])
+    input.tick(0.016)
+    print("filter " + two(input.value("filter")) + ", bend " + two(input.value("bend")))
+
+    // Note off (and note on with velocity 0).
+    input.midiReceive([128, 36, 0, 144, 60, 0])
+    input.tick(0.016)
+    print("kick down " + input.down("kick") + ", chord down " + input.down("chord"))
+
+    // The drum channel.
+    input.midiReceive([153, 36, 127])
+    input.tick(0.016)
+    print("drum " + input.pressed("drum") + " " + two(input.value("drum")))
+
+    let midi = input.devices().filter((d) -> d.kind == "midi")
+    print("devices: " + midi.map((d) -> d.name).join(", ") + ", ch10:C2 down " + midi[0].down("ch10:C2"))
+
+    // Specs press keys without a device.
+    input.simulate("midi:A0", 0.5)
+    input.bind("low", ["midi:A0"])
+    print("simulated " + input.pressed("low") + " " + two(input.value("low")))
+}

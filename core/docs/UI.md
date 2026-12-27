@@ -964,6 +964,7 @@ How controls are written:
 - **Keys** by name: `"A"`, `"1"`, `"Space"`, `"Enter"`, `"Esc"`, `"Tab"`, `"Up"`/`"Down"`/`"Left"`/`"Right"`, `"F1"`; the modifiers `"Ctrl"`, `"Shift"`, `"Alt"` and `"Cmd"` (either side); or the web's key codes (`"KeyA"`, `"Numpad5"`, `"Minus"`).
 - **Mouse**: `"mouse:left"`, `"mouse:right"`, `"mouse:middle"`, `"mouse:back"`, `"mouse:forward"`, `"mouse:wheelUp"`, `"mouse:wheelDown"`.
 - **Controllers**: `"pad:A"` is any controller, `"pad2:A"` the second (`examples/pong.ely` gives each player a controller: `input.axis("left", ["W"], ["S", "pad1:LY"])`). Buttons are `A`, `B`, `X`, `Y`, `LB`, `RB`, `LT`, `RT`, `Back`, `Start`, `LS`, `RS`, `Up`, `Down`, `Left`, `Right`, `Home` (PlayStation names work too: `Cross`, `Circle`, `Square`, `Triangle`, `L1`, `R2`, `Options`…). Sticks are `LX`, `LY`, `RX`, `RY` (down and right positive); `"pad:LX+"` is the left stick pushed right, as a button. A joystick's other controls are `"pad:button12"` and `"pad:axis5"`.
+- **MIDI** keyboards and controllers: a key by name, `"midi:C4"` (middle C, note 60), `"midi:F#3"`, `"midi:Bb5"`, or by number `"midi:note60"`, whose value is its velocity (0 to 1) while it's held; a knob or fader `"midi:cc74"` (0 to 1, held above 0.5); `"midi:pitch"` (-1 to 1) and `"midi:pressure"`. A name hears every channel; `"midi:ch10:C2"` only channel 10. `"midi2:C4"` is the second device. A chord is a combination (`"midi:C4+midi:E4+midi:G4"`), and `input.nextPress()` gives `"midi:..."` names, so a settings menu can learn a key. `input.midiReceive(bytes)` takes MIDI bytes as one more device would send them (for specs, or MIDI from a serial port); `input.midiNote("C4")` is 60 and `input.midiNoteName(61)` is `"C#4"` (`examples/midi_input.ely`).
 - **RC receivers** (drones, RC cars): `"rc:ch1"` to `"rc:ch16"` (-1 to 1), `"rc:lq"` (link quality) and `"rc:rssi"`, read from the receiver given to `rc.use` (below); a channel is held above 0.5 (a switch up), and every channel reads 0 while the signal is lost.
 - **Combinations** join with `+`: `"Ctrl+S"`, `"Ctrl+Shift+Z"`, `"pad:LB+A"`. One with modifiers needs exactly those held, and while it's pressed a plain `"S"` binding doesn't count, so Ctrl+S saves without also walking back.
 - **Sequences** are steps with commas: `"Down, Right, pad:A"`. Each step comes within `input.sequenceGap` seconds of the last, and another press in between starts it again. Ask `input.pressed` every frame for sequences to be followed.
@@ -973,6 +974,12 @@ controller the system knows (XInput and DirectInput on Windows, evdev on
 Linux, IOKit on macOS; the Gamepad API in a browser); on a canvas page,
 the Gamepad API. In a Flutter app a controller's buttons come in as keys
 (Android sends them that way), so its sticks read 0 there.
+
+Where MIDI devices come from: in a web page, the Web MIDI API (Chrome,
+Edge and Firefox; the browser asks the user the first time the program
+binds a `midi:` control; Safari has none). Desktop programs, WebGPU pages
+and phones don't list MIDI devices yet, so `midi:` controls read 0 there
+and the program's other bindings still work.
 
 **RC receivers.** The `rc` module (no import, written in Elysium, the same on every target) reads a radio receiver's bytes in its protocol: `"crsf"` (ExpressLRS, Crossfire), `"sbus"` (FrSky, Futaba) or `"ibus"` (FlySky iBus). `let radio = rc.receiver("crsf")`, then `radio.feed(bytes, seconds)` with whatever bytes came (part of a frame, or several), often, with no bytes too, so a lost signal shows. `radio.channel(3)` is a channel from -1 to 1, `radio.connected()` says whether a frame came in the last quarter second (and the receiver doesn't report failsafe), and `radio.quality`, `radio.strength`, `radio.frames` and `radio.bad` (frames with a bad checksum, dropped) tell how the link is. `rc.use(radio)` makes it the receiver `input` reads, so `input.axis("throttle", [], ["rc:ch3"])` and `input.bind("arm", ["rc:ch5"])` work. `rc.crsfChannelsFrame(values)`, `rc.sbusFrame(values, failsafe)` and `rc.ibusFrame(values)` make frames, for specs and simulators (`examples/rc_frames.ely`). Reading the bytes from a board's serial port is next (RFC 0002).
 

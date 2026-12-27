@@ -2749,6 +2749,28 @@ const __ely = (() => {
     // API; "standard" ones have their buttons in the standard order), and
     // their buttons a frame before, for padPressed.
     let pads = [], padsBefore = [];
+    // MIDI inputs (the Web MIDI API), asked for the first time a program
+    // binds a midi: control; each keeps the bytes that came since input
+    // last read them.
+    let midiAsked = false, midiIns = [];
+    const midiStart = () => {
+      if (midiAsked) return null;
+      midiAsked = true;
+      if (typeof navigator === "undefined" || !navigator.requestMIDIAccess) return null;
+      navigator.requestMIDIAccess().then((access) => {
+        const list = () => {
+          const kept = new Map(midiIns.map((m) => [m.port.id, m]));
+          midiIns = [...access.inputs.values()].filter((p) => p.state !== "disconnected").map((port) => {
+            const m = kept.get(port.id) ?? { port, bytes: [] };
+            port.onmidimessage = (e) => { for (const b of e.data) m.bytes.push(b); };
+            return m;
+          });
+        };
+        list();
+        access.onstatechange = list;
+      }, () => {});
+      return null;
+    };
     const readPads = () => {
       padsBefore = pads.map((p) => p.buttons.map((b) => b.value));
       const all = typeof navigator !== "undefined" && navigator.getGamepads ? [...navigator.getGamepads()] : [];
@@ -4679,6 +4701,10 @@ const __ely = (() => {
       mouseButtonPressed: (b) => mbpressed.has(b),
       pads: () => pads.length,
       padName: (i) => pads[i]?.id ?? "",
+      midiStart: () => midiStart(),
+      midis: () => midiIns.length,
+      midiName: (i) => midiIns[i]?.port.name ?? "",
+      midiBytes: (i) => { const m = midiIns[i]; if (!m) return []; const out = m.bytes; m.bytes = []; return out; },
       padButton: (i, b) => pads[i]?.buttons[b]?.value ?? 0,
       padAxis: (i, a) => pads[i]?.axes[a] ?? 0,
       padPressed: (i, b) => (pads[i]?.buttons[b]?.value ?? 0) > 0.5 && !((padsBefore[i]?.[b] ?? 0) > 0.5),

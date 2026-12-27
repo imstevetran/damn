@@ -1,0 +1,11 @@
+C4 is 60, F#3 54, Bb5 82, 61 is C#4
+kick pressed true, down true, velocity 0.79
+drum (channel 10 only) false
+learned midi:C2
+next frame: pressed false, still down true
+chord true
+filter 0.5, bend 1.0
+kick down false, chord down false
+drum true 1.0
+devices: MIDI received, ch10:C2 down true
+simulated true 0.5
