@@ -120,6 +120,14 @@ pub const TEMPLATES: &[Template] = &[
         entry: "src/main.ely",
         files: &[file!("iot/plant", "src/main.ely"), file!("iot/plant", "README.md")],
     },
+    Template {
+        category: "iot",
+        name: "alarm",
+        about: "a door alarm: a debounced reed switch, an arm/disarm button, a grace period, a buzzer and an LED; Pi or ESP32",
+        kind: "board",
+        entry: "src/main.ely",
+        files: &[file!("iot/alarm", "src/main.ely"), file!("iot/alarm", "README.md")],
+    },
 ];
 
 /// The category a word names (`game` and `games` are the same).

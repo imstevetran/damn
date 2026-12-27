@@ -98,6 +98,13 @@
           "demo": null,
           "name": "plant",
           "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/iot/plant"
+        },
+        {
+          "about": "a door alarm: a debounced reed switch, an arm/disarm button, a grace period, a buzzer and an LED; Pi or ESP32",
+          "code": "// The wiring: the reed switch and the button each between their pin and\n// ground (the pins pull up, so closed reads false), the buzzer on `buzzer`\n// (through a transistor), the LED on `led`.\nlet door = 4\nlet button = 5\nlet buzzer = 18\nlet led = 2\n\n// How it behaves: checks a second, how many checks a change must hold, and the seconds to disarm.\nlet checksPerSecond = 20\nlet holdChecks = 3\nlet graceSeconds = 10\n\nclass Input {\n    var level: Bool\n    var raw: Bool\n    var held: Int\n\n    init(level: Bool) {\n        self.level = level\n        self.raw = level\n        self.held = 0",
+          "demo": null,
+          "name": "alarm",
+          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/iot/alarm"
         }
       ]
     }

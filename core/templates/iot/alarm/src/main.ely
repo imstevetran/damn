@@ -1,0 +1,139 @@
+/// Summary: {Title}: a door alarm for a Raspberry Pi or an ESP32. A reed
+/// switch on the door, a button to arm and disarm it, a buzzer and an LED.
+/// When it's armed and the door opens, it gives you a few seconds to
+/// disarm, then sounds. A switch's contacts bounce, so a change counts only
+/// once it has held for a few checks. Without a board (`ELYSIUM_GPIO=sim`)
+/// every pin change is printed. The rules are plain functions (`settle`,
+/// `step`), tested by the specs below with `gpio.simulate`.
+
+// The wiring: the reed switch and the button each between their pin and
+// ground (the pins pull up, so closed reads false), the buzzer on `buzzer`
+// (through a transistor), the LED on `led`.
+let door = 4
+let button = 5
+let buzzer = 18
+let led = 2
+
+// How it behaves: checks a second, how many checks a change must hold, and the seconds to disarm.
+let checksPerSecond = 20
+let holdChecks = 3
+let graceSeconds = 10
+
+/// Summary: A debounced input: its settled level, the raw level it's watching and how many checks that has held.
+class Input {
+    var level: Bool
+    var raw: Bool
+    var held: Int
+
+    init(level: Bool) {
+        self.level = level
+        self.raw = level
+        self.held = 0
+    }
+}
+
+/// Summary: Takes one raw reading into a debounced input; true when its settled level just changed.
+func settle(input: Input, reading: Bool) -> Bool {
+    if reading != input.raw {
+        input.raw = reading
+        input.held = 0
+        return false
+    }
+    if reading == input.level {
+        return false
+    }
+    input.held = input.held + 1
+    if input.held >= holdChecks {
+        input.level = reading
+        input.held = 0
+        return true
+    }
+    false
+}
+
+/// Summary: The alarm one check on: from its state ("off", "armed", "warning" or "sounding") and the checks left to disarm, given whether the door just opened and the button was just pressed.
+func step(state: String, left: Int, opened: Bool, pressed: Bool) -> Any {
+    if pressed {
+        // The button arms it when it's off, and stops it otherwise.
+        return {"state": if state == "off" { "armed" } else { "off" }, "left": 0}
+    }
+    if state == "armed" && opened {
+        return {"state": "warning", "left": graceSeconds * checksPerSecond}
+    }
+    if state == "warning" {
+        if left <= 1 {
+            return {"state": "sounding", "left": 0}
+        }
+        return {"state": "warning", "left": left - 1}
+    }
+    {"state": state, "left": left}
+}
+
+func main() {
+    gpio.input(door, "up")
+    gpio.input(button, "up")
+    gpio.output(buzzer)
+    gpio.output(led)
+    // The door closed (a closed reed switch reads false), the button up (true).
+    let doorIn = Input(gpio.read(door))
+    let buttonIn = Input(gpio.read(button))
+    var state = "off"
+    var left = 0
+    var tick = 0
+    while true {
+        let opened = settle(doorIn, gpio.read(door)) && doorIn.level
+        let pressed = settle(buttonIn, gpio.read(button)) && !buttonIn.level
+        let before = state
+        let next = step(state, left, opened, pressed)
+        state = next.state
+        left = next.left
+        if state != before {
+            print("alarm: " + state)
+        }
+        // The LED: on while armed, blinking while it warns or sounds; the buzzer: on while it sounds.
+        tick = tick + 1
+        let blink = (tick / (checksPerSecond / 4)) % 2 == 0
+        gpio.write(led, state == "armed" || ((state == "warning" || state == "sounding") && blink))
+        gpio.write(buzzer, state == "sounding")
+        wait 1000 / checksPerSecond
+    }
+}
+
+spec "the door alarm" {
+    it "waits for a change to hold" {
+        let i = Input(false)
+        expect settle(i, true) == false
+        expect settle(i, true) == false
+        expect settle(i, true) == false
+        expect settle(i, true) == true
+        expect i.level == true
+    }
+    it "ignores a bounce" {
+        let i = Input(false)
+        settle(i, true)
+        settle(i, false)
+        settle(i, true)
+        expect i.level == false
+    }
+    it "arms and disarms with the button" {
+        expect step("off", 0, false, true).state == "armed"
+        expect step("sounding", 0, false, true).state == "off"
+    }
+    it "warns, then sounds" {
+        let w = step("armed", 0, true, false)
+        expect w.state == "warning"
+        expect step("warning", 2, false, false).state == "warning"
+        expect step("warning", 1, false, false).state == "sounding"
+    }
+    it "stays quiet when it's off" {
+        expect step("off", 0, true, false).state == "off"
+    }
+    it "reads the door without a board" {
+        // gpio.simulate gives the pin what the switch would: false is closed, true is open.
+        gpio.simulate(door, false)
+        gpio.input(door, "up")
+        expect gpio.read(door) == false
+        gpio.simulate(door, true)
+        expect gpio.read(door) == true
+    }
+}
