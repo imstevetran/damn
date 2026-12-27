@@ -8,8 +8,8 @@
 import "./icons.ely"
 import "./logic.ely"
 
-/// Summary: shadcn/ui's Button: a label, an icon before or after it, or views of its own.
-component UiButton(label: String = "", variant: String = "default", size: String = "default", icon: String = "", iconRight: String = "", disabled: Bool = false, description: String = "", onClick: () -> Nil, children: Views) {
+/// Summary: shadcn/ui's Button: a label, an icon before or after it, or views of its own; `block` centres them across a Button stretched by its Column.
+component UiButton(label: String = "", variant: String = "default", size: String = "default", icon: String = "", iconRight: String = "", disabled: Bool = false, description: String = "", block: Bool = false, onClick: () -> Nil, children: Views) {
     render {
         <Button
             onClick={onClick()}
@@ -25,7 +25,7 @@ component UiButton(label: String = "", variant: String = "default", size: String
             opacity={if disabled { 0.5 } else { 1.0 }}
             description={if description == "" { label } else { description }}
         >
-            <Row spacing={if size == "xs" { 4 } else if size == "sm" { 6 } else { 8 }} align="center" height={buttonHeight(size)} padding={buttonPadding(size, icon != "" || iconRight != "")}>
+            <Row spacing={if size == "xs" { 4 } else if size == "sm" { 6 } else { 8 }} align="center" justify={if block { "center" } else { "start" }} height={buttonHeight(size)} padding={buttonPadding(size, icon != "" || iconRight != "")}>
                 if icon != "" {
                     <Svg path={icon} stroke={buttonLook(variant).text} strokeWidth={2} viewBox="0 0 24 24" width={buttonIconSize(size)} height={buttonIconSize(size)} />
                 }

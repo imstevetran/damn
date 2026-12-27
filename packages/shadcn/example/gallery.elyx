@@ -24,6 +24,7 @@ component Gallery {
     state plan = "Comfortable"
     state fruit = ""
     state volume = 50.0
+    state progress = 33.0
 
     render {
         <Column spacing={32} padding={24} align="stretch">
@@ -71,6 +72,66 @@ component Gallery {
                 <UiSelect options={["Apple", "Banana", "Blueberry", "Grapes", "Pineapple"]} value={fruit} onChange={(f) -> { fruit = f }} placeholder="Select a fruit" />
                 <UiSlider value={volume} onChange={(v) -> { volume = v }} />
                 <Text size={14} color="mutedForeground">{"Volume " + math.round(volume) + ", fruit " + selectShown(fruit, "none") + ", plan " + plan}</Text>
+            </Section>
+            <Section title="Card">
+                <UiCard width={360}>
+                    <UiCardHeader title="Login to your account" description="Enter your email below to login to your account">
+                        <UiButton label="Sign Up" variant="link" onClick={() -> { clicks = clicks + 1 }} />
+                    </UiCardHeader>
+                    <UiCardContent>
+                        <Column spacing={8} align="stretch">
+                            <UiLabel text="Email" />
+                            <UiInput value={email} onChange={(t) -> { email = t }} placeholder="m@example.com" type="email" />
+                        </Column>
+                    </UiCardContent>
+                    <UiCardFooter stacked={true}>
+                        <UiButton label="Login" block={true} onClick={() -> { clicks = clicks + 1 }} />
+                        <UiButton label="Login with Google" variant="outline" block={true} onClick={() -> { clicks = clicks + 1 }} />
+                    </UiCardFooter>
+                </UiCard>
+            </Section>
+            <Section title="Badge, Separator and Avatar">
+                <Row spacing={8} wrap={true} align="center">
+                    <UiBadge label="Badge" />
+                    <UiBadge label="Secondary" variant="secondary" />
+                    <UiBadge label="Destructive" variant="destructive" />
+                    <UiBadge label="Outline" variant="outline" />
+                    <UiBadge label="Verified" variant="secondary" icon={iconCheck} />
+                </Row>
+                <Column spacing={16} width={320} align="stretch">
+                    <Column spacing={4}>
+                        <Text size={14} weight={500} lineHeight={1.0}>"Radix Primitives"</Text>
+                        <Text size={14} color="mutedForeground">"An open-source UI component library."</Text>
+                    </Column>
+                    <UiSeparator />
+                    <Row spacing={16} align="center">
+                        <Text size={14}>"Blog"</Text>
+                        <UiSeparator vertical={true} />
+                        <Text size={14}>"Docs"</Text>
+                        <UiSeparator vertical={true} />
+                        <Text size={14}>"Source"</Text>
+                    </Row>
+                </Column>
+                <Row spacing={12} align="center">
+                    <UiAvatar name="Ada Lovelace" size="sm" />
+                    <UiAvatar name="Grace Hopper" />
+                    <UiAvatar name="Alan Turing" size="lg" />
+                    <UiAvatar fallback="CN" />
+                </Row>
+            </Section>
+            <Section title="Skeleton and Progress">
+                <Row spacing={16} align="center">
+                    <UiSkeleton width={48} height={48} radius={999} />
+                    <Column spacing={8}>
+                        <UiSkeleton width={250} height={16} />
+                        <UiSkeleton width={200} height={16} />
+                    </Column>
+                </Row>
+                <UiProgress value={progress} width={320} />
+                <Row spacing={8}>
+                    <UiButton label="Less" size="sm" variant="outline" onClick={() -> { progress = clampPercent(progress - 20.0) }} />
+                    <UiButton label="More" size="sm" variant="outline" onClick={() -> { progress = clampPercent(progress + 20.0) }} />
+                </Row>
             </Section>
         </Column>
     }

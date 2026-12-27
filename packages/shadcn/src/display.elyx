@@ -1,0 +1,113 @@
+// Card and the display parts (shadcn/ui's card, badge, separator, avatar,
+// skeleton and progress).
+
+import "./logic.ely"
+
+/// Summary: shadcn/ui's Card: a bordered, softly shadowed panel; put a UiCardHeader, UiCardContent and UiCardFooter in it.
+component UiCard(children: Views) {
+    render {
+        <Column padding="24 0" spacing={24} radius={14} border="1 border" background="card" shadow="0 1 3 #0000001a, 0 1 2 -1 #0000001a" align="stretch">
+            {children}
+        </Column>
+    }
+}
+
+/// Summary: A Card's title and description; views given to it (a button, a link) go at its right, as CardAction.
+component UiCardHeader(title: String, description: String = "", children: Views) {
+    render {
+        <Row padding="0 24" spacing={8} align="start">
+            <Column spacing={8} grow={1} align="start">
+                <Text size={16} weight={600} lineHeight={1.0} color="onCard" heading={3}>{title}</Text>
+                if description != "" {
+                    <Text size={14} lineHeight={1.43} color="mutedForeground">{description}</Text>
+                }
+            </Column>
+            {children}
+        </Row>
+    }
+}
+
+/// Summary: A Card's body, 24 in from its sides.
+component UiCardContent(children: Views) {
+    render {
+        <Column padding="0 24" spacing={16} align="stretch">
+            {children}
+        </Column>
+    }
+}
+
+/// Summary: A Card's footer: its views in a row 24 in from its sides, or one under another across it (stacked).
+component UiCardFooter(children: Views, justify: String = "start", stacked: Bool = false) {
+    render {
+        if stacked {
+            <Column padding="0 24" spacing={8} align="stretch">
+                {children}
+            </Column>
+        } else {
+            <Row padding="0 24" spacing={8} align="center" justify={justify}>
+                {children}
+            </Row>
+        }
+    }
+}
+
+/// Summary: shadcn/ui's Badge: a small pill of text (default, secondary, destructive, outline, ghost or link).
+component UiBadge(label: String, variant: String = "default", icon: String = "") {
+    render {
+        <Row padding="2 8" spacing={4} radius={999} border={badgeLook(variant).line} background={badgeLook(variant).fill} align="center">
+            if icon != "" {
+                <Svg path={icon} stroke={badgeLook(variant).text} strokeWidth={2} viewBox="0 0 24 24" width={12} height={12} />
+            }
+            <Text size={12} weight={500} lineHeight={1.33} lines={1} color={badgeLook(variant).text}>{label}</Text>
+        </Row>
+    }
+}
+
+/// Summary: shadcn/ui's Separator: a hairline across its parent (in a Column that stretches), or upright (vertical) `length` tall.
+component UiSeparator(vertical: Bool = false, length: Int = 0) {
+    render {
+        if vertical {
+            <Column width={1} height={if length > 0 { length } else { 20 }} background="border" />
+        } else if length > 0 {
+            <Column height={1} width={length} background="border" />
+        } else {
+            <Column height={1} background="border" />
+        }
+    }
+}
+
+/// Summary: shadcn/ui's Avatar: a round picture, or the initials of `name` (or `fallback`) on a muted disc when there's no picture.
+component UiAvatar(src: String = "", name: String = "", fallback: String = "", size: String = "default") {
+    render {
+        <Column width={avatarSize(size)} height={avatarSize(size)} radius={999} background="muted" justify="center" align="center" description={name}>
+            if src != "" {
+                <Image src={src} width={avatarSize(size)} height={avatarSize(size)} />
+            } else {
+                <Text size={if size == "sm" { 12 } else { 14 }} lineHeight={1.0} color="mutedForeground">{if fallback == "" { initials(name) } else { fallback }}</Text>
+            }
+        </Column>
+    }
+}
+
+/// Summary: shadcn/ui's Skeleton: a placeholder block that pulses while what it stands for loads.
+component UiSkeleton(width: Int, height: Int, radius: Int = 8) {
+    state dim = false
+
+    render {
+        <Column width={width} height={height} radius={radius} background={if dim { "accent/50" } else { "accent" }} animate={true} onAppear={timer.every(1000, () -> { dim = !dim })} />
+    }
+}
+
+/// Summary: shadcn/ui's Progress: a track filled to `value` percent (0 to 100); give it a width, or put it in a Column that stretches.
+component UiProgress(value: Float) {
+    render {
+        <Row height={8} radius={999} background="primary/20" spacing={0} description={"" + math.round(clampPercent(value)) + "%"}>
+            if clampPercent(value) > 0.0 {
+                <Column height={8} grow={math.round(clampPercent(value))} background="primary" />
+            }
+            if clampPercent(value) < 100.0 {
+                <Column height={8} grow={100 - math.round(clampPercent(value))} />
+            }
+        </Row>
+    }
+}
