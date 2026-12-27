@@ -1,0 +1,17 @@
+// A top-level var changed after an await is drawn (gap 129): the answer to
+// http.get comes after the event that started it has long been drawn.
+
+var word = "waiting"
+
+async func load() {
+    let reply = await http.get("index.html")
+    word = if reply == nil { "failed" } else { "loaded" }
+}
+
+component App {
+    render {
+        <Column onAppear={load()}>
+            <Text>{word}</Text>
+        </Column>
+    }
+}

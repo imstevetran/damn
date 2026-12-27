@@ -668,6 +668,21 @@ dynamic sleep(dynamic ms) {
 
 Future<dynamic> sleepAsync(dynamic ms) => Future.delayed(Duration(milliseconds: (ms as num).toInt()));
 
+// An async function going on after an await (an answer came, a wait ended):
+// once the code that runs then has finished, the app draws what it changed,
+// as after an event or a timer. Several resumes, one draw.
+bool _redrawSoon = false;
+dynamic resumed(dynamic v) {
+  if (!_redrawSoon && uiRedraw != null) {
+    _redrawSoon = true;
+    Timer.run(() {
+      _redrawSoon = false;
+      uiRedraw?.call();
+    });
+  }
+  return v;
+}
+
 Stopwatch benchStart() => Stopwatch()..start();
 
 dynamic benchEnd(Stopwatch t) {

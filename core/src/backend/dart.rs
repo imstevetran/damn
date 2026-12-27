@@ -1123,7 +1123,7 @@ impl<'a> DartEmitter<'a> {
             Stmt::Wait(w) => {
                 let ms = self.expr(&w.value.millis.value);
                 if self.in_async {
-                    self.line(&format!("await $ely.sleepAsync({});", ms));
+                    self.line(&format!("$ely.resumed(await $ely.sleepAsync({}));", ms));
                 } else {
                     self.line(&format!("$ely.sleep({});", ms));
                 }
@@ -1322,7 +1322,7 @@ impl<'a> DartEmitter<'a> {
                         let a = self.arg_list(args);
                         // In an async func a request lets other work go on.
                         if m == "http" && self.in_async {
-                            return format!("(await $ely.httpAsync({}, {}))", dart_string(method), a);
+                            return format!("$ely.resumed(await $ely.httpAsync({}, {}))", dart_string(method), a);
                         }
                         let code = format!("$ely.call({}, {}, {})", dart_string(m), dart_string(method), a);
                         return self.float_result(e, code);
@@ -1427,7 +1427,8 @@ impl<'a> DartEmitter<'a> {
             Expr::Spread(inner) => format!("$ely.iter({})", self.expr(&inner.value)),
             Expr::BcAnnotation { expr, .. } => self.expr(&expr.value),
             Expr::ErrorPropagate(inner) => format!("$ely.propagate({})", self.expr(&inner.value)),
-            Expr::Await(inner) => format!("(await {})", self.expr(&inner.value)),
+            // After an await the code goes on by itself, not from an event: what it changes is drawn (gap 129).
+            Expr::Await(inner) => format!("$ely.resumed(await {})", self.expr(&inner.value)),
             // (No copies: types are found by each expression's address.)
             Expr::MatchExpression { value, arms } => self.closure(|s| s.emit_match(&value.value, arms, true)),
             Expr::Is { value, type_name } => {
@@ -1536,7 +1537,7 @@ impl<'a> DartEmitter<'a> {
                     if let Some((m, f)) = rest.split_once('_') {
                         // In an async func a request lets other work go on.
                         if m == "http" && self.in_async {
-                            return format!("(await $ely.httpAsync({}, {}))", dart_string(f), self.arg_list(args));
+                            return format!("$ely.resumed(await $ely.httpAsync({}, {}))", dart_string(f), self.arg_list(args));
                         }
                         if MODULES.contains(&m) {
                             return format!("$ely.call({}, {}, {})", dart_string(m), dart_string(f), self.arg_list(args));

@@ -381,6 +381,17 @@ const __ely = (() => {
     }
   }
   const sleepAsync = (ms) => new Promise((r) => setTimeout(r, ms));
+  // An async function going on after an await (an answer came, a wait
+  // ended): once the code that runs then has finished, the app draws what
+  // it changed, as after an event or a timer. Several resumes, one draw.
+  let redrawSoon = false;
+  const resumed = (v) => {
+    if (!redrawSoon && typeof uiRedraw === "function") {
+      redrawSoon = true;
+      setTimeout(() => { redrawSoon = false; if (uiRedraw) uiRedraw(); }, 0);
+    }
+    return v;
+  };
   const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
   function benchStart() { return now(); }
   function benchEnd(t) { write("bench: " + ((now() - t) / 1000).toFixed(6) + " s\n"); }
@@ -4657,7 +4668,7 @@ const __ely = (() => {
   return {
     Panic, Propagate, print, show, write, iadd, isub, imul, idiv, imod, div, mod, add, eq, is, typeName,
     length, at, setAt, member, range, iter, enumerate, destruct, method, ok, err, isOk, isErr, propagate,
-    toThrow, caught, isPanic, checkFailed, noMatch, panic, expect, todo, question, runSpecs, sleep, sleepAsync, httpAsync,
+    toThrow, caught, isPanic, checkFailed, noMatch, panic, expect, todo, question, runSpecs, sleep, sleepAsync, resumed, httpAsync,
     benchStart, benchEnd, schedule, toInt, toFloat, str, runMain, keep, restoreKept, globals, seal, spawn, tasks, asTask,
     floor: Math.floor, ceil: Math.ceil, round: Math.round,
     sum: (...xs) => (xs.length === 1 && Array.isArray(xs[0]) ? xs[0] : xs).reduce((a, b) => a + b, 0),

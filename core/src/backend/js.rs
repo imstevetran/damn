@@ -1398,7 +1398,7 @@ impl<'a> JsEmitter<'a> {
             Stmt::Wait(w) => {
                 let ms = self.expr(&w.value.millis.value);
                 if self.in_async {
-                    self.line(&format!("await __ely.sleepAsync({});", ms));
+                    self.line(&format!("__ely.resumed(await __ely.sleepAsync({}));", ms));
                 } else {
                     self.line(&format!("__ely.sleep({});", ms));
                 }
@@ -1556,7 +1556,7 @@ impl<'a> JsEmitter<'a> {
                         let a = self.args(args);
                         // In an async func a request lets other work go on.
                         if m == "http" && self.in_async {
-                            return format!("(await __ely.httpAsync({}, [{}]))", js_string(method), a);
+                            return format!("__ely.resumed(await __ely.httpAsync({}, [{}]))", js_string(method), a);
                         }
                         return format!("__ely.{}.{}({})", m, method, a);
                     }
@@ -1664,7 +1664,8 @@ impl<'a> JsEmitter<'a> {
             Expr::Spread(inner) => format!("...{}", self.expr(&inner.value)),
             Expr::BcAnnotation { expr, .. } => self.expr(&expr.value),
             Expr::ErrorPropagate(inner) => format!("__ely.propagate({})", self.expr(&inner.value)),
-            Expr::Await(inner) => format!("(await {})", self.expr(&inner.value)),
+            // After an await the code goes on by itself, not from an event: what it changes is drawn (gap 129).
+            Expr::Await(inner) => format!("__ely.resumed(await {})", self.expr(&inner.value)),
             Expr::MatchExpression { value, arms } => self.iife(|s| s.emit_match(&value.value, arms, true)),
             Expr::Is { value, type_name } => {
                 let v = self.expr(&value.value);
@@ -1782,7 +1783,7 @@ impl<'a> JsEmitter<'a> {
                     if let Some((m, f)) = rest.split_once('_') {
                         // In an async func a request lets other work go on.
                         if m == "http" && self.in_async {
-                            return format!("(await __ely.httpAsync({}, [{}]))", js_string(f), self.args(args));
+                            return format!("__ely.resumed(await __ely.httpAsync({}, [{}]))", js_string(f), self.args(args));
                         }
                         if MODULES.contains(&m) {
                             return format!("__ely.{}.{}({})", m, f, self.args(args));
