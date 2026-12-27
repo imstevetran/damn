@@ -27,14 +27,20 @@ try {
     } catch { await sleep(100); }
   }
   const ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+  await new Promise((r, no) => { ws.addEventListener("open", r, { once: true }); setTimeout(() => no(new Error("Chrome's DevTools didn't open")), Math.max(0, deadline - Date.now())); });
   let id = 0;
   const waiting = new Map();
   ws.addEventListener("message", (e) => {
     const m = JSON.parse(e.data);
     if (waiting.has(m.id)) { waiting.get(m.id)(m.result); waiting.delete(m.id); }
   });
-  const send = (method, params = {}) => new Promise((r) => { waiting.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+  // Each message waits only until the deadline: a Chrome that stops
+  // answering ends the run with a verdict, instead of holding it forever.
+  const send = (method, params = {}) => new Promise((r, no) => {
+    waiting.set(++id, r);
+    ws.send(JSON.stringify({ id, method, params }));
+    setTimeout(() => no(new Error("Chrome didn't answer " + method)), Math.max(0, deadline - Date.now()) + 1000);
+  });
   await send("Page.navigate", { url });
   while (Date.now() < deadline) {
     const r = await send("Runtime.evaluate", { expression: "document.readyState === 'complete' ? document.title : 'running'" });
@@ -47,7 +53,7 @@ try {
 } catch (e) {
   result = "driver error: " + e.message;
 } finally {
-  proc.kill();
+  proc.kill("SIGKILL");
 }
 console.log(result);
 process.exit(0);

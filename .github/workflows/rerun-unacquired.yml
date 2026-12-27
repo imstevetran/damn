@@ -1,0 +1,41 @@
+# GitHub's free Apple-silicon runners sometimes have no machine to give: a
+# job then waits about 15 minutes and fails with "The job was not acquired
+# by Runner of type hosted even after multiple attempts", having run
+# nothing. When that's why a CI or Release run failed, run its failed jobs
+# again (twice at most). A job that ran and failed is left alone.
+name: Rerun jobs that got no runner
+
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Rerun the jobs that never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          unacquired=0
+          ran_and_failed=0
+          for job in $(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" -q '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .id'); do
+            if gh api "repos/$REPO/check-runs/$job/annotations" -q '.[].message' | grep -q "was not acquired by Runner"; then
+              unacquired=$((unacquired + 1))
+            else
+              ran_and_failed=$((ran_and_failed + 1))
+            fi
+          done
+          echo "jobs with no runner: $unacquired; jobs that ran and failed: $ran_and_failed"
+          if [ "$unacquired" -gt 0 ]; then
+            gh run rerun "$RUN" --failed --repo "$REPO"
+          fi

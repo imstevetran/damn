@@ -12,7 +12,7 @@
  *   node scripts/build-binaries.js --target aarch64-apple-darwin   # one target
  *
  * Requires Rust cross-compilation targets:
- *   rustup target add x86_64-apple-darwin aarch64-apple-darwin \
+ *   rustup target add aarch64-apple-darwin \
  *                      x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
  *                      x86_64-pc-windows-msvc
  *
@@ -29,7 +29,6 @@ const ROOT_DIR = path.resolve(__dirname, '..', '..');
 const OUT_DIR = path.resolve(__dirname, '..', 'dist');
 
 const TARGETS = [
-  'x86_64-apple-darwin',
   'aarch64-apple-darwin',
   'x86_64-unknown-linux-gnu',
   'aarch64-unknown-linux-gnu',
@@ -37,7 +36,6 @@ const TARGETS = [
 ];
 
 const TARGET_SHORT = {
-  'x86_64-apple-darwin': 'x86_64-apple-darwin',
   'aarch64-apple-darwin': 'aarch64-apple-darwin',
   'x86_64-unknown-linux-gnu': 'x86_64-unknown-linux-gnu',
   'aarch64-unknown-linux-gnu': 'aarch64-unknown-linux-gnu',
@@ -47,7 +45,7 @@ const TARGET_SHORT = {
 function getHostTarget() {
   const os = process.platform;
   const arch = process.arch;
-  if (os === 'darwin' && arch === 'x64') return 'x86_64-apple-darwin';
+  if (os === 'darwin' && arch === 'x64') throw new Error('Intel Macs are not supported: build on a Mac with Apple silicon');
   if (os === 'darwin' && arch === 'arm64') return 'aarch64-apple-darwin';
   if (os === 'linux' && arch === 'x64') return 'x86_64-unknown-linux-gnu';
   if (os === 'linux' && arch === 'arm64') return 'aarch64-unknown-linux-gnu';
