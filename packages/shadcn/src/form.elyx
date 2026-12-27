@@ -23,13 +23,13 @@ component UiLabel(text: String, muted: Bool = false) {
 component UiInput(value: String, onChange: (String) -> Nil, placeholder: String = "", type: String = "text", autocomplete: String = "", maxLength: Int = 0) {
     render {
         if type == "password" {
-            <TextField value={value} onChange={(t) -> { onChange(t) }} placeholder={placeholder} size={14} secure={true} autocomplete={if autocomplete == "" { "current-password" } else { autocomplete }} />
+            <TextField value={value} onChange={(t) -> { onChange(t) }} placeholder={placeholder} size={14} background="fieldFill" color="text" secure={true} autocomplete={if autocomplete == "" { "current-password" } else { autocomplete }} />
         } else if maxLength > 0 {
-            <TextField value={value} onChange={(t) -> { onChange(t) }} placeholder={placeholder} size={14} keyboard={inputKeyboard(type)} maxLength={maxLength} />
+            <TextField value={value} onChange={(t) -> { onChange(t) }} placeholder={placeholder} size={14} background="fieldFill" color="text" keyboard={inputKeyboard(type)} maxLength={maxLength} />
         } else if autocomplete != "" {
-            <TextField value={value} onChange={(t) -> { onChange(t) }} placeholder={placeholder} size={14} keyboard={inputKeyboard(type)} autocomplete={autocomplete} />
+            <TextField value={value} onChange={(t) -> { onChange(t) }} placeholder={placeholder} size={14} background="fieldFill" color="text" keyboard={inputKeyboard(type)} autocomplete={autocomplete} />
         } else {
-            <TextField value={value} onChange={(t) -> { onChange(t) }} placeholder={placeholder} size={14} keyboard={inputKeyboard(type)} />
+            <TextField value={value} onChange={(t) -> { onChange(t) }} placeholder={placeholder} size={14} background="fieldFill" color="text" keyboard={inputKeyboard(type)} />
         }
     }
 }
@@ -37,7 +37,7 @@ component UiInput(value: String, onChange: (String) -> Nil, placeholder: String 
 /// Summary: shadcn/ui's Textarea: longer text. For now one line, as Elysium's TextField is (see the README's gaps).
 component UiTextarea(value: String, onChange: (String) -> Nil, placeholder: String = "") {
     render {
-        <TextField value={value} onChange={(t) -> { onChange(t) }} placeholder={placeholder} size={14} />
+        <TextField value={value} onChange={(t) -> { onChange(t) }} placeholder={placeholder} size={14} background="fieldFill" color="text" />
     }
 }
 
