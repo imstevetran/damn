@@ -295,7 +295,8 @@ fn esm_to_cjs(source: &str, label: &str) -> Result<Option<String>> {
                 // `export ` goes; the names are exported after it.
                 edits.push((at(e.span.lo), at(e.decl.span().lo), String::new()));
                 let after: Vec<String> = names.iter().map(|n| format!("module.exports.{} = {};", n, n)).collect();
-                edits.push((at(e.span.hi), at(e.span.hi), format!(" {}", after.join(" "))));
+                // A `;` first: `export let a = 1` may have none of its own.
+                edits.push((at(e.span.hi), at(e.span.hi), format!("; {}", after.join(" "))));
             }
             ModuleDecl::ExportDefaultDecl(e) => match &e.decl {
                 DefaultDecl::Fn(f) => {
@@ -901,6 +902,10 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
                                     }
                                 };
                                 let f = escape_name(&member);
+                                if !lib.arity.contains_key(&f) && lib.values.contains(&f) {
+                                    p.picked_values.insert(local, format!("{}.{}", alias, f));
+                                    continue;
+                                }
                                 if !lib.arity.contains_key(&f) {
                                     p.unsupported(d.span, &format!("`{}`, which `{}` doesn't have as a function", member, spec));
                                     continue;
@@ -1006,6 +1011,12 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     }
     if !funcs.iter().any(|(n, _)| *n == export) && named {
         export = String::new();
+    }
+    // `export let urlAlphabet = '...'` (`module.exports.urlAlphabet = urlAlphabet`): a value of the module.
+    for n in &public {
+        if !funcs.iter().any(|(f, _)| f == n) {
+            p.values.insert(n.clone());
+        }
     }
     // `new F(...)` of a package function with no prototype methods: a class too.
     let mut scan = Scan::default();
@@ -1538,6 +1549,8 @@ struct Porter {
     /// (or `import { a, b as c } from './y.js'`): the module's alias, what it
     /// has, and the function's name there.
     picked: HashMap<String, (String, Rc<Library>, String)>,
+    /// Values taken out of another module the same way (`import { urlAlphabet }`): read as `alias.name`.
+    picked_values: HashMap<String, String>,
     /// This module's methods (method → functions) and constructors.
     methods: HashMap<String, Vec<String>>,
     classes: HashMap<String, String>,
@@ -1606,6 +1619,7 @@ impl Porter {
             throwing: HashSet::new(),
             imports: HashMap::new(),
             picked: HashMap::new(),
+            picked_values: HashMap::new(),
             methods: HashMap::new(),
             classes: HashMap::new(),
             this_scope: false,
@@ -2453,6 +2467,7 @@ impl Porter {
                     ("nil".into(), Kind::Any)
                 }
                 "undefined" => ("nil".into(), Kind::Any),
+                n if self.picked_values.contains_key(n) && !self.scopes.iter().chain(&self.params).any(|s| s.contains(n)) => (self.picked_values[n].clone(), Kind::Any),
                 "arguments" => ("arguments_".into(), Kind::Any),
                 "NaN" => ("js.number(\"NaN\")".into(), Kind::Num),
                 "Infinity" => ("js.number(\"Infinity\")".into(), Kind::Num),
@@ -2812,6 +2827,12 @@ impl Porter {
                 let args = self.args(&c.args);
                 (format!("js.invoke({}, [{}])", f, args.join(", ")), Kind::Any)
             }
+            // `repeat()(s)`: the function a call gives, called as JavaScript calls it.
+            e if matches!(e.unwrap_parens(), Expr::Call(_)) => {
+                let (f, _) = self.expr(e.unwrap_parens());
+                let args = self.args(&c.args);
+                (format!("js.invoke({}, [{}])", f, args.join(", ")), Kind::Any)
+            }
             _ => {
                 self.unsupported(c.span, "calling something other than a name or a method");
                 ("nil".into(), Kind::Any)
@@ -2919,6 +2940,16 @@ impl Porter {
         let mut names = Vec::new();
         self.depth += 1;
         for p in &params {
+            // `(size = defaultSize) => ...`: the default when nothing (undefined) is given.
+            if let Pat::Assign(a) = p {
+                if let Some(i) = a.left.as_ident() {
+                    let n = escape_name(&i.id.sym);
+                    names.push(format!("{}_: Any", n));
+                    let (d, _) = self.expr(&a.right);
+                    self.line(&format!("var {}: Any = if {}_ == nil {{ {} }} else {{ {}_ }}", n, n, d, n));
+                    continue;
+                }
+            }
             let Pat::Ident(i) = p else {
                 self.unsupported(p.span(), "a parameter that isn't a plain name");
                 continue;
@@ -2938,7 +2969,7 @@ impl Porter {
             let given: Vec<String> = names.iter().map(|n| n.trim_end_matches(": Any").to_string()).collect();
             self.line(&format!("var arguments_: Any = [{}]", given.join(", ")));
         }
-        let mut params: HashSet<String> = params.iter().filter_map(|p| p.as_ident()).map(|i| i.id.sym.to_string()).collect();
+        let mut params: HashSet<String> = params.iter().filter_map(|p| param_name(p)).collect();
         if reads_arguments {
             params.insert("arguments".into());
         }

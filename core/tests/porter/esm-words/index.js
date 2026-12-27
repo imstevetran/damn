@@ -1,7 +1,7 @@
-import { twice, shout as loud, quiet } from './util.js';
+import { twice, shout as loud, quiet, separator } from './util.js';
 
 const join = (a, b) => {
-  return a + '-' + b;
+  return a + separator + b;
 };
 
 /**
