@@ -714,6 +714,7 @@ async func signIn() {
 - The size is a hint, 500 by 600 if left out, centred over the app.
 - `{"cover": true}` covers the app while the popup is open (a click on the app can hide the popup behind it): a dimmed layer in the theme's colours that says it goes on in the other window, or the text given (`{"cover": "Finish paying in the other window"}`), with **Show it** (the popup back in front) and **Cancel** (it closes, and `nav.popup` gives `err("closed")`). It takes the keyboard's focus, and Escape cancels.
 - A callback page that has to send more than its address calls `nav.reply(record)`, and the waiting popup gives `ok(record)`.
+- **On a computer** (a native build), the popup is the system's browser, as OAuth asks of apps (RFC 8252): `nav.returnAddress("/signed-in")` is an address on this computer (`http://127.0.0.1:PORT/signed-in`, a port the app listens on), and when the provider sends the browser back there, the browser shows "You can close this window and go back to the app" and `nav.popup` gives where it came back to, with the same `state` check. Register that loopback address with the provider. Phones' sign-in sheets aren't built yet (there it gives an `err`).
 - In specs, `nav.simulatePopup({"path": "/signed-in", "query": {"code": "x"}})` makes the next `nav.popup` give that, and `nav.simulatePopup(nil)` gives `err("closed")`.
 - Popups are a web page's for now. Elsewhere `nav.popup` gives an error, and `nav.leave` (the same flow in one tab) works on every target.
 

@@ -989,3 +989,49 @@ fn certificates_are_made_and_chain_to_their_root() {
     assert!(String::from_utf8_lossy(&subject.stdout).contains("Device"), "{}", String::from_utf8_lossy(&subject.stdout));
     let _ = std::fs::remove_dir_all(&out);
 }
+
+/// RFC 0003 on a computer: nav.popup opens the browser at the provider's
+/// address (printed here, ELYSIUM_BROWSER=print); this test plays the
+/// provider, sending the browser back to the loopback return address with
+/// the state it was given, and the app gets where it came back to.
+#[test]
+fn signs_in_through_the_computers_browser() {
+    if !have_cargo() {
+        return;
+    }
+    use std::io::{BufRead, BufReader, Read, Write};
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut child = Command::new(env!("CARGO_BIN_EXE_elysium"))
+        .args(["run", "--target", "native"])
+        .arg(root.join("tests/signin/signin.ely"))
+        .env("ELYSIUM_BROWSER", "print")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("run elysium");
+    let mut err = BufReader::new(child.stderr.take().unwrap());
+    let mut line = String::new();
+    let address = loop {
+        line.clear();
+        if err.read_line(&mut line).unwrap_or(0) == 0 {
+            panic!("the app never opened the browser");
+        }
+        if let Some(a) = line.trim().strip_prefix("open ") {
+            break a.to_string();
+        }
+    };
+    let query = address.split_once('?').map(|(_, q)| q).unwrap_or("");
+    let field = |k: &str| query.split('&').find_map(|p| p.strip_prefix(&format!("{}=", k))).unwrap_or("").to_string();
+    assert!(address.starts_with("https://accounts.example.com/authorize?"), "{}", address);
+    assert_eq!(field("client_id"), "abc");
+    let back = field("redirect_uri").replace("%3A", ":").replace("%2F", "/");
+    let port = back.strip_prefix("http://127.0.0.1:").and_then(|r| r.split('/').next()).expect("a loopback return address");
+    // The provider sends the browser back, with a code and the state.
+    let mut c = std::net::TcpStream::connect(format!("127.0.0.1:{}", port)).expect("the app listens");
+    write!(c, "GET /signed-in?code=a%20b%26c&state={} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", field("state")).unwrap();
+    let mut page = String::new();
+    let _ = c.read_to_string(&mut page);
+    assert!(page.starts_with("HTTP/1.1 200") && page.contains("go back to the app"), "{}", page);
+    let out = child.wait_with_output().expect("the app ends");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ok /signed-in a b&c");
+}

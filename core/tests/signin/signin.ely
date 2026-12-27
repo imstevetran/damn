@@ -1,0 +1,11 @@
+// Sign-in on a computer: the return address is on this computer, the popup
+// is the browser, and the app waits for the provider to send it back.
+
+async func main() {
+    let back = nav.returnAddress("/signed-in")
+    let r = await nav.popup("https://accounts.example.com/authorize", {"client_id": "abc", "redirect_uri": back}, {"timeout": 30})
+    match r {
+        case ok(address) => print("ok " + address.path + " " + address.query.code)
+        case err(why) => print("err " + why)
+    }
+}

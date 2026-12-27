@@ -331,12 +331,13 @@ pub fn call(name: &str, a: &[V]) -> R {
         // address is the path; specs give the next result with simulatePopup.
         "returnAddress" => {
             let p = text(a.first());
-            s(&if p.starts_with('/') { p } else { format!("/{}", p) })
+            let p = if p.starts_with('/') { p } else { format!("/{}", p) };
+            signin::return_address(&p)
         }
         "popup" => match SIMULATED.with(|x| x.borrow_mut().take()) {
             Some(V::Nil) => err(s("closed")),
             Some(v) => ok(v),
-            None => err(s("no browser here yet (a popup is a web page's for now)")),
+            None => signin::popup(a)?,
         },
         "reply" => V::Bool(false),
         "simulatePopup" => {
@@ -345,4 +346,170 @@ pub fn call(name: &str, a: &[V]) -> R {
         }
         other => return panic(format!("nav has no `{}`", other)),
     })
+}
+
+
+/// Sign-in on a computer (RFC 0003, as OAuth's RFC 8252 says for apps): the
+/// return address is on this computer (`http://127.0.0.1:PORT/path`), the
+/// popup is the system's browser, and the app waits for the provider to send
+/// the browser back there.
+#[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
+mod signin {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    thread_local! {
+        static LISTENER: RefCell<Option<TcpListener>> = const { RefCell::new(None) };
+        static RETURNS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// The port it listens on, opening it the first time.
+    fn port() -> Result<u16, String> {
+        LISTENER.with(|l| {
+            let mut l = l.borrow_mut();
+            if l.is_none() {
+                *l = Some(TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?);
+            }
+            l.as_ref().unwrap().local_addr().map(|a| a.port()).map_err(|e| e.to_string())
+        })
+    }
+
+    pub fn return_address(path: &str) -> V {
+        RETURNS.with(|r| {
+            let mut r = r.borrow_mut();
+            if !r.iter().any(|p| p == path) {
+                r.push(path.to_string());
+            }
+        });
+        match port() {
+            Ok(p) => s(&format!("http://127.0.0.1:{}{}", p, path)),
+            Err(_) => s(path),
+        }
+    }
+
+    /// A value for `state` no other run guesses.
+    fn fresh_state() -> String {
+        use std::hash::{BuildHasher, Hasher};
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        h.write_u32(std::process::id());
+        format!("{:016x}", h.finish())
+    }
+
+    /// Opens the address: in the system's browser, or for tests
+    /// (`ELYSIUM_BROWSER=print`) printed to standard error.
+    fn browse(address: &str) {
+        if std::env::var("ELYSIUM_BROWSER").as_deref() == Ok("print") {
+            eprintln!("open {}", address);
+        } else {
+            super::open_url(address);
+        }
+    }
+
+    const DONE: &str = "<!doctype html><meta charset=\"utf-8\"><title>Done</title><body style=\"font:16px system-ui,sans-serif;padding:48px;text-align:center\"><p>You can close this window and go back to the app.</p><script>window.close()</script>";
+
+    fn answer(mut conn: std::net::TcpStream, status: &str, body: &str) {
+        let _ = write!(conn, "HTTP/1.1 {}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", status, body.len(), body);
+    }
+
+    pub fn popup(a: &[V]) -> R {
+        // The address, or a function that works it out.
+        let url = match a.first() {
+            Some(V::Fun(f)) => text(Some(&(f.0)(Vec::new())?)),
+            other => text(other),
+        };
+        let mut fields: Vec<(Rc<str>, V)> = match a.get(1) {
+            Some(V::Rec(r)) => r.borrow().clone(),
+            _ => Vec::new(),
+        };
+        let state = match fields.iter().find(|(k, _)| &**k == "state") {
+            Some((_, V::Nil)) | None => {
+                let st = fresh_state();
+                fields.retain(|(k, _)| &**k != "state");
+                fields.push((Rc::from("state"), s(&st)));
+                st
+            }
+            Some((_, v)) => text(Some(v)),
+        };
+        let seconds = match a.get(2) {
+            Some(V::Rec(r)) => r.borrow().iter().find(|(k, _)| &**k == "timeout").and_then(|(_, v)| match v {
+                V::Int(n) => Some(*n as f64),
+                V::Float(f) => Some(*f),
+                _ => None,
+            }),
+            _ => None,
+        }
+        .unwrap_or(600.0)
+        .max(1.0);
+        if let Err(e) = port() {
+            return Ok(err(s(&format!("no return address: {}", e))));
+        }
+        let address = with_query(&url, Some(&V::Rec(Rc::new(RefCell::new(fields)))));
+        browse(&address);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f64(seconds);
+        LISTENER.with(|l| {
+            let l = l.borrow();
+            let l = l.as_ref().unwrap();
+            let _ = l.set_nonblocking(true);
+            loop {
+                if std::time::Instant::now() > deadline {
+                    return Ok(err(s("timed out")));
+                }
+                let conn = match l.accept() {
+                    Ok((c, _)) => c,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                        continue;
+                    }
+                    Err(e) => return Ok(err(s(&e.to_string()))),
+                };
+                let mut conn = conn;
+                let _ = conn.set_nonblocking(false);
+                let _ = conn.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+                let mut head = Vec::new();
+                let mut buf = [0u8; 2048];
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") && head.len() < 16384 {
+                    match conn.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => head.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let head = String::from_utf8_lossy(&head);
+                let target = head.split_whitespace().nth(1).unwrap_or("/").to_string();
+                let (raw, q) = match target.find('?') {
+                    Some(i) => (&target[..i], &target[i + 1..]),
+                    None => (target.as_str(), ""),
+                };
+                let path = query_of(&format!("p={}", raw.replace('+', "%2B"))).into_iter().next().map(|(_, v)| v).unwrap_or_else(|| raw.to_string());
+                let ours = RETURNS.with(|r| {
+                    let r = r.borrow();
+                    r.is_empty() || r.iter().any(|p| path == *p || path.starts_with(&format!("{}/", p.trim_end_matches('/'))))
+                });
+                if !ours {
+                    answer(conn, "404 Not Found", "");
+                    continue;
+                }
+                let pairs = query_of(q);
+                answer(conn, "200 OK", DONE);
+                if pairs.iter().find(|(k, _)| k == "state").map(|(_, v)| v.as_str()) != Some(state.as_str()) {
+                    return Ok(err(s("state differs")));
+                }
+                let query = V::Rec(Rc::new(RefCell::new(pairs.into_iter().map(|(k, v)| (Rc::from(k.as_str()), s(&v))).collect())));
+                return Ok(ok(rec(vec![("path", s(&path)), ("query", query)])));
+            }
+        })
+    }
+}
+
+/// On phones (their sign-in sheets aren't built yet) and in a page's WebAssembly.
+#[cfg(any(target_os = "android", target_os = "ios", target_arch = "wasm32"))]
+mod signin {
+    use super::*;
+    pub fn return_address(path: &str) -> V {
+        s(path)
+    }
+    pub fn popup(_: &[V]) -> R {
+        Ok(err(s("no sign-in browser here yet (a page's popup, or the computer's browser)")))
+    }
 }
