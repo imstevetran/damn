@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.6.0
+
+Apps get real pages: screens with addresses and a router, the look of a designed site (type, shadows, gradients, Svg, themes and style sheets), forms, sheets and a template gallery. Data gets SQLite, PostgreSQL, big numbers, gzip and caching. 3D gets a modern renderer.
+
+**Install:** `npm install -g elysium-lang`, then `elysium new app my-app`, or start from the gallery: `elysium new games platformer my-game`.
+
+### New
+- **Screens with addresses:** `nav.go`, `<Link>`, `nav.back()`, `nav.match`, `nav.query()` and `nav.leave(url)`. The browser's back button, reloads and real paths (`"ui": {"browser": {"paths": true}}`) all work, as do sections of a screen (`anchor`, `nav.scrollTo`).
+- **A router:** `<Router>` holding `<Route path="/house/:id">` views, with the path's parts in `nav.params()`, nested routes and a not-found route. On servers, a route table: `server.listen(port, {"GET /users/:id": showUser})`, with 404 and 405.
+- **Addresses encoded for you:** what goes into an address is encoded and what's read from one is decoded, once. A query can be a record (`nav.go("/search", {"q": "salt & pepper"})`), and the `url` module builds and reads any address.
+- **The look of a designed page:**
+  - type: weights, fonts, font files, letter spacing, line height and tabular figures;
+  - rounded corners, borders, soft and inset shadows, gradients and dot backgrounds;
+  - hover colours, focus rings, cursors, and motion (`transition`, `animate`, the `ease` module);
+  - Svg icons and drawings, with several paths, dashes, and a stretch to the parent's width.
+- **Themes and style sheets:** colours by role, a font and corners for the whole app, a dark theme, and CSS, SCSS, Sass and Less imported as view props.
+- **Layout:** `align`, `justify`, `grow`, `wrap`, `Grid`, minimum and maximum sizes, padding by side, pinned Stack children, and `onLayout`.
+- **Components:** `children: Views`, and props that may be left out.
+- **Forms:** `<Form>` with labels, errors and hints under fields. Buttons and cards can hold views, and there's a `Picker`.
+- **Bottom sheets:** `<Sheet>`, a panel opened by a tap or a drag.
+- **Splashes and first draws:** a web page shows the app's first draw before its code loads. `timer.after`, `timer.every` and `onAppear` time a splash.
+- **Screen readers:** headings, descriptions and states.
+- **A template gallery:** `elysium new <category> <template> <name>` gives 12 starters across games, apps, web and boards (docs/templates/).
+- **Data:**
+  - `sql`: SQLite and PostgreSQL, with a query builder and migrations;
+  - `big`: whole numbers of any size and exact decimals;
+  - `compress`: gzip, zlib and DEFLATE;
+  - `memcache` and `tcp`;
+  - `storage`: text kept between visits;
+  - files of bytes, and pictures made in code (`image`).
+- **Games:** `<Game>` puts a game in a box of a page. Games can fill the screen, use the app's theme, set cursors and fonts, give a snapshot, and accept dropped files. Game windows have an inspector.
+- **3D:**
+  - materials with pictures, roughness, metal, relief and glow;
+  - spot lights and lamps that cast shadows, cascades, bounced light, and light from the sky;
+  - fog and volumetric fog, bloom, tonemapping, colour grading, decals and glass;
+  - reflections, mipmaps, smooth edges, a painted sky, viewports, and meshes made in code.
+- **Boards:** drivers for the MPU6050, INA219, ADS1115, AHT20 and VL53L0X, a CRSF parser for RC receivers, and `gpio.simulate`.
+- **Porting:** Python packages (`elysium add pypi:...`), and much more JavaScript.
+- **`--target rust`:** a program as a Cargo crate that Rust code depends on.
+- **`elysium compat`:** which platforms a program runs on.
+
+### Changed
+- **Macs: Apple silicon only.** Intel Macs aren't supported any more: there's no Intel download, and CI tests on Apple silicon.
+- `if` with `nil` on one side is an optional (`T?`). A hint can be a `String?`, and nil shows nothing.
+- A page redraws when an async function goes on after an `await`.
+- A record with a `status` of its own is sent as JSON; only `{status, headers, body}` is a reply.
+- `server.listen` answers only this computer unless told otherwise.
+- Security scanning in CI, with pinned Actions, and CI on Windows and Intel Macs.
+
 ## 0.5.0
 
 Apps fit the screen they're on, schedules run at a time of day, game controllers work everywhere, and native programs are much faster.
