@@ -1,0 +1,243 @@
+// Tabs, Accordion, Dialog, Sheet, Popover, Tooltip and Dropdown menu
+// (shadcn/ui's tabs, accordion, dialog, sheet, popover, tooltip and
+// dropdown-menu).
+//
+// Dialog and Sheet cover the whole app: put them last in the app's
+// outermost Stack, pinned to its four edges, while they're open:
+//
+//     <Stack grow={1}>
+//         <ScrollView top={0} left={0} right={0} bottom={0}> ...the app... </ScrollView>
+//         if open {
+//             <UiDialog top={0} left={0} right={0} bottom={0} title="..." onClose={() -> { open = false }}> ... </UiDialog>
+//         }
+//     </Stack>
+//
+// A click on the dimmed page behind closes them, as Radix's does.
+// Popover, Tooltip, Dropdown menu and Select open under their trigger, in
+// the page's flow (they move what's under them down) rather than floating
+// over it: Elysium has no view yet that floats over the page at another
+// view's place (see the README's gaps).
+
+import "./icons.ely"
+import "./logic.ely"
+import "./button.elyx"
+
+/// Summary: shadcn/ui's Tabs list: a muted bar of triggers, the chosen one raised; show each tab's content with `if value == ...`.
+component UiTabs(tabs: [String], value: String, onChange: (String) -> Nil) {
+    render {
+        <Row height={36} padding={3} radius={10} background="muted" spacing={0} align="center">
+            for tab in tabs {
+                <Button key={tab} onClick={onChange(tab)} padding={0} height={30} radius={8} background={if tab == value { "tabActive" } else { "#ffffff00" }} hoverBackground={if tab == value { "tabActive" } else { "#ffffff00" }} pressedBackground={if tab == value { "tabActive" } else { "#ffffff00" }} border={if tab == value { "1 tabActiveBorder" } else { "1 #ffffff00" }} shadow={if tab == value { "0 1 3 #0000001a, 0 1 2 -1 #0000001a" } else { "none" }} focusRing="3 focus" pressed={tab == value} description={tab}>
+                    <Row height={28} padding="0 8" align="center">
+                        <Text size={14} weight={500} lineHeight={1.0} lines={1} color={if tab == value { "text" } else { "text/60" }}>{tab}</Text>
+                    </Row>
+                </Button>
+            }
+        </Row>
+    }
+}
+
+/// Summary: shadcn/ui's Accordion: its UiAccordionItems one under another, across the room it's given.
+component UiAccordion(children: Views) {
+    render {
+        <Column align="stretch">
+            {children}
+        </Column>
+    }
+}
+
+/// Summary: An Accordion's section: a heading that opens and closes it, a line under it (unless it's the last).
+component UiAccordionItem(title: String, open: Bool, onToggle: () -> Nil, last: Bool = false, children: Views) {
+    render {
+        <Column align="stretch">
+            <Button onClick={onToggle()} padding={0} radius={8} background="#ffffff00" hoverBackground="#ffffff00" pressedBackground="#ffffff00" shadow="none" focusRing="3 focus" expanded={open} heading={3} description={title}>
+                <Row padding="16 0" spacing={16} justify="between" align="start">
+                    <Text size={14} weight={500} lineHeight={1.43} color="text">{title}</Text>
+                    <Svg path={if open { iconChevronUp } else { iconChevronDown }} stroke="mutedForeground" strokeWidth={2} viewBox="0 0 24 24" width={16} height={16} />
+                </Row>
+            </Button>
+            if open {
+                <Column padding="0 0 16 0" spacing={8} align="stretch" transition="fade">
+                    {children}
+                </Column>
+            }
+            if !last {
+                <Column height={1} background="border" />
+            }
+        </Column>
+    }
+}
+
+/// Summary: shadcn/ui's Dialog: a panel centred over the dimmed app, with a title, a description, a close button and the views given.
+component UiDialog(title: String, description: String = "", onClose: () -> Nil, most: Int = 512, children: Views) {
+    state tall = 0.0
+
+    render {
+        <Stack>
+            <Button top={0} left={0} right={0} bottom={0} onClick={onClose()} padding={0} radius={0} background="scrim" hoverBackground="scrim" pressedBackground="scrim" shadow="none" focusRing="none" description="Close" transition="fade" />
+            <Stack top={centredTop(screen.height(), tall)} left={centredInset(screen.width(), most.toFloat())} right={centredInset(screen.width(), most.toFloat())} onLayout={(size) -> { tall = size.height }} transition="scale">
+                <Column padding={24} spacing={16} radius={10} border="1 border" background="background" shadow="0 10 15 -3 #0000001a, 0 4 6 -4 #0000001a" align="stretch">
+                    <Column spacing={8} align="start" padding="0 32 0 0">
+                        <Text size={18} weight={600} lineHeight={1.0} color="text" heading={2}>{title}</Text>
+                        if description != "" {
+                            <Text size={14} lineHeight={1.43} color="mutedForeground">{description}</Text>
+                        }
+                    </Column>
+                    {children}
+                </Column>
+                <UiCloseButton top={12} right={12} onClick={() -> { onClose() }} />
+            </Stack>
+        </Stack>
+    }
+}
+
+/// Summary: A Dialog's or a Sheet's footer: its buttons in a row at the end.
+component UiDialogFooter(children: Views) {
+    render {
+        <Row spacing={8} justify="end" align="center">
+            {children}
+        </Row>
+    }
+}
+
+/// Summary: The cross in a Dialog's or a Sheet's corner that closes it.
+component UiCloseButton(onClick: () -> Nil) {
+    render {
+        <Button onClick={onClick()} padding={0} height={24} radius={4} background="#ffffff00" hoverBackground="accent" pressedBackground="accent" shadow="none" focusRing="2 ring" opacity={0.7} description="Close">
+            <Row padding={4}>
+                <Svg path={iconX} stroke="text" strokeWidth={2} viewBox="0 0 24 24" width={16} height={16} />
+            </Row>
+        </Button>
+    }
+}
+
+/// Summary: What a Sheet holds: its title and description, then the views given.
+component UiSheetBody(title: String, description: String, children: Views) {
+    render {
+        <Column spacing={16} align="stretch" grow={1}>
+            <Column padding={16} spacing={6} align="start">
+                <Text size={16} weight={600} lineHeight={1.0} color="text" heading={2}>{title}</Text>
+                if description != "" {
+                    <Text size={14} lineHeight={1.43} color="mutedForeground">{description}</Text>
+                }
+            </Column>
+            <Column padding="0 16 16 16" spacing={16} align="stretch">
+                {children}
+            </Column>
+        </Column>
+    }
+}
+
+/// Summary: shadcn/ui's Sheet: a panel along one side of the app ("right", "left", "top" or "bottom") over the dimmed rest.
+component UiSheet(title: String, description: String = "", side: String = "right", onClose: () -> Nil, children: Views) {
+    render {
+        <Stack>
+            <Button top={0} left={0} right={0} bottom={0} onClick={onClose()} padding={0} radius={0} background="scrim" hoverBackground="scrim" pressedBackground="scrim" shadow="none" focusRing="none" description="Close" transition="fade" />
+            if side == "left" {
+                <Row top={0} bottom={0} left={0} width={sheetWidth(screen.width())} background="background" shadow="0 10 15 -3 #0000001a, 0 4 6 -4 #0000001a" align="stretch" transition="slide">
+                    <Stack grow={1}>
+                        <UiSheetBody title={title} description={description}>{children}</UiSheetBody>
+                        <UiCloseButton top={12} right={12} onClick={() -> { onClose() }} />
+                    </Stack>
+                    <Column width={1} background="border" />
+                </Row>
+            } else if side == "top" {
+                <Column top={0} left={0} right={0} background="background" shadow="0 10 15 -3 #0000001a, 0 4 6 -4 #0000001a" align="stretch" transition="slide">
+                    <Stack>
+                        <UiSheetBody title={title} description={description}>{children}</UiSheetBody>
+                        <UiCloseButton top={12} right={12} onClick={() -> { onClose() }} />
+                    </Stack>
+                    <Column height={1} background="border" />
+                </Column>
+            } else if side == "bottom" {
+                <Column bottom={0} left={0} right={0} background="background" shadow="0 10 15 -3 #0000001a, 0 4 6 -4 #0000001a" align="stretch" transition="slide">
+                    <Column height={1} background="border" />
+                    <Stack>
+                        <UiSheetBody title={title} description={description}>{children}</UiSheetBody>
+                        <UiCloseButton top={12} right={12} onClick={() -> { onClose() }} />
+                    </Stack>
+                </Column>
+            } else {
+                <Row top={0} bottom={0} right={0} width={sheetWidth(screen.width())} background="background" shadow="0 10 15 -3 #0000001a, 0 4 6 -4 #0000001a" align="stretch" transition="slide">
+                    <Column width={1} background="border" />
+                    <Stack grow={1}>
+                        <UiSheetBody title={title} description={description}>{children}</UiSheetBody>
+                        <UiCloseButton top={12} right={12} onClick={() -> { onClose() }} />
+                    </Stack>
+                </Row>
+            }
+        </Stack>
+    }
+}
+
+/// Summary: shadcn/ui's Popover: a button that opens a bordered panel of the views given under it.
+component UiPopover(label: String, variant: String = "outline", width: Int = 288, children: Views) {
+    state open = false
+
+    render {
+        <Column spacing={4} align="start">
+            <UiButton label={label} variant={variant} expanded={open} onClick={() -> { open = !open }} />
+            if open {
+                <Column width={width} padding={16} spacing={8} radius={8} border="1 border" background="popover" shadow="0 4 6 -1 #0000001a, 0 2 4 -2 #0000001a" align="stretch" transition="scale">
+                    {children}
+                </Column>
+            }
+        </Column>
+    }
+}
+
+/// Summary: shadcn/ui's Tooltip: a short dark label about the views given; it shows while they're pressed on (a hover can't open it yet).
+component UiTooltip(text: String, children: Views) {
+    state open = false
+
+    render {
+        <Column spacing={4} align="start">
+            <Button onClick={open = !open} padding={0} background="#ffffff00" hoverBackground="#ffffff00" pressedBackground="#ffffff00" shadow="none" focusRing="3 focus" expanded={open} description={text}>
+                {children}
+            </Button>
+            if open {
+                <Row padding="6 12" radius={6} background="text" transition="fade">
+                    <Text size={12} lineHeight={1.33} color="background">{text}</Text>
+                </Row>
+            }
+        </Column>
+    }
+}
+
+/// Summary: shadcn/ui's Dropdown menu: a button that opens a list of items (menuItem, menuDanger, menuDisabled, menuLabel, menuSeparator) and gives the chosen item's label.
+component UiDropdownMenu(label: String, items: [Any], onSelect: (String) -> Nil, variant: String = "outline", width: Int = 224) {
+    state open = false
+
+    render {
+        <Column spacing={4} align="start">
+            <UiButton label={label} variant={variant} expanded={open} onClick={() -> { open = !open }} />
+            if open {
+                <Column width={width} padding={4} radius={8} border="1 border" background="popover" shadow="0 4 6 -1 #0000001a, 0 2 4 -2 #0000001a" align="stretch" transition="scale">
+                    for item in items {
+                        if item.kind == "separator" {
+                            <Column padding="4 0" align="stretch">
+                                <Column height={1} background="border" />
+                            </Column>
+                        } else if item.kind == "label" {
+                            <Row padding="6 8">
+                                <Text size={14} weight={500} lineHeight={1.43} color="onPopover">{item.label}</Text>
+                            </Row>
+                        } else {
+                            <Button onClick={
+                                onSelect(item.label)
+                                open = false
+                            } enabled={!item.disabled} opacity={if item.disabled { 0.5 } else { 1.0 }} padding={0} height={32} radius={6} background="#ffffff00" hoverBackground={if item.destructive { "destructive/10" } else { "accent" }} pressedBackground={if item.destructive { "destructive/10" } else { "accent" }} shadow="none" focusRing="3 focus" description={item.label}>
+                                <Row height={32} padding="0 8" spacing={8} justify="between" align="center" grow={1}>
+                                    <Text size={14} lineHeight={1.0} lines={1} color={if item.destructive { "destructive" } else { "onPopover" }}>{item.label}</Text>
+                                    if item.shortcut != "" {
+                                        <Text size={12} lineHeight={1.0} letterSpacing={1.5} color="mutedForeground">{item.shortcut}</Text>
+                                    }
+                                </Row>
+                            </Button>
+                        }
+                    }
+                </Column>
+            }
+        </Column>
+    }
+}

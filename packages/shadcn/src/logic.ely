@@ -142,6 +142,31 @@ func toastIcon(kind: String) -> String {
     else { "" }
 }
 
+/// Summary: A Dropdown menu's item: its label and, at its right, a keyboard shortcut to show ("" for none).
+func menuItem(label: String, shortcut: String) -> Any {
+    {"kind": "item", "label": label, "shortcut": shortcut, "destructive": false, "disabled": false}
+}
+
+/// Summary: A Dropdown menu's item that deletes or can't be undone, drawn in the destructive colour.
+func menuDanger(label: String, shortcut: String) -> Any {
+    {"kind": "item", "label": label, "shortcut": shortcut, "destructive": true, "disabled": false}
+}
+
+/// Summary: A Dropdown menu's item that can't be chosen now (drawn faded).
+func menuDisabled(label: String) -> Any {
+    {"kind": "item", "label": label, "shortcut": "", "destructive": false, "disabled": true}
+}
+
+/// Summary: A Dropdown menu's heading over a group of items.
+func menuLabel(text: String) -> Any {
+    {"kind": "label", "label": text, "shortcut": "", "destructive": false, "disabled": true}
+}
+
+/// Summary: A line between groups of a Dropdown menu's items.
+func menuSeparator() -> Any {
+    {"kind": "separator", "label": "", "shortcut": "", "destructive": false, "disabled": true}
+}
+
 /// Summary: How far a centred panel of at most `most` points sits from each side of a screen `width` wide (16 at least).
 func centredInset(width: Float, most: Float) -> Float {
     let side = (width - most) / 2.0
@@ -190,6 +215,17 @@ spec "form controls" {
         expect switchPadding("default", false) == "1 15 1 1"
         expect switchPadding("default", true) == "1 1 1 15"
         expect switchPadding("sm", true) == "1 1 1 11"
+    }
+}
+
+spec "menus" {
+    it "makes items, headings and lines" {
+        expect menuItem("Profile", "⇧⌘P").kind == "item"
+        expect menuItem("Profile", "⇧⌘P").shortcut == "⇧⌘P"
+        expect menuDanger("Delete", "").destructive == true
+        expect menuDisabled("API").disabled == true
+        expect menuLabel("My Account").kind == "label"
+        expect menuSeparator().kind == "separator"
     }
 }
 

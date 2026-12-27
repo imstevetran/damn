@@ -25,8 +25,17 @@ component Gallery {
     state fruit = ""
     state volume = 50.0
     state progress = 33.0
+    state tab = "Account"
+    state openItems: [String] = ["Product Information"]
+    state dialogOpen = false
+    state sheetOpen = false
+    state sheetSide = "right"
+    state name = "Pedro Duarte"
+    state picked = ""
 
     render {
+        <Stack grow={1}>
+        <ScrollView top={0} left={0} right={0} bottom={0}>
         <Column spacing={32} padding={24} align="stretch">
             <Column spacing={4}>
                 <Text size={24} weight={700} heading={1}>"shadcn/ui for Elysium"</Text>
@@ -133,6 +142,114 @@ component Gallery {
                     <UiButton label="More" size="sm" variant="outline" onClick={() -> { progress = clampPercent(progress + 20.0) }} />
                 </Row>
             </Section>
+            <Section title="Tabs">
+                <UiTabs tabs={["Account", "Password"]} value={tab} onChange={(t) -> { tab = t }} />
+                if tab == "Account" {
+                    <UiCard width={360}>
+                        <UiCardHeader title="Account" description="Make changes to your account here. Click save when you're done." />
+                        <UiCardContent>
+                            <Column spacing={8} align="stretch">
+                                <UiLabel text="Name" />
+                                <UiInput value={name} onChange={(t) -> { name = t }} />
+                            </Column>
+                        </UiCardContent>
+                        <UiCardFooter>
+                            <UiButton label="Save changes" onClick={() -> { clicks = clicks + 1 }} />
+                        </UiCardFooter>
+                    </UiCard>
+                } else {
+                    <UiCard width={360}>
+                        <UiCardHeader title="Password" description="Change your password here. After saving, you'll be logged out." />
+                        <UiCardContent>
+                            <Column spacing={8} align="stretch">
+                                <UiLabel text="Current password" />
+                                <UiInput value={password} onChange={(t) -> { password = t }} type="password" />
+                            </Column>
+                        </UiCardContent>
+                        <UiCardFooter>
+                            <UiButton label="Save password" onClick={() -> { clicks = clicks + 1 }} />
+                        </UiCardFooter>
+                    </UiCard>
+                }
+            </Section>
+            <Section title="Accordion">
+                <UiAccordion width={420}>
+                    <UiAccordionItem title="Product Information" open={openItems.contains("Product Information")} onToggle={() -> { openItems = accordionToggle(openItems, "Product Information", false) }}>
+                        <Text size={14}>"Our flagship product combines cutting-edge technology with sleek design."</Text>
+                    </UiAccordionItem>
+                    <UiAccordionItem title="Shipping Details" open={openItems.contains("Shipping Details")} onToggle={() -> { openItems = accordionToggle(openItems, "Shipping Details", false) }}>
+                        <Text size={14}>"We offer worldwide shipping through trusted courier partners."</Text>
+                    </UiAccordionItem>
+                    <UiAccordionItem title="Return Policy" last={true} open={openItems.contains("Return Policy")} onToggle={() -> { openItems = accordionToggle(openItems, "Return Policy", false) }}>
+                        <Text size={14}>"We stand behind our products with a 30-day return policy."</Text>
+                    </UiAccordionItem>
+                </UiAccordion>
+            </Section>
+            <Section title="Dialog and Sheet">
+                <Row spacing={8} wrap={true}>
+                    <UiButton label="Edit Profile" variant="outline" onClick={() -> { dialogOpen = true }} />
+                    <UiButton label="Open right" variant="outline" onClick={() -> {
+                        sheetSide = "right"
+                        sheetOpen = true
+                    }} />
+                    <UiButton label="Open left" variant="outline" onClick={() -> {
+                        sheetSide = "left"
+                        sheetOpen = true
+                    }} />
+                    <UiButton label="Open bottom" variant="outline" onClick={() -> {
+                        sheetSide = "bottom"
+                        sheetOpen = true
+                    }} />
+                </Row>
+            </Section>
+            <Section title="Popover, Tooltip and Dropdown menu">
+                <Row spacing={16} align="start" wrap={true}>
+                    <UiPopover label="Open popover">
+                        <Text size={16} weight={500} lineHeight={1.0}>"Dimensions"</Text>
+                        <Text size={14} color="mutedForeground">"Set the dimensions for the layer."</Text>
+                        <UiLabel text="Width" />
+                        <UiInput value={name} onChange={(t) -> { name = t }} />
+                    </UiPopover>
+                    <UiTooltip text="Add to library">
+                        <UiBadge label="Hover me" variant="outline" />
+                    </UiTooltip>
+                    <UiDropdownMenu label="Open menu" items={[
+                        menuLabel("My Account"),
+                        menuItem("Profile", "⇧⌘P"),
+                        menuItem("Billing", "⌘B"),
+                        menuItem("Settings", "⌘S"),
+                        menuSeparator(),
+                        menuItem("Team", ""),
+                        menuDisabled("API"),
+                        menuSeparator(),
+                        menuDanger("Log out", "⇧⌘Q")
+                    ]} onSelect={(l) -> { picked = l }} />
+                </Row>
+                <Text size={14} color="mutedForeground">{"Menu: " + selectShown(picked, "nothing chosen")}</Text>
+            </Section>
         </Column>
+        </ScrollView>
+        if dialogOpen {
+            <UiDialog top={0} left={0} right={0} bottom={0} title="Edit profile" description="Make changes to your profile here. Click save when you're done." most={425} onClose={() -> { dialogOpen = false }}>
+                <Column spacing={8} align="stretch">
+                    <UiLabel text="Name" />
+                    <UiInput value={name} onChange={(t) -> { name = t }} />
+                </Column>
+                <UiDialogFooter>
+                    <UiButton label="Cancel" variant="outline" onClick={() -> { dialogOpen = false }} />
+                    <UiButton label="Save changes" onClick={() -> { dialogOpen = false }} />
+                </UiDialogFooter>
+            </UiDialog>
+        }
+        if sheetOpen {
+            <UiSheet top={0} left={0} right={0} bottom={0} side={sheetSide} title="Edit profile" description="Make changes to your profile here. Click save when you're done." onClose={() -> { sheetOpen = false }}>
+                <Column spacing={8} align="stretch">
+                    <UiLabel text="Name" />
+                    <UiInput value={name} onChange={(t) -> { name = t }} />
+                </Column>
+                <UiButton label="Save changes" block={true} onClick={() -> { sheetOpen = false }} />
+            </UiSheet>
+        }
+        </Stack>
     }
 }
