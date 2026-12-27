@@ -76,8 +76,9 @@ pub const COMMON: &[(&str, ArgType, bool)] = &[
     // "crosshair", "none"...) or a picture ("hand.png", its hot spot at the
     // corner, or "hand.png 4 2").
     ("cursor", ArgType::String, false),
-    // Rounded corners, in points.
-    ("radius", ArgType::Num, false),
+    // Rounded corners, in points: one for all, or each as CSS writes them
+    // ("14 0 0 14": top-left, top-right, bottom-right, bottom-left).
+    ("radius", ArgType::Shown, false),
     // A line around it: "1 #e4e4e7" (its width, then its colour), or a colour alone (1 wide).
     ("border", ArgType::String, false),
     // How high it floats over what's under it: 0 none, 1 a little, up to 4;

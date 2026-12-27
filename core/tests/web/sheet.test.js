@@ -18,6 +18,7 @@ export default async (t) => {
   const sheet = document.querySelector(".ely-sheet");
   const handle = sheet.querySelector(".ely-sheet-handle");
   const stack = sheet.parentElement;
+  t.eq([getComputedStyle(sheet).borderTopLeftRadius, getComputedStyle(sheet).borderBottomLeftRadius], ["28px", "0px"], "its corners as written");
   const h = () => Math.round(sheet.getBoundingClientRect().height);
   t.eq(h(), 120, "it peeks");
   t.eq(Math.round(sheet.getBoundingClientRect().bottom), Math.round(stack.getBoundingClientRect().bottom), "at the bottom of its Stack");

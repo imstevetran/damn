@@ -456,9 +456,13 @@ class _Game {
     // A menu's view with rounded corners: x, y, w, h, radius, fill (or null),
     // then its line's width and colour (or nulls).
     '_rrect': (a) {
-      final (x, y, w, h, r) = (_n(a[0]), _n(a[1]), _n(a[2]), _n(a[3]), _n(a[4]));
-      final shape = RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(r));
-      _draw('rrect ${_t(x)} ${_t(y)} ${_t(w)} ${_t(h)} ${_t(r)} ${a[5]} ${a[6]} ${a[7]}', (cv) {
+      // The radius: one number, or its four corners (top-left, top-right,
+      // bottom-right, bottom-left).
+      final (x, y, w, h) = (_n(a[0]), _n(a[1]), _n(a[2]), _n(a[3]));
+      final rs = a[4] is List ? (a[4] as List).map(_n).toList() : List.filled(4, _n(a[4]));
+      final shape = RRect.fromRectAndCorners(Rect.fromLTWH(x, y, w, h), topLeft: Radius.circular(rs[0]), topRight: Radius.circular(rs[1]), bottomRight: Radius.circular(rs[2]), bottomLeft: Radius.circular(rs[3]));
+      final shown = rs.every((k) => k == rs[0]) ? _t(rs[0]) : rs.map(_t).join(',');
+      _draw('rrect ${_t(x)} ${_t(y)} ${_t(w)} ${_t(h)} $shown ${a[5]} ${a[6]} ${a[7]}', (cv) {
         if (a[5] != null) cv.drawRRect(shape, Paint()..color = _c(a[5]));
         if (a[6] != null) {
           final lw = _n(a[6]);
@@ -1374,6 +1378,24 @@ final ValueNotifier<int> _redrawn = ValueNotifier(0);
 
 double? _num(dynamic v) => v is num ? v.toDouble() : null;
 
+/// radius={8}, or each corner as CSS writes them: "14 0 0 14" (top-left,
+/// top-right, bottom-right, bottom-left; two or three as CSS fills them in).
+BorderRadius? _corners(dynamic v) {
+  if (v is num) return BorderRadius.circular(v.toDouble());
+  if (v is! String || v.trim().isEmpty) return null;
+  final n = v.trim().split(RegExp(r'\s+')).take(4).map((s) => double.tryParse(s.replaceAll('px', '')) ?? 0).toList();
+  final tl = n[0], tr = n.length > 1 ? n[1] : tl, br = n.length > 2 ? n[2] : tl, bl = n.length > 3 ? n[3] : tr;
+  return BorderRadius.only(topLeft: Radius.circular(tl), topRight: Radius.circular(tr), bottomRight: Radius.circular(br), bottomLeft: Radius.circular(bl));
+}
+
+/// The largest corner of a radius, where one number is drawn (a focus ring).
+double? _cornerMost(dynamic v) {
+  if (v is num) return v.toDouble();
+  final c = _corners(v);
+  if (c == null) return null;
+  return [c.topLeft.x, c.topRight.x, c.bottomRight.x, c.bottomLeft.x].reduce((a, b) => a > b ? a : b);
+}
+
 /// A game's colour: the same names and hex forms (`#fff`, `#f5b041`,
 /// `#rrggbbaa`) as the native and web games, so it looks the same.
 Color _gameColor(dynamic v) {
@@ -1850,7 +1872,7 @@ Widget _common(Widget w, Map<String, dynamic> a, [Function? appear]) {
   final glide = a['animate'] == true;
   const time = Duration(milliseconds: 250);
   // Rounded corners, a line around it, a shadow under it.
-  final radius = _num(a['radius']);
+  final radius = _corners(a['radius']);
   final line = _border(a['border']);
   final shadows = _shadows(a['shadow'], inset: false);
   final insets = _shadows(a['shadow'], inset: true);
@@ -1859,7 +1881,7 @@ Widget _common(Widget w, Map<String, dynamic> a, [Function? appear]) {
       ? BoxDecoration(
           color: bg,
           gradient: paint.gradient,
-          borderRadius: radius == null ? null : BorderRadius.circular(radius),
+          borderRadius: radius,
           border: line,
           boxShadow: shadows.isEmpty ? null : shadows,
         )
@@ -1868,7 +1890,7 @@ Widget _common(Widget w, Map<String, dynamic> a, [Function? appear]) {
   final inner = insets.isEmpty
       ? null
       : BoxDecoration(
-          borderRadius: radius == null ? null : BorderRadius.circular(radius),
+          borderRadius: radius,
           border: Border.all(color: insets.first.color, width: insets.first.spreadRadius > 0 ? insets.first.spreadRadius : 1),
         );
 
@@ -1880,7 +1902,7 @@ Widget _common(Widget w, Map<String, dynamic> a, [Function? appear]) {
   // Dots cover the whole box, its padding too, inside its corners.
   if (paint.dots != null) {
     w = CustomPaint(painter: paint.dots, child: w);
-    if (radius != null) w = ClipRRect(borderRadius: BorderRadius.circular(radius), child: w);
+    if (radius != null) w = ClipRRect(borderRadius: radius, child: w);
   }
   final opacity = _num(a['opacity']);
   if (opacity != null) w = Opacity(opacity: opacity.clamp(0, 1).toDouble(), child: w);
@@ -2075,7 +2097,7 @@ class _CardViewState extends State<_CardView> {
     var c = widget.behind ? const Color(0x00000000) : _color(a['background']);
     if (over && hover != null) c = hover;
     if (down && press != null) c = press;
-    final radius = _num(a['radius']);
+    final radius = _corners(a['radius']);
     // shadow={0} or "none" turns its own shadow off.
     final lift = a['shadow'] == 'none' ? 0.0 : a['shadow'] is num ? _num(a['shadow'])!.clamp(0, 4).toDouble() : null;
     Widget body = widget.body;
@@ -2088,7 +2110,7 @@ class _CardViewState extends State<_CardView> {
     Widget card = Card(
       color: c,
       elevation: lift,
-      shape: radius == null ? null : RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius)),
+      shape: radius == null ? null : RoundedRectangleBorder(borderRadius: radius),
       clipBehavior: Clip.antiAlias,
       child: inner,
     );
@@ -2480,7 +2502,7 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
       if (variant != null && color == null && fill != null) {
         color = _role('on${variant[0].toUpperCase()}${variant.substring(1)}') ?? Colors.white;
       }
-      final radius = _num(a['radius']);
+      final radius = _corners(a['radius']);
       final line = _border(a['border'])?.top;
       final lift = a['shadow'] == 'none' ? 0.0 : a['shadow'] is num ? _num(a['shadow']) : (behind ? 0.0 : null);
       // Its own colours under the mouse and while pressed, in place of
@@ -2491,7 +2513,7 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
       var style = FilledButton.styleFrom(
         backgroundColor: fill,
         foregroundColor: color,
-        shape: radius == null ? null : RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius)),
+        shape: radius == null ? null : RoundedRectangleBorder(borderRadius: radius),
         side: line,
         elevation: lift?.clamp(0, 4).toDouble(),
       );
@@ -2522,7 +2544,7 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
       final rest = {...a}..remove('border')..remove('hoverBackground')..remove('pressedBackground')..remove('hoverColor');
       if (!behind) rest..remove('background')..remove('radius');
       if (a['shadow'] is num || a['shadow'] == 'none') rest.remove('shadow');
-      w = _ringed(w, a, radius ?? _themeRadius() ?? 999);
+      w = _ringed(w, a, _cornerMost(a['radius']) ?? _themeRadius() ?? 999);
       w = _common(w, rest);
       return w;
     case 'TextField':
@@ -2697,7 +2719,7 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
         height: _num(a['height']),
         onChange: change == null ? null : (bool v) => change(v),
         label: a['description'] is String ? a['description'] as String : 'Sheet',
-        radius: _num(a['radius']) ?? 16,
+        radius: a['radius'] is String ? (_corners(a['radius']) ?? const BorderRadius.vertical(top: Radius.circular(16))) : BorderRadius.vertical(top: Radius.circular(_num(a['radius']) ?? 16)),
         handleColor: _color(a['handleColor']),
         handleSize: _pair(a['handleSize']) ?? const (36.0, 4.0),
         child: _common(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _spaced(children, _num(a['spacing']) ?? 8, true)), {...a, 'height': null, 'radius': null, 'description': null, 'spacing': null, 'padding': a['padding'] ?? '0 16 16'}),
@@ -2713,7 +2735,7 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
       final painted = _Paint.of(a['background']);
       final behind = painted.gradient != null || painted.dots != null;
       w = _CardView(a: a, click: click, body: body, behind: behind);
-      if (click != null) w = _ringed(w, a, _num(a['radius']) ?? 12);
+      if (click != null) w = _ringed(w, a, _cornerMost(a['radius']) ?? 12);
       final rest = {...a}..remove('hoverBackground')..remove('pressedBackground')..remove('hoverColor')..remove('radius');
       if (!behind) rest.remove('background');
       if (a['shadow'] is num || a['shadow'] == 'none') rest.remove('shadow');
@@ -2752,10 +2774,10 @@ class _Sheet extends StatefulWidget {
   final void Function(bool)? onChange;
   final Widget child;
   final String label;
-  final double radius;
+  final BorderRadius radius;
   final Color? handleColor;
   final (double, double) handleSize;
-  const _Sheet({this.open, required this.peek, this.height, this.onChange, required this.child, this.label = 'Sheet', this.radius = 16, this.handleColor, this.handleSize = (36, 4)});
+  const _Sheet({this.open, required this.peek, this.height, this.onChange, required this.child, this.label = 'Sheet', this.radius = const BorderRadius.vertical(top: Radius.circular(16)), this.handleColor, this.handleSize = (36, 4)});
   @override
   State<_Sheet> createState() => _SheetState();
 }
@@ -2814,7 +2836,7 @@ class _SheetState extends State<_Sheet> {
             width: double.infinity,
             decoration: BoxDecoration(
               color: surface,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(widget.radius)),
+              borderRadius: widget.radius,
               boxShadow: const [BoxShadow(color: Color(0x1F000000), blurRadius: 24, offset: Offset(0, -4))],
             ),
             clipBehavior: Clip.antiAlias,

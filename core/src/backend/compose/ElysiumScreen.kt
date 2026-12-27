@@ -391,6 +391,18 @@ val variedFamilies = mutableMapOf<String, FontFamily?>()
 fun holdsAnchor(node: Node, name: String): Boolean = node.text("anchor") == name || node.children.any { holdsAnchor(it, name) }
 
 /** padding as top, right, bottom, left: one number, or CSS's "12 20", "12 20 8", "12 20 8 4". */
+/// radius={8}, or each corner as CSS writes them ("14 0 0 14": top-left,
+/// top-right, bottom-right, bottom-left), or null when it has none.
+fun cornersOf(v: String?): RoundedCornerShape? {
+    val n = v?.trim()?.split(Regex("\\s+"))?.mapNotNull { it.removeSuffix("px").toFloatOrNull() } ?: return null
+    if (n.isEmpty()) return null
+    val tl = n[0]; val tr = n.getOrElse(1) { tl }; val br = n.getOrElse(2) { tl }; val bl = n.getOrElse(3) { tr }
+    return RoundedCornerShape(topStart = tl.dp, topEnd = tr.dp, bottomEnd = br.dp, bottomStart = bl.dp)
+}
+
+/// Whether a radius rounds any corner.
+fun roundsAny(v: String?): Boolean = v?.trim()?.split(Regex("\\s+"))?.any { (it.removeSuffix("px").toFloatOrNull() ?: 0f) > 0f } ?: false
+
 fun sidesOf(v: String?): List<Float>? {
     val n = v?.trim()?.split(Regex("\\s+"))?.mapNotNull { it.removeSuffix("px").toFloatOrNull() } ?: return null
     return when (n.size) {
@@ -676,7 +688,7 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
     val paint = paintOf(if (down && pressBg != null) pressBg else if (over && hoverBg != null) hoverBg else node.text("background"))
     val bg = paint.color
     // Rounded corners, a shadow under it, a line around it.
-    val shape = RoundedCornerShape((node.number("radius") ?: 0.0).dp)
+    val shape = cornersOf(node.text("radius")) ?: RoundedCornerShape(0.dp)
     val soft = shadowsOf(node.text("shadow"))
     if (soft.isNotEmpty()) {
         for ((sh, inset) in soft) if (!inset) m = m.dropShadow(shape, sh)
@@ -714,7 +726,7 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
     borderOf(node.text("border"))?.let { (w, c) -> m = m.border(w.dp, c, shape) }
     // Rounded corners clip what's inside (a picture, a game).
     // (A Sheet's radius rounds only its top corners, in SheetView.)
-    if ((node.number("radius") ?: 0.0) > 0 && node.type != "Sheet") m = m.clip(shape)
+    if (roundsAny(node.text("radius")) && node.type != "Sheet") m = m.clip(shape)
     // onLayout: its size after layout, {width, height} in dp, each time it changes.
     if ("onLayout" in node.events) {
         val density = androidx.compose.ui.platform.LocalDensity.current.density
@@ -732,7 +744,7 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
     var focused by remember { mutableStateOf(false) }
     if (ring != null) {
         val ringShape = when {
-            node.number("radius") != null -> shape
+            node.text("radius") != null -> shape
             node.type == "Button" -> themeRadius()?.let { RoundedCornerShape(it.dp) } ?: RoundedCornerShape(percent = 50)
             node.type == "Card" -> RoundedCornerShape(12.dp)
             else -> RoundedCornerShape(4.dp)
@@ -822,7 +834,7 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
                 onClick = { screen.send(node, "onClick") },
                 modifier = m,
                 enabled = node.bool("enabled") != false && "onClick" in node.events,
-                shape = node.number("radius")?.let { RoundedCornerShape(it.dp) } ?: themeRadius()?.let { RoundedCornerShape(it.dp) } ?: ButtonDefaults.shape,
+                shape = cornersOf(node.text("radius")) ?: themeRadius()?.let { RoundedCornerShape(it.dp) } ?: ButtonDefaults.shape,
                 // background (and the colours under the mouse), else
                 // variant="danger": the theme's role for its colour, `onDanger` (or white) on it.
                 colors = (if (ownFill && bg != null) ButtonDefaults.buttonColors(containerColor = bg, contentColor = (if (over) hoverFg else null) ?: color(node.text("color")) ?: ButtonDefaults.buttonColors().contentColor) else null)
@@ -992,7 +1004,7 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
             "Card" -> Card(
                 m.fillMaxWidth().clickable(enabled = "onClick" in node.events, role = androidx.compose.ui.semantics.Role.Button) { screen.send(node, "onClick") },
                 // Its own colour (and the one under the mouse or pressed), corners and shadow.
-                shape = node.number("radius")?.let { RoundedCornerShape(it.dp) } ?: CardDefaults.shape,
+                shape = cornersOf(node.text("radius")) ?: CardDefaults.shape,
                 colors = if (ownFill && bg != null) CardDefaults.cardColors(containerColor = bg) else CardDefaults.cardColors(),
                 elevation = (if (node.text("shadow") == "none") 0.0 else node.number("shadow"))?.let { CardDefaults.cardElevation(defaultElevation = it.coerceIn(0.0, 4.0).dp) } ?: CardDefaults.cardElevation(),
             ) {
@@ -1302,8 +1314,9 @@ fun SheetView(node: Node, screen: Screen, content: @Composable () -> Unit) {
         val target = (dragged ?: if (open) full else peek).coerceIn(peek, full)
         val h by androidx.compose.animation.core.animateFloatAsState(target, if (dragged == null) androidx.compose.animation.core.tween(250) else androidx.compose.animation.core.snap(), label = "sheet")
         val density = androidx.compose.ui.platform.LocalDensity.current
+        // radius={28} rounds its top corners; "28 28 0 0" gives each corner.
         val corner = (node.number("radius") ?: 16.0).dp
-        val shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = corner, topEnd = corner)
+        val shape = (if (node.number("radius") == null) cornersOf(node.text("radius")) else null) ?: androidx.compose.foundation.shape.RoundedCornerShape(topStart = corner, topEnd = corner)
         Column(
             Modifier.fillMaxWidth().height(h.dp)
                 .shadow(8.dp, shape)

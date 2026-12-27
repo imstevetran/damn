@@ -388,9 +388,10 @@ const __ui = (() => {
     aria(d, "aria-label", typeof a.description === "string" ? a.description : null);
     aria(d, "aria-pressed", typeof a.pressed === "boolean" ? String(a.pressed) : null);
     aria(d, "aria-expanded", typeof a.expanded === "boolean" ? String(a.expanded) : null);
-    s.borderRadius = px(a.radius) || "";
+    // radius={8}, or each corner as CSS writes them: "14 0 0 14".
+    s.borderRadius = typeof a.radius === "string" ? a.radius.trim().split(/\s+/).slice(0, 4).map((n) => px(Number(n.replace(/px$/, ""))) || "0").join(" ") : px(a.radius) || "";
     // Rounded corners clip what's inside (a picture, a <Game>), as a phone's do.
-    const clips = a.radius != null && a.radius !== 0;
+    const clips = a.radius != null && a.radius !== 0 && !(typeof a.radius === "string" && /^[\s0px]*$/.test(a.radius));
     s.overflow = clips ? "hidden" : "";
     d.classList.toggle("ely-clips", clips);
     // focusRing="3 #2e7d32": the ring the keyboard's focus draws (width,
@@ -495,7 +496,8 @@ const __ui = (() => {
         // handleColor colours the handle.
         d.firstChild.setAttribute("aria-label", typeof a.description === "string" ? a.description : "Sheet");
         d.removeAttribute("aria-label");
-        s.borderRadius = typeof a.radius === "number" ? a.radius + "px " + a.radius + "px 0 0" : "";
+        // radius={28} rounds its top corners; "28 28 0 0" gives each corner.
+        s.borderRadius = typeof a.radius === "number" ? a.radius + "px " + a.radius + "px 0 0" : typeof a.radius === "string" ? a.radius.trim().split(/\s+/).slice(0, 4).map((n) => px(Number(n.replace(/px$/, ""))) || "0").join(" ") : "";
         if (typeof a.handleColor === "string") { d.firstChild.style.setProperty("--ely-handle", color(a.handleColor)); d.firstChild.style.setProperty("--ely-handle-opacity", "1"); }
         else { d.firstChild.style.removeProperty("--ely-handle"); d.firstChild.style.removeProperty("--ely-handle-opacity"); }
         // handleSize="40 5": the handle's width and height; spacing: between its views.

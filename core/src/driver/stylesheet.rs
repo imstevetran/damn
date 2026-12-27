@@ -745,10 +745,21 @@ fn prop(k: &str, v: &str) -> Result<Vec<(String, Val)>, String> {
         "gap" | "row-gap" | "column-gap" => size("spacing"),
         "border-radius" => {
             let ws = words(v);
-            if ws.len() > 1 && ws.iter().any(|w| *w != ws[0]) {
-                return Err("a view's corners are all rounded the same".into());
+            if ws.len() > 4 || ws.iter().any(|w| w.contains('/')) || v.contains('/') {
+                return Err("a radius is one to four sizes, one per corner (elliptical corners aren't drawn)".into());
             }
-            one("radius", length(&ws.first().cloned().unwrap_or_default()).map(Val::Num), "a radius is in px")
+            let sizes: Vec<Option<f64>> = ws.iter().map(|w| length(w)).collect();
+            if sizes.is_empty() || sizes.iter().any(|s| s.is_none()) {
+                return Err("a radius is in px".into());
+            }
+            if sizes.iter().all(|s| *s == sizes[0]) {
+                Ok(vec![("radius".into(), Val::Num(sizes[0].unwrap_or(0.0)))])
+            } else {
+                // Each corner, as CSS says it: "14 0 0 14" (top-left, top-right,
+                // bottom-right, bottom-left).
+                let n = |x: f64| if x.fract() == 0.0 { format!("{}", x as i64) } else { format!("{}", x) };
+                Ok(vec![("radius".into(), Val::Str(sizes.iter().map(|s| n(s.unwrap_or(0.0))).collect::<Vec<_>>().join(" ")))])
+            }
         }
         "color" => one("color", color(v), "a colour is #rgb, #rrggbb, rgb(), hsl(), a name or var(--role)"),
         "background" | "background-color" | "background-image" if v.trim().to_ascii_lowercase().starts_with("linear-gradient(") => {
@@ -1079,6 +1090,12 @@ mod tests {
             ]
         );
         assert!(s.warnings.iter().any(|w| w.contains("transform")), "{:?}", s.warnings);
+    }
+
+    #[test]
+    fn corners_stay_corners() {
+        let s = from_css(".handle { border-radius: 14px 0 0 14px }");
+        assert_eq!(props_of(&s, "handle"), vec![("radius".into(), Val::Str("14 0 0 14".into()))]);
     }
 
     #[test]

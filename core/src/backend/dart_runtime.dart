@@ -3594,7 +3594,16 @@ String _uiVariant(_UiView v) => v.a['variant'] is String && (v.a['variant'] as S
 
 String _uiOn(String role) => 'on${role[0].toUpperCase()}${role.substring(1)}';
 
-double _uiThemeRadius(_UiView v) => (v.a['radius'] as num?)?.toDouble() ?? (uiThemeValue?.call('radius') as num?)?.toDouble() ?? 0.0;
+/// radius={8}, or each corner as CSS writes them ("14 0 0 14": top-left,
+/// top-right, bottom-right, bottom-left).
+List<double>? _uiCorners(dynamic r) {
+  if (r is num) return List.filled(4, r.toDouble());
+  if (r is! String || r.trim().isEmpty) return null;
+  final n = r.trim().split(RegExp(r'\s+')).take(4).map((p) => double.tryParse(p.replaceAll('px', '')) ?? 0.0).toList();
+  return [n[0], n.length > 1 ? n[1] : n[0], n.length > 2 ? n[2] : n[0], n.length > 3 ? n[3] : (n.length > 1 ? n[1] : n[0])];
+}
+
+List<double> _uiThemeRadius(_UiView v) => _uiCorners(v.a['radius']) ?? _uiCorners(uiThemeValue?.call('radius')) ?? const [0.0, 0.0, 0.0, 0.0];
 
 String _uiShade(dynamic c, double k) {
   c = _uiRole(c) ?? c;
@@ -3743,13 +3752,15 @@ final Map<String, dynamic Function(List<dynamic>)> gameUi = {
       // Anything that answers a click lightens under the pointer and darkens while pressed, whatever its colour.
       if (bg != null && answers && over) bg = _uiShade(bg, g['mouseDown']!([]) == true ? -0.12 : 0.18);
       // Rounded corners, a shadow under it, a line around it.
-      final r0 = v.name == 'Card' || v.name == 'Button' ? _uiThemeRadius(v) : (v.a['radius'] as num?)?.toDouble() ?? 0.0;
-      final radius = math_.min(math_.max(0.0, r0), math_.min(bw, bh) / 2);
+      final r0 = v.name == 'Card' || v.name == 'Button' ? _uiThemeRadius(v) : _uiCorners(v.a['radius']) ?? const [0.0, 0.0, 0.0, 0.0];
+      final radii = r0.map((k) => math_.min(math_.max(0.0, k), math_.min(bw, bh) / 2)).toList();
+      final radius = radii.every((k) => k == radii[0]) ? radii[0] : radii;
+      final rounds = radii.any((k) => k > 0);
       final lift = ((v.a['shadow'] as num?)?.toDouble() ?? 0.0).clamp(0.0, 4.0).toDouble();
       final line = v.a['border'] is String ? (v.a['border'] as String).trim().split(RegExp(r'\s+')) : const <String>[];
       final lw = line.isEmpty || line[0].isEmpty ? null : (double.tryParse(line[0]) ?? 1.0);
       final lc = lw == null ? null : (double.tryParse(line[0]) == null ? line[0] : (line.length > 1 ? line[1] : '#000000'));
-      if (radius > 0 || lift > 0 || lw != null) {
+      if (rounds || lift > 0 || lw != null) {
         if (lift > 0) g['_rrect']?.call([bx, by + lift, bw, bh, radius, '#000000${((0.08 + lift * 0.03) * 255).round().toRadixString(16).padLeft(2, '0')}', null, null]);
         g['_rrect']?.call([bx, by, bw, bh, radius, bg, lw, lc]);
       } else if (bg != null) {

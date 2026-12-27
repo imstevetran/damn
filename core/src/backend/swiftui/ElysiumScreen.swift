@@ -371,6 +371,24 @@ extension View {
 
 /// padding={12}, or by side as in CSS: "12 20" (top and bottom, then the
 /// sides), "12 20 8" (top, sides, bottom), "12 20 8 4" (top, right, bottom, left).
+/// radius={8}, or each corner as CSS writes them ("14 0 0 14": top-left,
+/// top-right, bottom-right, bottom-left), or nil when it has none.
+func corners(_ v: String?) -> [CGFloat]? {
+    let n = (v ?? "").split(separator: " ").compactMap { Double($0.replacingOccurrences(of: "px", with: "")) }.map { CGFloat($0) }
+    switch n.count {
+    case 0: return nil
+    case 1: return [n[0], n[0], n[0], n[0]]
+    case 2: return [n[0], n[1], n[0], n[1]]
+    case 3: return [n[0], n[1], n[2], n[1]]
+    default: return [n[0], n[1], n[2], n[3]]
+    }
+}
+
+/// A rectangle with those corners (each grown by grow, as a spread shadow's).
+func roundedShape(_ r: [CGFloat], grow: CGFloat = 0) -> UnevenRoundedRectangle {
+    UnevenRoundedRectangle(topLeadingRadius: max(0, r[0] + grow), bottomLeadingRadius: max(0, r[3] + grow), bottomTrailingRadius: max(0, r[2] + grow), topTrailingRadius: max(0, r[1] + grow))
+}
+
 func sides(_ v: String?) -> EdgeInsets {
     let n = (v ?? "").split(separator: " ").compactMap { Double($0.replacingOccurrences(of: "px", with: "")) }.map { CGFloat($0) }
     switch n.count {
@@ -585,7 +603,7 @@ struct NodeView: View {
                     press: color(node.text("pressedBackground")),
                     text: color(node.text("color")) ?? .white,
                     hoverText: color(node.text("hoverColor")),
-                    radius: node.number("radius").map { CGFloat($0) } ?? appTheme.radius ?? 20
+                    radii: corners(node.text("radius")) ?? corners(appTheme.radius.map { String($0) }) ?? [20, 20, 20, 20]
                 ))
                 .disabled(node.bool("enabled") == false || !node.events.contains("onClick"))
         case "Button":
@@ -712,7 +730,7 @@ struct NodeView: View {
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // A light grey card, unless it gives its own background.
-                .background(RoundedRectangle(cornerRadius: CGFloat(node.number("radius") ?? 12)).fill(node.text("background") == nil ? Color.gray.opacity(0.12) : .clear))
+                .background(roundedShape(corners(node.text("radius")) ?? [12, 12, 12, 12]).fill(node.text("background") == nil ? Color.gray.opacity(0.12) : .clear))
                 .contentShape(Rectangle())
                 .onTapGesture { screen.send(node, "onClick") }
                 // The keyboard reaches a card that opens; Return or Space opens it.
@@ -809,7 +827,7 @@ struct NodeView: View {
             if let n = Double(parts[0]) { width = n; if parts.count > 1 { paint = color(parts[1]) } } else { paint = color(parts[0]) }
         }
         guard width > 0 else { return nil }
-        let radius = node.number("radius").map { CGFloat($0) } ?? (node.type == "Button" ? CGFloat(appTheme.radius ?? 20) : node.type == "Card" ? 12 : 4)
+        let radius = corners(node.text("radius"))?.max() ?? (node.type == "Button" ? CGFloat(appTheme.radius ?? 20) : node.type == "Card" ? 12 : 4)
         return Ring(width: CGFloat(width), color: paint ?? role("focus") ?? role("primary") ?? .accentColor, radius: radius)
     }
 
@@ -826,7 +844,7 @@ struct NodeView: View {
                 pressedBackground: ownFill ? nil : node.text("pressedBackground"),
                 tint: ownFill ? nil : color(node.text("color")),
                 hoverTint: ownFill ? nil : color(node.text("hoverColor")),
-                radius: ownFill || node.type == "Sheet" ? 0 : node.number("radius") ?? 0,
+                radii: ownFill || node.type == "Sheet" ? [0, 0, 0, 0] : corners(node.text("radius")) ?? [0, 0, 0, 0],
                 line: line(node.text("border")),
                 shadows: shadowsOf(node.text("shadow"))
             ))
@@ -965,7 +983,7 @@ struct FilledStyle: ButtonStyle {
     let press: Color?
     let text: Color
     let hoverText: Color?
-    let radius: CGFloat
+    let radii: [CGFloat]
 
     func makeBody(configuration: Configuration) -> some View {
         FilledBody(style: self, configuration: configuration)
@@ -985,8 +1003,8 @@ struct FilledStyle: ButtonStyle {
                 .foregroundStyle(over ? (style.hoverText ?? style.text) : style.text)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
-                .background(RoundedRectangle(cornerRadius: style.radius).fill(base).brightness(shade - 1))
-                .contentShape(RoundedRectangle(cornerRadius: style.radius))
+                .background(roundedShape(style.radii).fill(base).brightness(shade - 1))
+                .contentShape(roundedShape(style.radii))
                 .opacity(enabled ? 1 : 0.38)
                 .onHover { over = $0 }
         }
@@ -1000,7 +1018,7 @@ struct Decor: ViewModifier {
     let pressedBackground: String?
     let tint: Color?
     let hoverTint: Color?
-    let radius: CGFloat
+    let radii: [CGFloat]
     let line: (CGFloat, Color)?
     let shadows: [SoftShadow]
     @State private var over = false
@@ -1019,18 +1037,18 @@ struct Decor: ViewModifier {
         let p = paint
         let outer = shadows.filter { !$0.inset }
         let inner = shadows.filter { $0.inset }
-        let shape = RoundedRectangle(cornerRadius: radius)
+        let shape = roundedShape(radii)
         return content
             .modifier(Tint(color: shownTint))
             // Rounded corners clip what's inside (a picture, a game).
-            .clipShape(Corners(radius: radius))
+            .clipShape(Corners(radii: radii))
             .background(
                 ZStack {
                     // Each shadow under it; one with a spread is its shape
                     // grown by it, blurred. (A CSS blur is twice SwiftUI's radius.)
                     ForEach(Array(outer.enumerated()), id: \.offset) { _, sh in
                         if sh.spread != 0 {
-                            RoundedRectangle(cornerRadius: max(0, radius + sh.spread)).fill(sh.color)
+                            roundedShape(radii, grow: sh.spread).fill(sh.color)
                                 .padding(-sh.spread).offset(x: sh.x, y: sh.y).blur(radius: sh.blur / 2)
                         } else {
                             shape.fill(p.color ?? .clear).shadow(color: sh.color, radius: sh.blur / 2, x: sh.x, y: sh.y)
@@ -1187,9 +1205,9 @@ struct DotsView: View {
 
 /// The view's rounded corners to clip to, or (no radius) nothing clipped.
 struct Corners: Shape {
-    let radius: CGFloat
+    let radii: [CGFloat]
     func path(in rect: CGRect) -> Path {
-        radius > 0 ? Path(roundedRect: rect, cornerRadius: radius) : Path(rect.insetBy(dx: -100_000, dy: -100_000))
+        radii.contains { $0 > 0 } ? roundedShape(radii).path(in: rect) : Path(rect.insetBy(dx: -100_000, dy: -100_000))
     }
 }
 
@@ -1280,7 +1298,7 @@ struct SheetView<Content: View>: View {
                 }
                 .frame(height: h)
                 .frame(maxWidth: .infinity)
-                .background(UnevenRoundedRectangle(topLeadingRadius: CGFloat(node.number("radius") ?? 16), topTrailingRadius: CGFloat(node.number("radius") ?? 16)).fill(role("surface") ?? Color(white: 1)).shadow(color: .black.opacity(0.12), radius: 12, y: -4))
+                .background(roundedShape(node.number("radius") == nil ? corners(node.text("radius")) ?? [16, 16, 0, 0] : [node.number("radius")!, node.number("radius")!, 0, 0]).fill(role("surface") ?? Color(white: 1)).shadow(color: .black.opacity(0.12), radius: 12, y: -4))
                 .animation(dragged == nil ? .easeOut(duration: 0.25) : nil, value: h)
             }
         }

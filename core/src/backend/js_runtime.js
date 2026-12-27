@@ -4813,7 +4813,15 @@ const __ely = (() => {
     const themed = (r, fallback) => (game._draw().role(r) ? r : fallback);
     const variantOf = (v) => (typeof v.a.variant === "string" && v.a.variant ? v.a.variant : "primary");
     const onRole = (r) => "on" + r[0].toUpperCase() + r.slice(1);
-    const themeRadius = (v) => num(v.a.radius) ?? num(game._draw().themeValue("radius")) ?? 0;
+    // radius={8}, or each corner as CSS writes them ("14 0 0 14": top-left,
+    // top-right, bottom-right, bottom-left).
+    const cornersOf = (r) => {
+      if (typeof r === "number") return [r, r, r, r];
+      if (typeof r !== "string" || !r.trim()) return null;
+      const n = r.trim().split(/\s+/).slice(0, 4).map((p) => Number(p.replace(/px$/, "")) || 0);
+      return [n[0], n[1] ?? n[0], n[2] ?? n[0], n[3] ?? n[1] ?? n[0]];
+    };
+    const themeRadius = (v) => cornersOf(v.a.radius) ?? cornersOf(num(game._draw().themeValue("radius"))) ?? [0, 0, 0, 0];
     // The control being dragged (a Slider) and the TextField typed into, by
     // component and place in the walk.
     let grabbed = null, focused = null;
@@ -4915,15 +4923,15 @@ const __ely = (() => {
         // Anything that answers a click lightens under the pointer and darkens while pressed, whatever its colour.
         if (bg && answers && over) bg = d.shade(bg, held ? -0.12 : 0.18);
         // Rounded corners, a shadow under it, a line around it.
-        const c2 = d.ctx, radius = Math.max(0, Math.min((v.name === "Card" || v.name === "Button" ? themeRadius(v) : Number(v.a.radius)) || 0, bw / 2, bh / 2));
+        const c2 = d.ctx, radius = (v.name === "Card" || v.name === "Button" ? themeRadius(v) : cornersOf(v.a.radius) ?? [0, 0, 0, 0]).map((k) => Math.max(0, Math.min(k, bw / 2, bh / 2)));
         const lift = Math.min(4, Math.max(0, Number(v.a.shadow) || 0));
-        const shape = (x, y, w, h, r) => { c2.beginPath(); if (c2.roundRect) c2.roundRect(x, y, w, h, r); else c2.rect(x, y, w, h); };
+        const shape = (x, y, w, h, r) => { c2.beginPath(); if (c2.roundRect) c2.roundRect(x, y, w, h, r.map((k) => Math.max(0, k))); else c2.rect(x, y, w, h); };
         if (c2 && lift > 0) { shape(bx, by + lift, bw, bh, radius); c2.fillStyle = `rgba(0,0,0,${0.08 + lift * 0.03})`; c2.fill(); }
         if (bg && c2) { shape(bx, by, bw, bh, radius); c2.fillStyle = d.col(bg); c2.fill(); }
         const line = typeof v.a.border === "string" ? v.a.border.trim().split(/\s+/) : null;
         if (c2 && line && line[0]) {
           const lw = Number(line[0]), lc = Number.isFinite(lw) ? (line[1] || "#000") : line[0], w2 = Number.isFinite(lw) ? lw : 1;
-          shape(bx + w2 / 2, by + w2 / 2, bw - w2, bh - w2, Math.max(0, radius - w2 / 2));
+          shape(bx + w2 / 2, by + w2 / 2, bw - w2, bh - w2, radius.map((k) => k - w2 / 2));
           c2.strokeStyle = d.col(lc); c2.lineWidth = w2; c2.stroke();
         }
         const p = pad(v);

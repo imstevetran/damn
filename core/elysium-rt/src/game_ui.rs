@@ -613,9 +613,26 @@ fn on(role: &str) -> String {
     }
 }
 
+/// A radius's corners: one number for all, or as CSS writes them
+/// ("14 0 0 14": top-left, top-right, bottom-right, bottom-left).
+fn corners(r: &V) -> Option<[f32; 4]> {
+    if let Some(k) = num(r) {
+        return Some([k; 4]);
+    }
+    let V::Str(t) = r else { return None };
+    let n: Vec<f32> = t.split_whitespace().take(4).map(|p| p.trim_end_matches("px").parse().unwrap_or(0.0)).collect();
+    match n.len() {
+        0 => None,
+        1 => Some([n[0]; 4]),
+        2 => Some([n[0], n[1], n[0], n[1]]),
+        3 => Some([n[0], n[1], n[2], n[1]]),
+        _ => Some([n[0], n[1], n[2], n[3]]),
+    }
+}
+
 /// The view's `radius`, else the theme's.
-fn theme_radius(v: &View) -> f32 {
-    num(&key(&v.args, "radius")).or_else(|| crate::theme::value("radius").and_then(|r| num(&r))).unwrap_or(0.0)
+fn theme_radius(v: &View) -> [f32; 4] {
+    corners(&key(&v.args, "radius")).or_else(|| crate::theme::value("radius").and_then(|r| num(&r)).map(|k| [k; 4])).unwrap_or([0.0; 4])
 }
 
 /// A filled circle (a Slider's knob, a Switch's dot).
@@ -641,7 +658,7 @@ fn draw_view(v: &View, (x, y, w, h): (f32, f32, f32, f32), hover: bool, held: bo
     // Rounded corners, a shadow under it, a line around it.
     let radius = match v.name.as_str() {
         "Card" | "Button" => theme_radius(v),
-        _ => num(&key(&v.args, "radius")).unwrap_or(0.0),
+        _ => corners(&key(&v.args, "radius")).unwrap_or([0.0; 4]),
     };
     let lift = num(&key(&v.args, "shadow")).unwrap_or(0.0).clamp(0.0, 4.0);
     if lift > 0.0 {
