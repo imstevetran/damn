@@ -80,6 +80,7 @@ pub fn try_call(module: &str, name: &str, a: Vec<V>) -> Option<R> {
         "i2c" => crate::i2c::call(name, &a),
         "mqtt" => crate::mqtt::call(name, &a),
         "tcp" => crate::tcp::call(name, &a),
+        "serial" => crate::serial::call(name, &a),
         "crypto" => crate::crypto::call(name, &a),
         "tabs" => crate::nav::tabs(name, &a),
         "timer" => crate::timer::call(name, &a),

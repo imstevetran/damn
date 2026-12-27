@@ -79,7 +79,7 @@ driving, and the docs say so first.
 - **Step 1** (no hardware): the `rc` module's parsers, `rc:` controls in
   `input`, and specs, including frames captured from a real receiver
   (Betaflight's CRSF test data).
-- **Step 2:** the `serial` module, natively (termios on Linux and macOS, the
+- **Step 2 (built):** the `serial` module, natively (termios on Linux and macOS, the
   COM API on Windows) and on `--target arduino` (`HardwareSerial`).
 - **The web, phones and computers** have no receiver; the device isn't
   listed and the channels read 0. `input.simulate("rc:ch3", 1.0)` works

@@ -263,6 +263,40 @@ func main() {
 
 `examples/iot/dial.ely` is the whole program, with specs for the bytes.
 
+## Serial ports: GPS modules, RC receivers, other boards
+
+A UART sends bytes over one wire each way, at an agreed speed: GPS modules,
+radio-control receivers, another microcontroller, a USB-serial adapter.
+
+- `serial.open(port, baud, options?)` opens one and gives its handle, or nil
+  (with the reason on stderr). The port is a device on a computer or a Pi
+  (`/dev/ttyUSB0`, `/dev/serial0`, `/dev/cu.usbserial-...` on a Mac, `COM3`
+  on Windows; `serial.ports()` lists them) or `"Serial1"` or `"Serial2"` on
+  an ESP32. Any speed the port takes works, 420000 too.
+- The options frame the bytes: `{"parity": "even", "stopBits": 2}` (none
+  and 1 unless given), and on an ESP32 its pins and an inverted signal:
+  `{"rx": 16, "tx": 17, "inverted": true}`.
+- `serial.read(port)` gives the bytes that came since the last read (often
+  none) and doesn't wait; `serial.write(port, bytes)` sends some, and
+  `serial.close(port)` lets the port go.
+
+The `rc` module reads an RC receiver's bytes as channels (`examples/iot/radio.ely`):
+
+```elysium no-run
+func main() {
+    let port = serial.open("Serial1", 420000, {"rx": 16, "tx": 17}) ?? 0
+    let radio = rc.receiver("crsf")
+    while true {
+        radio.feed(serial.read(port), datetime.nowMs().toFloat() / 1000.0)
+    }
+}
+```
+
+CRSF (ExpressLRS, Crossfire) is 420000 baud; iBus 115200. SBUS is 100000
+baud with even parity and two stop bits, and its signal is inverted: an
+ESP32 inverts it itself (`"inverted": true`), and a Pi needs an inverter
+on the wire.
+
 ## MQTT: talk to a home hub
 
 Home hubs (Home Assistant, Node-RED) and most IoT clouds pass messages

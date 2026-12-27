@@ -62,7 +62,7 @@ const BUILTINS: &[&str] = &[
     "round", "min", "max", "typeOf", "typeof", "sum", "assert", "panic",
 ];
 
-const MODULES: &[&str] = &["gpio", "math", "datetime", "string", "console", "json", "env", "dict", "wifi", "http", "i2c", "mqtt", "spi", "bits"];
+const MODULES: &[&str] = &["gpio", "math", "datetime", "string", "console", "json", "env", "dict", "wifi", "http", "i2c", "mqtt", "spi", "bits", "serial"];
 
 /// The module functions a board has (the rest stop the build, saying so).
 pub const SUPPORTED: &[(&str, &[&str])] = &[
@@ -87,6 +87,7 @@ pub const SUPPORTED: &[(&str, &[&str])] = &[
     ("i2c", &["write", "read", "readRegister"]),
     ("mqtt", &["publish", "receive"]),
     ("spi", &["transfer"]),
+    ("serial", &["open", "read", "write", "close", "ports"]),
     ("bits", &["and", "or", "xor", "not", "shiftLeft", "shiftRight", "signed"]),
     ("http", &["get", "post", "request"]),
 ];
@@ -149,6 +150,9 @@ pub fn emit_program(program: &Program) -> Result<String> {
     }
     if i2c {
         e.out = e.out.replacen("#include \"elysium.h\"", "#define ELYSIUM_I2C\n#include \"elysium.h\"", 1);
+    }
+    if shown.contains("\"serial\"") || shown.contains("__serial_") {
+        e.out = e.out.replacen("#include \"elysium.h\"", "#define ELYSIUM_SERIAL\n#include \"elysium.h\"", 1);
     }
     if shown.contains("\"spi\"") || shown.contains("__spi_") {
         e.out = e.out.replacen("#include \"elysium.h\"", "#define ELYSIUM_SPI\n#include \"elysium.h\"", 1);

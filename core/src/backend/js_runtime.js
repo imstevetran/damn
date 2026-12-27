@@ -1835,6 +1835,14 @@ const __ely = (() => {
     if (err) writeErr(err + "\n");
     return value;
   }
+  // serial: no ports here yet (a page can't open one; on Node, build it native).
+  const serial = {
+    open: (path) => { writeErr("serial.open " + path + ": serial ports need a native build here\n"); return null; },
+    read: () => [],
+    write: () => false,
+    close: () => null,
+    ports: () => [],
+  };
   const tcp = {
     connect: (address, wait) => tcpCall("connect", String(address), wait == null ? 10000 : Math.max(1, Number(wait))),
     send: (conn, bytes) => tcpCall("send", conn, Array.from(bytes || [], Number)),
@@ -5154,7 +5162,7 @@ const __ely = (() => {
     sum: (...xs) => (xs.length === 1 && Array.isArray(xs[0]) ? xs[0] : xs).reduce((a, b) => a + b, 0),
     assert: (c, m) => { if (c !== true) panic("assertion failed" + (m ? ": " + m : "")); return null; },
     console: console_, process: processMod, fs, string, regex, datetime, math, json, js: jsm, set, dict, env, exception, unique, jsobject, jsreflect, auth, screen, storage, share, clipboard,
-    transport, http, server, gpio, wifi, i2c, mqtt, tcp, crypto: cryptoMod, tabs, sqlite, timer, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
+    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, sqlite, timer, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
     langchain: notYet("langchain"), langgraph: notYet("langgraph"),
   };
 })();

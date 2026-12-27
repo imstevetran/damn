@@ -1842,6 +1842,13 @@ final Map<String, Map<String, Fn>> modules = {
   'i2c': _i2c,
   'mqtt': _mqtt,
   'tcp': _tcp,
+  'serial': <String, dynamic Function(List<dynamic>)>{
+    'open': (a) { errWriter('serial.open ${a[0]}: serial ports need a native build here\n'); return null; },
+    'read': (a) => <dynamic>[],
+    'write': (a) => false,
+    'close': (a) => null,
+    'ports': (a) => <dynamic>[],
+  },
   'tabs': _tabs,
   // RSA keys and certificates: natively only for now.
   'crypto': <String, dynamic Function(List<dynamic>)>{

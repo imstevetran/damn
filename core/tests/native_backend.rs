@@ -1039,3 +1039,25 @@ fn sign_in_on(target: &str) {
     let out = child.wait_with_output().expect("the app ends");
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ok /signed-in a b&c", "on {}", target);
 }
+
+/// A serial port, natively: a pseudo-terminal plays the device (Python's
+/// pty), takes the program's hello and sends a CRSF frame in two pieces,
+/// which the program reads as an RC receiver's channels.
+#[cfg(unix)]
+#[test]
+fn reads_and_writes_a_serial_port() {
+    if Command::new("python3").arg("--version").output().is_err() {
+        eprintln!("skipped: python3 plays the device");
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let program = [env!("CARGO_BIN_EXE_elysium"), "run", "--target", "native", root.join("tests/serial/serial.ely").to_str().unwrap()].join("\u{1f}");
+    // rc.crsfChannelsFrame([0.5, -0.25])
+    let frame = "200,24,22,112,197,24,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,160";
+    let out = Command::new("python3").arg("-I").arg(root.join("tests/serial/pty.py")).args([program.as_str(), frame, "115200"]).output().expect("run python3");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("device got b'hi\\n'"), "{}{}", text, String::from_utf8_lossy(&out.stderr));
+    assert!(text.contains("sent true"), "{}", text);
+    assert!(text.contains("frames 1, channel 1 0.5, channel 2 -0.25"), "{}", text);
+    assert!(text.contains("after close 0"), "{}", text);
+}

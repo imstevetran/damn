@@ -40,6 +40,7 @@ One source runs on every platform, and the standard modules work on each as far 
 | `tcp` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
 | `crypto` | — | — | — | ✅ | ✅ | — | — | — | — |
 | `tabs` | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | — |
+| `serial` | — | — | — | ✅ | ✅ | — | — | — | ✅ |
 | `sqlite` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
 | `wifi` | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ |
 | `js` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
@@ -287,6 +288,14 @@ The platforms are built with:
 - 🟡 Android app: one window: a message reaches no other
 - 🟡 Flutter: one window: a message reaches no other
 - — ESP32: not on a board yet
+
+**`serial`**: Serial ports (UARTs).
+- — Web page: a page can't open a port
+- — WebGPU page: a page can't open a port
+- — Node: not on Node yet: build it native
+- — iOS app: phones have no serial ports
+- — Android app: phones have no serial ports
+- — Flutter: not in Flutter apps yet
 
 **`sqlite`**: SQLite databases (the sql module).
 - — Web page: a page has no database files

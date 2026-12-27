@@ -1561,6 +1561,99 @@ inline V bits(const std::string& name, std::vector<V> a) {
     panic("bits." + name + " isn't available");
 }
 
+// ---------- serial ----------
+// A board's UARTs: "Serial1" and "Serial2" (Serial is the USB console),
+// with the pins in the options ({"rx": 16, "tx": 17}) and "inverted" for
+// SBUS. A sketch built for the computer (--board host) has none.
+
+inline int serial_port_number(const V& v) {
+    if (v.t == T::Int) return static_cast<int>(v.i);
+    std::string p = v.t == T::Str ? v.s() : "";
+    if (p == "Serial1" || p == "uart1" || p == "1") return 1;
+    if (p == "Serial2" || p == "uart2" || p == "2") return 2;
+    return -1;
+}
+
+#if defined(ELYSIUM_SERIAL) && !defined(ELYSIUM_HOST)
+inline HardwareSerial* serial_port(int k) {
+    if (k == 1) return &Serial1;
+#if SOC_UART_NUM > 2
+    if (k == 2) return &Serial2;
+#endif
+    return nullptr;
+}
+
+inline uint32_t serial_config(const V& o) {
+    V parity = get_field(o, "parity"), stop = get_field(o, "stopBits"), data = get_field(o, "dataBits");
+    char p = parity.t == T::Str && parity.s() == "even" ? 'e' : parity.t == T::Str && parity.s() == "odd" ? 'o' : 'n';
+    int two = stop.t == T::Int && stop.i == 2;
+    int seven = data.t == T::Int && data.i == 7;
+    if (seven) {
+        if (p == 'e') return two ? SERIAL_7E2 : SERIAL_7E1;
+        if (p == 'o') return two ? SERIAL_7O2 : SERIAL_7O1;
+        return two ? SERIAL_7N2 : SERIAL_7N1;
+    }
+    if (p == 'e') return two ? SERIAL_8E2 : SERIAL_8E1;
+    if (p == 'o') return two ? SERIAL_8O2 : SERIAL_8O1;
+    return two ? SERIAL_8N2 : SERIAL_8N1;
+}
+#endif
+
+inline V serial(const std::string& name, std::vector<V> a) {
+    if (name == "ports") {
+        List out;
+#ifndef ELYSIUM_HOST
+        out.push_back(s("Serial1"));
+#if SOC_UART_NUM > 2
+        out.push_back(s("Serial2"));
+#endif
+#endif
+        return V::list(std::move(out));
+    }
+    int k = serial_port_number(arg(a, 0));
+#if defined(ELYSIUM_SERIAL) && !defined(ELYSIUM_HOST)
+    HardwareSerial* port = serial_port(k);
+    if (name == "open") {
+        if (!port) {
+            write_err("serial.open " + show(arg(a, 0)) + ": the ports are \"Serial1\" and \"Serial2\"\n");
+            return nil();
+        }
+        V o = arg(a, 2);
+        V rx = get_field(o, "rx"), tx = get_field(o, "tx"), inverted = get_field(o, "inverted");
+        int64_t baud = arg(a, 1).t == T::Int ? arg(a, 1).i : 9600;
+        port->begin(static_cast<unsigned long>(baud), serial_config(o), rx.t == T::Int ? static_cast<int8_t>(rx.i) : -1, tx.t == T::Int ? static_cast<int8_t>(tx.i) : -1, inverted.t == T::Bool && inverted.b);
+        return n(k);
+    }
+    if (!port) return name == "read" ? V::list(List{}) : name == "write" ? b(false) : nil();
+    if (name == "read") {
+        List out;
+        while (port->available() > 0) out.push_back(n(port->read()));
+        return V::list(std::move(out));
+    }
+    if (name == "write") {
+        V given = arg(a, 1);
+        if (given.t != T::List) return b(false);
+        for (auto& x : given.l()) port->write(static_cast<uint8_t>(x.t == T::Int ? x.i : 0));
+        return b(true);
+    }
+    if (name == "close") {
+        port->end();
+        return nil();
+    }
+#else
+    (void)k;
+    if (name == "open") {
+        write_err("serial.open " + show(arg(a, 0)) + ": a board's serial ports are on the board (this sketch was built for the computer)\n");
+        return nil();
+    }
+    if (name == "read") return V::list(List{});
+    if (name == "write") return b(false);
+    if (name == "close") return nil();
+#endif
+    panic("serial." + name + " isn't available");
+    return nil();
+}
+
 // ---------- spi ----------
 
 #ifdef ELYSIUM_SPI
@@ -2117,6 +2210,9 @@ inline V module(const std::string& mod, const std::string& name, std::vector<V> 
 #endif
 #ifdef ELYSIUM_SPI
     if (mod == "spi") return spi(name, std::move(a));
+#endif
+#ifdef ELYSIUM_SERIAL
+    if (mod == "serial") return serial(name, std::move(a));
 #endif
 #ifdef ELYSIUM_NET
     if (mod == "wifi") return wifi(name, std::move(a));

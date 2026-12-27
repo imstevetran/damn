@@ -229,6 +229,14 @@ const MODULES: &[(&str, &str, &[(&str, Level, &str)])] = {
             ("android", Partly, "one window: a message reaches no other"),
             ("flutter", Partly, "one window: a message reaches no other"),
         ]),
+        ("serial", "Serial ports (UARTs)", &[
+            ("web", No, "a page can't open a port"),
+            ("webgpu", No, "a page can't open a port"),
+            ("node", No, "not on Node yet: build it native"),
+            ("ios", No, "phones have no serial ports"),
+            ("android", No, "phones have no serial ports"),
+            ("flutter", No, "not in Flutter apps yet"),
+        ]),
         ("sqlite", "SQLite databases (the sql module)", &[
             ("web", No, "a page has no database files"),
             ("webgpu", No, "a page has no database files"),

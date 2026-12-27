@@ -21,6 +21,7 @@ pub mod gpio;
 pub mod i2c;
 pub mod mqtt;
 pub mod tcp;
+pub mod serial;
 pub mod timer;
 pub mod nav;
 pub mod sqlite;

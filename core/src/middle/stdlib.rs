@@ -439,6 +439,11 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("tcp", "receive", "(Int, Int=) -> [Int]?"),
     ("tcp", "startTls", "(Int, Any=) -> Bool"),
     ("tcp", "close", "(Int) -> Nil"),
+    ("serial", "open", "(String, Int, Any=) -> Int?"),
+    ("serial", "read", "(Int) -> [Int]"),
+    ("serial", "write", "(Int, [Int]) -> Bool"),
+    ("serial", "close", "(Int) -> Nil"),
+    ("serial", "ports", "() -> [String]"),
     // sqlite: a SQLite database (the sql module's own; use `sql.open`)
     // timer: run a function later (after) or again and again (every), on every target
     ("timer", "after", "(Int, Any) -> Int"),

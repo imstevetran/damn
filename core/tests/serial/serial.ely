@@ -1,0 +1,29 @@
+// Opens the serial port named on the command line (a pseudo-terminal in
+// the test), says hello, and reads an RC receiver's CRSF frames from it.
+
+var radio = rc.receiver("crsf")
+var port = 0
+var waited = 0
+var ticker = 0
+
+func main() {
+    let path = env.args()[0]
+    let baud = env.args()[1].toInt() ?? 9600
+    let opened = serial.open(path, baud, {"parity": "none", "stopBits": 1})
+    if opened == nil {
+        print("no port")
+        return
+    }
+    port = opened ?? 0
+    print("sent " + serial.write(port, [104, 105, 10]))
+    ticker = timer.every(10, () -> {
+        waited = waited + 1
+        radio.feed(serial.read(port), waited.toFloat() / 100.0)
+        if radio.frames > 0 || waited > 300 {
+            timer.cancel(ticker)
+            print("frames " + radio.frames + ", channel 1 " + radio.channel(1) + ", channel 2 " + radio.channel(2))
+            serial.close(port)
+            print("after close " + serial.read(port).length)
+        }
+    })
+}

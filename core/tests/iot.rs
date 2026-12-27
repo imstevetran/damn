@@ -806,6 +806,15 @@ fn esp32_firmware() {
         .output()
         .unwrap();
     assert!(out.status.success() && light.join("build/light.ino.bin").exists(), "{}", String::from_utf8_lossy(&out.stderr));
+    // With a UART (HardwareSerial), read by the rc module, which is Elysium.
+    let radio = dir.with_file_name("radio");
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
+        .args(["build", "--target", "arduino", "-o"])
+        .arg(&radio)
+        .arg(root.join("examples/iot/radio.ely"))
+        .output()
+        .unwrap();
+    assert!(out.status.success() && radio.join("build/radio.ino.bin").exists(), "{}", String::from_utf8_lossy(&out.stderr));
     // With SPI (the board's SPI library).
     let dial = dir.with_file_name("dial");
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
