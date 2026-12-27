@@ -307,6 +307,13 @@ pub fn desugar_module_calls(program: &mut ast::Program, aliases: &std::collectio
     for item in &mut program.items {
         match &mut item.value {
             ast::Item::Function(f) => desugar_module_calls_in_block(&mut f.body, aliases),
+            // A class's methods call modules too (`ease.quadIn(t)` in a method).
+            ast::Item::Class(c) => {
+                for m in &mut c.methods {
+                    desugar_module_calls_in_block(&mut m.body, aliases);
+                }
+            }
+            ast::Item::Worker(w) => desugar_module_calls_in_block(&mut w.body, aliases),
             ast::Item::Component(c) => {
                 for s in &mut c.state_vars {
                     if let Some(e) = &mut s.initial_value {

@@ -1,0 +1,26 @@
+// A class's methods call the standard modules written in Elysium (ease,
+// big) as any function does.
+
+class Mover {
+    var t: Float
+
+    /// Summary: How far along it is, eased in.
+    func eased() -> Float {
+        ease.quadIn(t)
+    }
+
+    /// Summary: 2 to the power of n, exactly.
+    func power(n: Int) throws -> String {
+        big.of(2).pow(n).toString()
+    }
+}
+
+func main() {
+    let m = Mover(0.5)
+    print(m.eased())
+    try {
+        print(m.power(70))
+    } catch e {
+        print("failed")
+    }
+}
