@@ -130,7 +130,10 @@ pub fn to_reply(v: &V) -> (i64, Vec<(String, String)>, Vec<u8>) {
     match v {
         V::Nil => (404, vec![("content-type".into(), "text/plain; charset=utf-8".into())], b"Not found".to_vec()),
         V::Str(t) => (200, vec![("content-type".into(), "text/plain; charset=utf-8".into())], t.as_bytes().to_vec()),
-        V::Rec(_) if !matches!(field(v, "status"), V::Nil) => {
+        // A reply record (from server.text, html, json, response or file) has
+        // exactly a whole-number status, headers and a body; any other record,
+        // such as {"status": "ok"}, is data, sent as JSON.
+        V::Rec(r) if r.borrow().len() == 3 && matches!(field(v, "status"), V::Int(_)) && matches!(field(v, "headers"), V::Rec(_)) && r.borrow().iter().any(|(k, _)| &**k == "body") => {
             let status = match field(v, "status") {
                 V::Int(n) => n,
                 V::Float(f) => f as i64,

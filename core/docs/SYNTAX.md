@@ -660,7 +660,7 @@ func main() {
   - text is a `200` in `text/plain`;
   - `nil` is a `404`;
   - a record or a list is sent as JSON;
-  - `server.text`, `server.html` and `server.json` take a status after the body; `server.response(status, body, headers)` sets everything; `server.file(path)` sends a file with its type, or gives `nil` (so a `404`) when it isn't there.
+  - `server.text`, `server.html` and `server.json` take a status after the body; `server.response(status, body, headers)` sets everything; `server.file(path)` sends a file with its type, or gives `nil` (so a `404`) when it isn't there. Any other record is data, sent as JSON, even one with a `"status"` key of its own (`{"status": "ok"}`).
 - `server.route("/users/:id", path)` gives `{"id": "42"}` for `/users/42` and `nil` for any other path. A last `*` takes the rest: `/files/*` gives `{"*": "a/b.txt"}`.
 - An error the handler throws is a `500` with its message; the server keeps going.
 - Port `0` takes a free port. The program prints `Listening on http://localhost:<port>`.

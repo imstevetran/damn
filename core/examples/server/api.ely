@@ -12,6 +12,10 @@ func handle(req: Any) -> Any {
     if path == "/" {
         return server.html("<h1>To do</h1><p>" + todos.length + " things</p>")
     }
+    // A record of data, though it has a "status": sent as JSON.
+    if path == "/health" {
+        return {"status": "ok", "todos": todos.length}
+    }
     if path == "/todos" && method == "GET" {
         return {"todos": todos, "count": todos.length}
     }

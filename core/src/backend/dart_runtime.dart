@@ -4958,7 +4958,10 @@ int _status(dynamic v) => v is num ? v.toInt() : 200;
 (int, Map<String, String>, List<int>) _serverToReply(dynamic v) {
   if (v == null) return (404, {'content-type': _plain}, cv.utf8.encode('Not found'));
   if (v is String) return (200, {'content-type': _plain}, cv.utf8.encode(v));
-  if (v is Map && v['status'] != null) {
+  // A reply record (from server.text, html, json, response or file) has
+  // exactly a whole-number status, headers and a body; any other record,
+  // such as {"status": "ok"}, is data, sent as JSON.
+  if (v is Map && v.length == 3 && v['status'] is int && v['headers'] is Map && v.containsKey('body')) {
     final headers = <String, String>{};
     final h = v['headers'];
     if (h is Map) h.forEach((k, x) => headers['$k'.toLowerCase()] = x is String ? x : show(x));

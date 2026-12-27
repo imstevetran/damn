@@ -2164,7 +2164,10 @@ const __ely = (() => {
     const plain = "text/plain; charset=utf-8";
     if (v == null) return [404, { "content-type": plain }, "Not found"];
     if (typeof v === "string") return [200, { "content-type": plain }, v];
-    if (typeof v === "object" && !Array.isArray(v) && v.status != null) {
+    // A reply record (from server.text, html, json, response or file) has
+    // exactly a whole-number status, headers and a body; any other record,
+    // such as {"status": "ok"}, is data, sent as JSON.
+    if (typeof v === "object" && !Array.isArray(v) && Number.isInteger(v.status) && v.headers != null && typeof v.headers === "object" && !Array.isArray(v.headers) && Object.keys(v).length === 3 && "body" in v) {
       const headers = {};
       for (const [k, x] of Object.entries(v.headers || {})) headers[k.toLowerCase()] = String(x);
       let body = v.body;

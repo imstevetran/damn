@@ -86,6 +86,8 @@ fn check(target: &str) {
         assert_eq!(ask(port, "GET", "/todos", ""), (200, "application/json".into(), r#"{"todos":["Buy milk","Write the report"],"count":2}"#.into()));
         assert_eq!(ask(port, "POST", "/todos", "Call Ann"), (201, "application/json".into(), r#"{"added":"Call Ann","count":3}"#.into()));
         assert_eq!(ask(port, "POST", "/todos", "").0, 400);
+        // A record with a "status" of its own is data, not a reply.
+        assert_eq!(ask(port, "GET", "/health", ""), (200, "application/json".into(), r#"{"status":"ok","todos":3}"#.into()));
         assert_eq!(ask(port, "GET", "/hello/Le%20Na?loud=yes", "").2, "HELLO, LE NA!");
         let (st, ty, body) = ask(port, "GET", "/", "");
         assert_eq!((st, ty.as_str(), body.as_str()), (200, "text/html; charset=utf-8", "<h1>To do</h1><p>3 things</p>"));

@@ -79,7 +79,7 @@ spec "the service" {
   - text is `200`, `text/plain`;
   - `nil` is `404`;
   - a record or a list is sent as JSON;
-  - `server.text(t, status)`, `server.html(h, status)`, `server.json(v, status)`, `server.response(status, body, headers)` and `server.file(path)` say exactly what to send.
+  - `server.text(t, status)`, `server.html(h, status)`, `server.json(v, status)`, `server.response(status, body, headers)` and `server.file(path)` say exactly what to send. Any other record is sent as JSON, even one with a `"status"` of its own, such as `{"status": "ok"}`.
 - `server.route("/users/:id", path)` matches a path: `{id: "42"}`, or `nil`. A last `*` takes the rest of the path.
 - An error the handler throws is a `500` with its message, and the server goes on.
 - The same rules hold natively, on Node and on Dart, and the test suite sends the same requests to all three.
