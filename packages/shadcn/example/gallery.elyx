@@ -15,6 +15,15 @@ component Section(title: String, children: Views) {
 
 component Gallery {
     state clicks = 0
+    state email = ""
+    state password = ""
+    state bio = ""
+    state terms = false
+    state marketing = true
+    state airplane = false
+    state plan = "Comfortable"
+    state fruit = ""
+    state volume = 50.0
 
     render {
         <Column spacing={32} padding={24} align="stretch">
@@ -40,6 +49,28 @@ component Gallery {
                     <UiButton label="New item" icon={iconPlus} onClick={() -> { clicks = clicks + 1 }} />
                     <UiButton label="Disabled" disabled={true} onClick={() -> { clicks = clicks + 1 }} />
                 </Row>
+            </Section>
+            <Section title="Form controls">
+                <Column spacing={8} width={320} align="stretch">
+                    <UiLabel text="Email" />
+                    <UiInput value={email} onChange={(t) -> { email = t }} placeholder="m@example.com" type="email" />
+                </Column>
+                <Column spacing={8} width={320} align="stretch">
+                    <UiLabel text="Password" />
+                    <UiInput value={password} onChange={(t) -> { password = t }} type="password" />
+                </Column>
+                <Column spacing={8} width={320} align="stretch">
+                    <UiLabel text="Bio" />
+                    <UiTextarea value={bio} onChange={(t) -> { bio = t }} placeholder="Tell us a little bit about yourself" />
+                </Column>
+                <UiCheckbox checked={terms} onChange={(c) -> { terms = c }} label="Accept terms and conditions" />
+                <UiCheckbox checked={true} onChange={(c) -> { terms = c }} label="Disabled" disabled={true} />
+                <UiSwitch on={airplane} onChange={(o) -> { airplane = o }} label="Airplane mode" />
+                <UiSwitch on={marketing} onChange={(o) -> { marketing = o }} label="Small" size="sm" />
+                <UiRadioGroup options={["Default", "Comfortable", "Compact"]} value={plan} onChange={(p) -> { plan = p }} />
+                <UiSelect options={["Apple", "Banana", "Blueberry", "Grapes", "Pineapple"]} value={fruit} onChange={(f) -> { fruit = f }} placeholder="Select a fruit" />
+                <UiSlider value={volume} onChange={(v) -> { volume = v }} />
+                <Text size={14} color="mutedForeground">{"Volume " + math.round(volume) + ", fruit " + selectShown(fruit, "none") + ", plan " + plan}</Text>
             </Section>
         </Column>
     }

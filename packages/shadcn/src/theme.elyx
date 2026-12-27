@@ -8,6 +8,10 @@
 // end are shadcn's dark-mode-only mixes (`dark:bg-input/30` and the like),
 // named so that a component reads one role in both modes.
 //
+// A field's fill (`fieldFill`) is shadcn's bg-transparent drawn as the page's
+// white in light mode: Flutter draws a shadow under a see-through box, so a
+// clear fill would show its shadow-xs as a grey disc.
+//
 // A see-through colour is written as #rrggbbaa here: a theme value with a
 // slash (`"#ffffff/10"`) isn't turned into CSS yet (see the README's gaps).
 
@@ -41,7 +45,7 @@ theme {
     outlineBorder: "#e5e5e5"
     outlineHover: "#f5f5f5"
     ghostHover: "#f5f5f5"
-    fieldFill: "#ffffff00"
+    fieldFill: "#ffffff"
     switchOff: "#e5e5e5"
     switchThumbOn: "#ffffff"
     switchThumbOff: "#ffffff"

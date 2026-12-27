@@ -1,0 +1,136 @@
+// The form controls (shadcn/ui's input, textarea, label, checkbox, switch,
+// radio-group, select and slider).
+//
+// Checkbox, Switch, Radio group and Select are drawn here as shadcn draws
+// them (a 16-point box with a tick, an 32 by 18 track, ...), each inside a
+// platform button, so the keyboard reaches it (Tab), Enter or Space flips
+// it, a click on its label flips it too (as a <label> does), and a screen
+// reader hears it as a toggle that's on or off (pressed). Input, Textarea
+// and Slider are the platform's own field and slider: their look can't be
+// set to shadcn's yet (see the README's gaps).
+
+import "./icons.ely"
+import "./logic.ely"
+
+/// Summary: shadcn/ui's Label: a form control's name, 14 points, medium weight.
+component UiLabel(text: String, muted: Bool = false) {
+    render {
+        <Text size={14} weight={500} lineHeight={1.0} color={if muted { "mutedForeground" } else { "text" }}>{text}</Text>
+    }
+}
+
+/// Summary: shadcn/ui's Input: one line of text (type "email", "password", "number", "tel", "url" or "text").
+component UiInput(value: String, onChange: (String) -> Nil, placeholder: String = "", type: String = "text", autocomplete: String = "", maxLength: Int = 0) {
+    render {
+        if type == "password" {
+            <TextField value={value} onChange={(t) -> { onChange(t) }} placeholder={placeholder} size={14} secure={true} autocomplete={if autocomplete == "" { "current-password" } else { autocomplete }} />
+        } else if maxLength > 0 {
+            <TextField value={value} onChange={(t) -> { onChange(t) }} placeholder={placeholder} size={14} keyboard={inputKeyboard(type)} maxLength={maxLength} />
+        } else if autocomplete != "" {
+            <TextField value={value} onChange={(t) -> { onChange(t) }} placeholder={placeholder} size={14} keyboard={inputKeyboard(type)} autocomplete={autocomplete} />
+        } else {
+            <TextField value={value} onChange={(t) -> { onChange(t) }} placeholder={placeholder} size={14} keyboard={inputKeyboard(type)} />
+        }
+    }
+}
+
+/// Summary: shadcn/ui's Textarea: longer text. For now one line, as Elysium's TextField is (see the README's gaps).
+component UiTextarea(value: String, onChange: (String) -> Nil, placeholder: String = "") {
+    render {
+        <TextField value={value} onChange={(t) -> { onChange(t) }} placeholder={placeholder} size={14} />
+    }
+}
+
+/// Summary: shadcn/ui's Checkbox: a 16-point box that shows a tick when checked, with its label beside it.
+component UiCheckbox(checked: Bool, onChange: (Bool) -> Nil, label: String = "", disabled: Bool = false) {
+    render {
+        <Button onClick={onChange(!checked)} enabled={!disabled} opacity={if disabled { 0.5 } else { 1.0 }} padding={0} height={20} background="#ffffff00" hoverBackground="#ffffff00" pressedBackground="#ffffff00" shadow="none" focusRing="3 focus" pressed={checked} description={label}>
+            <Row spacing={8} align="center">
+                <Column width={16} height={16} radius={4} border={if checked { "1 primary" } else { "1 input" }} background={if checked { "primary" } else { "fieldFill" }} shadow="0 1 2 #0000000d" justify="center" align="center">
+                    if checked {
+                        <Svg path={iconCheck} stroke="onPrimary" strokeWidth={2} viewBox="0 0 24 24" width={14} height={14} />
+                    }
+                </Column>
+                if label != "" {
+                    <Text size={14} weight={500} lineHeight={1.0} color="text">{label}</Text>
+                }
+            </Row>
+        </Button>
+    }
+}
+
+/// Summary: shadcn/ui's Switch: a track whose thumb slides to the end when it's on (size "default" or "sm").
+component UiSwitch(on: Bool, onChange: (Bool) -> Nil, label: String = "", size: String = "default", disabled: Bool = false) {
+    render {
+        <Button onClick={onChange(!on)} enabled={!disabled} opacity={if disabled { 0.5 } else { 1.0 }} padding={0} height={20} background="#ffffff00" hoverBackground="#ffffff00" pressedBackground="#ffffff00" shadow="none" focusRing="3 focus" pressed={on} description={label}>
+            <Row spacing={8} align="center">
+                <Row width={switchWidth(size)} height={switchHeight(size)} radius={999} background={if on { "primary" } else { "switchOff" }} padding={switchPadding(size, on)} animate={true} shadow="0 1 2 #0000000d" align="center">
+                    <Column width={switchHeight(size) - 2} height={switchHeight(size) - 2} radius={999} background={if on { "switchThumbOn" } else { "switchThumbOff" }} />
+                </Row>
+                if label != "" {
+                    <Text size={14} weight={500} lineHeight={1.0} color="text">{label}</Text>
+                }
+            </Row>
+        </Button>
+    }
+}
+
+/// Summary: shadcn/ui's Radio group: options of which one is chosen, each a circle with a dot when it's the one.
+component UiRadioGroup(options: [String], value: String, onChange: (String) -> Nil, spacing: Int = 12) {
+    render {
+        <Column spacing={spacing} align="start">
+            for option in options {
+                <Button key={option} onClick={onChange(option)} padding={0} height={20} background="#ffffff00" hoverBackground="#ffffff00" pressedBackground="#ffffff00" shadow="none" focusRing="3 focus" pressed={option == value} description={option}>
+                    <Row spacing={8} align="center">
+                        <Column width={16} height={16} radius={999} border="1 input" background="fieldFill" shadow="0 1 2 #0000000d" justify="center" align="center">
+                            if option == value {
+                                <Column width={8} height={8} radius={999} background="primary" />
+                            }
+                        </Column>
+                        <Text size={14} weight={500} lineHeight={1.0} color="text">{option}</Text>
+                    </Row>
+                </Button>
+            }
+        </Column>
+    }
+}
+
+/// Summary: shadcn/ui's Select: a trigger showing the choice, which opens a list of options under it.
+component UiSelect(options: [String], value: String, onChange: (String) -> Nil, placeholder: String = "Select", width: Int = 180) {
+    state open = false
+
+    render {
+        <Column spacing={4} align="start">
+            <Button onClick={open = !open} padding={0} height={36} radius={8} background="fieldFill" hoverBackground="fieldFill" border="1 input" shadow="0 1 2 #0000000d" focusRing="3 focus" expanded={open} description={selectShown(value, placeholder)}>
+                <Row width={width} height={36} padding="0 12" spacing={8} justify="between" align="center">
+                    <Text size={14} lineHeight={1.0} lines={1} color={if value == "" { "mutedForeground" } else { "text" }}>{selectShown(value, placeholder)}</Text>
+                    <Svg path={iconChevronDown} stroke="mutedForeground" strokeWidth={2} viewBox="0 0 24 24" width={16} height={16} opacity={0.5} />
+                </Row>
+            </Button>
+            if open {
+                <Column width={width} padding={4} radius={8} border="1 border" background="popover" shadow="0 4 6 -1 #0000001a, 0 2 4 -2 #0000001a" transition="scale" align="stretch">
+                    for option in options {
+                        <Button key={option} onClick={
+                            onChange(option)
+                            open = false
+                        } padding={0} height={32} radius={6} background="#ffffff00" hoverBackground="accent" pressedBackground="accent" shadow="none" focusRing="3 focus" pressed={option == value} description={option}>
+                            <Row height={32} padding="0 8" spacing={8} justify="between" align="center" grow={1}>
+                                <Text size={14} lineHeight={1.0} lines={1} color="onPopover">{option}</Text>
+                                if option == value {
+                                    <Svg path={iconCheck} stroke="onPopover" strokeWidth={2} viewBox="0 0 24 24" width={16} height={16} />
+                                }
+                            </Row>
+                        </Button>
+                    }
+                </Column>
+            }
+        </Column>
+    }
+}
+
+/// Summary: shadcn/ui's Slider: a value between min and max, dragged along a track.
+component UiSlider(value: Float, onChange: (Float) -> Nil, min: Float = 0.0, max: Float = 100.0, width: Int = 240) {
+    render {
+        <Slider value={value} min={min} max={max} width={width} onChange={(v) -> { onChange(v) }} />
+    }
+}

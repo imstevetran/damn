@@ -52,6 +52,31 @@ func buttonIconSize(size: String) -> Int {
     if size == "xs" || size == "icon-xs" { 12 } else { 16 }
 }
 
+/// Summary: The phone's keyboard for an Input's type ("email", "number", "tel", "url"; else "text").
+func inputKeyboard(type: String) -> String {
+    if type == "email" { "email" }
+    else if type == "number" { "decimal" }
+    else if type == "tel" { "phone" }
+    else if type == "url" { "url" }
+    else { "text" }
+}
+
+/// Summary: A Switch's track width: 32, or 24 for "sm".
+func switchWidth(size: String) -> Int {
+    if size == "sm" { 24 } else { 32 }
+}
+
+/// Summary: A Switch's track height: 18, or 14 for "sm".
+func switchHeight(size: String) -> Int {
+    if size == "sm" { 14 } else { 18 }
+}
+
+/// Summary: The padding that puts a Switch's thumb at the start (off) or the end (on) of its track.
+func switchPadding(size: String, on: Bool) -> String {
+    let travel = switchWidth(size) - switchHeight(size) + 1
+    if on { "1 1 1 " + travel } else { "1 " + travel + " 1 1" }
+}
+
 /// Summary: A Badge variant's colours as theme roles: {fill, text, line}.
 func badgeLook(variant: String) -> Any {
     if variant == "secondary" { return {"fill": "secondary", "text": "onSecondary", "line": "1 #ffffff00"} }
@@ -152,6 +177,19 @@ spec "buttons" {
         expect buttonPadding("sm", true) == "0 10"
         expect buttonPadding("icon", false) == "0 10"
         expect buttonPadding("icon-xs", false) == "0 6"
+    }
+}
+
+spec "form controls" {
+    it "picks the phone's keyboard" {
+        expect inputKeyboard("email") == "email"
+        expect inputKeyboard("tel") == "phone"
+        expect inputKeyboard("search") == "text"
+    }
+    it "slides a switch's thumb" {
+        expect switchPadding("default", false) == "1 15 1 1"
+        expect switchPadding("default", true) == "1 1 1 15"
+        expect switchPadding("sm", true) == "1 1 1 11"
     }
 }
 
