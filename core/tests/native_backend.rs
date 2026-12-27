@@ -996,13 +996,17 @@ fn certificates_are_made_and_chain_to_their_root() {
 /// the state it was given, and the app gets where it came back to.
 #[test]
 fn signs_in_through_the_computers_browser() {
-    if !have_cargo() {
-        return;
+    if have_cargo() {
+        sign_in_on("native");
     }
+    sign_in_on("js");
+}
+
+fn sign_in_on(target: &str) {
     use std::io::{BufRead, BufReader, Read, Write};
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut child = Command::new(env!("CARGO_BIN_EXE_elysium"))
-        .args(["run", "--target", "native"])
+        .args(["run", "--target", target])
         .arg(root.join("tests/signin/signin.ely"))
         .env("ELYSIUM_BROWSER", "print")
         .stdout(std::process::Stdio::piped())
@@ -1033,5 +1037,5 @@ fn signs_in_through_the_computers_browser() {
     let _ = c.read_to_string(&mut page);
     assert!(page.starts_with("HTTP/1.1 200") && page.contains("go back to the app"), "{}", page);
     let out = child.wait_with_output().expect("the app ends");
-    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ok /signed-in a b&c");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ok /signed-in a b&c", "on {}", target);
 }

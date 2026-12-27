@@ -1994,6 +1994,42 @@ const __ely = (() => {
   const navQueryPart = (p) => { const i = String(p).indexOf("?"); return i < 0 ? "" : String(p).slice(i + 1); };
   // ---------- popups that report back (RFC 0003) ----------
   const navReturns = new Set();
+  let navLoopPort = 0;
+  // Sign-in on a computer (RFC 0003, as OAuth's RFC 8252 asks of apps): the
+  // system's browser goes to the provider, which sends it back to the
+  // loopback return address; the app gives where it came back to.
+  const navLoopback = async (url, query, o) => {
+    const http = nodeRequire("http");
+    if (!navLoopPort) navLoopPort = 49152 + Math.floor(Math.random() * 16383);
+    const u = typeof url === "function" ? await url() : url;
+    const q = Object.assign({}, query || {});
+    if (q.state == null) q.state = navState();
+    const state = String(q.state);
+    const address = urlSafe(urlWith(String(u), q));
+    return new Promise((resolve) => {
+      let limit = null;
+      const server = http.createServer((req, res) => {
+        const u = new URL("http://127.0.0.1" + req.url);
+        const back = { path: navDecode(u.pathname || "/"), query: navQueryOf(u.search) };
+        const ours = !navReturns.size || [...navReturns].some((p) => back.path === p || back.path.startsWith(p.replace(/\/$/, "") + "/"));
+        if (!ours) { res.writeHead(404); res.end(); return; }
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Connection": "close" });
+        res.end('<!doctype html><meta charset="utf-8"><title>Done</title><body style="font:16px system-ui,sans-serif;padding:48px;text-align:center"><p>You can close this window and go back to the app.</p><script>window.close()</script>');
+        finish(back.query.state !== state ? err("state differs") : ok(back));
+      });
+      const finish = (r) => { clearTimeout(limit); server.close(); resolve(r); };
+      server.on("error", (e) => { clearTimeout(limit); resolve(err(e && e.code === "EADDRINUSE" ? "the return address's port is in use" : String(e && e.message || e))); });
+      server.listen(navLoopPort, "127.0.0.1", () => {
+        if (process.env.ELYSIUM_BROWSER === "print") process.stderr.write("open " + address + "\n");
+        else {
+          const cp = nodeRequire("child_process");
+          const [cmd, args] = process.platform === "darwin" ? ["open", [address]] : process.platform === "win32" ? ["cmd", ["/c", "start", "", address]] : ["xdg-open", [address]];
+          try { cp.spawn(cmd, args, { stdio: "ignore", detached: true }).unref(); } catch (_) {}
+        }
+      });
+      limit = setTimeout(() => finish(err("timed out")), Math.max(1, typeof o.timeout === "number" ? o.timeout : 600) * 1000);
+    });
+  };
   let navSimulated = null;
   const navState = () => {
     const b = new Uint8Array(16);
@@ -2059,8 +2095,9 @@ const __ely = (() => {
       navSimulated = null;
       return Promise.resolve(s.v == null ? err("closed") : ok(s.v));
     }
-    if (!navPage) return Promise.resolve(err("no browser here yet (a popup is a web page's for now)"));
     const o = opts || {};
+    if (!navPage && isNode) return navLoopback(url, query, o);
+    if (!navPage) return Promise.resolve(err("no sign-in browser here yet (a page's popup, or the computer's browser)"));
     const size = (v, d) => Math.max(200, Math.round(typeof v === "number" ? v : d));
     const w = Math.min(size(o.width, 500), screen.availWidth || 10000), h = Math.min(size(o.height, 600), screen.availHeight || 10000);
     const left = Math.max(0, Math.round((window.screenX || 0) + ((window.outerWidth || w) - w) / 2));
@@ -2249,7 +2286,10 @@ const __ely = (() => {
     returnAddress: (path) => {
       const p = String(path).startsWith("/") ? String(path) : "/" + path;
       navReturns.add(p);
-      return navPage ? location.origin + (navPaths ? navBase + urlSafe(p) : location.pathname + "#" + urlSafe(p)) : p;
+      if (navPage) return location.origin + (navPaths ? navBase + urlSafe(p) : location.pathname + "#" + urlSafe(p));
+      // On a computer (Node): an address on this computer the app will listen on.
+      if (isNode) { if (!navLoopPort) navLoopPort = 49152 + Math.floor(Math.random() * 16383); return "http://127.0.0.1:" + navLoopPort + urlSafe(p); }
+      return p;
     },
     // A popup that reports back: ok({path, query}) once it comes back to
     // this app's address, decoded; err("closed"), err("blocked"),
