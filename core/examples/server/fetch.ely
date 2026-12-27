@@ -1,0 +1,24 @@
+// http.fetch gives the whole reply, its status first, whatever the status
+// is: a 404 is an answer, and only no answer at all is nil. Run it against
+// examples/server/routes.ely: SERVER=http://localhost:8080 elysium run examples/server/fetch.ely
+
+func main() {
+    let base = env.get("SERVER") ?? "http://localhost:8080"
+    let added = http.fetch("POST", base + "/notes", "Eggs")
+    if added != nil {
+        print(added.status + " " + added.headers["content-type"] + " " + added.body)
+    }
+    let missing = http.fetch("GET", base + "/notes/9")
+    if missing != nil {
+        print(missing.status)
+    }
+    let wrong = http.fetch("DELETE", base + "/notes")
+    if wrong != nil {
+        print(wrong.status + " allow: " + wrong.headers["allow"])
+    }
+    let shown = http.fetch("GET", base + "/notes", nil, {"accept": "application/json"})
+    if shown != nil {
+        print(shown.status + " " + shown.body)
+    }
+    print(http.fetch("GET", "http://127.0.0.1:9/") == nil)
+}

@@ -1833,6 +1833,7 @@ final Map<String, Map<String, Fn>> modules = {
   },
   'http': {
     'request': (a) => _httpSync('${a[0]}'.toUpperCase(), a[1], _arg(a, 2), _arg(a, 3)),
+    'fetch': (a) => _httpSync('${a[0]}'.toUpperCase(), a[1], _arg(a, 2), _arg(a, 3), whole: true),
     'get': (a) => _httpSync('GET', a[0], null, _arg(a, 1)),
     'post': (a) => _httpSync('POST', a[0], _arg(a, 1), _arg(a, 2)),
   },
@@ -4218,13 +4219,33 @@ Map<String, dynamic> _runProgram(String cmd, List<String> args, String? input, n
   }
 }
 
-dynamic _httpSync(String method, dynamic url, dynamic body, dynamic headers) {
+/// curl's `-D -` output, the headers before the body, as http.fetch's
+/// {status, headers, body} (a 100 Continue's headers are skipped).
+Map<String, dynamic>? _httpWhole(String text) {
+  var rest = text;
+  while (true) {
+    final end = rest.indexOf('\r\n\r\n');
+    if (!rest.startsWith('HTTP/') || end < 0) return null;
+    final lines = rest.substring(0, end).split('\r\n');
+    final status = int.tryParse(lines.first.split(' ').length > 1 ? lines.first.split(' ')[1] : '') ?? 0;
+    rest = rest.substring(end + 4);
+    if (status >= 100 && status < 200 && rest.startsWith('HTTP/')) continue;
+    final hs = <String, dynamic>{};
+    for (final l in lines.skip(1)) {
+      final i = l.indexOf(':');
+      if (i > 0) hs[l.substring(0, i).trim().toLowerCase()] = l.substring(i + 1).trim();
+    }
+    return <String, dynamic>{'status': status, 'headers': hs, 'body': rest};
+  }
+}
+
+dynamic _httpSync(String method, dynamic url, dynamic body, dynamic headers, {bool whole = false}) {
   final dev = RegExp(r'^__([a-z]+)__/').firstMatch('$url');
   if (dev != null) panic("${dev.group(1)!.toUpperCase()} devices can't be reached from the Dart target yet");
   if (io.Platform.isIOS || io.Platform.isAndroid) {
     panic("http calls that wait for the answer aren't available on phones yet (use the native target)");
   }
-  final args = ['-sS', '-X', method, _urlSafe('$url')];
+  final args = ['-sS', if (whole) ...['-D', '-'], '-X', method, _urlSafe('$url')];
   if (headers is Map) {
     for (final e in headers.entries) {
       args.addAll(['-H', '${e.key}: ${e.value}']);
@@ -4237,7 +4258,7 @@ dynamic _httpSync(String method, dynamic url, dynamic body, dynamic headers) {
       writeErr('http $method $url failed: ${'${r.stderr}'.trim()}\n');
       return null;
     }
-    return '${r.stdout}';
+    return whole ? _httpWhole('${r.stdout}') : '${r.stdout}';
   } catch (e) {
     writeErr('http $method $url failed: $e\n');
     return null;
@@ -4247,7 +4268,7 @@ dynamic _httpSync(String method, dynamic url, dynamic body, dynamic headers) {
 /// `http.*` in an async func: the request runs while other work goes on (on
 /// phones too). The same replies as _httpSync: nil and a note when it fails.
 Future<dynamic> httpAsync(String name, List<dynamic> a) async {
-  final (String method, dynamic url, dynamic body, dynamic headers) = name == 'request'
+  final (String method, dynamic url, dynamic body, dynamic headers) = name == 'request' || name == 'fetch'
       ? ('${a[0]}'.toUpperCase(), a[1], _arg(a, 2), _arg(a, 3))
       : name == 'get' || name == 'delete'
           ? (name.toUpperCase(), a[0], null, _arg(a, 1))
@@ -4261,9 +4282,16 @@ Future<dynamic> httpAsync(String name, List<dynamic> a) async {
       }
     }
     if (body != null) req.add(cv.utf8.encode('$body'));
+    if (name == 'fetch') req.followRedirects = false;
     final res = await req.close();
     final bytes = await res.fold<List<int>>(<int>[], (x, y) => x..addAll(y));
-    return cv.utf8.decode(bytes, allowMalformed: true);
+    final text = cv.utf8.decode(bytes, allowMalformed: true);
+    if (name == 'fetch') {
+      final hs = <String, dynamic>{};
+      res.headers.forEach((k, v) => hs[k.toLowerCase()] = v.join(', '));
+      return <String, dynamic>{'status': res.statusCode, 'headers': hs, 'body': text};
+    }
+    return text;
   } catch (e) {
     writeErr('http $method $url failed: $e\n');
     return null;

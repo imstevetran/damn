@@ -483,6 +483,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("server", "route", "(String, String) -> Any"),
     // http / transport: a failed request gives nil
     ("http", "request", "(String, String, Any=, Any=) -> String?"),
+    ("http", "fetch", "(String, String, Any=, Any=) -> {status: Int, headers: Any, body: String}?"),
     ("http", "get", "(String, Any=) -> String?"),
     ("http", "post", "(String, Any, Any=) -> String?"),
     ("transport", "get", "(String, Any=) -> String?"),

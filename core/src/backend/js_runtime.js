@@ -1594,9 +1594,34 @@ const __ely = (() => {
       return null;
     }
   }
+  // http.fetch: the whole reply, {status, headers, body}, whatever its
+  // status (a 404 too); nil only when no reply came.
+  const httpReply = (status, hs, body) => ({ status, headers: Object.fromEntries([...hs].map(([k, v]) => [String(k).toLowerCase(), v])), body });
+  function httpFetchSync(method, url, body, headers) {
+    needNode("http");
+    const cp = nodeRequire("child_process");
+    const script = "const [m,u,b,h]=JSON.parse(process.argv[1]);fetch(u,{method:m,body:b??undefined,headers:h??undefined,redirect:'manual'}).then(async r=>process.stdout.write(JSON.stringify({status:r.status,headers:[...r.headers],body:await r.text()})),e=>{process.stderr.write(String(e&&e.cause?e.cause.message||e.cause:e));process.exit(3)})";
+    try {
+      const r = JSON.parse(cp.execFileSync(process.execPath, ["-e", script, JSON.stringify([String(method).toUpperCase(), httpSafe(url), body == null ? null : String(body), headers || null])], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 30 }));
+      return httpReply(r.status, r.headers, r.body);
+    } catch (e) {
+      writeErr("http " + method + " " + url + " failed: " + String(e.stderr || e.message).trim() + "\n");
+      return null;
+    }
+  }
   // `http.*` in an async func: fetch, while other work goes on. The same
   // replies as httpSync (a failed request gives nil and a note on stderr).
   async function httpAsync(name, a) {
+    if (name === "fetch") {
+      const [method, url, body, headers] = [String(a[0]).toUpperCase(), a[1], a[2], a[3]];
+      try {
+        const r = await fetch(httpSafe(url), { method, body: body == null ? undefined : String(body), headers: headers || undefined, redirect: typeof window === "undefined" ? "manual" : "follow" });
+        return httpReply(r.status, r.headers, await r.text());
+      } catch (e) {
+        writeErr("http " + method + " " + url + " failed: " + String(e && e.cause ? e.cause.message || e.cause : e) + "\n");
+        return null;
+      }
+    }
     const [method, url, body, headers] = name === "request" ? [String(a[0]).toUpperCase(), a[1], a[2], a[3]]
       : name === "get" || name === "delete" ? [name.toUpperCase(), a[0], null, a[1]] : [name.toUpperCase(), a[0], a[1], a[2]];
     try {
@@ -1612,7 +1637,7 @@ const __ely = (() => {
     put: (u, b, h) => httpSync("PUT", u, b, h), delete: (u, h) => httpSync("DELETE", u, null, h),
     patch: (u, b, h) => httpSync("PATCH", u, b, h),
   };
-  const http = { request: (m, u, b, h) => httpSync(String(m).toUpperCase(), u, b, h), get: transport.get, post: transport.post };
+  const http = { request: (m, u, b, h) => httpSync(String(m).toUpperCase(), u, b, h), fetch: httpFetchSync, get: transport.get, post: transport.post };
 
   // A computer is on its own network already; an ESP32 joins one (--target arduino).
   const wifi = { connect: () => true, connected: () => true };

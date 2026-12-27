@@ -293,6 +293,48 @@ fn page_on_dart() {
     }
 }
 
+/// http.fetch against the route table: the status, headers and body of a
+/// 201, a 404 and a 405 (an answer, not nil), and nil only with no answer.
+fn fetches(target: &str) {
+    let (mut child, port) = start_example("js", "examples/server/routes.ely");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
+        .args(["run", "--target", target])
+        .arg(root.join("examples/server/fetch.ely"))
+        .env("SERVER", format!("http://127.0.0.1:{}", port))
+        .output()
+        .unwrap();
+    stop(&mut child);
+    let text = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
+    assert_eq!(
+        text,
+        "201 application/json {\"added\":\"Eggs\"}\n404\n405 allow: GET, POST\n200 {\"notes\":[\"Buy milk\",\"Eggs\"]}\ntrue\n",
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn fetches_on_node() {
+    if have("node") {
+        fetches("js");
+    }
+}
+
+#[test]
+fn fetches_natively() {
+    if have("node") && have("cargo") {
+        fetches("native");
+    }
+}
+
+#[test]
+fn fetches_on_dart() {
+    if have("node") && have("dart") {
+        fetches("dart");
+    }
+}
+
 #[test]
 fn routes_on_node() {
     if have("node") {

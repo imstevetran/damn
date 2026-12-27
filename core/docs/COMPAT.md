@@ -24,7 +24,7 @@ One source runs on every platform, and the standard modules work on each as far 
 | `clipboard` | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | 🟡 | — |
 | `env` | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 |
 | `process` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
-| `http` | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ |
+| `http` | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 |
 | `transport` | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | — |
 | `server` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
 | `worker` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
@@ -161,6 +161,7 @@ The platforms are built with:
 - 🟡 Web page: in an async func (fetch)
 - 🟡 WebGPU page: in an async func (fetch)
 - 🟡 Flutter: in an async func on phones and the web
+- 🟡 ESP32: has get, post, request
 
 **`transport`**: Web requests (older names).
 - 🟡 Web page: in an async func (fetch)

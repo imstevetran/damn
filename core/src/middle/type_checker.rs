@@ -5240,7 +5240,7 @@ mod tests {
         assert_err("func f() { fs.readFil(\"a\") }", "`fs` has no function `readFil`");
         // Every built-in module is checked, so a misspelling is caught before the program runs.
         assert_err("func f() { process.exit(1) }", "`process` has no function `exit`. It has: run");
-        assert_err("func f() { http.fetch(\"a\") }", "`http` has no function `fetch`");
+        assert_err("func f() { http.download(\"a\") }", "`http` has no function `download`");
         assert_err("func f() { gpio.digitalWrite(1, true) }", "`gpio` has no function `digitalWrite`");
         assert!(check_src("func f() { auth.setRoles(\"u\", \"a\", \"b\")\n print(auth.listTenants().length) }").is_ok());
         assert_err("func f() { fs.readFile() }", "`fs.readFile` takes 1 argument, but this call gives 0");

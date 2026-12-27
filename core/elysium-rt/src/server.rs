@@ -72,7 +72,7 @@ fn by_table(table: &V, req: V, raw: &str) -> R {
     Ok(V::Nil)
 }
 
-fn dyn_rec(fields: Vec<(String, V)>) -> V {
+pub(crate) fn dyn_rec(fields: Vec<(String, V)>) -> V {
     V::Rec(Rc::new(std::cell::RefCell::new(fields.into_iter().map(|(k, v)| (Rc::from(k.as_str()), v)).collect())))
 }
 

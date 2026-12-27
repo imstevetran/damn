@@ -84,6 +84,7 @@ spec "the service" {
 - `server.page("app.elyx", req)` serves a page the program carries inside itself: the compiler builds `app.elyx` for the web and writes it into the server, so one file serves the page and the API, even on a computer with no internet. It gives `nil` for an address that isn't the page's (`examples/server/page/`).
 - Or give `server.listen` a route table: `server.listen(port, {"GET /users/:id": showUser, "POST /users": addUser})`. Each function gets the request with the path's parts as `req.params`; a path that only other methods take is a `405` with `Allow`, and an unknown path a `404` (`examples/server/routes.ely`).
 - An error the handler throws is a `500` with its message, and the server goes on.
+- Asking another service: `http.get(url)` and `http.post(url, body)` give the reply's text (`nil` when no reply came). `http.fetch(method, url, body, headers)` gives the whole reply, `{status, headers, body}`, whatever its status, so a `404` or a `401` can be told from a network failure (only that is `nil`); header names are lowercase (`reply.headers["content-type"]`). See `examples/server/fetch.ely`.
 - The same rules hold natively, on Node and on Dart, and the test suite sends the same requests to all three.
 
 ## Handlers that wait: `async func`

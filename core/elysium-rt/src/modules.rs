@@ -99,6 +99,7 @@ pub fn try_call(module: &str, name: &str, a: Vec<V>) -> Option<R> {
         },
         "http" => match name {
             "request" => Some(http_sync(&text(&a, 0).to_uppercase(), &text(&a, 1), opt(&a, 2), opt(&a, 3))),
+            "fetch" => Some(http_whole(&text(&a, 0).to_uppercase(), &text(&a, 1), opt(&a, 2), opt(&a, 3), false)),
             "get" => Some(http_sync("GET", &text(&a, 0), None, opt(&a, 1))),
             "post" => Some(http_sync("POST", &text(&a, 0), opt(&a, 1), opt(&a, 2))),
             _ => None,
@@ -1456,15 +1457,26 @@ pub fn http_async(name: &str, a: &[V]) -> R {
     let a = a.to_vec();
     match name {
         "request" => http_call(&text(&a, 0).to_uppercase(), &text(&a, 1), opt(&a, 2), opt(&a, 3), true),
+        "fetch" => http_whole(&text(&a, 0).to_uppercase(), &text(&a, 1), opt(&a, 2), opt(&a, 3), true),
         "get" | "delete" => http_call(&name.to_uppercase(), &text(&a, 0), None, opt(&a, 1), true),
         _ => http_call(&name.to_uppercase(), &text(&a, 0), opt(&a, 1), opt(&a, 2), true),
     }
 }
 
-/// A request with curl: the reply's text, or what went wrong.
-fn curl(method: &str, url: &str, headers: &[(String, String)], body: Option<&str>) -> Result<String, String> {
+/// A request with curl: the reply's text, or what went wrong. `whole`: the
+/// headers come first (`-D -`), for http.fetch.
+fn curl(method: &str, url: &str, headers: &[(String, String)], body: Option<&str>, whole: bool) -> Result<String, String> {
     let mut cmd = std::process::Command::new("curl");
-    cmd.args(["-sS", "-X", method, url]);
+    cmd.arg("-sS");
+    if whole {
+        cmd.args(["-D", "-"]);
+    }
+    cmd.args(["-X", method, url]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
     for (k, v) in headers {
         cmd.args(["-H", &format!("{}: {}", k, v)]);
     }
@@ -1501,9 +1513,9 @@ fn http_call(method: &str, url: &str, body: Option<V>, headers: Option<V>, aside
     let body = body.as_ref().map(show);
     let got = if aside {
         let (m, u) = (method.to_string(), url.to_string());
-        crate::fiber::off_thread(move || curl(&m, &u, &hs, body.as_deref()))
+        crate::fiber::off_thread(move || curl(&m, &u, &hs, body.as_deref(), false))
     } else {
-        curl(method, url, &hs, body.as_deref())
+        curl(method, url, &hs, body.as_deref(), false)
     };
     match got {
         Ok(text) => Ok(string(text)),
@@ -1511,6 +1523,46 @@ fn http_call(method: &str, url: &str, body: Option<V>, headers: Option<V>, aside
             write_err(&format!("http {} {} failed: {}\n", method, url, e));
             Ok(V::Nil)
         }
+    }
+}
+
+/// http.fetch: the whole reply, {status, headers, body}, whatever its status
+/// (a 404 too); nil, with a note, only when no reply came.
+fn http_whole(method: &str, url: &str, body: Option<V>, headers: Option<V>, aside: bool) -> R {
+    let safe = crate::nav::safe(url);
+    let url = safe.as_str();
+    let mut hs: Vec<(String, String)> = Vec::new();
+    if let Some(V::Rec(h)) = &headers {
+        for (k, v) in h.borrow().iter() {
+            hs.push((k.to_string(), show(v)));
+        }
+    }
+    let body = body.as_ref().map(show);
+    let got = if aside {
+        let (m, u) = (method.to_string(), url.to_string());
+        crate::fiber::off_thread(move || curl(&m, &u, &hs, body.as_deref(), true))
+    } else {
+        curl(method, url, &hs, body.as_deref(), true)
+    };
+    let text = match got {
+        Ok(t) => t,
+        Err(e) => {
+            write_err(&format!("http {} {} failed: {}\n", method, url, e));
+            return Ok(V::Nil);
+        }
+    };
+    let mut rest = text.as_str();
+    loop {
+        let Some(end) = rest.find("\r\n\r\n").filter(|_| rest.starts_with("HTTP/")) else { return Ok(V::Nil) };
+        let mut lines = rest[..end].split("\r\n");
+        let status: i64 = lines.next().and_then(|l| l.split(' ').nth(1)).and_then(|n| n.parse().ok()).unwrap_or(0);
+        let after = &rest[end + 4..];
+        if (100..200).contains(&status) && after.starts_with("HTTP/") {
+            rest = after;
+            continue;
+        }
+        let fields: Vec<(String, V)> = lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_lowercase(), s(v.trim()))).collect();
+        return Ok(rec(vec![("status", V::Int(status)), ("headers", crate::server::dyn_rec(fields)), ("body", string(after.to_string()))]));
     }
 }
 
