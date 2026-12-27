@@ -5503,8 +5503,49 @@ String _navTidy(dynamic p) {
 /// The section the address would hold (nav.section()).
 String? navShown;
 
+/// A path without its query: "/done?id=7" is "/done".
+String _navNoQuery(String p) {
+  final i = p.indexOf('?');
+  return i < 0 ? p : (i == 0 ? '/' : p.substring(0, i));
+}
+
+/// "a=1&b=two+words" as {a: "1", b: "two words"}.
+Map<String, dynamic> _navQueryOf(String q) {
+  final out = <String, dynamic>{};
+  String dec(String x) {
+    try {
+      return Uri.decodeQueryComponent(x);
+    } catch (_) {
+      return x;
+    }
+  }
+  for (final part in q.replaceFirst(RegExp(r'^\?'), '').split('&')) {
+    if (part.isEmpty) continue;
+    final i = part.indexOf('=');
+    out[dec(i < 0 ? part : part.substring(0, i))] = dec(i < 0 ? '' : part.substring(i + 1));
+  }
+  return out;
+}
+
 final Map<String, dynamic Function(List<dynamic>)> _nav = {
-  'path': (a) => navStack.last,
+  'path': (a) => _navNoQuery(navStack.last),
+  // The address's query as a record of text: a Flutter page's own
+  // (Uri.base), then the one in the path given to nav.go ("/done?id=7").
+  'query': (a) {
+    final out = <String, dynamic>{};
+    try {
+      if (Uri.base.hasQuery) out.addAll(_navQueryOf(Uri.base.query));
+    } catch (_) {}
+    final i = navStack.last.indexOf('?');
+    if (i >= 0) out.addAll(_navQueryOf(navStack.last.substring(i + 1)));
+    return out;
+  },
+  // Leave the app for another address (a payment page, a sign-in provider):
+  // the browser opens it.
+  'leave': (a) {
+    openUrl('${a[0]}');
+    return null;
+  },
   'section': (a) => navShown,
   'scrollTo': (a) {
     navSeek = ('${a[0]}', true);
@@ -5553,7 +5594,7 @@ final Map<String, dynamic Function(List<dynamic>)> _nav = {
     return true;
   },
   'canGoBack': (a) => navStack.length > 1,
-  'match': (a) => _serverRoute('${a[0]}', navStack.last),
+  'match': (a) => _serverRoute('${a[0]}', _navNoQuery(navStack.last)),
 };
 
 final Map<String, dynamic Function(List<dynamic>)> _timer = {

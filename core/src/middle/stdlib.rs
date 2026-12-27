@@ -439,6 +439,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     // Which screen an app shows, as a path, with a history to go back through.
     ("nav", "path", "() -> String"),
     ("nav", "go", "(String) -> Nil"),
+    ("nav", "leave", "(String) -> Nil"),
+    ("nav", "query", "() -> Any"),
     ("nav", "replace", "(String) -> Nil"),
     ("nav", "section", "() -> String?"),
     ("nav", "scrollTo", "(String) -> Nil"),

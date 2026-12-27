@@ -17,4 +17,12 @@ func main() {
     print(nav.path() + " " + nav.canGoBack())
     print(nav.back())
     print(nav.path())
+    // A path with a query: the path leaves it out, nav.query reads it.
+    nav.go("/done?checkout_id=7&note=two+words%21")
+    print(nav.path())
+    let q = nav.query()
+    print(q.checkout_id + " " + q.note)
+    print(nav.match("/done") != nil)
+    nav.back()
+    print(json.stringify(nav.query()))
 }

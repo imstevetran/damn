@@ -1895,8 +1895,36 @@ const __ely = (() => {
   let navShown = null;
   const navDepth = () => (navPage && history.state && typeof history.state.elyDepth === "number" ? history.state.elyDepth : 0);
   if (navPage) window.addEventListener("popstate", () => { const s = navHashSection(); navSeek = s ? { name: s, smooth: true } : null; if (uiRedraw) uiRedraw(); });
+  // "?a=1&b=two+words" as {a: "1", b: "two words"}.
+  const navQueryOf = (q) => {
+    const out = {};
+    const dec = (x) => { try { return decodeURIComponent(x.replace(/\+/g, " ")); } catch { return x; } };
+    for (const part of String(q || "").replace(/^\?/, "").split("&")) {
+      if (!part) continue;
+      const i = part.indexOf("=");
+      out[dec(i < 0 ? part : part.slice(0, i))] = dec(i < 0 ? "" : part.slice(i + 1));
+    }
+    return out;
+  };
+  const navNoQuery = (p) => { const i = String(p).indexOf("?"); return i < 0 ? p : String(p).slice(0, i) || "/"; };
+  const navQueryPart = (p) => { const i = String(p).indexOf("?"); return i < 0 ? "" : String(p).slice(i + 1); };
   const nav = {
-    path: () => (navPaths ? navTidy(navUnder(decodeURI(location.pathname || "/"))) : navPage ? navTidy(navSplit(decodeURI(location.hash || "#/")).path ?? "/") : navStack[navStack.length - 1]),
+    path: () => navNoQuery(navPaths ? navTidy(navUnder(decodeURI(location.pathname || "/"))) : navPage ? navTidy(navSplit(decodeURI(location.hash || "#/")).path ?? "/") : navStack[navStack.length - 1]),
+    // The address's query ("?checkout_id=7") as a record of text; {} when it has none.
+    query: () => {
+      if (!navPage) return navQueryOf(navQueryPart(navStack[navStack.length - 1]));
+      const q = navQueryOf(location.search);
+      // In the hash too ("#/done?checkout_id=7"), when the screens' paths are kept there.
+      if (!navPaths) Object.assign(q, navQueryOf(navQueryPart(navSplit(location.hash || "#/").path ?? "")));
+      return q;
+    },
+    // Leave the app for another address, in this tab: a payment page or a
+    // sign-in provider that sends the user back. Unlike nav.go with a web
+    // address (a new tab), it works after an await, as no popup is opened.
+    leave: (url) => {
+      if (navPage) location.assign(String(url));
+      return null;
+    },
     // A Link's href: the address that `to` goes to.
     _href: (to) => {
       const { path, section } = navSplit(to);

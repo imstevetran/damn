@@ -267,7 +267,7 @@ component App {
 }
 ```
 
-**Screens with an address.** `nav.path()` says which screen the app shows (`"/"` at first), `<Link to="/house/3">"Oak Lane"</Link>` goes to one when it's clicked (or `nav.go("/house/3")` from a handler), and `nav.back()` comes back (`nav.canGoBack()` says whether there's anywhere to go back to). `nav.match("/house/:id")` reads a path's parts (`{id: "3"}`, or nil when it isn't that screen), as `server.route` does for a server. `nav.replace(path)` changes the screen without adding to the history (after signing in, say). The app draws again after each change, so the render picks the screen:
+**Screens with an address.** `nav.path()` says which screen the app shows (`"/"` at first), `<Link to="/house/3">"Oak Lane"</Link>` goes to one when it's clicked (or `nav.go("/house/3")` from a handler), and `nav.back()` comes back (`nav.canGoBack()` says whether there's anywhere to go back to). `nav.match("/house/:id")` reads a path's parts (`{id: "3"}`, or nil when it isn't that screen), as `server.route` does for a server. `nav.replace(path)` changes the screen without adding to the history (after signing in, say). `nav.query()` reads the address's query as a record of text (`example.com/done?checkout_id=7` gives `{checkout_id: "7"}`, and `{}` with none); `nav.path()` leaves it out. `nav.go("https://...")` opens another site in a new tab, and `nav.leave(url)` sends this page there instead, in the same tab: for a payment page or a sign-in provider that sends the user back, and it works after an `await` (a new tab opened then is stopped by the browser's popup blocker). Off the web both open the browser. The app draws again after each change, so the render picks the screen:
 
 ```elysium
 component App {

@@ -85,9 +85,49 @@ pub fn can_go_back() -> bool {
     STACK.with(|s| s.borrow().len() > 1)
 }
 
-/// The path shown now.
+/// The path shown now, without its query ("/done?id=7" is "/done").
 pub fn path() -> String {
+    let p = full_path();
+    match p.find('?') {
+        Some(0) => "/".into(),
+        Some(i) => p[..i].to_string(),
+        None => p,
+    }
+}
+
+/// The path shown now, with its query.
+fn full_path() -> String {
     STACK.with(|s| s.borrow().last().cloned().unwrap_or_else(|| "/".into()))
+}
+
+/// "a=1&b=two+words" as [("a", "1"), ("b", "two words")].
+fn query_of(q: &str) -> Vec<(String, String)> {
+    fn dec(x: &str) -> String {
+        let x = x.replace('+', " ");
+        let b = x.as_bytes();
+        let mut out = Vec::with_capacity(b.len());
+        let mut i = 0;
+        while i < b.len() {
+            if b[i] == b'%' && i + 2 < b.len() {
+                if let Some(n) = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                    out.push(n);
+                    i += 3;
+                    continue;
+                }
+            }
+            out.push(b[i]);
+            i += 1;
+        }
+        String::from_utf8_lossy(&out).into_owned()
+    }
+    q.trim_start_matches('?')
+        .split('&')
+        .filter(|p| !p.is_empty())
+        .map(|p| match p.find('=') {
+            Some(i) => (dec(&p[..i]), dec(&p[i + 1..])),
+            None => (dec(p), String::new()),
+        })
+        .collect()
 }
 
 fn path_now() -> String {
@@ -97,6 +137,17 @@ fn path_now() -> String {
 pub fn call(name: &str, a: &[V]) -> R {
     Ok(match name {
         "path" => s(&path()),
+        // The query of the path given to nav.go ("/done?id=7"), as a record of text.
+        "query" => {
+            let p = full_path();
+            let q = p.find('?').map(|i| query_of(&p[i + 1..])).unwrap_or_default();
+            V::Rec(Rc::new(RefCell::new(q.into_iter().map(|(k, v)| (Rc::from(k.as_str()), s(&v))).collect())))
+        }
+        // Leave the app for another address (a payment page, a sign-in provider): the browser opens it.
+        "leave" => {
+            open_url(&text(a.first()));
+            V::Nil
+        }
         "go" => {
             let to = text(a.first());
             if external(&to) {

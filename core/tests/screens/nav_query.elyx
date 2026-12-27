@@ -1,0 +1,10 @@
+// The address's query (nav.query) and leaving for another address in the same tab (nav.leave).
+component Main {
+    render {
+        <Column spacing={8}>
+            <Text>{"path " + nav.path()}</Text>
+            <Text>{"id " + (nav.query().checkout_id ?? "none")}</Text>
+            <Button label="Pay" onClick={nav.leave("#/paid?checkout_id=9")} />
+        </Column>
+    }
+}
