@@ -60,8 +60,8 @@ fn rsa_keys(bits: i64) -> Result<V, String> {
     if !(1024..=8192).contains(&bits) {
         return Err(format!("a key of {} bits: give 1024 to 8192 (2048 is usual)", bits));
     }
-    let key = rsa::RsaPrivateKey::new(&mut rsa::rand_core::OsRng, bits as usize).map_err(|e| e.to_string())?;
-    let public = rsa::RsaPublicKey::from(&key);
+    let key = rsa::RsaPrivateKey::new_with_exp(&mut getrandom::SysRng, bits as usize, rsa::BoxedUint::from(65537u32)).map_err(|e| e.to_string())?;
+    let public = key.to_public_key();
     Ok(rec(vec![
         ("private", string(key.to_pkcs8_pem(LineEnding::LF).map_err(|e| e.to_string())?.to_string())),
         ("public", string(public.to_public_key_pem(LineEnding::LF).map_err(|e| e.to_string())?)),
