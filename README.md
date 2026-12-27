@@ -22,6 +22,7 @@ The same source gives the same output on every target, and the test suite checks
 npm install -g elysium-lang
 elysium new app my-app      # or: web, game, cli, server, service
 cd my-app && elysium dev src/app.elyx
+elysium new --list          # or start from a template: a platformer, a dashboard, a thermostat...
 ```
 
 ```elysium
@@ -40,6 +41,7 @@ component App {
 - **[What do you want to make?](https://elysiumlang.github.io/build.html)**: apps, web apps, games, terminal tools, step by step
 - **[Questions](https://elysiumlang.github.io/faq.html)**: how it compares with Flutter, React Native and Rust
 - **[Play the examples](https://elysiumlang.github.io/play/)** in the browser
+- **[Templates](https://elysiumlang.github.io/templates/)**: projects to start from (games of common genres, apps, web pages, boards), each running on the page; `elysium new games platformer my-game` makes one
 - **With a coding agent:** `claude mcp add elysium -- elysium mcp` gives Claude Code (or any MCP client) tools to check, run, test and build Elysium, add libraries and look up the docs.
 - **For AI assistants and coding agents:** [ai.md](core/docs/ai.md) and [llms.txt](https://elysiumlang.github.io/llms.txt). Projects made with `elysium new` include `AGENTS.md`, an Elysium skill, and the rules files of Claude Code, Cursor, Copilot, Gemini, Windsurf, Cline, Kiro, Amazon Q, Continue, Junie and Aider, all from one guide, so agents write Elysium in them; `elysium agents` adds them to an existing project.
 

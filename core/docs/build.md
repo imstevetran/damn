@@ -10,6 +10,12 @@ First install it (once):
 npm install -g elysium-lang
 ```
 
+Or start further along, from a [template](templates/): a platformer, an
+endless runner, a habit tracker, a sales dashboard, a thermostat and more,
+each running on that page. `elysium new --list` shows them all, and
+`elysium new games platformer my-game` makes one that passes its specs, with
+a README that says where to change what.
+
 ## An app for iPhone and Android (and desktop, and the web)
 
 In depth, with a comparison: [Make an app for iPhone and Android](make/mobile-app.html).
