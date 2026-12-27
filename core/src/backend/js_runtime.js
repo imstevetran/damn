@@ -3057,6 +3057,7 @@ const __ely = (() => {
     let gpuView = null, gpuMod = null, gpuOn = false;
     const gpuLocal = new Set(["_embed", "_draw", "inspect", "run", "sound", "tone", "snapshot", "ui", "uiLayout", "component", "theme"]);
     const gpuCall = (name, args) => JSON.parse(gpuMod.ely_game(name, JSON.stringify(args.map((x) => (x === undefined ? null : x)))) ?? "null");
+    let gpuThemed = null;
     function gpuTry(st) {
       if (gpuView || typeof globalThis.__elyGpu !== "string" || typeof navigator === "undefined" || !navigator.gpu || typeof document === "undefined") return;
       gpuView = st;
@@ -3115,6 +3116,11 @@ const __ely = (() => {
             place();
             embeds.delete(st);
           }
+          // The theme in the mode the page shows, sent again when it changes
+          // (its colour roles, "primary" and the rest, draw on the GPU too).
+          const shown = Object.assign({}, themeLight || {}, darkMode() && themeDark ? Object.fromEntries(Object.entries(themeDark).filter(([, v]) => v != null)) : {});
+          const themed = JSON.stringify(shown);
+          if (themed !== gpuThemed && m.ely_theme) { gpuThemed = themed; m.ely_theme(themed); }
           gpuOn = true;
           try { st.frame(dt); } finally { gpuOn = false; }
         };

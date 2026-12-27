@@ -2251,6 +2251,14 @@ pub fn ely_view_state() -> String {
     VIEW.with(|v| v.borrow().clone())
 }
 
+/// The page's theme, as JSON, in the mode the page shows (so `"primary"` and
+/// the other roles draw in its colours).
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn ely_theme(theme: &str) {
+    crate::theme::set(crate::modules::json_parse(theme), V::Nil);
+}
+
 /// One game.* call of the page's frame: its arguments and answer as JSON.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
