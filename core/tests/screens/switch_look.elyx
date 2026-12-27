@@ -1,0 +1,12 @@
+theme { primary: "#2e7d32" }
+
+component App {
+    state on = false
+
+    render {
+        <Column spacing={8} width={320}>
+            <Switch on={on} label="Notifications" onChange={(v) -> { on = v }} />
+            <Text>if on { "on" } else { "off" }</Text>
+        </Column>
+    }
+}

@@ -1188,6 +1188,16 @@ const __ui = (() => {
     @media (prefers-reduced-motion: reduce) { .ely-in-fade, .ely-in-slide, .ely-in-scale { animation: none; } }
     .ely-textfield { font: inherit; padding: 14px 16px; border: 1px solid var(--ely-border, #77767a); border-radius: var(--ely-radius, 4px); min-width: 0; }
     .ely-checkbox, .ely-switch { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+    /* A switch, as phones draw one: its label first, then a rounded track at
+       the row's end (the theme's primary when on) whose knob slides across.
+       The browser's own checkbox stays underneath, for keyboards and screen readers. */
+    .ely-switch > input { order: 2; margin: 0 0 0 auto; appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 44px; height: 26px; border-radius: 13px; background: var(--ely-border, #c4c2c9); cursor: pointer; transition: background-color .2s ease; }
+    .ely-switch > input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .2s cubic-bezier(.33, 1, .68, 1); }
+    .ely-switch > input:checked { background: var(--ely-primary, #6750a4); }
+    .ely-switch > input:checked::before { transform: translateX(18px); }
+    .ely-switch > input:disabled { opacity: .5; cursor: default; }
+    .ely-switch > input:focus-visible { outline: 2px solid var(--ely-focus, var(--ely-primary, #6750a4)); outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { .ely-switch > input, .ely-switch > input::before { transition: none; } }
     .ely-picker { display: flex; flex-direction: column; gap: 6px; }
     .ely-picker > select { font: inherit; padding: 12px 14px; border: 1px solid var(--ely-border, #77767a); border-radius: var(--ely-radius, 4px); background: var(--ely-background, transparent); color: inherit; min-width: 0; }
     .ely-heading-holds { display: contents; }
