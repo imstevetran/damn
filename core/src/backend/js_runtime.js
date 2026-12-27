@@ -4718,6 +4718,13 @@ const __ely = (() => {
     return { state: posture === "folded" ? "half" : "flat", angle: null, panels: Math.max(1, segs.length), hinges };
   };
   const screen = {
+    // The browser's print dialog, for what the page shows (printed={false}
+    // and printOnly={true} choose what goes on paper).
+    print: () => {
+      if (typeof window === "undefined" || typeof window.print !== "function") return false;
+      window.print();
+      return true;
+    },
     width: () => screenW(),
     height: () => screenH(),
     size: () => { const w = screenW(); return w <= 0 ? "none" : w < 600 ? "phone" : w < 1024 ? "tablet" : "desktop"; },

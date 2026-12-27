@@ -216,6 +216,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("screen", "width", "() -> Float"),
     ("screen", "height", "() -> Float"),
     ("screen", "size", "() -> String"),
+    ("screen", "print", "() -> Bool"),
     ("screen", "orientation", "() -> String"),
     ("screen", "safeArea", "() -> {top: Float, bottom: Float, left: Float, right: Float}"),
     ("screen", "keyboardHeight", "() -> Float"),

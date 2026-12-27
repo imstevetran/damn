@@ -369,6 +369,9 @@ const __ui = (() => {
     s.background = backgroundCss(a.background);
     // opacity, and the colours under the mouse and while pressed.
     s.opacity = typeof a.opacity === "number" ? String(Math.min(1, Math.max(0, a.opacity))) : "";
+    // On paper: printed={false} leaves it out; printOnly={true} is only there.
+    d.classList.toggle("ely-noprint", a.printed === false);
+    d.classList.toggle("ely-printonly", a.printOnly === true);
     const hover = [["hoverBackground", "--ely-hover-bg", backgroundCss], ["hoverColor", "--ely-hover-fg", color], ["pressedBackground", "--ely-press-bg", backgroundCss]];
     for (const [k, name, css] of hover) {
       const has = typeof a[k] === "string";
@@ -1143,6 +1146,8 @@ const __ui = (() => {
     .ely-row > .ely-row { width: auto; }
     .ely-screen-body > .ely-row, .ely-screen-body > .ely-wide { align-self: stretch; }
     .ely-text { margin: 0; font-size: inherit; font-weight: inherit; }
+    @media not print { .ely-printonly { display: none !important; } }
+    @media print { .ely-noprint { display: none !important; } }
     .ely-hover-bg, .ely-hover-fg, .ely-press-bg { transition: background .15s, color .15s; }
     .ely-hover-bg:hover { background: var(--ely-hover-bg) !important; }
     .ely-hover-fg:hover { color: var(--ely-hover-fg) !important; }

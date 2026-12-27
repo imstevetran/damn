@@ -85,6 +85,10 @@ pub const COMMON: &[(&str, ArgType, bool)] = &[
     ("shadow", ArgType::Shown, false),
     // How much shows through it: 0 (none of it shows) to 1.
     ("opacity", ArgType::Num, false),
+    // On paper (printer.page()): printed={false} leaves it out, and
+    // printOnly={true} shows it only there (a receipt's header).
+    ("printed", ArgType::Bool, false),
+    ("printOnly", ArgType::Bool, false),
     // Its background and text colour under the mouse, and its background while pressed.
     ("hoverBackground", ArgType::String, false),
     ("hoverColor", ArgType::String, false),

@@ -1860,6 +1860,9 @@ final Map<String, Map<String, Fn>> modules = {
       final w = screenSize().$1;
       return w <= 0 ? 'none' : w < 600 ? 'phone' : w < 1024 ? 'tablet' : 'desktop';
     },
+    // Printing needs the system's print sheet, which a Flutter app reaches
+    // through a plugin: not yet, so it says it didn't print.
+    'print': (a) => false,
     'orientation': (a) {
       final (w, h) = screenSize();
       return w <= 0 ? 'none' : w > h ? 'landscape' : 'portrait';

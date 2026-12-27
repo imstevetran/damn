@@ -201,6 +201,8 @@ pub fn module(name: &str, a: &[V]) -> Option<R> {
         "width" => Ok(V::Float(float(&shape("w")))),
         "height" => Ok(V::Float(float(&shape("h")))),
         "size" => Ok(V::Str(size_kind(float(&shape("w"))).into())),
+        // A native window has no print sheet yet: it says it didn't print.
+        "print" => Ok(V::Bool(false)),
         "orientation" => {
             let (w, h) = (float(&shape("w")), float(&shape("h")));
             Ok(V::Str(if w <= 0.0 { "none" } else if w > h { "landscape" } else { "portrait" }.into()))

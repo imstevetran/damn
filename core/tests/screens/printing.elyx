@@ -1,0 +1,15 @@
+// What goes on paper: printed={false} leaves a view out, printOnly={true}
+// shows one only there, and screen.print() opens the print dialog.
+
+component App {
+    state printedIt = false
+
+    render {
+        <Column spacing={8}>
+            <Text printOnly={true}>"Order 1042"</Text>
+            <Text>"2 coffees"</Text>
+            <Button label="Print" printed={false} onClick={printedIt = screen.print()} />
+            <Text>if printedIt { "sent to the printer" } else { "not printed" }</Text>
+        </Column>
+    }
+}

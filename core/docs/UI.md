@@ -657,6 +657,22 @@ component App {
 tool installed, not a PNG); a page and a phone are only asked, so they say
 `true`. A browser copies only from a click, and may ask the user first.
 
+### Printing
+
+`screen.print()` opens the browser's print dialog for what the page shows, and gives `true` (in a Flutter app or a native window it gives `false` for now). Any view takes `printed={false}`, which leaves it off the paper, and `printOnly={true}`, which shows it only there:
+
+```elysium
+component Receipt {
+    render {
+        <Column spacing={8}>
+            <Text printOnly={true} weight={600}>"Thank you for your order"</Text>
+            <Text>"2 coffees · $7.00"</Text>
+            <Button label="Print" printed={false} onClick={screen.print()} />
+        </Column>
+    }
+}
+```
+
 ### How It Fits the Elysium Philosophy
 
 - **Human‑friendly** – UI code reads like English sentences.
