@@ -1,0 +1,9 @@
+// An Svg with stretch: as wide as its parent, as tall as its viewBox's shape (3 to 1) makes it.
+component Main {
+    render {
+        <Column width={300} padding={0}>
+            <Svg path="M0 50 L50 10 L100 40 L150 0" stroke="#0f766e" strokeWidth={2} viewBox="0 0 150 50" stretch={true} />
+            <Svg path="M0 0 L10 10" stroke="#333" viewBox="0 0 20 20" />
+        </Column>
+    }
+}

@@ -659,7 +659,8 @@ struct NodeView: View {
                 layers: svgLayers,
                 viewBox: node.text("viewBox"),
                 width: node.number("width"),
-                height: node.number("height")
+                height: node.number("height"),
+                stretch: node.bool("stretch") == true
             )
         case "Image":
             let src = node.text("src") ?? node.values.first ?? ""
@@ -1299,6 +1300,8 @@ struct SvgView: View {
     let viewBox: String?
     let width: CGFloat?
     let height: CGFloat?
+    /// As wide as its parent, as tall as its viewBox's shape makes it.
+    var stretch: Bool = false
 
     private var box: CGRect {
         let parts: [Double] = (viewBox ?? "").split(whereSeparator: { $0 == " " || $0 == "," }).compactMap { Double($0) }
@@ -1323,14 +1326,28 @@ struct SvgView: View {
 
     var body: some View {
         let b = box
-        let s = size
-        let k: CGFloat = b.width > 0 && b.height > 0 ? min(s.width / b.width, s.height / b.height) : 1
-        ZStack {
-            ForEach(layers.indices, id: \.self) { i in
-                SvgLayerView(layer: layers[i], box: b, scale: k)
+        if stretch && b.width > 0 && b.height > 0 {
+            GeometryReader { geo in
+                let k = geo.size.width / b.width
+                ZStack {
+                    ForEach(layers.indices, id: \.self) { i in
+                        SvgLayerView(layer: layers[i], box: b, scale: k)
+                    }
+                }
+                .frame(width: geo.size.width, height: b.height * k)
             }
+            .aspectRatio(b.width / b.height, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+        } else {
+            let s = size
+            let k: CGFloat = b.width > 0 && b.height > 0 ? min(s.width / b.width, s.height / b.height) : 1
+            ZStack {
+                ForEach(layers.indices, id: \.self) { i in
+                    SvgLayerView(layer: layers[i], box: b, scale: k)
+                }
+            }
+            .frame(width: s.width, height: s.height)
         }
-        .frame(width: s.width, height: s.height)
     }
 }
 

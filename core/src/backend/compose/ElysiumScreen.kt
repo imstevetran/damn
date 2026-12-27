@@ -93,6 +93,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -1236,7 +1237,9 @@ fun SvgView(node: Node, m: Modifier, text: Color) {
     val h = node.number("height")?.toFloat()
     val width = w ?: h?.let { it * ratio } ?: box.width
     val height = h ?: w?.let { it / ratio } ?: box.height
-    androidx.compose.foundation.Canvas(m.size(width.dp, height.dp)) {
+    // stretch: as wide as its parent, as tall as its viewBox's shape makes it.
+    val sized = if (node.bool("stretch") == true && ratio > 0f) m.fillMaxWidth().aspectRatio(ratio) else m.size(width.dp, height.dp)
+    androidx.compose.foundation.Canvas(sized) {
         if (box.width <= 0f || box.height <= 0f) return@Canvas
         val k = minOf(size.width / box.width, size.height / box.height)
         translate((size.width - box.width * k) / 2 - box.left * k, (size.height - box.height * k) / 2 - box.top * k) {

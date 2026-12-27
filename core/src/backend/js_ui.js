@@ -652,6 +652,9 @@ const __ui = (() => {
       attr(d, "viewBox", box.join(" "));
       const w = typeof a.width === "number" ? a.width : null, h = typeof a.height === "number" ? a.height : null;
       const ratio = box[3] > 0 ? box[2] / box[3] : 1;
+      // stretch: as wide as its parent, as tall as its viewBox's shape makes it.
+      if (a.stretch === true) { s.width = "100%"; s.height = "auto"; s.aspectRatio = String(ratio); return; }
+      s.aspectRatio = "";
       s.width = (w ?? (h != null ? h * ratio : box[2])) + "px";
       s.height = (h ?? (w != null ? w / ratio : box[3])) + "px";
     };

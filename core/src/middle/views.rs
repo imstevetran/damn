@@ -214,6 +214,7 @@ pub const VIEWS: &[ViewSpec] = &[
             ("stroke", ArgType::String, false),
             ("strokeWidth", ArgType::Num, false),
             ("fill", ArgType::String, false),
+            ("stretch", ArgType::Bool, false),
             ("viewBox", ArgType::String, false),
             // dash="6 4": a dashed line (on, off, ...), as SVG's stroke-dasharray.
             ("dash", ArgType::String, false),

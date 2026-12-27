@@ -1465,6 +1465,13 @@ Widget _svg(Map<String, dynamic> a, Color text) {
   final ratio = box.height > 0 ? box.width / box.height : 1.0;
   final w = _num(a['width']), h = _num(a['height']);
   final size = Size(w ?? (h != null ? h * ratio : box.width), h ?? (w != null ? w / ratio : box.height));
+  // stretch: as wide as its parent, as tall as its viewBox's shape makes it.
+  if (a['stretch'] == true) {
+    return LayoutBuilder(builder: (context, room) {
+      final width = room.hasBoundedWidth ? room.maxWidth : size.width;
+      return CustomPaint(size: Size(width, width / ratio), painter: _SvgPainter(layers, box));
+    });
+  }
   return CustomPaint(size: size, painter: _SvgPainter(layers, box));
 }
 
