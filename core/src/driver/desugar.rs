@@ -1075,6 +1075,9 @@ pub fn desugar_forms(program: &mut ast::Program) {
         if v.name == "TextField" && (!v.children.is_empty() || v.args.iter().any(|a| matches!(a.name.as_deref(), Some("label") | Some("error") | Some("hint")))) {
             // Views inside it (Spans) are its label, in their own type.
             let runs = std::mem::take(&mut v.children);
+            // Where label, error and hint are written: an error in the Text made from one points there.
+            let place = |v: &ast::ViewNode, n: &str| v.args.iter().find(|a| a.name.as_deref() == Some(n)).and_then(|a| a.span.clone());
+            let (label_at, error_at, hint_at) = (place(v, "label"), place(v, "error"), place(v, "hint"));
             let label = take(v, "label");
             let error = take(v, "error");
             // How the label and the error look: labelSize, labelWeight,
@@ -1106,7 +1109,7 @@ pub fn desugar_forms(program: &mut ast::Program) {
                     field.args.push(arg("description", l.clone()));
                 }
                 // (On the web a <label>: a click on it goes to the field.)
-                let mut args = vec![ast::ViewArg { name: None, value: l, binding: false, span: None }, arg("size", label_size), arg("weight", label_weight), arg("labels", lit(ast::Literal::Bool(true)))];
+                let mut args = vec![ast::ViewArg { name: None, value: l, binding: false, span: label_at }, arg("size", label_size), arg("weight", label_weight), arg("labels", lit(ast::Literal::Bool(true)))];
                 if let Some(c) = label_color {
                     args.push(arg("color", c));
                 }
@@ -1146,12 +1149,16 @@ pub fn desugar_forms(program: &mut ast::Program) {
                 field.args.push(arg("note", h.clone()));
             }
             v.children.push(ast::ViewChild::View(field));
+            // The note, while it isn't nil (a hint may be a String?: nil shows nothing).
             let hint_text = hint.map(|h| {
-                let mut args = vec![ast::ViewArg { name: None, value: h, binding: false, span: None }, arg("size", hint_size), arg("color", hint_color)];
+                let cond = ast::Expr::BinaryOp { op: ast::BinaryOpKind::Ne, left: Box::new(ast::Node::new(h.clone(), at())), right: Box::new(ast::Node::new(lit(ast::Literal::Nil), at())) };
+                let text = ast::Expr::BinaryOp { op: ast::BinaryOpKind::Coalesce, left: Box::new(ast::Node::new(h, at())), right: Box::new(ast::Node::new(lit(ast::Literal::String(String::new())), at())) };
+                let mut args = vec![ast::ViewArg { name: None, value: text, binding: false, span: hint_at }, arg("size", hint_size), arg("color", hint_color)];
                 if let Some(w) = hint_weight {
                     args.push(arg("weight", w));
                 }
-                ast::ViewChild::View(ast::ViewNode { name: "Text".into(), args, children: Vec::new(), handlers: Vec::new() })
+                let shown = ast::ViewNode { name: "Text".into(), args, children: Vec::new(), handlers: Vec::new() };
+                ast::ViewChild::If { cond, then: vec![ast::ViewChild::View(shown)], els: Vec::new(), at: None }
             });
             if error.is_none() {
                 v.children.extend(hint_text.clone());
@@ -1159,7 +1166,7 @@ pub fn desugar_forms(program: &mut ast::Program) {
             if let Some(e) = error {
                 let cond = ast::Expr::BinaryOp { op: ast::BinaryOpKind::Ne, left: Box::new(ast::Node::new(e.clone(), at())), right: Box::new(ast::Node::new(lit(ast::Literal::Nil), at())) };
                 let text = ast::Expr::BinaryOp { op: ast::BinaryOpKind::Coalesce, left: Box::new(ast::Node::new(e, at())), right: Box::new(ast::Node::new(lit(ast::Literal::String(String::new())), at())) };
-                let mut args = vec![ast::ViewArg { name: None, value: text, binding: false, span: None }, arg("size", error_size), arg("color", error_color)];
+                let mut args = vec![ast::ViewArg { name: None, value: text, binding: false, span: error_at }, arg("size", error_size), arg("color", error_color)];
                 if let Some(w) = error_weight {
                     args.push(arg("weight", w));
                 }

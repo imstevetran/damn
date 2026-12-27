@@ -1,6 +1,12 @@
 // A Form's other parts: a component of yours given submit, Enter with no
 // submit button, a label and error styled by their props, and a Span kept
-// on one line (gaps 108, 109, 110), and a hint under a field (gap 118).
+// on one line (gaps 108, 109, 110), a hint under a field (gap 118), and a
+// hint that's a String?, showing nothing while it's nil (gap 128).
+
+// A note for a nickname, nil while it's empty.
+func nickNote(t: String) -> String? {
+    if t == "" { nil } else { "Shown as " + t }
+}
 
 // A button of your own: given submit, it's the form's submit button (its
 // own Button takes the prop on).
@@ -17,6 +23,8 @@ component App {
     state email = ""
     state note = ""
     state notes = 0
+    state nick = ""
+    state quiet = false
 
     render {
         <Column padding={0} spacing={12}>
@@ -34,6 +42,7 @@ component App {
             <Form onSubmit={notes = notes + 1}>
                 <TextField value=note />
             </Form>
+            <TextField value=nick description="Nickname" hint={if quiet { nil } else { nickNote(nick) }} />
             <Text>"Sent " + sent</Text>
             <Text>"Notes " + notes</Text>
             <Text>"Plans from "<Span wrap={false}>"$1,200 - $3,400 a month"</Span></Text>

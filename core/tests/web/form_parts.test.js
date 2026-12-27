@@ -50,4 +50,10 @@ export default async (t) => {
   field.focus();
   field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
   t.eq(field.classList.contains("ely-ring-inside"), true, "at the window's edge, its ring is inside");
+  // A hint that's a String?: nothing under the field while it's nil, never the word "nil".
+  const nick = [...document.querySelectorAll("input")].find((f) => f.getAttribute("aria-label") === "Nickname");
+  t.eq(t.texts().some((x) => x === "nil" || x.startsWith("Shown as")), false, "a nil hint shows nothing");
+  t.type(nick, "Bo");
+  await frame();
+  t.eq(t.texts().includes("Shown as Bo"), true, "and its text once it has some");
 };

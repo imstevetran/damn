@@ -4292,6 +4292,17 @@ impl TypeChecker {
                 self.narrow(&absent);
                 let else_ty = else_expr.as_ref().map(|e| self.check_expr(&e.value)).unwrap_or(Type::Nil);
                 self.pop_scope();
+                // `if c { nil } else { x }`: nil on one side, so the other side's optional.
+                if else_expr.is_some() {
+                    let then_r = self.shallow(&then_ty);
+                    let else_r = self.shallow(&else_ty);
+                    match (&then_r, &else_r) {
+                        (Type::Nil, Type::Nil) => return Type::Nil,
+                        (Type::Nil, Type::Option(_)) | (Type::Option(_), Type::Nil) => return if matches!(then_r, Type::Nil) { else_r } else { then_r },
+                        (Type::Nil, other) | (other, Type::Nil) if !matches!(other, Type::Unknown | Type::Var(_)) => return Type::Option(Box::new(other.clone())),
+                        _ => {}
+                    }
+                }
                 if self.try_unify(&else_ty, &then_ty).is_ok() { then_ty } else { Type::Unknown }
             }
             Expr::Lambda { params, body } => {
@@ -4709,6 +4720,15 @@ mod tests {
     }
 
     // ===== Unify / return type tests =====
+
+    #[test]
+    fn if_with_nil_on_one_side_is_optional() {
+        // nil and a String: a String?, which an Int can't take, and a String? can.
+        assert!(check_src("func f(c: Bool) { let x: Int = if c { nil } else { \"a\" } }").is_err(), "nil or a String put in an Int");
+        assert_ok("func f(c: Bool) { let x: String? = if c { nil } else { \"a\" } }");
+        assert_ok("func g(t: String) -> String? { if t == \"\" { nil } else { t } }\nfunc f(c: Bool) { let x: String? = if c { nil } else { g(\"a\") } }");
+        assert!(check_src("func g(t: String) -> String? { if t == \"\" { nil } else { t } }\nfunc f(c: Bool) { let x: Int = if c { nil } else { g(\"a\") } }").is_err(), "nil or a String? put in an Int");
+    }
 
     #[test]
     fn test_return_type_pass() {
