@@ -1,0 +1,12 @@
+crc 188
+crsf frame 26 bytes, address 200, type 22
+read 1: 0.5 -1.0 1.0 0.0 0.25
+link 0.8 strength 0.86 connected true
+bad 1, channel 1 still 0.5
+after 0.6 s: connected false, channel 1 0.0
+sbus -0.5 0.75 connected true
+sbus failsafe true, connected false
+ibus 1.0 -0.2 frames 1
+unknown: rc.receiver: the protocol is "crsf", "sbus" or "ibus", not "ppm"
+throttle 0.6, armed true
+devices: keyboard, mouse, rc

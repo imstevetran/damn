@@ -1,0 +1,368 @@
+/// Summary: Radio-control receivers (drones, RC cars): the CRSF (ExpressLRS, Crossfire), SBUS (FrSky, Futaba) and iBus (FlySky) protocols, read from a receiver's bytes into channels from -1 to 1. The same on every target; `input` reads them as `rc:ch1` to `rc:ch16`.
+
+/// Summary: A receiver's state, from the bytes it sent: its channels, link quality and signal strength, and when its last frame came.
+class Receiver {
+    /// Summary: "crsf", "sbus" or "ibus".
+    let protocol: String
+    /// Summary: Why it can't read anything (an unknown protocol), or nil.
+    let problem: String?
+    /// Summary: Bytes not yet a whole frame.
+    var pending: [Int]
+    /// Summary: Each channel from -1 to 1 (1000 µs to 2000 µs); 16 of them, 0 until a frame comes.
+    var channels: [Float]
+    /// Summary: Link quality from 0 to 1 (CRSF's link statistics); 1 for a protocol without it while frames come.
+    var quality: Float
+    /// Summary: Signal strength from 0 to 1 (-120 dBm to -50 dBm; CRSF only).
+    var strength: Float
+    /// Summary: The time (seconds) of the last valid frame; -1 before the first.
+    var lastFrame: Float
+    /// Summary: The latest time given to feed.
+    var now: Float
+    /// Summary: Whether the receiver itself reports a lost signal (SBUS's failsafe bit, CRSF at link quality 0).
+    var failsafe: Bool
+    /// Summary: How many valid frames have come.
+    var frames: Int
+    /// Summary: How many frames were dropped for a bad checksum.
+    var bad: Int
+
+    /// Summary: Read bytes the receiver sent (any amount: part of a frame, or several) at a time in seconds; gives how many whole frames they finished. Call it often, with no bytes too, so a lost signal shows.
+    func feed(bytes: [Int], at: Float) -> Int {
+        now = at
+        for b in bytes {
+            pending.push(b % 256)
+        }
+        var read = 0
+        var going = true
+        while going {
+            let used = if protocol == "crsf" { crsfStep(this) } else if protocol == "sbus" { sbusStep(this) } else if protocol == "ibus" { ibusStep(this) } else { -1 }
+            if used < 0 {
+                going = false
+            } else {
+                if used > 0 {
+                    read = read + 1
+                }
+            }
+        }
+        // A receiver that stopped sending leaves nothing worth keeping.
+        if pending.length > 256 {
+            pending = pending.slice(pending.length - 64, pending.length)
+        }
+        read
+    }
+
+    /// Summary: Whether the signal is there: a valid frame in the last quarter second and no failsafe from the receiver.
+    func connected() -> Bool {
+        lastFrame >= 0.0 && now - lastFrame <= lostAfter && !failsafe
+    }
+
+    /// Summary: Channel n (from 1) from -1 to 1; 0 when the signal is lost.
+    func channel(n: Int) -> Float {
+        if !connected() || n < 1 || n > channels.length {
+            return 0.0
+        }
+        channels[n - 1]
+    }
+}
+
+/// Summary: How long without a valid frame (seconds) before the signal counts as lost.
+var lostAfter = 0.25
+
+/// Summary: A receiver that reads one protocol: "crsf", "sbus" or "ibus".
+/// One it doesn't know never connects, and its `problem` says why.
+func receiver(protocol: String) -> Receiver {
+    let p = protocol.toLower()
+    let known = p == "crsf" || p == "sbus" || p == "ibus"
+    let problem: String? = if known { nil } else { "rc.receiver: the protocol is \"crsf\", \"sbus\" or \"ibus\", not \"" + protocol + "\"" }
+    let zeros: [Float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    Receiver(p, problem, [], zeros, 0.0, 0.0, -1.0, 0.0, false, 0, 0)
+}
+
+// The receiver input reads `rc:` controls from.
+var current: Receiver? = nil
+
+/// Summary: Make a receiver the one `input` reads `rc:ch1` to `rc:ch16`, `rc:lq` and `rc:rssi` from.
+func use(r: Receiver) {
+    current = r
+}
+
+/// Summary: The receiver `input` reads, if one was given with rc.use.
+func active() -> Receiver? {
+    current
+}
+
+/// Summary: The protocol of the receiver input reads ("crsf", "sbus" or "ibus"), or "" when none was given.
+func activeProtocol() -> String {
+    let r = current
+    if r != nil {
+        return r.protocol
+    }
+    ""
+}
+
+/// Summary: A channel's value (-1 to 1) as microseconds (1000 to 2000), as a transmitter shows it.
+func micros(value: Float) -> Int {
+    (1500.0 + value * 500.0).round()
+}
+
+/// Summary: Microseconds (1000 to 2000) as a channel's value from -1 to 1.
+func fromMicros(us: Float) -> Float {
+    clamp((us - 1500.0) / 500.0)
+}
+
+private func clamp(v: Float) -> Float {
+    if v < -1.0 { -1.0 } else if v > 1.0 { 1.0 } else { v }
+}
+
+// ---- Channels packed 11 bits each, as CRSF and SBUS send them ----
+
+// 2^n for n from 0 to 24.
+let pow2: [Int] = makePow2()
+
+private func makePow2() -> [Int] {
+    var out: [Int] = []
+    var p = 1
+    var i = 0
+    while i <= 24 {
+        out.push(p)
+        p = p * 2
+        i = i + 1
+    }
+    out
+}
+
+/// Summary: The 16 channels (raw, 0 to 2047) packed 11 bits each, least significant bit first, in 22 bytes.
+func unpack11(bytes: [Int], from: Int) -> [Int] {
+    var out: [Int] = []
+    var i = 0
+    while i < 16 {
+        let bit = i * 11
+        let at = from + bit / 8
+        let b0 = bytes[at]
+        let b1 = if at + 1 < bytes.length { bytes[at + 1] } else { 0 }
+        let b2 = if at + 2 < bytes.length && bit % 8 > 5 { bytes[at + 2] } else { 0 }
+        let word = b0 + b1 * 256 + b2 * 65536
+        out.push(word / pow2[bit % 8] % 2048)
+        i = i + 1
+    }
+    out
+}
+
+/// Summary: 16 raw channel values (0 to 2047) packed 11 bits each into 22 bytes.
+func pack11(values: [Int]) -> [Int] {
+    var out: [Int] = []
+    var i = 0
+    while i < 22 {
+        out.push(0)
+        i = i + 1
+    }
+    var n = 0
+    while n < 16 {
+        let v = if n < values.length { values[n] % 2048 } else { 0 }
+        var k = 0
+        while k < 11 {
+            if v / pow2[k] % 2 == 1 {
+                let bit = n * 11 + k
+                out[bit / 8] = out[bit / 8] + pow2[bit % 8]
+            }
+            k = k + 1
+        }
+        n = n + 1
+    }
+    out
+}
+
+// CRSF and SBUS: 172 is 988 µs, 992 is 1500 µs, 1811 is 2012 µs.
+private func raw11ToValue(v: Int) -> Float {
+    fromMicros((v - 992).toFloat() * 0.625 + 1500.0)
+}
+
+private func valueToRaw11(value: Float) -> Int {
+    let v = (992.0 + clamp(value) * 500.0 / 0.625).round()
+    if v < 0 { 0 } else if v > 2047 { 2047 } else { v }
+}
+
+// ---- CRSF (ExpressLRS, TBS Crossfire) ----
+// A frame: an address byte (0xC8 from a receiver), its length (the type, payload and CRC), the type, the payload, a CRC-8 (DVB-S2) of the type and payload.
+
+/// Summary: CRC-8 with polynomial 0xD5 (DVB-S2), as CRSF checks frames.
+func crc8(bytes: [Int]) -> Int {
+    var crc = 0
+    for b in bytes {
+        crc = bits.xor(crc, b % 256)
+        var k = 0
+        while k < 8 {
+            crc = if crc >= 128 { bits.xor((crc * 2) % 256, 213) } else { (crc * 2) % 256 }
+            k = k + 1
+        }
+    }
+    crc
+}
+
+/// Summary: A CRSF frame of RC channels (type 0x16), as a receiver sends it, from 16 values from -1 to 1.
+func crsfChannelsFrame(values: [Float]) -> [Int] {
+    var raw: [Int] = []
+    for v in values {
+        raw.push(valueToRaw11(v))
+    }
+    crsfFrame(22, pack11(raw))
+}
+
+/// Summary: A CRSF link statistics frame (type 0x14): link quality 0 to 100, signal strength in dBm (-120 to 0).
+func crsfLinkFrame(quality: Int, dbm: Int) -> [Int] {
+    crsfFrame(20, [-dbm, -dbm, quality, 10, 0, 6, 3, -dbm, quality, 10])
+}
+
+/// Summary: A CRSF frame of a type and payload, with its address (0xC8), length and CRC.
+func crsfFrame(kind: Int, payload: [Int]) -> [Int] {
+    let body = [kind].concat(payload.map((b) -> b % 256))
+    [200, body.length + 1].concat(body).concat([crc8(body)])
+}
+
+// Broadcast (0x00), a flight controller (0xC8), a receiver (0xEC), a transmitter module (0xEE), a handset (0xEA).
+private let crsfAddresses = [0, 200, 234, 236, 238]
+
+// Reads one CRSF frame from the front of pending: the frame's length if one was read, 0 if bytes were skipped, -1 if more bytes are needed.
+private func crsfStep(r: Receiver) -> Int {
+    let p = r.pending
+    if p.length < 2 {
+        return -1
+    }
+    let len = p[1]
+    if !crsfAddresses.contains(p[0]) || len < 2 || len > 62 {
+        r.pending = p.slice(1, p.length)
+        return 0
+    }
+    if p.length < len + 2 {
+        return -1
+    }
+    let body = p.slice(2, len + 1)
+    let check = p[len + 1]
+    if crc8(body) != check {
+        r.bad = r.bad + 1
+        r.pending = p.slice(1, p.length)
+        return 0
+    }
+    r.pending = p.slice(len + 2, p.length)
+    let kind = body[0]
+    if kind == 22 && body.length >= 23 {
+        let raw = unpack11(body, 1)
+        var i = 0
+        while i < 16 {
+            r.channels[i] = raw11ToValue(raw[i])
+            i = i + 1
+        }
+        r.lastFrame = r.now
+        r.frames = r.frames + 1
+        if r.quality == 0.0 && !r.failsafe {
+            r.quality = 1.0
+        }
+    } else if kind == 20 && body.length >= 11 {
+        let dbm = body[1]
+        r.quality = body[3].toFloat() / 100.0
+        r.strength = clamp01((120.0 - dbm.toFloat()) / 70.0)
+        r.failsafe = body[3] == 0
+    }
+    len + 2
+}
+
+private func clamp01(v: Float) -> Float {
+    if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v }
+}
+
+// ---- SBUS (FrSky, Futaba) ----
+// A frame: 0x0F, 22 bytes of 16 channels, a flags byte (bit 2 a lost frame, bit 3 failsafe), an end byte (0x00, or 0x04, 0x14, 0x24, 0x34 for SBUS2).
+
+/// Summary: An SBUS frame from 16 values from -1 to 1, with the failsafe flag.
+func sbusFrame(values: [Float], failsafe: Bool) -> [Int] {
+    var raw: [Int] = []
+    for v in values {
+        raw.push(valueToRaw11(v))
+    }
+    [15].concat(pack11(raw)).concat([if failsafe { 8 } else { 0 }, 0])
+}
+
+private let sbusEnds = [0, 4, 20, 36, 52]
+
+private func sbusStep(r: Receiver) -> Int {
+    let p = r.pending
+    if p.length < 25 {
+        return -1
+    }
+    if p[0] != 15 || !sbusEnds.contains(p[24]) {
+        r.pending = p.slice(1, p.length)
+        return 0
+    }
+    r.pending = p.slice(25, p.length)
+    let flags = p[23]
+    r.failsafe = flags / 8 % 2 == 1
+    let lost = flags / 4 % 2 == 1
+    if !lost && !r.failsafe {
+        let raw = unpack11(p, 1)
+        var i = 0
+        while i < 16 {
+            r.channels[i] = raw11ToValue(raw[i])
+            i = i + 1
+        }
+        r.quality = 1.0
+    }
+    r.lastFrame = r.now
+    r.frames = r.frames + 1
+    25
+}
+
+// ---- iBus (FlySky) ----
+// A frame: 0x20 (its length, 32), 0x40, 14 channels as microseconds (two bytes each, low first), then 0xFFFF minus the sum of the 30 bytes before (low first).
+
+/// Summary: An iBus frame from 14 values from -1 to 1.
+func ibusFrame(values: [Float]) -> [Int] {
+    var out = [32, 64]
+    var i = 0
+    while i < 14 {
+        let us = if i < values.length { micros(clamp(values[i])) } else { 1500 }
+        out.push(us % 256)
+        out.push(us / 256)
+        i = i + 1
+    }
+    var sum = 0
+    for b in out {
+        sum = sum + b
+    }
+    let check = 65535 - sum
+    out.concat([check % 256, check / 256])
+}
+
+private func ibusStep(r: Receiver) -> Int {
+    let p = r.pending
+    if p.length < 2 {
+        return -1
+    }
+    if p[0] != 32 || p[1] != 64 {
+        r.pending = p.slice(1, p.length)
+        return 0
+    }
+    if p.length < 32 {
+        return -1
+    }
+    var sum = 0
+    var i = 0
+    while i < 30 {
+        sum = sum + p[i]
+        i = i + 1
+    }
+    if 65535 - sum != p[30] + p[31] * 256 {
+        r.bad = r.bad + 1
+        r.pending = p.slice(1, p.length)
+        return 0
+    }
+    r.pending = p.slice(32, p.length)
+    var n = 0
+    while n < 14 {
+        r.channels[n] = fromMicros((p[2 + n * 2] + p[3 + n * 2] * 256).toFloat())
+        n = n + 1
+    }
+    r.quality = 1.0
+    r.failsafe = false
+    r.lastFrame = r.now
+    r.frames = r.frames + 1
+    32
+}

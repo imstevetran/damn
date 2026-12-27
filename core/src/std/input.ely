@@ -17,7 +17,7 @@ var heldBefore: [String] = []
 
 /// Summary: One device that gives input: the keyboard, the mouse, or a game controller or joystick. Its controls are named as in bindings, without the device part: "A", "Space", "Ctrl" on a keyboard; "left", "right", "middle" on a mouse; "A", "LB", "LX", "button5", "axis3" on a controller.
 class InputDevice {
-    /// Summary: "keyboard", "mouse" or "gamepad" (a game controller or a joystick).
+    /// Summary: "keyboard", "mouse", "gamepad" (a game controller or a joystick) or "rc" (a radio-control receiver).
     let kind: String
     /// Summary: Which one of its kind, from 1 (controllers are numbered as they connect).
     let number: Int
@@ -44,8 +44,20 @@ class InputDevice {
         if kind == "gamepad" {
             return number <= rawPads()
         }
+        if kind == "rc" {
+            return receiverConnected()
+        }
         true
     }
+}
+
+/// Whether the receiver given to rc.use has its signal.
+func receiverConnected() -> Bool {
+    let r = rc.active()
+    if r != nil {
+        return r.connected()
+    }
+    false
 }
 
 /// The control's full name, with its device: "pad2:A", "mouse:left", "Space".
@@ -59,10 +71,13 @@ func full(kind: String, number: Int, control: String) -> String {
     if kind == "mouse" {
         return "mouse:" + control
     }
+    if kind == "rc" {
+        return "rc:" + control
+    }
     control
 }
 
-/// Summary: Every input device there is now: the keyboard, the mouse, then each controller and joystick.
+/// Summary: Every input device there is now: the keyboard, the mouse, then each controller and joystick, then the RC receiver given to rc.use.
 func devices() -> [InputDevice] {
     var all = [InputDevice("keyboard", 1, "Keyboard"), InputDevice("mouse", 1, "Mouse")]
     var i = 0
@@ -70,7 +85,20 @@ func devices() -> [InputDevice] {
         all.push(InputDevice("gamepad", i + 1, rawPadName(i)))
         i = i + 1
     }
+    let rx = receiver()
+    if rx != nil {
+        all.push(rx ?? keyboard())
+    }
     all
+}
+
+/// Summary: The RC receiver given to rc.use, as a device ("rc:ch1" to "rc:ch16", "rc:lq", "rc:rssi"); nil when there's none. Its connected() is false while the signal is lost.
+func receiver() -> InputDevice? {
+    let r = rc.active()
+    if r == nil {
+        return nil
+    }
+    InputDevice("rc", 1, "RC receiver (" + rc.activeProtocol() + ")")
 }
 
 /// Summary: The keyboard.
@@ -347,15 +375,21 @@ func anyPress() -> Bool {
 
 // ---- One control ----
 
-/// Whether one control is held: "A", "Space", "mouse:left", "pad:A", "pad2:LX+", "pad:button5".
+/// Whether one control is held: "A", "Space", "mouse:left", "pad:A", "pad2:LX+", "pad:button5"; an RC channel ("rc:ch5") when it's above 0.5 (a switch up).
 func held(control: String) -> Bool {
     let v = amount(control)
+    if control.trim().startsWith("rc:") {
+        return v > 0.5
+    }
     v > 0.5 || v < -0.5
 }
 
 /// Whether one control went down in this frame.
 func hit(control: String) -> Bool {
     let c = control.trim()
+    if c.startsWith("rc:") {
+        return rcRose(c)
+    }
     if c.startsWith("mouse:") {
         let b = mouseButton(c.substring(6))
         if b < 0 {
@@ -380,9 +414,12 @@ func hit(control: String) -> Bool {
     codes(c).any((k) -> pressedNow.contains(k))
 }
 
-/// One control's value: 0 or 1 for a key or a button, 0 to 1 for a trigger, -1 to 1 for a stick.
+/// One control's value: 0 or 1 for a key or a button, 0 to 1 for a trigger, -1 to 1 for a stick or an RC channel.
 func amount(control: String) -> Float {
     let c = control.trim()
+    if c.startsWith("rc:") {
+        return rcAmount(c)
+    }
     if c.startsWith("mouse:") {
         let b = mouseButton(c.substring(6))
         if b < 0 {
@@ -675,4 +712,58 @@ func rawPadPressed(i: Int, b: Int) -> Bool {
     }
     let c = simPad(i, b, false)
     c != "" && simNew(c)
+}
+
+// ---- RC receivers (the rc module) ----
+
+/// An RC control's value: a simulated one first, then the receiver's (0 while its signal is lost).
+func rcAmount(c: String) -> Float {
+    let simulated: Float? = dict.get(simHeld, c)
+    if simulated != nil {
+        return simulated ?? 0.0
+    }
+    let r = rc.active()
+    if r == nil {
+        return 0.0
+    }
+    let rx = r ?? rc.receiver("crsf")
+    if !rx.connected() {
+        return 0.0
+    }
+    let what = c.substring(3)
+    if what == "lq" {
+        return rx.quality
+    }
+    if what == "rssi" {
+        return rx.strength
+    }
+    if what.startsWith("ch") {
+        let n = what.substring(2).toInt() ?? 0
+        return rx.channel(n)
+    }
+    0.0
+}
+
+// Each RC control's value in the frame it was last asked, and in the frame before that.
+var rcLast = dict.create()
+var rcLastFrame = dict.create()
+var rcBefore = dict.create()
+
+/// Whether an RC control went above 0.5 in this frame (a switch flipped up).
+func rcRose(c: String) -> Bool {
+    let simulated: Float? = dict.get(simHeld, c)
+    if simulated != nil {
+        return simNew(c)
+    }
+    let v = rcAmount(c)
+    let frame = rawFrame()
+    let at: Int? = dict.get(rcLastFrame, c)
+    if at == nil || (at ?? 0) != frame {
+        let last: Float? = dict.get(rcLast, c)
+        dict.set(rcBefore, c, if at == nil { v } else { last ?? 0.0 })
+        dict.set(rcLastFrame, c, frame)
+    }
+    dict.set(rcLast, c, v)
+    let before: Float? = dict.get(rcBefore, c)
+    v > 0.5 && (before ?? 0.0) <= 0.5
 }

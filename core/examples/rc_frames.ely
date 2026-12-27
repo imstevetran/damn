@@ -1,0 +1,53 @@
+// Radio-control receivers (drones, RC cars): frames in the CRSF, SBUS and
+// iBus protocols read into channels from -1 to 1, a lost signal, and a
+// frame with a bad checksum, the same on every target.
+
+/// Summary: A value rounded to two places, as text.
+func two(v: Float) -> String {
+    "" + (v * 100.0).round().toFloat() / 100.0
+}
+
+func main() {
+    // CRC-8/DVB-S2's check value: 0xBC (188) for "123456789".
+    print("crc " + rc.crc8([49, 50, 51, 52, 53, 54, 55, 56, 57]))
+
+    let crsf = rc.receiver("crsf")
+    let frame = rc.crsfChannelsFrame([0.5, -1.0, 1.0, 0.0, 0.25])
+    print("crsf frame " + frame.length + " bytes, address " + frame[0] + ", type " + frame[2])
+    // Noise before it, and the frame in two pieces.
+    crsf.feed([7, 1], 0.0)
+    crsf.feed(frame.slice(0, 10), 0.01)
+    let read = crsf.feed(frame.slice(10, frame.length), 0.02)
+    print("read " + read + ": " + two(crsf.channel(1)) + " " + two(crsf.channel(2)) + " " + two(crsf.channel(3)) + " " + two(crsf.channel(4)) + " " + two(crsf.channel(5)))
+    crsf.feed(rc.crsfLinkFrame(80, -60), 0.03)
+    print("link " + two(crsf.quality) + " strength " + two(crsf.strength) + " connected " + crsf.connected())
+    // A bad checksum is dropped.
+    var broken = rc.crsfChannelsFrame([1.0])
+    broken[broken.length - 1] = (broken[broken.length - 1] + 1) % 256
+    crsf.feed(broken, 0.04)
+    print("bad " + crsf.bad + ", channel 1 still " + two(crsf.channel(1)))
+    // Nothing for half a second: the signal is lost, and channels read 0.
+    crsf.feed([], 0.6)
+    print("after 0.6 s: connected " + crsf.connected() + ", channel 1 " + two(crsf.channel(1)))
+
+    let sbus = rc.receiver("sbus")
+    sbus.feed(rc.sbusFrame([-0.5, 0.75], false), 0.0)
+    print("sbus " + two(sbus.channel(1)) + " " + two(sbus.channel(2)) + " connected " + sbus.connected())
+    sbus.feed(rc.sbusFrame([0.0], true), 0.01)
+    print("sbus failsafe " + sbus.failsafe + ", connected " + sbus.connected())
+
+    let ibus = rc.receiver("ibus")
+    ibus.feed(rc.ibusFrame([1.0, -0.2]), 0.0)
+    print("ibus " + two(ibus.channel(1)) + " " + two(ibus.channel(2)) + " frames " + ibus.frames)
+
+    print("unknown: " + (rc.receiver("ppm").problem ?? "none"))
+
+    // input reads the receiver given to rc.use: its channels are controls.
+    let radio = rc.receiver("crsf")
+    radio.feed(rc.crsfChannelsFrame([0.0, 0.0, 0.6, 0.0, 1.0]), 0.0)
+    rc.use(radio)
+    input.axis("throttle", [], ["rc:ch3"])
+    input.bind("arm", ["rc:ch5"])
+    print("throttle " + two(input.value("throttle")) + ", armed " + input.down("arm"))
+    print("devices: " + input.devices().map((d) -> d.kind).join(", "))
+}
