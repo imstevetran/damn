@@ -710,6 +710,15 @@ fn build_view_gpu(file: &Path, dir: &Path) -> Result<(), String> {
 
 pub fn build_webgpu(file: &PathBuf, dir: &Path, env: &str) -> error::Result<PathBuf> {
     use crate::backend::rust;
+    // The file named is the game: a page (no `main` of its own) isn't, even
+    // when what it imports has one, or calls game.*.
+    let own = crate::elyx::parse_file(file, &read_source(file)?)?;
+    if !own.items.iter().any(|i| matches!(&i.value, ast::Item::Function(f) if f.name == "main")) {
+        return Err(error::CompileError::new(format!(
+            "--target webgpu builds a game: a file whose `func main()` calls `game.run`, and {} has no `main`. A page of components is `--target web`, where its <Game> view draws with WebGPU in browsers that have it",
+            file.display()
+        )));
+    }
     let (program, type_checker) = load_checked(file, env, "native")?;
     let code = rust::emit_program(&program, Some(&type_checker), rust::RustMode::Run);
     if !code.contains("call_mod(\"game\"") {

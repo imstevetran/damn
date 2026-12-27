@@ -201,7 +201,10 @@ pub struct TypeChecker {
     /// are each one of its items.
     rest_at: HashMap<String, usize>,
     /// The type of each checked expression, by address (see `type_of`).
-    expr_types: HashMap<usize, Type>,
+    /// Each expression's type, by its address, with its shape: a pass that
+    /// builds nodes after checking (defaults, lowering) can put a new one
+    /// at a freed address, which must not take the old node's type.
+    expr_types: HashMap<usize, (u64, Type)>,
     /// Top-level `let`/`var` of each file: name → (type, kind).
     /// Every name a file declares at the top: functions, classes, enums, ...
     top_names: std::collections::HashSet<String>,
@@ -3901,7 +3904,7 @@ impl TypeChecker {
         let t = self.check_expr_inner(expr);
         // Remember each expression's type for the backends (keyed by address:
         // valid while the checked program isn't changed).
-        self.expr_types.insert(expr as *const Expr as usize, t.clone());
+        self.expr_types.insert(expr as *const Expr as usize, (shape(expr), t.clone()));
         t
     }
 
@@ -3909,8 +3912,8 @@ impl TypeChecker {
     /// program, with every inferred part filled in. `Unknown` if not typed.
     pub fn type_of(&self, expr: &Expr) -> Type {
         match self.expr_types.get(&(expr as *const Expr as usize)) {
-            Some(t) => self.resolve(t),
-            None => Type::Unknown,
+            Some((s, t)) if *s == shape(expr) => self.resolve(t),
+            _ => Type::Unknown,
         }
     }
 
@@ -5297,4 +5300,34 @@ mod tests {
         assert_ok("func f(a: String?, b: String?) -> String { if a != nil && b != nil { a + b } else { \"\" } }");
         assert_err("func f(name: String?) -> String { name }", "this may be nil");
     }
+}
+
+/// An expression's shape, for `expr_types`: its kind, what it holds itself
+/// (a literal, a name, an operator, a field or method) and where its
+/// children are. Another node at the same address differs in one of them.
+fn shape(e: &Expr) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    std::mem::discriminant(e).hash(&mut h);
+    let at = |x: &Node<Expr>| &x.value as *const Expr as usize;
+    match e {
+        Expr::Literal(l) => match &l.value {
+            Literal::Int(i) => (0u8, i).hash(&mut h),
+            Literal::Float(f) => (1u8, f.to_bits()).hash(&mut h),
+            Literal::Bool(b) => (2u8, b).hash(&mut h),
+            Literal::String(s) => (3u8, s).hash(&mut h),
+            Literal::Char(c) => (4u8, c).hash(&mut h),
+            Literal::Nil => 5u8.hash(&mut h),
+        },
+        Expr::Identifier(n) => n.hash(&mut h),
+        Expr::BinaryOp { op, left, right } => (format!("{:?}", op), at(left), at(right)).hash(&mut h),
+        Expr::UnaryOp { op, operand } => (format!("{:?}", op), at(operand)).hash(&mut h),
+        Expr::Call { callee, .. } => at(callee).hash(&mut h),
+        Expr::MethodCall { object, method, .. } => (at(object), method).hash(&mut h),
+        Expr::MemberAccess { target, field } => (at(target), field).hash(&mut h),
+        Expr::Index { target, index } => (at(target), at(index)).hash(&mut h),
+        Expr::Record(fs) => fs.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>().hash(&mut h),
+        _ => {}
+    }
+    h.finish()
 }
