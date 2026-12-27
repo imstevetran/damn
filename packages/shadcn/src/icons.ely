@@ -1,0 +1,38 @@
+// The icons shadcn/ui's components draw (Lucide's, ISC: see NOTICE), as SVG
+// path data in a 24 by 24 box, for `<Svg path={...} viewBox="0 0 24 24">`.
+
+/// Summary: A tick: a checked checkbox, a chosen menu item.
+let iconCheck = "M20 6 9 17l-5-5"
+
+/// Summary: A chevron pointing down: a select's trigger, a closed accordion item.
+let iconChevronDown = "m6 9 6 6 6-6"
+
+/// Summary: A chevron pointing up: an open accordion item.
+let iconChevronUp = "m18 15-6-6-6 6"
+
+/// Summary: A chevron pointing right: a submenu.
+let iconChevronRight = "m9 18 6-6-6-6"
+
+/// Summary: A cross: a dialog's or a sheet's close button.
+let iconX = "M18 6 6 18M6 6l12 12"
+
+/// Summary: A plus sign.
+let iconPlus = "M5 12h14M12 5v14"
+
+/// Summary: A circle with a tick in it: a successful toast.
+let iconCircleCheck = "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M9 12l2 2 4-4"
+
+/// Summary: A circle with an exclamation mark: an error, a destructive alert.
+let iconCircleAlert = "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M12 8v4M12 16h.01"
+
+/// Summary: A circle with an i: an informative toast or alert.
+let iconInfo = "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M12 16v-4M12 8h.01"
+
+/// Summary: A triangle with an exclamation mark: a warning toast.
+let iconTriangleAlert = "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01"
+
+/// Summary: A search glass.
+let iconSearch = "M11 3a8 8 0 1 0 0 16a8 8 0 1 0 0-16M21 21l-4.3-4.3"
+
+/// Summary: Three dots in a row: a "more" menu.
+let iconEllipsis = "M12 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2M19 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2M5 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2"

@@ -1,0 +1,15 @@
+{
+  "name": "shadcn",
+  "version": "0.1.0",
+  "description": "shadcn/ui's components for Elysium, in .elyx: its theme, buttons, form controls, cards, tabs, dialogs, menus, toasts, alerts and tables, on the web, Flutter, SwiftUI and Compose",
+  "entry": "src/shadcn.elyx",
+  "license": "MIT",
+  "author": "Elysium Team",
+  "repository": "https://github.com/imstevetran/elysium",
+  "dependencies": {},
+  "original": {
+    "project": "shadcn/ui",
+    "url": "https://github.com/shadcn-ui/ui",
+    "license": "MIT"
+  }
+}
