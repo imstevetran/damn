@@ -647,13 +647,16 @@ struct NodeView: View {
                 .labelsHidden()
             }
         case "Slider":
-            Slider(
-                value: Binding(
-                    get: { node.args["value"]?.number ?? 0 },
-                    set: { screen.send(node, "onChange", String($0)) }
-                ),
-                in: (node.args["min"]?.number ?? 0)...(max(node.args["max"]?.number ?? 1, (node.args["min"]?.number ?? 0) + 0.0001))
+            let range = (node.args["min"]?.number ?? 0)...(max(node.args["max"]?.number ?? 1, (node.args["min"]?.number ?? 0) + 0.0001))
+            let value = Binding(
+                get: { node.args["value"]?.number ?? 0 },
+                set: { screen.send(node, "onChange", String(($0 * 1e9).rounded() / 1e9)) }
             )
+            if let step = node.args["step"]?.number, step > 0 {
+                Slider(value: value, in: range, step: step)
+            } else {
+                Slider(value: value, in: range)
+            }
         case "Svg":
             SvgView(
                 layers: svgLayers,

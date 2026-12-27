@@ -1109,7 +1109,7 @@ Every view also takes `padding`, `width`, `height` (numbers), `color` and
 | `TextField`  | `value` (bindable String), `placeholder`, `size`, `weight`, `font` | `onChange`, `onSubmit`  | no          |
 | `Checkbox`   | `checked` (bindable Bool), `label`            | `onChange`              | no          |
 | `Switch`     | `on` (bindable Bool), `label`                 | `onChange`              | no          |
-| `Slider`     | `value` (bindable Float), `min`, `max`        | `onChange`              | no          |
+| `Slider`     | `value` (bindable Float), `min`, `max`, `step` | `onChange`             | no          |
 | `Image`      | `src` (or one value)                          |                         | no          |
 | `Spacer`     | `size`                                        |                         | no          |
 | `Column`     | `spacing`                                     |                         | yes         |

@@ -882,10 +882,17 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
             "Slider" -> {
                 val low = (node.number("min") ?: 0.0).toFloat()
                 val high = maxOf((node.number("max") ?: 1.0).toFloat(), low + 0.0001f)
+                val step = node.number("step") ?: 0.0
+                // Compose counts the stops between the ends.
+                val stops = if (step > 0) maxOf(0, Math.round((high - low) / step).toInt() - 1) else 0
                 Slider(
                     value = (node.number("value") ?: 0.0).toFloat(),
-                    onValueChange = { screen.send(node, "onChange", it.toString()) },
+                    onValueChange = { v ->
+                        val sent = if (step > 0) low + Math.round((v - low) / step) * step else v.toDouble()
+                        screen.send(node, "onChange", (Math.round(sent * 1e9) / 1e9).toString())
+                    },
                     valueRange = low..high,
+                    steps = stops,
                     modifier = m,
                 )
             }

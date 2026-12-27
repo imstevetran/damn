@@ -188,7 +188,7 @@ pub const VIEWS: &[ViewSpec] = &[
     ViewSpec { name: "Checkbox", positional: None, named: &[("checked", ArgType::Bool, true), ("label", ArgType::String, false)], events: &[("onChange", Some(ArgType::Bool))], children: false },
     ViewSpec { name: "Switch", positional: None, named: &[("on", ArgType::Bool, true), ("label", ArgType::String, false)], events: &[("onChange", Some(ArgType::Bool))], children: false },
     ViewSpec { name: "Picker", positional: None, named: &[("value", ArgType::String, true), ("options", ArgType::List, true), ("label", ArgType::String, false)], events: &[("onChange", Some(ArgType::String))], children: false },
-    ViewSpec { name: "Slider", positional: None, named: &[("value", ArgType::Float, true), ("min", ArgType::Num, false), ("max", ArgType::Num, false)], events: &[("onChange", Some(ArgType::Float))], children: false },
+    ViewSpec { name: "Slider", positional: None, named: &[("value", ArgType::Float, true), ("min", ArgType::Num, false), ("max", ArgType::Num, false), ("step", ArgType::Num, false)], events: &[("onChange", Some(ArgType::Float))], children: false },
     // A link: its text, and the screen it goes to (to="/house/3", which
     // `nav.path()` then gives) or a web address ("https://...", opened in
     // the browser). Clicking it runs `nav.go(to)`. Its text takes Text's

@@ -3678,7 +3678,9 @@ final Map<String, dynamic Function(List<dynamic>)> gameUi = {
         final lo = _uiNum(v.a['min']) ?? 0, hi = _uiNum(v.a['max']) ?? 1;
         final val = (_uiNum(v.a['value']) ?? lo).clamp(lo, hi).toDouble();
         if (_uiGrabbed == id && change is Function) {
-          final next = (lo + (mx - bx - 8) / (bw - 16 < 1 ? 1 : bw - 16) * (hi - lo)).clamp(lo, hi).toDouble();
+          final raw = lo + (mx - bx - 8) / (bw - 16 < 1 ? 1 : bw - 16) * (hi - lo), st = _uiNum(v.a['step']) ?? 0;
+          final snapped = st > 0 ? ((lo + ((raw - lo) / st).round() * st) * 1e9).round() / 1e9 : raw;
+          final next = snapped.clamp(lo, hi).toDouble();
           if (next != val) calls.add((change, next));
         }
         final at = bx + 8 + (hi > lo ? (val - lo) / (hi - lo) : 0) * (bw - 16), cy = by + bh / 2;

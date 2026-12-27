@@ -556,6 +556,7 @@ const __ui = (() => {
       case "Slider":
         d.min = String(a.min ?? 0);
         d.max = String(a.max ?? 1);
+        d.step = typeof a.step === "number" && a.step > 0 ? String(a.step) : "any";
         set(d, "value", String(a.value ?? 0));
         break;
       case "Image":

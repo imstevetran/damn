@@ -4766,7 +4766,9 @@ const __ely = (() => {
         if (v.name === "Slider") {
           const lo = num(v.a.min) ?? 0, hi = num(v.a.max) ?? 1, val = Math.min(hi, Math.max(lo, num(v.a.value) ?? lo));
           if (grabbed === id && typeof v.on.onChange === "function") {
-            const next = Math.min(hi, Math.max(lo, lo + ((mx - bx - 8) / Math.max(1, bw - 16)) * (hi - lo)));
+            const raw = lo + ((mx - bx - 8) / Math.max(1, bw - 16)) * (hi - lo), st = num(v.a.step);
+            const snapped = st > 0 ? Math.round((lo + Math.round((raw - lo) / st) * st) * 1e9) / 1e9 : raw;
+            const next = Math.min(hi, Math.max(lo, snapped));
             if (next !== val) calls.push([v.on.onChange, next]);
           }
           const at = bx + 8 + (hi > lo ? (val - lo) / (hi - lo) : 0) * (bw - 16), cy = by + bh / 2;

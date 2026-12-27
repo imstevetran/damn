@@ -2591,11 +2591,15 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
       );
     case 'Slider':
       final c = changed('onChange');
+      final lo = _num(a['min']) ?? 0, hi = _num(a['max']) ?? 1, st = _num(a['step']) ?? 0;
+      // A step is Flutter's divisions: as many as fit between min and max.
+      final steps = st > 0 && hi > lo ? ((hi - lo) / st).round() : 0;
       w = Slider(
-        value: _num(a['value']) ?? 0,
-        min: _num(a['min']) ?? 0,
-        max: _num(a['max']) ?? 1,
-        onChanged: c == null ? null : (v) => c(v),
+        value: (_num(a['value']) ?? 0).clamp(lo, hi).toDouble(),
+        min: lo,
+        max: hi,
+        divisions: steps > 0 ? steps : null,
+        onChanged: c == null ? null : (v) => c(steps > 0 ? (v * 1e9).round() / 1e9 : v),
       );
     case 'Game':
       // A game in a box of the page; 300 wide where the row leaves it free, 300 tall.

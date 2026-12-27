@@ -457,7 +457,10 @@ pub fn ui(a: &[V]) -> R {
                 let val = num(&key(&v.args, "value")).unwrap_or(lo).max(lo).min(hi);
                 let grabbed = GRABBED.with(|g| g.borrow().as_deref() == Some(id.as_str()));
                 if grabbed && !matches!(change, V::Nil) {
-                    let next = (lo + (mouse.0 - bx - 8.0) / (bw - 16.0).max(1.0) * (hi - lo)).max(lo).min(hi);
+                    let raw = lo + (mouse.0 - bx - 8.0) / (bw - 16.0).max(1.0) * (hi - lo);
+                    let st = num(&key(&v.args, "step")).unwrap_or(0.0);
+                    let snapped = if st > 0.0 { ((lo + ((raw - lo) / st).round() * st) * 1e9).round() / 1e9 } else { raw };
+                    let next = snapped.max(lo).min(hi);
                     if next != val {
                         calls.push((change.clone(), V::Float(next as f64)));
                     }
