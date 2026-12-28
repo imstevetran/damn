@@ -19,11 +19,16 @@ struct Screen {
     section: Option<String>,
     // What the last answer asked the host to do (share.file, clipboard).
     effects: Value,
+    // The whole last answer (its `asks` and `wake` too).
+    reply: Value,
     exe: std::path::PathBuf,
 }
 
 impl Screen {
     fn start(example: &str) -> Screen {
+        Screen::start_with(example, &[])
+    }
+    fn start_with(example: &str, env: &[(&str, &str)]) -> Screen {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         // One driver per test: tests run at once, and some share an app.
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -38,10 +43,10 @@ impl Screen {
             .output()
             .unwrap();
         assert!(build.status.success(), "{}: build failed\n{}", example, String::from_utf8_lossy(&build.stderr));
-        let mut child = Command::new(&exe).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let mut child = Command::new(&exe).envs(env.iter().copied()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         let input = child.stdin.take().unwrap();
         let output = BufReader::new(child.stdout.take().unwrap());
-        let mut s = Screen { child, input, output, tree: Value::Null, history: Value::Null, theme: Value::Null, section: None, effects: Value::Null, exe };
+        let mut s = Screen { child, input, output, tree: Value::Null, history: Value::Null, theme: Value::Null, section: None, effects: Value::Null, reply: Value::Null, exe };
         s.send("start");
         s
     }
@@ -56,6 +61,7 @@ impl Screen {
         self.history = v["history"].clone();
         self.section = v["section"].as_str().map(String::from);
         self.effects = v["effects"].clone();
+        self.reply = v.clone();
         if !v["theme"].is_null() {
             self.theme = v["theme"].clone();
         }
@@ -473,4 +479,44 @@ fn a_component_has_functions_of_its_own() {
     assert_eq!(s.words(), ["Count: 2", "ready"]);
     s.event("Button", "Load", "onClick", "null");
     assert_eq!(s.words(), ["Count: 42", "loaded"]);
+}
+
+/// A phone's sign-in sheet: the handler waits while the host shows it (the
+/// answer asks for it), the screen goes on meanwhile, and the host's answer
+/// carries the handler on. A timer asks the host to wake the core.
+#[test]
+fn a_phone_signs_in_through_its_host() {
+    let mut s = Screen::start_with("../tests/screens/phone_signin.elyx", &[("ELYSIUM_SIGNIN", "host")]);
+    s.send(r#"event 0 $size {"w": 390, "h": 844, "app": "com.Example.Notes"}"#);
+    s.event("Button", "Sign in", "onClick", "null");
+    assert_eq!(s.words()[0], "waiting");
+    assert_eq!(s.words()[2], "com.example.notes:/auth/done");
+    let ask = s.reply["asks"][0].clone();
+    assert_eq!(ask["kind"], "signin", "{}", s.reply);
+    assert_eq!(ask["scheme"], "com.example.notes");
+    let url = ask["url"].as_str().unwrap().to_string();
+    assert!(url.starts_with("https://accounts.example.com/authorize?client_id=abc&redirect_uri=com.example.notes%3A%2Fauth%2Fdone&state="), "{}", url);
+    let state = url.rsplit("state=").next().unwrap().to_string();
+    // While the sheet is up, the screen goes on: a timer, and the wake it asks for.
+    s.event("Button", "Tick", "onClick", "null");
+    let wake = s.reply["wake"].as_i64().expect("a wake for the timer");
+    assert!(wake <= 30, "{}", wake);
+    std::thread::sleep(std::time::Duration::from_millis(40));
+    s.send("event 0 $wake null");
+    assert_eq!(s.words()[1], "ticks 1");
+    assert_eq!(s.words()[0], "waiting");
+    assert!(s.reply["wake"].is_null(), "nothing left to wake for: {}", s.reply);
+    // The provider sends the sheet back to the app's scheme.
+    let id = ask["id"].as_i64().unwrap();
+    s.send(&format!(r#"event 0 $answer {{"id": {}, "value": {{"url": "com.example.notes:/auth/done?code=xyz&state={}"}}}}"#, id, state));
+    assert_eq!(s.words()[0], "signed in at /auth/done with xyz");
+    // A sheet the user closes, and an answer with someone else's state.
+    s.event("Button", "Sign in", "onClick", "null");
+    let id = s.reply["asks"][0]["id"].as_i64().unwrap();
+    s.send(&format!(r#"event 0 $answer {{"id": {}, "value": {{"error": "closed"}}}}"#, id));
+    assert_eq!(s.words()[0], "not signed in: closed");
+    s.event("Button", "Sign in", "onClick", "null");
+    let id = s.reply["asks"][0]["id"].as_i64().unwrap();
+    s.send(&format!(r#"event 0 $answer {{"id": {}, "value": {{"url": "com.example.notes:/auth/done?code=xyz&state=other"}}}}"#, id));
+    assert_eq!(s.words()[0], "not signed in: state differs");
 }

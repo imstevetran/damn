@@ -1,7 +1,7 @@
 # RFC: popups that report back, and tabs that stay in step
 
 - Start date: 2026-12-27
-- Status: accepted; built for the web (popups, return addresses, state, `nav.reply`, `tabs`, the specs' simulations). Functions (async ones too) inside a component are built on every target, and the cover option on the web. Computers sign in through the system's browser and a loopback return address. Still to build: phones' sign-in sheets (and the cover there).
+- Status: accepted; built for the web (popups, return addresses, state, `nav.reply`, `tabs`, the specs' simulations). Functions (async ones too) inside a component are built on every target, and the cover option on the web. Computers sign in through the system's browser and a loopback return address. Phones sign in through the system's sign-in sheet (iPhone) or browser (Android), returning to the app's own scheme; there the sheet itself is in front of the app, so no cover is drawn, and coming back to the app before finishing gives `err("closed")`.
 
 ## What it adds or changes
 
@@ -208,8 +208,8 @@ signed in in another) is a common bug report.
 - **New syntax:** none. These are calls on `nav` and a new `tabs` module.
 - **Size:** about 2 KB of web runtime, included only when a program uses
   them.
-- **On phones:** the build adds the URL scheme or intent filter when a
-  program calls `nav.popup`.
+- **On phones:** an Android build's activity has an intent filter for the
+  app's scheme; an iPhone's sign-in sheet needs no registered scheme.
 
 ## Other ways
 

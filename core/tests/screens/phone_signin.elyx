@@ -1,0 +1,33 @@
+// Sign-in on a phone: the host shows the system's sign-in sheet while the
+// handler waits, and the screen goes on meanwhile (a timer ticks). The test
+// plays the phone's host (ELYSIUM_SIGNIN=host).
+
+component PhoneSignin {
+    state status = "signed out"
+    state ticks = 0
+    state back = ""
+
+    async func signIn() {
+        status = "waiting"
+        back = nav.returnAddress("/auth/done")
+        let r = await nav.popup("https://accounts.example.com/authorize", {"client_id": "abc", "redirect_uri": back})
+        match r {
+            case ok(address) => { status = "signed in at " + address.path + " with " + address.query.code }
+            case err(why) => { status = "not signed in: " + why }
+        }
+    }
+
+    func tick() {
+        timer.after(30, () -> { ticks = ticks + 1 })
+    }
+
+    render {
+        <Column>
+            <Text>{status}</Text>
+            <Text>"ticks " + ticks</Text>
+            <Text>{back}</Text>
+            <Button label="Sign in" onClick={signIn()} />
+            <Button label="Tick" onClick={tick()} />
+        </Column>
+    }
+}

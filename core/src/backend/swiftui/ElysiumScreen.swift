@@ -4,6 +4,7 @@
 
 import SwiftUI
 import CoreText
+import AuthenticationServices
 #if os(iOS)
 import UIKit
 #else
@@ -68,6 +69,30 @@ private struct Answer: Decodable {
     let section: String?
     let jump: Bool?
     let effects: [Effect]?
+    /// What the core asks of the host (a sign-in sheet), answered with `$answer`.
+    let asks: [Ask]?
+    /// When to call the core back (ms): a timer, or a handler that waits.
+    let wake: Double?
+}
+
+/// `{"id": 1, "kind": "signin", "url": "https://...", "scheme": "com.example.app"}`
+private struct Ask: Decodable {
+    let id: Int
+    let kind: String
+    let url: String?
+    let scheme: String?
+}
+
+/// The sign-in sheet's window: the app's key window.
+private final class SheetAnchor: NSObject, ASWebAuthenticationPresentationContextProviding {
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        #if os(iOS)
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap { $0.windows }.first { $0.isKeyWindow } ?? ASPresentationAnchor()
+        #else
+        return NSApplication.shared.keyWindow ?? ASPresentationAnchor()
+        #endif
+    }
 }
 
 /// Something the core asks the host to do (share.file, clipboard): a file
@@ -242,7 +267,8 @@ final class Screen: ObservableObject {
             let panels = hinge.state == "closed" ? 1 : hinges.count + 1
             fold = "{\"state\":\"\(hinge.state)\",\"angle\":\(hinge.angle),\"panels\":\(panels),\"hinges\":[\(rects.joined(separator: ","))]}"
         }
-        let json = "{\"w\":\(Double(w)),\"h\":\(Double(h)),\"keyboard\":\(Double(keyboard)),\"safe\":{\"top\":\(Double(insets.top)),\"bottom\":\(Double(bottom)),\"left\":\(Double(insets.leading)),\"right\":\(Double(insets.trailing))},\"fold\":\(fold)}"
+        let app = (try? JSONEncoder().encode(Bundle.main.bundleIdentifier ?? "")).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+        let json = "{\"app\":\(app),\"w\":\(Double(w)),\"h\":\(Double(h)),\"keyboard\":\(Double(keyboard)),\"safe\":{\"top\":\(Double(insets.top)),\"bottom\":\(Double(bottom)),\"left\":\(Double(insets.leading)),\"right\":\(Double(insets.trailing))},\"fold\":\(fold)}"
         guard json != sent else { return }
         sent = json
         take(ely_ui_event(0, "$size", json))
@@ -267,6 +293,56 @@ final class Screen: ObservableObject {
         }
         for e in answer.effects ?? [] {
             perform(e)
+        }
+        for a in answer.asks ?? [] {
+            ask(a)
+        }
+        waking?.cancel()
+        waking = nil
+        if let ms = answer.wake {
+            let work = DispatchWorkItem { [weak self] in
+                self?.take(ely_ui_event(0, "$wake", "null"))
+            }
+            waking = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000, execute: work)
+        }
+    }
+
+    private var waking: DispatchWorkItem?
+    private var sessions: [Int: ASWebAuthenticationSession] = [:]
+    private let anchor = SheetAnchor()
+
+    /// The core's answer to an ask: `{"id": 1, "value": ...}`.
+    private func answer(_ id: Int, _ value: [String: String]) {
+        let json = (try? JSONEncoder().encode(value)).flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+        take(ely_ui_event(0, "$answer", "{\"id\":\(id),\"value\":\(json)}"))
+    }
+
+    private func ask(_ a: Ask) {
+        guard a.kind == "signin", let text = a.url, let url = URL(string: text), let scheme = a.scheme else {
+            answer(a.id, ["error": "the host can't do \(a.kind)"])
+            return
+        }
+        // The system's sign-in sheet: it shares the browser's sign-ins and
+        // closes when the provider sends it to the app's scheme.
+        let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { [weak self] came, failed in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.sessions[a.id] = nil
+                if let came {
+                    self.answer(a.id, ["url": came.absoluteString])
+                } else if let e = failed as? ASWebAuthenticationSessionError, e.code == .canceledLogin {
+                    self.answer(a.id, ["error": "closed"])
+                } else {
+                    self.answer(a.id, ["error": failed?.localizedDescription ?? "the sign-in sheet failed"])
+                }
+            }
+        }
+        session.presentationContextProvider = anchor
+        sessions[a.id] = session
+        if !session.start() {
+            sessions[a.id] = nil
+            answer(a.id, ["error": "the sign-in sheet didn't open"])
         }
     }
 }

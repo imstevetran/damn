@@ -332,11 +332,12 @@ pub fn call(name: &str, a: &[V]) -> R {
         "returnAddress" => {
             let p = text(a.first());
             let p = if p.starts_with('/') { p } else { format!("/{}", p) };
-            signin::return_address(&p)
+            if by_host::here() { by_host::return_address(&p) } else { signin::return_address(&p) }
         }
         "popup" => match SIMULATED.with(|x| x.borrow_mut().take()) {
             Some(V::Nil) => err(s("closed")),
             Some(v) => ok(v),
+            None if by_host::here() => by_host::popup(a)?,
             None => signin::popup(a)?,
         },
         "reply" => V::Bool(false),
@@ -348,6 +349,78 @@ pub fn call(name: &str, a: &[V]) -> R {
     })
 }
 
+
+/// Sign-in through the host (RFC 0003 on a phone): the return address is the
+/// app's own scheme (`com.example.app:/auth/done`, as RFC 8252 says), and the
+/// host shows the system's sign-in sheet (ASWebAuthenticationSession, a
+/// browser that comes back through the scheme) and answers with the address
+/// the provider sent it to: `{"url": "com.example.app:/auth/done?code=..."}`,
+/// or `{"error": "canceled"}`.
+mod by_host {
+    use super::*;
+
+    /// `com.example.app`, as a URL scheme (lowercase, no underscores).
+    pub fn scheme() -> Option<String> {
+        crate::screen::app_id().map(|a| a.to_lowercase().replace('_', "-"))
+    }
+
+    pub fn return_address(path: &str) -> V {
+        match scheme() {
+            Some(sc) => s(&format!("{}:{}", sc, path)),
+            None => s(path),
+        }
+    }
+
+    pub fn popup(a: &[V]) -> R {
+        let Some(scheme) = scheme() else {
+            return Ok(err(s("no app to come back to: the app's host didn't say its id")));
+        };
+        let url = match a.first() {
+            Some(V::Fun(f)) => text(Some(&(f.0)(Vec::new())?)),
+            other => text(other),
+        };
+        let mut fields: Vec<(Rc<str>, V)> = match a.get(1) {
+            Some(V::Rec(r)) => r.borrow().clone(),
+            _ => Vec::new(),
+        };
+        let state = match fields.iter().find(|(k, _)| &**k == "state") {
+            Some((_, V::Nil)) | None => {
+                let bytes = crate::host::secure_bytes(12).unwrap_or_default();
+                let st: String = bytes.iter().map(|b| format!("{:02x}", b)).collect();
+                fields.retain(|(k, _)| &**k != "state");
+                fields.push((Rc::from("state"), s(&st)));
+                st
+            }
+            Some((_, v)) => text(Some(v)),
+        };
+        let address = with_query(&url, Some(&V::Rec(Rc::new(RefCell::new(fields)))));
+        let Some(answer) = crate::screen::ask_host("signin", vec![("url", s(&address)), ("scheme", s(&scheme))]) else {
+            return Ok(err(s("sign in from an async handler on a phone: `await nav.popup(...)` in an `async func`")));
+        };
+        if let Ok(V::Str(e)) = get_field_r(&answer, "error") {
+            return Ok(err(s(&e)));
+        }
+        let came = text(get_field_r(&answer, "url").ok().as_ref());
+        let rest = came.split_once(':').map(|(_, r)| r).unwrap_or("");
+        let rest = rest.trim_start_matches("//");
+        let rest = if rest.starts_with('/') { rest.to_string() } else { format!("/{}", rest) };
+        let (raw, q) = rest.split_once('?').unwrap_or((rest.as_str(), ""));
+        let raw = raw.split('#').next().unwrap_or(raw);
+        let path = query_of(&format!("p={}", raw.replace('+', "%2B"))).into_iter().next().map(|(_, v)| v).unwrap_or_else(|| raw.to_string());
+        let pairs = query_of(q.split('#').next().unwrap_or(q));
+        if pairs.iter().find(|(k, _)| k == "state").map(|(_, v)| v.as_str()) != Some(state.as_str()) {
+            return Ok(err(s("state differs")));
+        }
+        let query = V::Rec(Rc::new(RefCell::new(pairs.into_iter().map(|(k, v)| (Rc::from(k.as_str()), s(&v))).collect())));
+        Ok(ok(rec(vec![("path", s(&path)), ("query", query)])))
+    }
+
+    /// Whether this run signs in through its host: on a phone, or (for
+    /// tests, a host playing a phone) with ELYSIUM_SIGNIN=host.
+    pub fn here() -> bool {
+        cfg!(any(target_os = "android", target_os = "ios")) || std::env::var("ELYSIUM_SIGNIN").as_deref() == Ok("host")
+    }
+}
 
 /// Sign-in on a computer (RFC 0003, as OAuth's RFC 8252 says for apps): the
 /// return address is on this computer (`http://127.0.0.1:PORT/path`), the
@@ -502,7 +575,8 @@ mod signin {
     }
 }
 
-/// On phones (their sign-in sheets aren't built yet) and in a page's WebAssembly.
+/// Phones sign in through their host (by_host); in a page's WebAssembly the
+/// page's own popup does.
 #[cfg(any(target_os = "android", target_os = "ios", target_arch = "wasm32"))]
 mod signin {
     use super::*;
@@ -510,6 +584,6 @@ mod signin {
         s(path)
     }
     pub fn popup(_: &[V]) -> R {
-        Ok(err(s("no sign-in browser here yet (a page's popup, or the computer's browser)")))
+        Ok(err(s("no sign-in browser here (a page signs in through its own popup)")))
     }
 }

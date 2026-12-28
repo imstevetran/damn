@@ -36,6 +36,96 @@ thread_local! {
     /// points, the safe area, the keyboard and the fold. Nothing without a
     /// window (a program on the command line).
     static SHAPE: RefCell<V> = const { RefCell::new(V::Nil) };
+    /// Handlers that wait (an `async func` at an `await`): turns, carried on
+    /// when the host wakes the core (`$wake`) or answers it (`$answer`).
+    static WAITING: RefCell<Vec<crate::fiber::Turn>> = const { RefCell::new(Vec::new()) };
+    /// What the core asks the host to do (the phone's sign-in sheet), as
+    /// JSON for the next answer's `asks`, and the host's answers by id.
+    static ASKS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static ANSWERS: RefCell<HashMap<i64, V>> = RefCell::new(HashMap::new());
+    static NEXT_ASK: std::cell::Cell<i64> = const { std::cell::Cell::new(1) };
+    /// How many waiting handlers wait for an answer (the others wait for time).
+    static ASKING: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Ask the host for what only it can do (a phone's sign-in sheet), and wait
+/// for its answer; the handler steps aside meanwhile, and the screen goes on.
+/// None outside a handler's turn (nothing could carry it on).
+pub fn ask_host(kind: &str, fields: Vec<(&str, V)>) -> Option<V> {
+    if !crate::fiber::in_turn() {
+        return None;
+    }
+    let id = NEXT_ASK.with(|n| {
+        let id = n.get();
+        n.set(id + 1);
+        id
+    });
+    let mut all = vec![("id", V::Int(id)), ("kind", s(kind))];
+    all.extend(fields);
+    ASKS.with(|a| a.borrow_mut().push(wire_stringify(&rec(all))));
+    ASKING.with(|n| n.set(n.get() + 1));
+    crate::fiber::step_aside(Box::new(move || ANSWERS.with(|a| a.borrow().contains_key(&id))));
+    ASKING.with(|n| n.set(n.get().saturating_sub(1)));
+    ANSWERS.with(|a| a.borrow_mut().remove(&id))
+}
+
+/// The app's id as the host gives it with the window's shape (`"app"`), for
+/// return addresses on a phone; None without a host.
+pub fn app_id() -> Option<String> {
+    match shape("app") {
+        V::Str(t) if !t.is_empty() => Some(t.to_string()),
+        _ => None,
+    }
+}
+
+/// A handler, run as a turn: one that waits is kept, to carry on later.
+fn run_handler(f: V, value: V) -> Result<(), Ctl> {
+    let (turn, done) = crate::fiber::Turn::start(move || call(&f, vec![value]));
+    match done {
+        Some(r) => finish(r).map(|_| ()),
+        None => {
+            WAITING.with(|w| w.borrow_mut().push(turn));
+            Ok(())
+        }
+    }
+}
+
+/// The timers that are due run, and the waiting handlers that can go on do.
+fn carry_on() -> Result<(), Ctl> {
+    crate::timer::run_due();
+    let mut waiting = WAITING.with(|w| std::mem::take(&mut *w.borrow_mut()));
+    let mut failed = None;
+    let mut i = 0;
+    while i < waiting.len() {
+        match waiting[i].poll() {
+            Some(r) => {
+                waiting.swap_remove(i);
+                if let Err(e) = finish(r) {
+                    failed.get_or_insert(e);
+                }
+            }
+            None => i += 1,
+        }
+    }
+    // Handlers that started while these ran wait too.
+    WAITING.with(|w| {
+        let mut w = w.borrow_mut();
+        waiting.append(&mut w);
+        *w = waiting;
+    });
+    failed.map_or(Ok(()), Err)
+}
+
+/// When the host should wake the core (ms): the next timer, or soon while a
+/// handler waits for time; None when nothing waits.
+fn wake_in() -> Option<f64> {
+    let timer = crate::timer::next_wait();
+    let waiting = WAITING.with(|w| w.borrow().len());
+    let soon = if waiting > ASKING.with(|n| n.get()) { Some(16.0) } else { None };
+    match (timer, soon) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
 }
 
 /// The host tells the window's shape (a record like the `$size` event's);
@@ -450,6 +540,15 @@ fn answer(f: impl FnOnce() -> Result<String, Ctl>) -> String {
     if !effects.is_empty() {
         section.push_str(&format!(",\"effects\":[{}]", effects.join(",")));
     }
+    // `asks`: what the host is asked to do (it answers with `$answer`), and
+    // `wake`: when to call back (`$wake`), for timers and waiting handlers.
+    let asks = ASKS.with(|a| std::mem::take(&mut *a.borrow_mut()));
+    if !asks.is_empty() {
+        section.push_str(&format!(",\"asks\":[{}]", asks.join(",")));
+    }
+    if let Some(ms) = wake_in() {
+        section.push_str(&format!(",\"wake\":{}", ms.ceil() as i64));
+    }
     match result {
         Ok(Ok(tree)) => match tree.split_once('\u{0}') {
             // `back`: whether there's a screen to go back to (`nav`), so the
@@ -515,6 +614,24 @@ pub fn event(id: usize, event: &str, value: &str) -> String {
             SCREEN.with(|s| *s.borrow_mut() = Some(screen));
             return tree;
         }
+        // The host calls back (`wake`), or answers what it was asked:
+        // `{"id": 2, "value": ...}`. Timers and waiting handlers go on.
+        if event == "$wake" || event == "$answer" {
+            if event == "$answer" {
+                let id = match key(&value, "id") {
+                    V::Int(n) => n,
+                    V::Float(f) => f as i64,
+                    _ => 0,
+                };
+                ANSWERS.with(|a| a.borrow_mut().insert(id, key(&value, "value")));
+            }
+            carry_on()?;
+            let screen = SCREEN.with(|s| s.borrow_mut().take());
+            let Some(mut screen) = screen else { return panic("the screen hasn't started") };
+            let tree = screen.render();
+            SCREEN.with(|s| *s.borrow_mut() = Some(screen));
+            return tree;
+        }
         if event.starts_with('$') {
             let screen = SCREEN.with(|s| s.borrow_mut().take());
             let Some(mut screen) = screen else { return panic("the screen hasn't started") };
@@ -535,8 +652,9 @@ pub fn event(id: usize, event: &str, value: &str) -> String {
             }
         }
         if let f @ V::Fun(_) = key(&on, event) {
-            finish(call(&f, vec![value]))?;
+            run_handler(f, value)?;
         }
+        carry_on()?;
         let screen = SCREEN.with(|s| s.borrow_mut().take());
         let Some(mut screen) = screen else { return panic("the screen hasn't started") };
         if let Some((before, view)) = before {

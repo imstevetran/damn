@@ -260,7 +260,11 @@ class Node(json: JSONObject) {
 }
 
 /** The screen: the tree the core showed last. */
+/** The screen showing, for the sign-in sheet coming back to the activity. */
+var currentScreen: Screen? = null
+
 class Screen {
+    init { currentScreen = this }
     var tree by mutableStateOf<Node?>(null)
     var error by mutableStateOf<String?>(null)
     /** Time travel (a development build): (at, of, label) of the change showing. */
@@ -311,6 +315,55 @@ class Screen {
         answer.optString("section").takeIf { it.isNotEmpty() }?.let { seek = it to ++seeks }
         answer.optJSONArray("effects")?.let { list -> for (i in 0 until list.length()) perform(list.getJSONObject(i)) }
         history = answer.optJSONObject("history")?.let { Triple(it.getInt("at"), it.getInt("of"), it.getString("label")) }
+        answer.optJSONArray("asks")?.let { list -> for (i in 0 until list.length()) ask(list.getJSONObject(i)) }
+        // `wake`: call the core back then (a timer, a handler that waits).
+        waker.removeCallbacksAndMessages(null)
+        if (answer.has("wake")) waker.postDelayed({ take(Core.event(0, "\$wake", "null")) }, answer.getLong("wake"))
+    }
+
+    private val waker = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** The core's answer to an ask: `{"id": 1, "value": ...}`. */
+    private fun answer(id: Int, value: JSONObject) = take(Core.event(0, "\$answer", JSONObject().put("id", id).put("value", value).toString()))
+
+    /** The sign-in waiting for the browser to send the user back. */
+    var signingIn: Int? = null
+    var signinLeft = false
+
+    private fun ask(a: JSONObject) {
+        val id = a.getInt("id")
+        val ctx = appContext
+        if (a.optString("kind") != "signin" || ctx == null) {
+            answer(id, JSONObject().put("error", "the host can't do " + a.optString("kind")))
+            return
+        }
+        // The system's browser, which shares its sign-ins; the provider sends
+        // it back to the app's scheme, which opens the app again (onNewIntent).
+        signingIn?.let { answer(it, JSONObject().put("error", "closed")) }
+        signingIn = id
+        signinLeft = false
+        try {
+            val open = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(a.getString("url")))
+            ctx.startActivity(open.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            signingIn = null
+            answer(id, JSONObject().put("error", "no browser to sign in with"))
+        }
+    }
+
+    /** The browser came back to the app's address. */
+    fun cameBack(url: String) {
+        val id = signingIn ?: return
+        signingIn = null
+        answer(id, JSONObject().put("url", url))
+    }
+
+    /** The user came back to the app without finishing in the browser. */
+    fun resumed() {
+        val id = signingIn ?: return
+        if (!signinLeft) return
+        signingIn = null
+        answer(id, JSONObject().put("error", "closed"))
     }
 }
 
@@ -1167,6 +1220,7 @@ fun windowShape(): String {
         JSONObject().put("state", if (half) "half" else "flat").put("angle", angle ?: JSONObject.NULL).put("panels", folds.size + 1).put("hinges", hinges)
     }
     return JSONObject()
+        .put("app", appContext?.packageName ?: "")
         .put("w", dp(size.width))
         .put("h", dp(size.height))
         .put("keyboard", keyboard)
@@ -1218,6 +1272,23 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) { ScreenRoot() }
             }
         }
+    }
+
+    // A sign-in coming back: the provider sent the browser to the app's
+    // scheme. Android calls this before onResume.
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        intent.data?.let { currentScreen?.cameBack(it.toString()) }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        currentScreen?.let { if (it.signingIn != null) it.signinLeft = true }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        currentScreen?.resumed()
     }
 }
 
