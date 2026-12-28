@@ -1,0 +1,17 @@
+// On the web canvas, a call that only asks something (game.gpu(),
+// game.loaded, game.textWidth) between 3D shapes doesn't draw the 3D so far:
+// a box drawn after it, behind the first, stays behind it.
+
+func main() {
+    game.run("Queries", 640, 400, (dt) -> {
+        game.clear("#ffffff")
+        game.camera(0.0, 1.0, 6.0, 0.0, 1.0, 0.0)
+        game.light(0.0, 0.0, 1.0)
+        game.box(0.0, 1.0, 1.0, 1.0, 1.0, 1.0, "#d01010")
+        let g = game.gpu()
+        let ready = game.loaded("missing.png")
+        let w = game.textWidth("abc", 16.0)
+        game.cursor("default")
+        game.box(0.0, 1.0, -2.0, 3.0, 3.0, 0.5, "#1010d0")
+    })
+}

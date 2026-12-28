@@ -1,0 +1,27 @@
+// onLayout on a Column pinned to the bottom of a Stack: switching what it
+// holds draws it again, and its size is reported again each time, never
+// the 0 of a view that went away.
+
+component PinnedLayout {
+    state storey = 0
+    state height = 0.0
+
+    render {
+        <Stack height={300}>
+            <Column>
+                <Text>{"height " + height}</Text>
+                <Button label="Switch" onClick={storey = 1 - storey} />
+            </Column>
+            if storey == 0 {
+                <Column bottom={0} left={0} right={0} padding={8} onLayout={(s) -> { height = s.height }}>
+                    <Text>"Ground floor"</Text>
+                </Column>
+            } else {
+                <Column bottom={0} left={0} right={0} padding={8} onLayout={(s) -> { height = s.height }}>
+                    <Text>"Upper floor"</Text>
+                    <Text>"Two rooms"</Text>
+                </Column>
+            }
+        </Stack>
+    }
+}

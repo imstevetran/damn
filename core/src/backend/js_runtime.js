@@ -4753,7 +4753,10 @@ const __ely = (() => {
       ...three,
     };
     // 3D goes under 2D: the triangles so far are drawn before any 2D drawing.
-    const queries = new Set(["run", "clear", "keyDown", "keyPressed", "keysDown", "keysPressed", "frame", "mouseButton", "mouseButtonPressed", "pads", "padName", "padButton", "padAxis", "padPressed", "mouseX", "mouseY", "mouseDown", "mousePressed", "wheel", "touches", "touchX", "touchY", "width", "height", "time", "videoTime", "videoDone", "uiLayout", "component", "sound", "tone", "_draw", "_embed", ...Object.keys(three)]);
+    const queries = new Set(["run", "clear", "keyDown", "keyPressed", "keysDown", "keysPressed", "frame", "mouseButton", "mouseButtonPressed", "pads", "padName", "padButton", "padAxis", "padPressed", "mouseX", "mouseY", "mouseDown", "mousePressed", "wheel", "touches", "touchX", "touchY", "width", "height", "time", "videoTime", "videoDone", "uiLayout", "component", "sound", "tone", "_draw", "_embed",
+      // What only asks or sets (no drawing) leaves the 3D so far undrawn, so
+      // 3D after it still meets it by depth.
+      "gpu", "loaded", "preload", "textWidth", "minSize", "cursor", "theme", "midiStart", "midis", "midiName", "midiBytes", ...Object.keys(three)]);
     for (const k of Object.keys(api)) {
       if (queries.has(k)) continue;
       const f = api[k];

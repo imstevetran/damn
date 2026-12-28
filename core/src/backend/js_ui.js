@@ -177,18 +177,7 @@ const __ui = (() => {
     listen(rec);
     // onAppear: once, after the draw that first shows it.
     if (v.on && typeof v.on.onAppear === "function") queueMicrotask(() => rec.v.on.onAppear && rec.v.on.onAppear());
-    // onLayout: its size after layout ({width, height}), each time it changes.
-    if (v.on && typeof v.on.onLayout === "function" && typeof ResizeObserver === "function") {
-      let last = "";
-      new ResizeObserver(() => {
-        const r = (rec.el || rec.dom).getBoundingClientRect();
-        const size = { width: Math.round(r.width * 2) / 2, height: Math.round(r.height * 2) / 2 };
-        const k = size.width + "x" + size.height;
-        if (k === last || !rec.v.on.onLayout) return;
-        last = k;
-        rec.v.on.onLayout(size);
-      }).observe(rec.el || rec.dom);
-    }
+    watchLayout(rec);
     if (v.name === "Checkbox" || v.name === "Switch") {
       const box = document.createElement("input");
       box.type = "checkbox";
@@ -301,6 +290,28 @@ const __ui = (() => {
     return xs[3] ? `${dots}, ${color(xs[3])}` : dots;
   }
 
+  // onLayout: its size after layout ({width, height}), each time it changes.
+  // A view that went away (replaced in a new render) reports no more: its
+  // element, out of the page, would measure 0. A view kept by a new render
+  // that has onLayout only now is watched from then.
+  function watchLayout(rec) {
+    const v = rec.v;
+    if (rec._layout || !v.on || typeof v.on.onLayout !== "function" || typeof ResizeObserver !== "function") return;
+    const el = rec.el || rec.dom;
+    let last = "";
+    const report = () => {
+      if (!el.isConnected) { last = ""; return; }
+      const r = el.getBoundingClientRect();
+      const size = { width: Math.round(r.width * 2) / 2, height: Math.round(r.height * 2) / 2 };
+      const k = size.width + "x" + size.height;
+      if (k === last || !rec.v.on.onLayout) return;
+      last = k;
+      rec.v.on.onLayout(size);
+    };
+    rec._layout = new ResizeObserver(report);
+    rec._layout.observe(el);
+  }
+
   function fire(rec, event, value) {
     const on = rec.v.on;
     if (on["$bind"]) on["$bind"](value);
@@ -369,6 +380,7 @@ const __ui = (() => {
 
   function update(rec, v) {
     rec.v = v;
+    watchLayout(rec);
     const d = rec.el || rec.dom, a = v.a;
     const s = d.style;
     s.color = color(a.color) || "";
