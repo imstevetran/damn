@@ -1246,16 +1246,17 @@ without the dev tools. `elysium dev` is always a debug build.
 
 ### 12.8.2 The inspector
 
-A web page in a debug build has an "Inspect · Elysium" button in its
-corner; it or Alt+Shift+D opens the inspector, and the button, the
-inspector's ×, Esc or Alt+Shift+D close it. It shows how many frames a
-second the page draws, each component on screen with its state, the
-program's top-level values, and the errors so far, each at its Elysium file
-and line (`app.elyx:24`). A long value is shortened, and a click shows all
-of it; the box at the top filters components and values by name. The bar
-that steps back and forward through the changes moves to the top with its
-⇅ button, or goes away with its × until the inspector brings it back. A
-`--release` page leaves the inspector out.
+A web page in a debug build has Elysium's dev tools in one small dock in
+its corner: the steps back and forward through the changes ("2 of 5 · App ·
+Button onClick", shown once something has changed) and an **Inspect**
+button. The diamond at its left folds the dock down to a dot, out of the
+page's way, and opens it again. Inspect or Alt+Shift+D opens the inspector,
+and its ×, Esc or Alt+Shift+D close it. It shows how many frames a second
+the page draws, each component on screen with its state, the program's
+top-level values, and the errors so far, each at its Elysium file and line
+(`app.elyx:24`). A long value is shortened, and a click shows all of it; the
+box at the top filters components and values by name. A `--release` page
+leaves the inspector out.
 
 A game's window has one too, in a debug build: Alt+Shift+D draws it over
 the game, with the game's own drawing, so it's the same natively, on a web

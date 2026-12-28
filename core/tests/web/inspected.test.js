@@ -1,6 +1,8 @@
-// tests/screens/inspected.elyx: the inspector closes with the mouse and Esc,
-// its badge says what it does, long values are shortened and open in full,
-// and a filter picks rows by name. A release build has no inspector.
+// tests/screens/inspected.elyx: Elysium's dev tools sit in one dock (its
+// steps through the changes and the inspector's button), which folds away.
+// The inspector closes with the mouse and Esc, long values are shortened and
+// open in full, and a filter picks rows by name. A release build has no
+// inspector.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export default async (t) => {
   await wait(100);
@@ -8,20 +10,30 @@ export default async (t) => {
   if (!badge) { t.eq(document.querySelector(".ely-inspector"), null, "a release build has no inspector"); return; }
   const panel = document.querySelector(".ely-inspector");
   t.eq(badge.getAttribute("aria-label"), "Open the inspector", "the badge opens it");
-  t.eq(badge.textContent, "Inspect · Elysium", "and says what it is");
+  t.eq(badge.textContent, "Inspect", "and says what it does");
   t.eq(badge.title.includes("Alt+Shift+D"), true, "with its shortcut in the tooltip");
+  const dock = document.querySelector(".ely-dock");
+  t.eq(dock.contains(badge), true, "it's in the dev tools' dock");
+  const bar = dock.querySelector(".ely-timebar");
+  t.eq(bar === null || bar.hidden, true, "the steps show once something changes");
   document.querySelector("button.ely-button").click();
   await wait(50);
-  const bar = document.querySelector(".ely-timebar");
-  t.eq(bar.querySelector(".ely-devtool-tag").textContent, "Debug · step through changes", "the time bar says what it is");
-  t.eq(bar.querySelector("span").textContent, "change 1 of 1: Inspected Button onClick", "and what each change was");
-  t.eq(bar.children[1].title, "Undo the last change", "its arrows say what they do");
+  t.eq(dock.querySelector(".ely-timebar").hidden, false, "now they do");
+  t.eq(dock.querySelector(".ely-timebar-label").textContent, "1 of 1 Inspected · Button onClick", "saying what each change was");
+  t.eq(dock.querySelector(".ely-timebar button").title, "Undo the last change", "its arrows say what they do");
+  const mark = dock.querySelector(".ely-dock-mark");
+  mark.click();
+  t.eq(badge.getBoundingClientRect().width, 0, "the mark folds the dock away");
+  mark.click();
+  t.eq(badge.getBoundingClientRect().width > 0, true, "and opens it again");
   badge.click();
   await wait(50);
   t.eq(panel.hidden, false, "it's open");
   t.eq(badge.getAttribute("aria-label"), "Close the inspector", "and the badge now closes it");
   const b = badge.getBoundingClientRect(), p = panel.getBoundingClientRect();
-  t.eq(b.right <= p.left, true, "the badge is beside the panel, not under it");
+  await wait(250);
+  const b2 = badge.getBoundingClientRect();
+  t.eq(b2.right <= p.left, true, "the dock is beside the panel, not under it");
   const long = panel.querySelector("details[data-key='$rooms']");
   t.eq(long !== null, true, "a long value is folded");
   t.eq(long.querySelector("summary").textContent.includes("characters"), true, "and says how long it is");

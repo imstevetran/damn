@@ -1032,56 +1032,81 @@ const __ui = (() => {
     bar.update();
   }
 
-  // The bar that steps through the changes: "2/5  App: Button onClick".
+  // Elysium's dev tools sit in one dock in the page's corner: the steps
+  // through the changes, and (in a debug build) the inspector's button. Its
+  // mark folds it down to a dot, out of the page's way, and opens it again.
+  const svgOf = (box, paths) => {
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    for (const [k, v] of Object.entries({ viewBox: box, width: "14", height: "14", "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" })) icon.setAttribute(k, v);
+    for (const d of paths) {
+      const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      p.setAttribute("d", d);
+      icon.append(p);
+    }
+    return icon;
+  };
+  const dock = {
+    el: null,
+    get() {
+      if (this.el) return this.el;
+      const el = document.createElement("div");
+      el.className = "ely-dock";
+      el.setAttribute("role", "toolbar");
+      el.setAttribute("aria-label", "Elysium's dev tools");
+      const mark = document.createElement("button");
+      mark.className = "ely-dock-mark";
+      mark.title = "Fold Elysium's dev tools away";
+      mark.setAttribute("aria-label", mark.title);
+      mark.setAttribute("aria-expanded", "true");
+      mark.onclick = () => {
+        const folded = el.classList.toggle("ely-dock-folded");
+        mark.title = folded ? "Open Elysium's dev tools" : "Fold Elysium's dev tools away";
+        mark.setAttribute("aria-label", mark.title);
+        mark.setAttribute("aria-expanded", String(!folded));
+      };
+      el.append(mark);
+      document.body.appendChild(el);
+      this.el = el;
+      return el;
+    },
+  };
+
+  // The steps through the changes: "2 of 5 · App · Button onClick".
   const bar = {
     el: null,
     update() {
       if (!history.enabled || !host) return;
       if (!this.el) {
         this.el = document.createElement("div");
-        this.el.className = "ely-timebar ely-devtool";
-        // Plainly the dev tools', not the app's.
-        this.el.setAttribute("role", "toolbar");
-        this.el.setAttribute("aria-label", "Debug: step through changes");
-        const tag = document.createElement("small");
-        tag.className = "ely-devtool-tag";
-        tag.textContent = "Debug · step through changes";
+        this.el.className = "ely-timebar";
+        this.el.setAttribute("role", "group");
+        this.el.setAttribute("aria-label", "Step through changes");
         const back = document.createElement("button");
         back.title = "Undo the last change";
         back.setAttribute("aria-label", "Undo the last change");
-        back.textContent = "↶";
+        back.append(svgOf("0 0 24 24", ["M15 6l-6 6 6 6"]));
         back.onclick = () => history.back();
         const label = document.createElement("span");
+        label.className = "ely-timebar-label";
         const fwd = document.createElement("button");
         fwd.title = "Redo the change";
         fwd.setAttribute("aria-label", "Redo the change");
-        fwd.textContent = "↷";
+        fwd.append(svgOf("0 0 24 24", ["M9 6l6 6-6 6"]));
         fwd.onclick = () => history.forward();
-        // It can go to the top, out of the way of a page's own bar at the
-        // bottom, or away (the inspector brings it back).
-        const move = document.createElement("button");
-        move.title = "Move to the top";
-        move.setAttribute("aria-label", "Move to the top");
-        move.textContent = "⇅";
-        move.onclick = () => {
-          const top = this.el.classList.toggle("ely-timebar-top");
-          move.title = top ? "Move to the bottom" : "Move to the top";
-          move.setAttribute("aria-label", move.title);
-        };
-        const hide = document.createElement("button");
-        hide.title = "Hide (the inspector shows it again)";
-        hide.setAttribute("aria-label", "Hide the time bar");
-        hide.textContent = "×";
-        hide.onclick = () => { this.away = true; this.update(); };
-        this.el.append(tag, back, label, fwd, move, hide);
-        document.body.appendChild(this.el);
+        this.el.append(back, label, fwd);
+        const d = dock.get();
+        d.insertBefore(this.el, d.children[1] || null);
       }
-      const [, back, label, fwd] = this.el.children;
-      this.el.hidden = history.changes.length === 0 || this.away === true;
+      const [back, label, fwd] = this.el.children;
+      this.el.hidden = history.changes.length === 0;
       back.disabled = history.cursor === 0;
       fwd.disabled = history.cursor >= history.changes.length;
       const c = history.changes[Math.max(history.cursor - 1, 0)];
-      label.textContent = history.cursor ? "change " + history.cursor + " of " + history.changes.length + ": " + String(c.label).replace(": ", " ") : "before the " + history.changes.length + (history.changes.length === 1 ? " change" : " changes");
+      const count = document.createElement("b");
+      count.textContent = history.cursor + " of " + history.changes.length;
+      const what = history.cursor ? " " + String(c.label).replace(": ", " · ") : " before the first change";
+      label.replaceChildren(count, document.createTextNode(what));
+      label.title = count.textContent + what;
     },
   };
 
@@ -1100,35 +1125,23 @@ const __ui = (() => {
     start() {
       if (!history.enabled || !host || this.el) return;
       const button = document.createElement("button");
-      button.className = "ely-inspect-button ely-devtool";
-      // Plainly the dev tools', not the app's: a magnifier and what it is,
-      // its shortcut in the tooltip.
+      button.className = "ely-inspect-button";
       // (Made of elements, not markup: the page's first draw, made ahead on
       // Node, has no innerHTML.)
-      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      const draw = (tag, attrs) => {
-        const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
-        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-        return el;
-      };
-      for (const [k, v] of Object.entries({ viewBox: "0 0 16 16", width: "12", height: "12", "aria-hidden": "true" })) icon.setAttribute(k, v);
-      icon.append(
-        draw("circle", { cx: "6.5", cy: "6.5", r: "4.5", fill: "none", stroke: "currentColor", "stroke-width": "2" }),
-        draw("path", { d: "M10 10l4.5 4.5", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" }),
-      );
       const words = document.createElement("span");
-      words.textContent = "Inspect · Elysium";
-      button.append(icon, words);
+      words.textContent = "Inspect";
+      button.append(svgOf("0 0 24 24", ["M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z", "M20 20l-4-4"]), words);
       button.title = "Elysium's inspector, in development builds only (Alt+Shift+D)";
       button.setAttribute("aria-label", "Open the inspector");
       button.setAttribute("aria-expanded", "false");
       button.onclick = () => this.toggle();
       this.button = button;
       this.el = document.createElement("aside");
-      this.el.className = "ely-inspector ely-devtool";
+      this.el.className = "ely-inspector";
       this.el.hidden = true;
       this.el.setAttribute("aria-label", "Inspector");
-      document.body.append(button, this.el);
+      dock.get().append(button);
+      document.body.append(this.el);
       document.addEventListener("keydown", (e) => {
         if (e.altKey && e.shiftKey && e.code === "KeyD") {
           e.preventDefault();
@@ -1158,10 +1171,14 @@ const __ui = (() => {
       // what's typed in it, and the close button its focus.
       const head = document.createElement("div");
       head.className = "ely-inspector-head";
-      this.title = document.createElement("h2");
+      const title = document.createElement("h2");
+      title.textContent = "Inspector";
+      this.title = document.createElement("span");
+      this.title.className = "ely-inspector-fps";
+      this.title.title = "Frames drawn a second";
       const close = document.createElement("button");
       close.className = "ely-inspector-close";
-      close.textContent = "×";
+      close.append(svgOf("0 0 24 24", ["M6 6l12 12", "M18 6L6 18"]));
       close.title = "Close (Esc)";
       close.setAttribute("aria-label", "Close the inspector");
       close.onclick = () => this.toggle(false);
@@ -1171,13 +1188,9 @@ const __ui = (() => {
       filter.placeholder = "Filter by name";
       filter.setAttribute("aria-label", "Filter components and values by name");
       filter.oninput = () => { this.filter = filter.value.trim().toLowerCase(); this.draw(); };
-      const timebar = document.createElement("button");
-      timebar.className = "ely-inspector-timebar";
-      timebar.textContent = "Show the time bar";
-      timebar.onclick = () => { bar.away = false; bar.update(); this.draw(); };
-      this.timebar = timebar;
-      head.append(this.title, close, filter, timebar);
+      head.append(title, this.title, close, filter);
       this.body = document.createElement("div");
+      this.body.className = "ely-inspector-body";
       // A long value opens to show all of it; it stays open as it's drawn again.
       this.body.addEventListener("toggle", (e) => {
         const d = e.target;
@@ -1194,8 +1207,9 @@ const __ui = (() => {
       this.open = typeof open === "boolean" ? open : !this.open;
       if (this.open) this.build();
       this.el.hidden = !this.open;
-      // The badge moves beside the panel, so it can close it too.
+      // The dock moves beside the panel, so its button can close it too.
       this.button.classList.toggle("ely-inspect-open", this.open);
+      dock.get().classList.toggle("ely-dock-beside", this.open);
       this.button.setAttribute("aria-label", this.open ? "Close the inspector" : "Open the inspector");
       this.button.setAttribute("aria-expanded", String(this.open));
       if (this.open) this.draw();
@@ -1245,14 +1259,14 @@ const __ui = (() => {
       const full = new Map();
       // A value past a line is shortened; a click opens it in full.
       const row = (key, k, v) => {
-        const text = __ely.show(v);
-        if (text.length <= 120) return `<div class="ely-row-kv"><b>${esc(k)}</b> <span>${esc(text)}</span></div>`;
+        // Text in quotes, so an empty one still shows.
+        const text = typeof v === "string" ? JSON.stringify(v) : __ely.show(v);
+        if (text.length <= 120) return `<div class="ely-row-kv" title="${esc(text)}"><b>${esc(k)}</b><span>${esc(text)}</span></div>`;
         full.set(key, text);
         const open = this.opened.has(key);
-        return `<details class="ely-row-kv" data-key="${esc(key)}"${open ? " open" : ""}><summary><b>${esc(k)}</b> <span>${esc(text.slice(0, 100))}… (${text.length} characters)</span></summary><pre></pre></details>`;
+        return `<details class="ely-row-kv" data-key="${esc(key)}"${open ? " open" : ""}><summary><b>${esc(k)}</b><span>${esc(text.slice(0, 100))}…</span><small>${text.length} characters</small></summary><pre></pre></details>`;
       };
-      this.title.textContent = this.fps + " frames a second";
-      this.timebar.hidden = !bar.away;
+      this.title.textContent = this.fps + " fps";
       parts.push("<h3>Components</h3>");
       const walk = (rec, depth, path) => {
         if (!rec) return;
@@ -1262,8 +1276,8 @@ const __ui = (() => {
           const named = !f || name.toLowerCase().includes(f);
           const rows = Object.entries(rec.inst.$state()).filter(([k]) => named || k.toLowerCase().includes(f));
           if (named || rows.length) {
-            parts.push(`<div class="ely-comp" style="padding-left:${depth * 12}px">${esc(name)}</div>`);
-            for (const [k, v] of rows) parts.push(`<div style="padding-left:${depth * 12 + 12}px">${row(here + "." + k, k, v)}</div>`);
+            parts.push(`<div class="ely-comp" style="margin-left:${depth * 14}px">${esc(name)}</div>`);
+            if (rows.length) parts.push(`<div class="ely-rows" style="margin-left:${depth * 14 + 4}px">${rows.map(([k, v]) => row(here + "." + k, k, v)).join("")}</div>`);
           }
           walk(rec.kid, depth + 1, here);
         } else if (rec.kids) {
@@ -1277,11 +1291,11 @@ const __ui = (() => {
       const shown = globals ? Object.entries(globals).filter(([k]) => !f || k.toLowerCase().includes(f)) : [];
       if (shown.length) {
         parts.push("<h3>Top-level values</h3>");
-        for (const [k, v] of shown) parts.push(row("$" + k, k, v));
+        parts.push(`<div class="ely-rows">${shown.map(([k, v]) => row("$" + k, k, v)).join("")}</div>`);
       }
-      parts.push(`<h3>Errors (${this.errors.length})</h3>`);
-      if (!this.errors.length) parts.push("<div>none</div>");
-      for (const e of this.errors) parts.push(`<div class="ely-err">${esc(e.message)}${e.where ? `<br><small>${esc(e.where)}</small>` : ""}</div>`);
+      parts.push(`<h3>Errors${this.errors.length ? ` <span class="ely-count">${this.errors.length}</span>` : ""}</h3>`);
+      if (!this.errors.length) parts.push(`<div class="ely-none">No errors</div>`);
+      for (const e of this.errors) parts.push(`<div class="ely-err">${esc(e.message)}${e.where ? `<small>${esc(e.where)}</small>` : ""}</div>`);
       this.full = full;
       this.body.innerHTML = parts.join("");
       for (const d of this.body.querySelectorAll("details[open]")) this.fill(d);
@@ -1408,37 +1422,66 @@ const __ui = (() => {
     /* A Game pinned to two opposite edges fills between them (a canvas
        otherwise keeps its own size). */
     .ely-grid { display: grid; width: 100%; box-sizing: border-box; align-items: start; }
-    .ely-timebar { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; align-items: center;
-      gap: 10px; padding: 4px 12px; border-radius: 24px; box-shadow: 0 2px 6px rgba(0,0,0,.3); z-index: 2147483645; }
-    .ely-timebar.ely-timebar-top { bottom: auto; top: 24px; }
-    /* Elysium's dev tools (the inspector, its button, the time bar) share one
-       look, unlike any app's: dark, monospace, a dashed violet edge. */
-    .ely-devtool { background: #1d1b20; color: #e6e1e5; font: 12px/1.5 ui-monospace, monospace; border: 1px dashed #d0bcff; }
-    .ely-devtool-tag { color: #d0bcff; font-size: 11px; white-space: nowrap; }
+    /* Elysium's dev tools (the dock, its steps, the inspector) share one
+       quiet look, apart from any app's: dark, the system's own type, values
+       in monospace. */
+    .ely-dock, .ely-inspector { --ely-dt-bg: #18181b; --ely-dt-line: rgba(255,255,255,.09); --ely-dt-text: #f4f4f5; --ely-dt-dim: #a1a1aa; --ely-dt-hover: rgba(255,255,255,.08);
+      background: var(--ely-dt-bg); color: var(--ely-dt-text); border: 1px solid var(--ely-dt-line); box-sizing: border-box;
+      font: 500 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 0; text-align: left;
+      box-shadow: 0 10px 30px rgba(0,0,0,.22), 0 2px 6px rgba(0,0,0,.18); -webkit-font-smoothing: antialiased; }
+    .ely-dock { position: fixed; right: 16px; bottom: 16px; z-index: 2147483646; display: flex; align-items: center; gap: 2px;
+      height: 36px; padding: 0 4px; border-radius: 10px; transition: right .18s ease; }
+    .ely-dock.ely-dock-beside { right: calc(min(380px, 92vw) + 28px); }
+    .ely-dock button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; min-width: 28px; padding: 0 6px;
+      border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; cursor: pointer; }
+    .ely-dock button:hover:not(:disabled) { background: var(--ely-dt-hover); }
+    .ely-dock button:focus-visible, .ely-inspector button:focus-visible { outline: 2px solid #a78bfa; outline-offset: 1px; }
+    .ely-dock button:disabled { color: #52525b; cursor: default; }
+    .ely-dock-mark::before { content: ""; width: 10px; height: 10px; border-radius: 3px; transform: rotate(45deg);
+      background: linear-gradient(135deg, #c4b5fd, #7c3aed); }
+    .ely-dock-folded { gap: 0; }
+    .ely-dock-folded > :not(.ely-dock-mark) { display: none !important; }
+    .ely-timebar { display: flex; align-items: center; gap: 2px; padding-right: 4px; margin-right: 2px; border-right: 1px solid var(--ely-dt-line); }
     .ely-timebar[hidden] { display: none; }
-    .ely-timebar button { background: none; border: 0; color: inherit; font-size: 18px; cursor: pointer; }
-    .ely-timebar button:disabled { opacity: .35; cursor: default; }
+    .ely-timebar-label { max-width: 260px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ely-dt-dim); }
+    .ely-timebar-label b { color: var(--ely-dt-text); font-weight: 600; font-variant-numeric: tabular-nums; margin-right: 2px; }
     /* <debug> */
-    .ely-inspect-button { position: fixed; right: 12px; bottom: 12px; z-index: 2147483646; display: flex; align-items: center; gap: 6px;
-      border-radius: 14px; padding: 4px 10px; opacity: .85; cursor: pointer; }
-    .ely-inspect-button:hover { opacity: 1; }
-    .ely-inspect-button.ely-inspect-open { right: calc(min(340px, 90vw) + 12px); opacity: 1; }
-    .ely-inspector { position: fixed; top: 0; right: 0; bottom: 0; width: min(340px, 90vw); z-index: 2147483647; overflow: auto;
-      padding: 12px 14px 56px; border-width: 0 0 0 1px; box-shadow: -2px 0 8px rgba(0,0,0,.4); box-sizing: border-box; }
+    .ely-inspect-button { padding: 0 10px 0 8px !important; }
+    .ely-inspect-button.ely-inspect-open { background: var(--ely-dt-hover) !important; }
+    .ely-inspector { position: fixed; top: 12px; right: 12px; bottom: 12px; width: min(380px, 92vw); z-index: 2147483647;
+      display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; }
     .ely-inspector[hidden] { display: none; }
-    .ely-inspector-head { position: sticky; top: -12px; margin: -12px -14px 0; padding: 12px 14px 8px; background: #1d1b20; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .ely-inspector-head h2 { flex: 1; }
-    .ely-inspector-close { border: 0; background: none; color: #e6e1e5; font-size: 20px; line-height: 1; cursor: pointer; padding: 0 4px; }
-    .ely-inspector-filter { width: 100%; box-sizing: border-box; padding: 4px 8px; border: 1px solid #49454f; border-radius: 6px; background: #2b2930; color: #e6e1e5; font: inherit; }
-    .ely-inspector-timebar { border: 1px solid #49454f; border-radius: 6px; background: none; color: #e6e1e5; font: inherit; cursor: pointer; }
-    .ely-inspector-timebar[hidden] { display: none; }
-    .ely-inspector summary { cursor: pointer; }
-    .ely-inspector pre { white-space: pre-wrap; word-break: break-all; margin: 4px 0 8px; max-height: 60vh; overflow: auto; }
-    .ely-inspector h2 { font-size: 14px; margin: 0; }
-    .ely-inspector h3 { font-size: 12px; margin: 12px 0 4px; color: #cac4d0; text-transform: uppercase; letter-spacing: .05em; }
-    .ely-inspector .ely-comp { color: #d0bcff; }
-    .ely-inspector .ely-row-kv span { word-break: break-all; }
-    .ely-inspector .ely-err { color: #f2b8b5; margin: 4px 0; }
+    .ely-inspector-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 12px 10px; border-bottom: 1px solid var(--ely-dt-line); }
+    .ely-inspector h2 { flex: 1; margin: 0; font-size: 13px; font-weight: 600; }
+    .ely-inspector-fps { color: var(--ely-dt-dim); font-variant-numeric: tabular-nums; padding: 2px 6px; border-radius: 5px; background: var(--ely-dt-hover); }
+    .ely-inspector-close { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: 7px;
+      background: none; color: var(--ely-dt-dim); cursor: pointer; }
+    .ely-inspector-close:hover { background: var(--ely-dt-hover); color: var(--ely-dt-text); }
+    .ely-inspector-filter { width: 100%; height: 30px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--ely-dt-line); border-radius: 7px;
+      background: rgba(255,255,255,.04); color: var(--ely-dt-text); font: inherit; outline: none; }
+    .ely-inspector-filter:focus { border-color: #a78bfa; }
+    .ely-inspector-body { flex: 1; overflow: auto; padding: 4px 12px 16px; }
+    .ely-inspector h3 { display: flex; align-items: center; gap: 6px; margin: 14px 0 6px; font-size: 11px; font-weight: 600; color: var(--ely-dt-dim);
+      text-transform: uppercase; letter-spacing: .06em; }
+    .ely-inspector .ely-count { padding: 0 6px; border-radius: 8px; background: #7f1d1d; color: #fecaca; letter-spacing: 0; }
+    .ely-inspector .ely-comp { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-weight: 600; }
+    .ely-inspector .ely-comp::before { content: ""; width: 6px; height: 6px; border-radius: 2px; background: #a78bfa; }
+    .ely-inspector .ely-rows { margin: 0 0 4px 3px; padding-left: 10px; border-left: 1px solid var(--ely-dt-line); }
+    .ely-inspector .ely-row-kv, .ely-inspector .ely-row-kv summary { display: flex; gap: 10px; align-items: baseline; min-width: 0; padding: 2px 0;
+      font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .ely-inspector details.ely-row-kv { display: block; }
+    .ely-inspector .ely-row-kv b { flex: none; font-weight: 500; color: #c4b5fd; }
+    .ely-inspector .ely-row-kv span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ely-dt-text); }
+    .ely-inspector .ely-row-kv small { flex: none; color: var(--ely-dt-dim); font: 11px system-ui, sans-serif; }
+    .ely-inspector summary { cursor: pointer; list-style: none; }
+    .ely-inspector summary::-webkit-details-marker { display: none; }
+    .ely-inspector summary:hover span { text-decoration: underline dotted; }
+    .ely-inspector pre { white-space: pre-wrap; word-break: break-word; margin: 4px 0 8px; padding: 8px; max-height: 50vh; overflow: auto;
+      border-radius: 7px; background: rgba(255,255,255,.04); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .ely-inspector .ely-none { color: var(--ely-dt-dim); }
+    .ely-inspector .ely-err { margin: 6px 0; padding: 8px 10px; border-radius: 7px; background: rgba(239,68,68,.12); color: #fecaca;
+      font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .ely-inspector .ely-err small { display: block; margin-top: 2px; color: #fca5a5; opacity: .8; }
     /* </debug> */
   `;
 

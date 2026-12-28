@@ -34,7 +34,7 @@ export default async (t) => {
   history.goTo(1);
   t.eq(boxes().length, 2, "back to just after typing");
   t.eq(document.querySelector("input").value, "Ship the web", "the typed text is back");
-  t.eq(document.querySelector(".ely-timebar span").textContent, "change 1 of 4: App draft ← TextField", "the time bar");
+  t.eq(document.querySelector(".ely-timebar-label").textContent, "1 of 4 App · draft ← TextField", "the steps through the changes");
   history.forward();
   history.forward();
   history.forward();
