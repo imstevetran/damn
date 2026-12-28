@@ -520,3 +520,14 @@ fn a_phone_signs_in_through_its_host() {
     s.send(&format!(r#"event 0 $answer {{"id": {}, "value": {{"url": "com.example.notes:/auth/done?code=xyz&state=other"}}}}"#, id));
     assert_eq!(s.words()[0], "not signed in: state differs");
 }
+
+/// A <Float> on a native screen: nothing floats natively yet, so opening
+/// one runs its onUnavailable (once), and the screen shows what it changed.
+#[test]
+fn a_float_says_it_cant_float_natively() {
+    let mut s = Screen::start("../tests/screens/float.elyx");
+    assert_eq!(s.words()[0], "not floating");
+    s.event("Button", "Float", "onClick", "null");
+    assert_eq!(s.words()[0], "can't float here");
+    assert_eq!(s.find("Float", "")["args"]["open"], false);
+}

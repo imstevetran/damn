@@ -1051,6 +1051,8 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
             }
             // A card that answers a click is a button for TalkBack and the keyboard.
             // Its views stretch across it, as on the web and Flutter.
+            // Drawn where it floats, not here (the core says when it can't).
+            "Float" -> {}
             "Sheet" -> SheetView(node, screen) {
                 node.children.forEach { child -> key(child.key) { Box(Modifier.fillMaxWidth()) { NodeView(child, screen) } } }
             }

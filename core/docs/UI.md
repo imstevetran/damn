@@ -590,6 +590,8 @@ The full example is `examples/responsive.elyx`.
 
 **Another window** is the app again, with its own state and screens, sharing the app's storage; the windows talk through `tabs.send` and `tabs.onMessage`. On the web it's a popup of the given size, or a new tab without one; like any popup it must come from a click, and a blocked one gives `false` and goes there in this window. Native builds and Flutter show one window for now, so there `openWindow` goes to `path` in it and gives `false`. Specs try both: `screen.simulateWindows(true)` makes `openWindow` say it opened one, and `screen.simulateWindows(false)` makes it act as where one window shows (an iPhone).
 
+**A view that floats** stays on screen while the user does something else (a timer, a call, a delivery's progress): `<Float open={floating} width={220} height={120} onClose={floating = false} onUnavailable={note = "can't float here"}>` holds views like any view. While `open` is false it draws nothing; while it's true its views are drawn in a small window over the app, and over other apps, not where the `<Float>` is written. They keep their component's state and draw again when it changes. `onClose` runs when the user closes that window, and the program sets `open` back to false. On the web it's a Document Picture-in-Picture window (Chrome and Edge 116 or later), which opens only from a click, as a popup does; one floats at a time. Where nothing can float (other browsers, native builds and Flutter for now), `onUnavailable` runs each time it opens, and nothing is drawn.
+
 What each platform can tell:
 
 | | Safe area | Keyboard | Fold state | Hinge angle |

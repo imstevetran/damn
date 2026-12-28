@@ -254,6 +254,12 @@ pub const VIEWS: &[ViewSpec] = &[
     // Its `description` names its handle for screen readers, `radius` rounds
     // its top corners, and `handleColor` colours its handle.
     ViewSpec { name: "Sheet", positional: None, named: &[("open", ArgType::Bool, false), ("peek", ArgType::Num, false), ("height", ArgType::Num, false), ("handleColor", ArgType::String, false), ("handleSize", ArgType::String, false), ("spacing", ArgType::Num, false)], events: &[("onChange", Some(ArgType::Bool))], children: true },
+    // A view that floats (RFC 0004): while `open`, its views are drawn in a
+    // small window that stays on screen over the app and other apps (a
+    // Document Picture-in-Picture window on the web), not where it's
+    // written. `onClose` runs when the user closes that window; where
+    // nothing can float, `onUnavailable` runs instead and nothing is drawn.
+    ViewSpec { name: "Float", positional: None, named: &[("open", ArgType::Bool, false), ("lockScreen", ArgType::Bool, false)], events: &[("onClose", None), ("onUnavailable", None)], children: true },
     // A game in a box of the page: `onFrame` runs each frame with the seconds
     // since the last, and game.* draws in the box (game.width() is its width).
     ViewSpec { name: "Game", positional: None, named: &[], events: &[("onFrame", Some(ArgType::Float))], children: false },

@@ -210,6 +210,11 @@ struct Screen {
     views: Vec<(String, String)>,
     /// Time travel: on in development builds.
     history: Option<History>,
+    /// The <Float>s open at the last render (by place), and the onUnavailable
+    /// handlers of those that opened since: nothing floats natively yet.
+    floats: std::collections::HashSet<String>,
+    float_handlers: HashMap<String, V>,
+    unavailable: Vec<V>,
 }
 
 type Instances = HashMap<String, (String, V)>;
@@ -408,6 +413,12 @@ impl Screen {
             "el" => {
                 let id = self.handlers.len();
                 let on = key(&v, "on");
+                if text(&key(&v, "name")) == "Float" && matches!(key(&key(&v, "a"), "open"), V::Bool(true)) {
+                    self.floats.insert(place.to_string());
+                    if let f @ V::Fun(_) = key(&on, "onUnavailable") {
+                        self.float_handlers.insert(place.to_string(), f);
+                    }
+                }
                 self.handlers.push(on.clone());
                 self.views.push((text(&key(&v, "name")), place.to_string()));
                 out.push_str(&format!(
@@ -463,6 +474,30 @@ impl Screen {
     }
 
     fn render(&mut self) -> Result<String, Ctl> {
+        let out = self.render_once()?;
+        // A <Float> that opened can't float here: its onUnavailable runs, and
+        // the screen shows what that changed.
+        let pending = std::mem::take(&mut self.unavailable);
+        if pending.is_empty() {
+            return Ok(out);
+        }
+        for f in pending {
+            finish(call(&f, Vec::new()))?;
+        }
+        self.unavailable.clear();
+        self.render_once()
+    }
+
+    fn render_once(&mut self) -> Result<String, Ctl> {
+        let before = std::mem::take(&mut self.floats);
+        let out = self.render_tree();
+        let opened: Vec<String> = self.floats.iter().filter(|p| !before.contains(*p)).cloned().collect();
+        self.unavailable = opened.iter().filter_map(|p| self.float_handlers.remove(p)).collect();
+        self.float_handlers.clear();
+        out
+    }
+
+    fn render_tree(&mut self) -> Result<String, Ctl> {
         self.handlers.clear();
         self.views.clear();
         let mut next = HashMap::new();
@@ -606,7 +641,7 @@ fn start_tree(init: fn() -> R, root: &'static str, time_travel: bool) -> String 
     answer(|| {
         finish(init())?;
         let history = if time_travel { Some(History::default()) } else { None };
-        let mut screen = Screen { root, instances: HashMap::new(), handlers: Vec::new(), views: Vec::new(), history };
+        let mut screen = Screen { root, instances: HashMap::new(), handlers: Vec::new(), views: Vec::new(), history, floats: Default::default(), float_handlers: HashMap::new(), unavailable: Vec::new() };
         let tree = screen.render()?;
         SCREEN.with(|s| *s.borrow_mut() = Some(screen));
         Ok(tree)

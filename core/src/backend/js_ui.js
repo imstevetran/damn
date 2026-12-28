@@ -128,7 +128,7 @@ const __ui = (() => {
   const px = (v) => (typeof v === "number" ? v + "px" : null);
   const text = (v) => (typeof v === "string" ? v : __ely.show(v));
   const first = (v) => (v.values.length ? v.values[0] : null);
-  const CONTAINERS = new Set(["Column", "Row", "Grid", "Stack", "ScrollView", "ListView", "Card", "Screen", "Sheet"]);
+  const CONTAINERS = new Set(["Column", "Row", "Grid", "Stack", "ScrollView", "ListView", "Card", "Screen", "Sheet", "Float"]);
   const WIDE = new Set(["TextField", "Checkbox", "Switch", "Slider", "Picker"]);
   const TAG = {
     Text: "p", Button: "button", TextField: "input", Checkbox: "label", Switch: "label", Slider: "input", Picker: "label",
@@ -207,6 +207,12 @@ const __ui = (() => {
       dom.append(h, main);
     } else if (v.name === "Sheet") {
       sheet(rec);
+    } else if (v.name === "Float") {
+      // Its views live in a body that moves to the floating window and back.
+      dom._body = document.createElement("div");
+      dom._body.className = "ely-float-body";
+      dom.style.display = "none";
+      dom.append(dom._body);
     }
     update(rec, v);
     // How it comes in (transition="fade" | "slide" | "scale").
@@ -485,6 +491,9 @@ const __ui = (() => {
         // submit: a form's submit button (Enter in its fields presses it).
         d.type = a.submit === true ? "submit" : "button";
         break;
+      case "Float":
+        floatAt(rec, a.open === true);
+        break;
       case "Sheet":
         // The app holds whether it's open (open={...}), or it does.
         if (typeof a.open === "boolean") d._open = a.open;
@@ -602,7 +611,7 @@ const __ui = (() => {
         break;
     }
     // Only containers hold views; the rest keep the text set above.
-    if (CONTAINERS.has(v.name) || v.children.length) children(rec, v.name === "Screen" || v.name === "Sheet" ? d.lastChild : d, v.children.flat());
+    if (CONTAINERS.has(v.name) || v.children.length) children(rec, v.name === "Float" ? d._body : v.name === "Screen" || v.name === "Sheet" ? d.lastChild : d, v.children.flat());
   }
 
   function set(d, key, value) {
@@ -684,6 +693,63 @@ const __ui = (() => {
   }
   // A Sheet: a handle (a button: a tap opens or closes it, a drag moves it),
   // then a body its views scroll in.
+  // A <Float> floats in a Document Picture-in-Picture window (Chrome and
+  // Edge): its body moves there, keeping its views and their listeners, with
+  // the page's styles copied in. One floats at a time. Where none can (other
+  // browsers, a window refused, another floating), onUnavailable runs.
+  let floating = null;
+  function floatAt(rec, open) {
+    const d = rec.dom;
+    if (open === (d._floating === true)) return;
+    d._floating = open;
+    if (!open) { floatBack(d); return; }
+    const unavailable = () => queueMicrotask(() => { if (rec.v.on.onUnavailable) rec.v.on.onUnavailable(); });
+    const pip = window.documentPictureInPicture;
+    if (!pip || typeof pip.requestWindow !== "function" || floating) { unavailable(); return; }
+    const a = rec.v.a || {};
+    const size = {};
+    if (typeof a.width === "number") size.width = Math.round(a.width);
+    if (typeof a.height === "number") size.height = Math.round(a.height);
+    pip.requestWindow(size).then((w) => {
+      if (!d._floating || floating) { w.close(); return; }
+      for (const sheet of document.styleSheets) {
+        try {
+          const st = w.document.createElement("style");
+          st.textContent = [...sheet.cssRules].map((r) => r.cssText).join("\n");
+          w.document.head.append(st);
+        } catch (_) {
+          if (sheet.href) { const l = w.document.createElement("link"); l.rel = "stylesheet"; l.href = sheet.href; w.document.head.append(l); }
+        }
+      }
+      const root = document.documentElement;
+      w.document.documentElement.className = root.className;
+      if (root.getAttribute("style")) w.document.documentElement.setAttribute("style", root.getAttribute("style"));
+      w.document.body.className = document.body.className;
+      w.document.body.style.margin = "0";
+      w.document.title = document.title;
+      w.document.body.append(d._body);
+      d._pip = w;
+      floating = d;
+      // The user closed it: the views come back, and onClose runs (the app
+      // then sets open to false).
+      w.addEventListener("pagehide", () => {
+        if (d._pip !== w) return;
+        d._pip = null;
+        floating = null;
+        d.append(d._body);
+        if (rec.v.on.onClose) rec.v.on.onClose();
+      });
+    }, () => { if (d._floating) unavailable(); });
+  }
+  function floatBack(d) {
+    const w = d._pip;
+    if (!w) return;
+    d._pip = null;
+    if (floating === d) floating = null;
+    d.append(d._body);
+    w.close();
+  }
+
   function sheet(rec) {
     const d = rec.dom;
     const handle = document.createElement("div");
@@ -806,7 +872,11 @@ const __ui = (() => {
     });
     // What the runtime lays over a view (a <Game> view's WebGPU canvas)
     // stays after the views, and isn't theirs to remove.
-    for (let extra = at(next.length); extra; extra = at(next.length)) extra.remove();
+    for (let extra = at(next.length); extra; extra = at(next.length)) {
+      // A <Float> that goes away takes its floating window with it.
+      if (floating && extra.contains && extra.contains(floating)) floatBack(floating);
+      extra.remove();
+    }
     rec.kids = next;
   }
 

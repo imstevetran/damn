@@ -2713,6 +2713,12 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
       // A plain list right in a screen gives the screen its rows (below).
       if (a.keys.every((k) => k == 'spacing')) return rows;
       w = rows;
+    case 'Float':
+      // Nothing floats in a Flutter app yet (RFC 0004): it draws nothing, and
+      // onUnavailable runs each time it opens.
+      final unavailable = on['onUnavailable'];
+      if (a['open'] == true && unavailable != null) return _OnAppear(() => unavailable(), const SizedBox.shrink(key: ValueKey('float-open')));
+      return const SizedBox.shrink();
     case 'Sheet':
       // Pinned over its whole Stack, it draws its panel at the bottom; the
       // room above lets taps through to the views under it.

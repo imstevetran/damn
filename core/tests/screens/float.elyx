@@ -1,0 +1,25 @@
+// A view that floats (RFC 0004): the arrival time in a small window that
+// stays on screen. Where nothing can float, onUnavailable says so.
+
+component Floating {
+    state open = false
+    state note = "not floating"
+    state minutes = 12
+
+    render {
+        <Column>
+            <Text>{note}</Text>
+            <Button label="Float" onClick={open = true} />
+            <Button label="Later" onClick={minutes = minutes + 1} />
+            <Float open={open} width={220} height={120} onClose={
+                open = false
+                note = "closed"
+            } onUnavailable={
+                open = false
+                note = "can't float here"
+            }>
+                <Text>{minutes + " min"}</Text>
+            </Float>
+        </Column>
+    }
+}

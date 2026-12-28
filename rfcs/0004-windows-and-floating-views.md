@@ -1,7 +1,7 @@
 # RFC: more windows, and views that float over other apps
 
 - Start date: 2026-12-27
-- Status: accepted; step 1 built: `screen.openWindow`, `windows`, `closeWindow` and `simulateWindows` on every target, opening windows on the web (elsewhere it goes to the path in the one window, for now). Still to build: native and Flutter windows (each needs its own copy of the app's state), and `<Float>`.
+- Status: accepted; step 1 built: `screen.openWindow`, `windows`, `closeWindow` and `simulateWindows` on every target, opening windows on the web (elsewhere it goes to the path in the one window, for now). Step 2 built: `<Float>`, floating in a Document Picture-in-Picture window on the web; elsewhere `onUnavailable` runs. Still to build: native and Flutter windows (each needs its own copy of the app's state), floating natively (Android picture-in-picture, a computer's window kept on top, iPhone Live Activities), and `screen.floating()` for specs.
 
 ## What it adds or changes
 

@@ -795,6 +795,9 @@ struct NodeView: View {
             } else {
                 Seeking(screen) { ScrollView { LazyVStack(alignment: .leading, spacing: spacing) { kids }.environment(\.scrolling, true) } }
             }
+        case "Float":
+            // Drawn where it floats, not here (the core says when it can't).
+            EmptyView()
         case "Sheet":
             SheetView(node: node, screen: screen) {
                 VStack(alignment: .leading, spacing: CGFloat(node.number("spacing") ?? 8)) { kids }
