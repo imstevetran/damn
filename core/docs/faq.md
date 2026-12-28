@@ -76,8 +76,10 @@ Flutter for Flutter apps, Rust for native programs.
 
 Native builds share a cache, so the second program builds much faster than
 the first. It lives in your cache folder (`~/Library/Caches/elysium` on a
-Mac, `~/.cache/elysium` on Linux) and grows with the programs you build;
-`elysium clean` empties it.
+Mac, `~/.cache/elysium` on Linux). It keeps itself small: past 2 GB
+(`ELYSIUM_CACHE_MAX_GB` changes it, 0 for no limit) the files used longest
+ago go, and of other Elysium versions' runtimes only the two used last
+stay, and none unused for a week. `elysium clean` empties it.
 
 ## How do I test my code?
 

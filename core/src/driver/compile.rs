@@ -430,11 +430,11 @@ pub fn clean_cache() -> error::Result<(PathBuf, u64)> {
 }
 
 /// How big the shared native build folder may grow (`ELYSIUM_CACHE_MAX_GB`,
-/// 4 GB if unset; 0 for no limit). Every program built adds its own files,
+/// 2 GB if unset; 0 for no limit). Every program built adds its own files,
 /// and every change to the runtime builds it again, so without one it only
 /// grows (20 GB on a computer that ran the tests for a few weeks).
 fn cache_cap() -> Option<u64> {
-    let gb = std::env::var("ELYSIUM_CACHE_MAX_GB").ok().and_then(|v| v.trim().parse::<f64>().ok()).unwrap_or(4.0);
+    let gb = std::env::var("ELYSIUM_CACHE_MAX_GB").ok().and_then(|v| v.trim().parse::<f64>().ok()).unwrap_or(2.0);
     (gb > 0.0).then(|| (gb * 1024.0 * 1024.0 * 1024.0) as u64)
 }
 
@@ -469,19 +469,44 @@ fn note_use_and_trim(stdout: &[u8]) {
     if let Some(cap) = cache_cap() {
         trim_cache(&target, cap, now, &mut used);
     }
-    // The runtime's sources for other versions of the compiler, untouched for a week.
-    if let Ok(es) = fs::read_dir(native_root()) {
-        let own = native_cache();
-        for e in es.flatten() {
-            let p = e.path();
-            let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 7 * 24 * 3600);
-            if p != own && old && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("rt-")) {
-                let _ = fs::remove_dir_all(&p);
-            }
-        }
-    }
+    trim_runtimes(&native_root(), &native_cache(), now);
     let text: String = used.iter().map(|(p, t)| format!("{}\t{}\n", t, p.display())).collect();
     let _ = fs::write(&index, text);
+}
+
+/// How many other compilers' runtime folders (`rt-<hash>`, 40 to 60 MB each)
+/// are kept besides this one's: the ones used last, for switching back to
+/// another version of Elysium without building its runtime again.
+const OTHER_RUNTIMES_KEPT: usize = 2;
+
+/// This compiler's runtime folder is marked as used now (its `.used` file),
+/// then the other compilers' are taken away: those unused for a week, and
+/// past the few used last. A compiler being worked on makes a new one with
+/// each change to its runtime, so without this they pile up (33 of them,
+/// 1.6 GB, in a week).
+fn trim_runtimes(root: &Path, own: &Path, now: u64) {
+    let _ = fs::write(own.join(".used"), now.to_string());
+    let used_at = |p: &Path| -> u64 {
+        fs::read_to_string(p.join(".used"))
+            .ok()
+            .and_then(|t| t.trim().parse().ok())
+            .or_else(|| fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()))
+            .unwrap_or(0)
+    };
+    let mut others: Vec<(u64, PathBuf)> = fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p != own && p.is_dir() && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("rt-")))
+        .map(|p| (used_at(&p), p))
+        .collect();
+    others.sort_by(|a, b| b.0.cmp(&a.0));
+    for (i, (when, p)) in others.iter().enumerate() {
+        if i >= OTHER_RUNTIMES_KEPT || now.saturating_sub(*when) > 7 * 24 * 3600 {
+            let _ = fs::remove_dir_all(p);
+        }
+    }
 }
 
 /// Take the files used longest ago out of the shared build folder until
@@ -2420,5 +2445,45 @@ mod cache_tests {
         assert!(!files[0].exists() && !files[1].exists(), "the old crate and program go");
         assert!(files[2].exists(), "a build script's output stays");
         let _ = fs::remove_dir_all(&target);
+    }
+}
+
+#[cfg(test)]
+mod runtime_cache_tests {
+    use super::trim_runtimes;
+    use std::fs;
+
+    /// Other compilers' runtime folders: the two used last stay, older ones
+    /// and ones unused for a week go, and this compiler's is marked as used.
+    #[test]
+    fn old_runtime_folders_go() {
+        let root = std::env::temp_dir().join(format!("ely-rt-trim-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let now = 10_000_000u64;
+        let day = 24 * 3600;
+        let made = |name: &str, used: Option<u64>| {
+            let p = root.join(name);
+            fs::create_dir_all(&p).unwrap();
+            if let Some(t) = used {
+                fs::write(p.join(".used"), t.to_string()).unwrap();
+            }
+            p
+        };
+        let own = made("rt-own", None);
+        let a = made("rt-a", Some(now - 60));
+        let b = made("rt-b", Some(now - day));
+        let c = made("rt-c", Some(now - 2 * day));
+        let d = made("rt-d", Some(now - 3 * day));
+        let other = made("target", None);
+        trim_runtimes(&root, &own, now);
+        assert_eq!(fs::read_to_string(own.join(".used")).unwrap(), now.to_string());
+        assert!(a.exists() && b.exists(), "the two used last stay");
+        assert!(!c.exists() && !d.exists(), "the others go");
+        assert!(other.exists(), "and nothing that isn't a runtime folder");
+        // One unused for a week goes, even among the last two.
+        fs::write(b.join(".used"), (now - 8 * day).to_string()).unwrap();
+        trim_runtimes(&root, &own, now);
+        assert!(a.exists() && !b.exists());
+        let _ = fs::remove_dir_all(&root);
     }
 }
