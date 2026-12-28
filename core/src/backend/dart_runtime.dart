@@ -1772,6 +1772,29 @@ final Map<String, Map<String, Fn>> modules = {
       return shareFile(n, _bytesOf(a[1]));
     },
   },
+  'files': {
+    'pick': (a) {
+      final o = a.isNotEmpty ? a[0] : null;
+      final done = a.length > 1 ? a[1] as Function : null;
+      final accept = o is Map && o['accept'] != null ? (o['accept'] is List ? [for (final x in o['accept'] as List) '$x'] : ['${o['accept']}']) : <String>[];
+      final multiple = o is Map && o['multiple'] == true;
+      final camera = o is Map && o['camera'] != null ? '${o['camera']}' : '';
+      void give(List<dynamic> got) {
+        if (got.isNotEmpty && done != null) {
+          done(got);
+          uiRedraw?.call();
+        }
+      }
+      final given = io.Platform.environment['ELYSIUM_PICK_FILES'];
+      if (given != null) {
+        final paths = given.split(io.Platform.isWindows ? ';' : ':').where((p) => p.isNotEmpty).toList();
+        give(_filesOfPaths(multiple ? paths : paths.take(1).toList()));
+        return null;
+      }
+      pickFiles(accept, multiple, camera, give);
+      return null;
+    },
+  },
   'clipboard': {
     'copy': (a) => copyText(show(a[0])),
     'copyPicture': (a) {
@@ -5867,6 +5890,71 @@ bool Function(String text) copyText = (text) => _withFile(
             : r'wl-copy < "$1" 2>/dev/null || xclip -selection clipboard < "$1" 2>/dev/null || xsel --clipboard --input < "$1"');
 
 /// clipboard.copyPicture on a computer: the system's tool.
+const _fileTypes = <String, String>{'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'gif': 'image/gif', 'webp': 'image/webp', 'bmp': 'image/bmp', 'heic': 'image/heic', 'svg': 'image/svg+xml', 'pdf': 'application/pdf', 'txt': 'text/plain', 'csv': 'text/csv', 'json': 'application/json', 'html': 'text/html', 'mp4': 'video/mp4', 'mov': 'video/quicktime', 'mp3': 'audio/mpeg', 'wav': 'audio/wav', 'zip': 'application/zip'};
+
+/// A file's type from its name's ending.
+String typeOfName(String name) => _fileTypes[name.split('.').last.toLowerCase()] ?? 'application/octet-stream';
+
+/// What `accept` lets through, as extensions (for the system dialogs).
+List<String> _acceptExts(List<String> accept) {
+  final out = <String>{};
+  for (final a in accept) {
+    final t = a.trim().toLowerCase();
+    if (t.startsWith('.')) {
+      out.add(t.substring(1));
+    } else if (t.endsWith('/*')) {
+      final top = t.substring(0, t.length - 1);
+      _fileTypes.forEach((e, m) {
+        if (m.startsWith(top)) out.add(e);
+      });
+    } else {
+      _fileTypes.forEach((e, m) {
+        if (m == t) out.add(e);
+      });
+    }
+  }
+  return out.toList();
+}
+
+/// Files read from paths, each {name, type, size, bytes}.
+List<dynamic> _filesOfPaths(List<String> paths) => [
+      for (final p in paths)
+        if (io.File(p).existsSync())
+          () {
+            final b = io.File(p).readAsBytesSync();
+            final name = p.split(RegExp(r'[/\\]')).last;
+            return <String, dynamic>{'name': name, 'type': typeOfName(name), 'size': b.length, 'bytes': <dynamic>[...b]};
+          }()
+    ];
+
+/// files.pick: the user chooses files (`give` gets them; nothing when they
+/// cancel). On a computer the system's own file dialog; a Flutter app on a
+/// phone sets its own (the system's picker and camera).
+void Function(List<String> accept, bool multiple, String camera, void Function(List<dynamic>) give) pickFiles = (accept, multiple, camera, give) {
+  final exts = _acceptExts(accept);
+  String? run(String cmd, List<String> args) {
+    try {
+      final r = io.Process.runSync(cmd, args);
+      return r.exitCode == 0 ? '${r.stdout}' : null;
+    } catch (_) {
+      return null;
+    }
+  }
+  String? out;
+  if (io.Platform.isMacOS) {
+    final types = exts.isEmpty ? '' : ' of type {${exts.map((e) => '"$e"').join(', ')}}';
+    out = run('osascript', ['-e', 'set fs to choose file$types${multiple ? ' with multiple selections allowed' : ''}', '-e', 'if class of fs is not list then set fs to {fs}', '-e', 'set out to ""', '-e', 'repeat with f in fs', '-e', 'set out to out & POSIX path of f & linefeed', '-e', 'end repeat', '-e', 'out']);
+  } else if (io.Platform.isWindows) {
+    final filter = exts.isEmpty ? 'All files|*.*' : 'Files|${exts.map((e) => '*.$e').join(';')}';
+    out = run('powershell', ['-NoProfile', '-STA', '-Command', "Add-Type -AssemblyName System.Windows.Forms; \$d = New-Object System.Windows.Forms.OpenFileDialog; \$d.Filter = '$filter'; \$d.Multiselect = \$${multiple ? 'true' : 'false'}; if (\$d.ShowDialog() -eq 'OK') { \$d.FileNames -join [char]10 }"]);
+  } else if (io.Platform.isLinux) {
+    out = run('zenity', ['--file-selection', if (multiple) ...['--multiple', '--separator=\n'], if (exts.isNotEmpty) '--file-filter=Files | ${exts.map((e) => '*.$e').join(' ')}']);
+    out ??= run('kdialog', ['--getopenfilename', '.', exts.map((e) => '*.$e').join(' '), if (multiple) ...['--multiple', '--separate-output']]);
+  }
+  final paths = (out ?? '').split(RegExp(r'\r?\n')).map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+  give(_filesOfPaths(multiple ? paths : paths.take(1).toList()));
+};
+
 bool Function(Uint8List png) copyPicture = (png) => _withFile(
     png,
     '.png',

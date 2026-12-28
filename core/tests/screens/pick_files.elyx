@@ -1,0 +1,19 @@
+// Files the user gives: picked with the browser's chooser, dropped on a
+// view, or pasted. Each arrives as {name, type, size, bytes}.
+component Main {
+    state said = "nothing yet"
+
+    render {
+        <Column spacing={12} padding={16} onPaste={(got) -> { said = "pasted " + got.length + ": " + got[0].name + " " + got[0].type + " " + got[0].size + " first " + got[0].bytes[0] }}>
+            <Button label="Choose photos" onClick={
+                files.pick({"accept": ["image/*", ".pdf"], "multiple": true}, (got) -> {
+                    said = "picked " + got.length + ": " + got[0].name + " " + got[1].name + " " + got[0].size
+                })
+            } />
+            <Card padding={24} onDrop={(got) -> { said = "dropped " + got.length + ": " + got[0].name + " " + got[0].type + " last " + got[0].bytes[got[0].size - 1] }}>
+                <Text>"Drop a receipt here"</Text>
+            </Card>
+            <Text>{said}</Text>
+        </Column>
+    }
+}

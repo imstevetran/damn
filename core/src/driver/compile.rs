@@ -1526,6 +1526,7 @@ pub fn flutter_platform(dir: &Path, platform: &str) -> error::Result<()> {
 pub fn build_flutter(file: &PathBuf, dir: &std::path::Path, env: &str) -> error::Result<PathBuf> {
     use crate::backend::dart;
     let (program, type_checker) = load_checked(file, env, "flutter")?;
+    super::native_ui::note_page_only_events(file, "Flutter");
     // A component to show, or a `main` that runs a game (decision 26).
     let shows = program.items.iter().any(|i| match &i.value {
         ast::Item::Component(_) => true,
@@ -1615,6 +1616,18 @@ pub fn build_flutter(file: &PathBuf, dir: &std::path::Path, env: &str) -> error:
     } else {
         let _ = fs::remove_file(dir.join("lib/elysium_pads.dart"));
     }
+    // files.pick may open the camera: iOS asks the user first, with a
+    // reason the app's Info.plist gives.
+    let picks = std::iter::once(&code).chain(flutter.libraries.iter().map(|(_, c)| c)).any(|c| c.contains("$ely.call(\"files\", \"pick"));
+    let plist_path = dir.join("ios/Runner/Info.plist");
+    if picks {
+        if let Ok(plist) = fs::read_to_string(&plist_path) {
+            if !plist.contains("NSCameraUsageDescription") {
+                let plist = plist.replacen("<dict>\n", "<dict>\n\t<key>NSCameraUsageDescription</key>\n\t<string>To take a photo for the app.</string>\n", 1);
+                write_file(&plist_path, &plist)?;
+            }
+        }
+    }
     // Storage (decision 33) keeps its texts in shared_preferences: the app
     // gets the plugin, and reads what's kept before it starts.
     if code.contains("$ely.call(\"storage\"") {
@@ -1695,6 +1708,8 @@ fn flutter_game_plugin(dir: &Path) -> error::Result<()> {
             &plugin.join(os).join("elysium_game/Sources/elysium_game/ElysiumGamePlugin.swift"),
             include_str!("../backend/flutter_game/ElysiumGamePlugin.swift"),
         )?;
+        // files.pick's pickers (iOS only; empty on a Mac).
+        write_file(&plugin.join(os).join("elysium_game/Sources/elysium_game/ElysiumPicker.swift"), include_str!("../backend/ios/ElysiumPicker.swift"))?;
     }
     let pubspec_path = dir.join("pubspec.yaml");
     let pubspec = fs::read_to_string(&pubspec_path).map_err(|e| error::CompileError::new(format!("couldn't read {}: {}", pubspec_path.display(), e)))?;

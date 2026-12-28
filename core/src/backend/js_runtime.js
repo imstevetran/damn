@@ -1078,6 +1078,96 @@ const __ely = (() => {
       },
     };
   })();
+  // files.pick(options, done): the user chooses files, and done gets each
+  // as {name, type, size, bytes}; nothing is called when they cancel. A
+  // page shows the browser's own chooser (from a click); `"camera"`
+  // ("back" or "front") opens a phone's camera. Node opens the system's
+  // file dialog. ELYSIUM_PICK_FILES (paths, separated as in PATH) answers
+  // it without one, for tests.
+  const fileTypes = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp", heic: "image/heic", svg: "image/svg+xml", pdf: "application/pdf", txt: "text/plain", csv: "text/csv", json: "application/json", html: "text/html", mp4: "video/mp4", mov: "video/quicktime", mp3: "audio/mpeg", wav: "audio/wav", zip: "application/zip" };
+  const typeOfName = (n) => fileTypes[String(n).split(".").pop().toLowerCase()] || "application/octet-stream";
+  // What `accept` lets through, as extensions (for the system dialogs).
+  const acceptExts = (accept) => {
+    const out = [];
+    for (const a of accept) {
+      const t = String(a).trim().toLowerCase();
+      if (t.startsWith(".")) out.push(t.slice(1));
+      else if (t.endsWith("/*")) { const top = t.slice(0, -1); for (const [e, m] of Object.entries(fileTypes)) if (m.startsWith(top)) out.push(e); }
+      else for (const [e, m] of Object.entries(fileTypes)) if (m === t) out.push(e);
+    }
+    return [...new Set(out)];
+  };
+  const pickOptions = (o) => {
+    const acc = o && o.accept != null ? (Array.isArray(o.accept) ? o.accept : [o.accept]).map(String) : [];
+    return { accept: acc, multiple: !!(o && o.multiple === true), camera: o && o.camera != null ? String(o.camera) : "" };
+  };
+  const filesOfPaths = (paths) => {
+    const out = [];
+    for (const p of paths) {
+      try { const b = nodeFs.readFileSync(p); out.push({ name: nodeRequire("path").basename(p), type: typeOfName(p), size: b.length, bytes: Array.from(b) }); } catch {}
+    }
+    return out;
+  };
+  // The system's file dialog: the chosen paths ([] when cancelled).
+  const systemPick = ({ accept, multiple }) => {
+    const exts = acceptExts(accept);
+    const cp = nodeRequire("child_process");
+    const run = (cmd, args) => { try { const r = cp.spawnSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); return r.status === 0 ? r.stdout : null; } catch { return null; } };
+    let out;
+    if (process.platform === "darwin") {
+      const types = exts.length ? ` of type {${exts.map((e) => JSON.stringify(e)).join(", ")}}` : "";
+      out = run("osascript", ["-e", `set fs to choose file${types}${multiple ? " with multiple selections allowed" : ""}`, "-e", "if class of fs is not list then set fs to {fs}", "-e", 'set out to ""', "-e", "repeat with f in fs", "-e", "set out to out & POSIX path of f & linefeed", "-e", "end repeat", "-e", "out"]);
+    } else if (process.platform === "win32") {
+      const filter = exts.length ? `Files|${exts.map((e) => "*." + e).join(";")}` : "All files|*.*";
+      out = run("powershell", ["-NoProfile", "-STA", "-Command", `Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = '${filter}'; $d.Multiselect = $${multiple ? "true" : "false"}; if ($d.ShowDialog() -eq 'OK') { $d.FileNames -join [char]10 }`]);
+    } else {
+      const filter = exts.length ? ["--file-filter=Files | " + exts.map((e) => "*." + e).join(" ")] : [];
+      out = run("zenity", ["--file-selection", ...(multiple ? ["--multiple", "--separator=\n"] : []), ...filter]);
+      if (out == null) out = run("kdialog", ["--getopenfilename", ".", exts.map((e) => "*." + e).join(" "), ...(multiple ? ["--multiple", "--separate-output"] : [])]);
+    }
+    return String(out || "").split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "");
+  };
+  const files = {
+    pick: (options, done) => {
+      const o = pickOptions(options);
+      const given = isNode && process.env.ELYSIUM_PICK_FILES != null ? process.env.ELYSIUM_PICK_FILES : null;
+      if (given != null) {
+        const got = filesOfPaths(given.split(nodeRequire("path").delimiter).filter((p) => p !== "").slice(0, o.multiple ? undefined : 1));
+        if (got.length) resumed(done(got));
+        return null;
+      }
+      if (typeof document !== "undefined") {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.style.display = "none";
+        if (o.accept.length) input.accept = o.accept.join(",");
+        if (o.multiple) input.multiple = true;
+        if (o.camera) input.setAttribute("capture", o.camera === "front" ? "user" : "environment");
+        input.addEventListener("change", async () => {
+          const got = await filesOfList(input.files);
+          input.remove();
+          if (got.length) resumed(done(got));
+        });
+        input.addEventListener("cancel", () => input.remove());
+        document.body.append(input);
+        input.click();
+        return null;
+      }
+      needNode("files.pick");
+      const got = filesOfPaths(systemPick(o).slice(0, o.multiple ? undefined : 1));
+      if (got.length) resumed(done(got));
+      return null;
+    },
+  };
+  // A page's File objects (a chooser's, a drop's, a paste's) as files.
+  async function filesOfList(list) {
+    const out = [];
+    for (const f of Array.from(list || [])) {
+      const b = new Uint8Array(await f.arrayBuffer());
+      out.push({ name: f.name || "pasted", type: f.type || typeOfName(f.name || ""), size: b.length, bytes: Array.from(b) });
+    }
+    return out;
+  }
   const storage = (() => {
     const PREFIX = "elysium:";
     let kept = null, file = null;
@@ -5403,7 +5493,7 @@ const __ely = (() => {
     floor: Math.floor, ceil: Math.ceil, round: Math.round,
     sum: (...xs) => (xs.length === 1 && Array.isArray(xs[0]) ? xs[0] : xs).reduce((a, b) => a + b, 0),
     assert: (c, m) => { if (c !== true) panic("assertion failed" + (m ? ": " + m : "")); return null; },
-    console: console_, process: processMod, fs, string, regex, datetime, math, json, js: jsm, set, dict, env, exception, unique, jsobject, jsreflect, auth, screen, storage, share, clipboard,
+    console: console_, process: processMod, fs, string, regex, datetime, math, json, js: jsm, set, dict, env, exception, unique, jsobject, jsreflect, auth, screen, storage, share, clipboard, files, filesOfList,
     transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, sqlite, timer, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
     langchain: notYet("langchain"), langgraph: notYet("langgraph"),
   };

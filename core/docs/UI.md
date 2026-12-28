@@ -695,6 +695,50 @@ component App {
 tool installed, not a PNG); a page and a phone are only asked, so they say
 `true`. A browser copies only from a click, and may ask the user first.
 
+### Files the user chooses, drops or pastes
+
+`files.pick(options, done)` asks the user for files (no import), and
+`done` gets each one as `{name, type, size, bytes}`; when they cancel,
+nothing is called. `"accept"` lists what it takes (`"image/*"`, `".pdf"`,
+`"text/csv"`), `"multiple": true` lets them choose several, and
+`"camera": "back"` (or `"front"`) opens a phone's camera in a page. Any
+view takes `onDrop`, for files dragged from the computer onto it (it shows
+a ring while they're over it), and `onPaste`, for files pasted while it or
+a field in it has the focus, or anywhere on the page when no other view
+takes them (a copied picture, a screenshot).
+
+```elysium
+component Receipts {
+    state said = "No receipt yet"
+
+    render {
+        <Column spacing={12} onPaste={(got) -> { said = "Pasted " + got[0].name }}>
+            <Button label="Add photos" onClick={
+                files.pick({"accept": ["image/*", ".pdf"], "multiple": true}, (got) -> {
+                    said = got.length + " chosen, " + got[0].size + " bytes first"
+                })
+            } />
+            <Card padding={24} onDrop={(got) -> { said = "Dropped " + got[0].name }}>
+                <Text>"Drop a receipt here"</Text>
+            </Card>
+            <Text>{said}</Text>
+        </Column>
+    }
+}
+```
+
+| Platform | `files.pick` | `onDrop`, `onPaste` |
+| --- | --- | --- |
+| Web pages | The browser's chooser, from a click (the camera on phones with `"camera"`) | Yes |
+| Native, Node and Dart programs, Flutter on a computer | The system's own file dialog: `osascript` on macOS, PowerShell's OpenFileDialog on Windows, `zenity` or `kdialog` on Linux | Not yet in Flutter apps |
+| iOS (SwiftUI, Flutter) | Photos when it takes only pictures (no permission needed; HEIC photos come as JPEG), the Files picker for other types, the camera with `"camera"` | Not yet |
+| Android (Compose, Flutter) | The system's document picker, the camera with `"camera"` (no permission needed) | Not yet |
+
+`ELYSIUM_PICK_FILES` (paths, separated as in `PATH`) answers `files.pick`
+with those files instead of a dialog, for tests and scripts. The bytes go
+straight to `http.fetch` or `multipart.file` to send them, or to
+`fs.writeBytes` to keep them.
+
 ### Popups that report back, and tabs that stay in step
 
 A sign-in provider, a payment page or "connect your calendar" opens in a popup and sends the user back to the app's own address. `nav.popup` waits for that and gives where it came back to, decoded, then closes the popup:

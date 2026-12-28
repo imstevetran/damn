@@ -10,8 +10,9 @@ import AppKit
 /// Sound for Elysium games: `load` keeps a sound's samples under an id,
 /// `play` plays it once. The Dart side makes the samples (tones and WAV
 /// files), so every platform plays the same ones. Also `share` {name,
-/// bytes}: the share sheet with that file (iOS), and `copyPicture` {bytes}:
-/// a PNG on the clipboard.
+/// bytes}: the share sheet with that file (iOS), `copyPicture` {bytes}: a
+/// PNG on the clipboard, and `pickFiles` {accept, multiple, camera}: Photos,
+/// the Files picker or the camera (ElysiumPicker), answered with each file.
 public class ElysiumGamePlugin: NSObject, FlutterPlugin {
   private let engine = AVAudioEngine()
   private var clips: [String: AVAudioPCMBuffer] = [:]
@@ -70,6 +71,14 @@ public class ElysiumGamePlugin: NSObject, FlutterPlugin {
       }
       #endif
       result(nil)
+    case "pickFiles":
+      #if os(iOS)
+      ElysiumPicker.pick(accept: a["accept"] as? [String] ?? [], multiple: a["multiple"] as? Bool ?? false, camera: a["camera"] as? String ?? "") { files in
+        result(files.map { ["name": $0.name, "type": $0.type, "bytes": FlutterStandardTypedData(bytes: $0.bytes)] })
+      }
+      #else
+      result([])
+      #endif
     case "copyPicture":
       guard let data = (a["bytes"] as? FlutterStandardTypedData)?.data else {
         result(false)

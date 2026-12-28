@@ -21,6 +21,18 @@ pub enum ArgType {
     Size,
     /// A record (a Link's `query`: its keys and values, encoded into the address).
     Record,
+    /// Files dropped or pasted on a view: each `{name, type, size, bytes}`.
+    Files,
+}
+
+/// A file the user gave (picked, dropped or pasted): its name, its type
+/// ("image/png"), its size and its bytes.
+pub fn file_type() -> Type {
+    Type::Record(
+        [("name".to_string(), Type::String), ("type".to_string(), Type::String), ("size".to_string(), Type::Int), ("bytes".to_string(), Type::Array(Box::new(Type::Int)))]
+            .into_iter()
+            .collect(),
+    )
 }
 
 impl ArgType {
@@ -34,6 +46,7 @@ impl ArgType {
             ArgType::List => "a list",
             ArgType::Size => "a size",
             ArgType::Record => "a record",
+            ArgType::Files => "files",
         }
     }
     fn state_type(self) -> Type {
@@ -45,6 +58,7 @@ impl ArgType {
             ArgType::List => Type::Array(Box::new(Type::Unknown)),
             ArgType::Size => Type::Record([("width".to_string(), Type::Float), ("height".to_string(), Type::Float)].into_iter().collect()),
             ArgType::Record => Type::Unknown,
+            ArgType::Files => Type::Array(Box::new(file_type())),
         }
     }
 }
@@ -128,7 +142,10 @@ pub const COMMON: &[(&str, ArgType, bool)] = &[
 /// shown (to start a timer, or load what it shows).
 /// `onLayout`: its size after layout, `{width, height}` in points, each
 /// time it changes (the first layout too).
-pub const COMMON_EVENTS: &[(&str, Option<ArgType>)] = &[("onAppear", None), ("onLayout", Some(ArgType::Size))];
+/// `onDrop`: files dragged from the computer and dropped on the view.
+/// `onPaste`: files pasted while the view (or a field in it) has the focus,
+/// or anywhere on the page when no other view takes them: a copied picture.
+pub const COMMON_EVENTS: &[(&str, Option<ArgType>)] = &[("onAppear", None), ("onLayout", Some(ArgType::Size)), ("onDrop", Some(ArgType::Files)), ("onPaste", Some(ArgType::Files))];
 
 /// `align` of a Row, Column or Grid: where children go across it.
 pub const ALIGN: &[&str] = &["start", "center", "end", "stretch"];

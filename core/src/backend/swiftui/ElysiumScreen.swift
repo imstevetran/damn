@@ -81,6 +81,10 @@ private struct Ask: Decodable {
     let kind: String
     let url: String?
     let scheme: String?
+    /// files.pick: what it takes, several or one, and the camera.
+    let accept: [String]?
+    let multiple: Bool?
+    let camera: String?
 }
 
 /// The sign-in sheet's window: the app's key window.
@@ -318,7 +322,34 @@ final class Screen: ObservableObject {
         take(ely_ui_event(0, "$answer", "{\"id\":\(id),\"value\":\(json)}"))
     }
 
+    /// The files the user chose, for files.pick: `{"files": [{name, type, bytes}]}`, bytes in base64.
+    private func answerFiles(_ id: Int, _ files: [(name: String, type: String, bytes: Data)]) {
+        let list = files.map { ["name": $0.name, "type": $0.type, "bytes": $0.bytes.base64EncodedString()] }
+        let json = (try? JSONSerialization.data(withJSONObject: ["files": list])).flatMap { String(data: $0, encoding: .utf8) } ?? "{\"files\":[]}"
+        take(ely_ui_event(0, "$answer", "{\"id\":\(id),\"value\":\(json)}"))
+    }
+
     private func ask(_ a: Ask) {
+        if a.kind == "pick" {
+            #if os(iOS)
+            ElysiumPicker.pick(accept: a.accept ?? [], multiple: a.multiple ?? false, camera: a.camera ?? "") { [weak self] files in
+                self?.answerFiles(a.id, files)
+            }
+            #else
+            // A Mac: the system's open panel.
+            let panel = NSOpenPanel()
+            panel.allowsMultipleSelection = a.multiple ?? false
+            panel.canChooseDirectories = false
+            panel.begin { [weak self] response in
+                let urls = response == .OK ? panel.urls : []
+                self?.answerFiles(a.id, urls.compactMap { u in
+                    guard let d = try? Data(contentsOf: u) else { return nil }
+                    return (u.lastPathComponent, "", d)
+                })
+            }
+            #endif
+            return
+        }
         guard a.kind == "signin", let text = a.url, let url = URL(string: text), let scheme = a.scheme else {
             answer(a.id, ["error": "the host can't do \(a.kind)"])
             return

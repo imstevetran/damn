@@ -85,6 +85,21 @@ void start(dynamic Function() setup, Widget Function()? root) {
   };
   final phone = defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
   if (phone) {
+    // files.pick: the system's picker or the camera, through the host.
+    ely.pickFiles = (accept, multiple, camera, give) {
+      _sound.invokeMethod<List<dynamic>>('pickFiles', {'accept': accept, 'multiple': multiple, 'camera': camera}).then((got) {
+        give([
+          for (final f in got ?? const <dynamic>[])
+            if (f is Map)
+              <String, dynamic>{
+                'name': '${f['name']}',
+                'type': '${f['type']}',
+                'size': (f['bytes'] as List).length,
+                'bytes': <dynamic>[...(f['bytes'] as List<int>)],
+              }
+        ]);
+      }).catchError((Object e) => debugPrint('the files could not be chosen: $e'));
+    };
     ely.shareFile = (name, bytes) {
       _sound.invokeMethod<void>('share', {'name': name, 'bytes': bytes}).catchError((Object e) => debugPrint('the file could not be shared: $e'));
       return null;

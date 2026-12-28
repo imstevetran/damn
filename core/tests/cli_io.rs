@@ -68,3 +68,45 @@ fn a_built_program_reads_its_own_arguments() {
     assert_eq!(piped(cmd, "first\nsecond\nthird\n"), "[\"one\", \"two words\"]\nfirst\nsecond\nthird\nend\n");
     std::fs::remove_dir_all(&work).unwrap();
 }
+
+/// files.pick from a program on a computer: ELYSIUM_PICK_FILES answers it
+/// in place of the system's dialog, the same way on every target, and each
+/// file comes with its name, type, size and bytes.
+fn pick(target: &str) -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("ely-pick-{}-{}", target, std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let a = dir.join("receipt.png");
+    let b = dir.join("note.pdf");
+    std::fs::write(&a, [137u8, 80, 78, 71, 0, 255]).unwrap();
+    std::fs::write(&b, b"%PDF-1").unwrap();
+    let given = std::env::join_paths([&a, &b]).unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_elysium"));
+    cmd.args(["run", "--target", target]).arg(root.join("examples/cli/pick.ely")).env("ELYSIUM_PICK_FILES", given);
+    let out = piped(cmd, "");
+    let _ = std::fs::remove_dir_all(&dir);
+    out
+}
+
+const PICKED: &str = "receipt.png image/png 6 bytes, first 137\nnote.pdf application/pdf 6 bytes, first 37\none at a time: 1\n";
+
+#[test]
+fn picks_files_on_node() {
+    if have("node") {
+        assert_eq!(pick("js"), PICKED);
+    }
+}
+
+#[test]
+fn picks_files_natively() {
+    if have("cargo") {
+        assert_eq!(pick("native"), PICKED);
+    }
+}
+
+#[test]
+fn picks_files_on_dart() {
+    if have("dart") {
+        assert_eq!(pick("dart"), PICKED);
+    }
+}

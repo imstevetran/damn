@@ -10,7 +10,7 @@ use std::process::Command;
 use super::compile::{cargo_build, flutter_name, native_cache, native_root, native_target, screen_code, write_crate, CrateKind};
 use crate::error::{CompileError, Result};
 
-pub const SWIFT_HOST: &str = include_str!("../backend/swiftui/ElysiumScreen.swift");
+pub const SWIFT_HOST: &str = concat!(include_str!("../backend/swiftui/ElysiumScreen.swift"), "\n", include_str!("../backend/ios/ElysiumPicker.swift"));
 
 /// Where a SwiftUI app runs.
 #[derive(Clone, Copy, PartialEq)]
@@ -106,9 +106,25 @@ fn s(v: &str) -> String {
 /// `elysium build --target swiftui` (the iOS Simulator) or `swiftui-macos`:
 /// `<dir>/<Name>.app`. Returns the app and its bundle id.
 /// `time_travel`: a debug build (any build without `--release`), with the bar that steps back.
+/// A note when the app's views take dropped or pasted files: only a web page
+/// gets them so far, so on `target` those handlers never run.
+pub fn note_page_only_events(file: &Path, target: &str) {
+    let dir = file.parent().unwrap_or(Path::new("."));
+    let mut sources = vec![file.to_path_buf()];
+    if let Ok(entries) = fs::read_dir(dir) {
+        sources.extend(entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "elyx") && p != file));
+    }
+    for event in ["onDrop", "onPaste"] {
+        if sources.iter().any(|p| fs::read_to_string(p).is_ok_and(|t| t.contains(&format!("{}={{", event)))) {
+            eprintln!("note: {} takes files only in a web page (--target web) so far; in this {} app it never runs. files.pick works here.", event, target);
+        }
+    }
+}
+
 pub fn build_swiftui(file: &PathBuf, dir: &Path, env: &str, apple: Apple, time_travel: bool) -> Result<(PathBuf, String)> {
     // The core: the app's components and logic, as a static library.
     let code = screen_code(file, env, time_travel)?;
+    note_page_only_events(file, "SwiftUI");
     let (name, id) = identity(file);
     let crate_name = format!("ely_{}_ui", name);
     let krate = native_cache().join("apps").join(&crate_name);
@@ -163,6 +179,8 @@ pub fn build_swiftui(file: &PathBuf, dir: &Path, env: &str, apple: Apple, time_t
             entries.push(("UIDeviceFamily", "<array><integer>1</integer><integer>2</integer></array>".into()));
             entries.push(("LSRequiresIPhoneOS", "<true/>".into()));
             entries.push(("UILaunchScreen", "<dict/>".into()));
+            // files.pick may open the camera: iOS asks first, with this reason.
+            entries.push(("NSCameraUsageDescription", s("To take a photo for the app.")));
         }
         Apple::Macos => {
             entries.push(("LSMinimumSystemVersion", s("14.0")));
@@ -323,6 +341,7 @@ fn compose_project(dir: &Path, id: &str, title: &str, sdk: &Path) -> Result<()> 
 /// app's core, and (`apk`) its debug APK built. Returns the APK (or the
 /// project) and the application id.
 pub fn build_compose(file: &PathBuf, dir: &Path, env: &str, apk: bool, time_travel: bool) -> Result<(PathBuf, String)> {
+    note_page_only_events(file, "Compose");
     let sdk = android_sdk()?;
     let (name, _) = identity(file);
     let org = file
@@ -420,6 +439,7 @@ pub fn run_on_android(apk: &Path, id: &str) -> Result<()> {
 /// pieces are written over. Returns the project.
 pub fn build_xcode(file: &PathBuf, dir: &Path, env: &str) -> Result<PathBuf> {
     let code = screen_code(file, env, super::targets::debug_build())?;
+    note_page_only_events(file, "SwiftUI");
     let (name, id) = identity(file);
     let crate_name = format!("ely_{}_ui", name);
     let krate = native_cache().join("apps").join(&crate_name);
@@ -471,7 +491,7 @@ fn pbxproj(target: &str, title: &str, bundle_id: &str, assets: bool) -> String {
     let q = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
     let target_settings = |config: &str| {
         format!(
-            "\t\t\tbuildSettings = {{\n\t\t\t\tCODE_SIGN_STYLE = Automatic;\n\t\t\t\tCURRENT_PROJECT_VERSION = 1;\n\t\t\t\t\"EXCLUDED_ARCHS[sdk=iphonesimulator*]\" = x86_64;\n\t\t\t\tGENERATE_INFOPLIST_FILE = YES;\n\t\t\t\tINFOPLIST_KEY_CFBundleDisplayName = {title};\n\t\t\t\tINFOPLIST_KEY_UILaunchScreen_Generation = YES;\n\t\t\t\tINFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = \"UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\";\n\t\t\t\tINFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = \"UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\";\n\t\t\t\tIPHONEOS_DEPLOYMENT_TARGET = 17.0;\n\t\t\t\tLD_RUNPATH_SEARCH_PATHS = \"$(inherited) @executable_path/Frameworks\";\n\t\t\t\tMARKETING_VERSION = 1.0;\n\t\t\t\tOTHER_SWIFT_FLAGS = \"$(inherited) -parse-as-library\";\n\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = {id};\n\t\t\t\tPRODUCT_NAME = \"$(TARGET_NAME)\";\n\t\t\t\tSDKROOT = iphoneos;\n\t\t\t\tSWIFT_VERSION = 5.0;\n\t\t\t\tTARGETED_DEVICE_FAMILY = \"1,2\";{opt}\n\t\t\t}};\n\t\t\tname = {config};\n",
+            "\t\t\tbuildSettings = {{\n\t\t\t\tCODE_SIGN_STYLE = Automatic;\n\t\t\t\tCURRENT_PROJECT_VERSION = 1;\n\t\t\t\t\"EXCLUDED_ARCHS[sdk=iphonesimulator*]\" = x86_64;\n\t\t\t\tGENERATE_INFOPLIST_FILE = YES;\n\t\t\t\tINFOPLIST_KEY_CFBundleDisplayName = {title};\n\t\t\t\tINFOPLIST_KEY_NSCameraUsageDescription = \"To take a photo for the app.\";\n\t\t\t\tINFOPLIST_KEY_UILaunchScreen_Generation = YES;\n\t\t\t\tINFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = \"UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\";\n\t\t\t\tINFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = \"UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\";\n\t\t\t\tIPHONEOS_DEPLOYMENT_TARGET = 17.0;\n\t\t\t\tLD_RUNPATH_SEARCH_PATHS = \"$(inherited) @executable_path/Frameworks\";\n\t\t\t\tMARKETING_VERSION = 1.0;\n\t\t\t\tOTHER_SWIFT_FLAGS = \"$(inherited) -parse-as-library\";\n\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = {id};\n\t\t\t\tPRODUCT_NAME = \"$(TARGET_NAME)\";\n\t\t\t\tSDKROOT = iphoneos;\n\t\t\t\tSWIFT_VERSION = 5.0;\n\t\t\t\tTARGETED_DEVICE_FAMILY = \"1,2\";{opt}\n\t\t\t}};\n\t\t\tname = {config};\n",
             title = q(title),
             id = q(bundle_id),
             opt = if config == "Debug" { "\n\t\t\t\tSWIFT_OPTIMIZATION_LEVEL = \"-Onone\";" } else { "\n\t\t\t\tSWIFT_OPTIMIZATION_LEVEL = \"-O\";" },

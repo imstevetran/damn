@@ -1,0 +1,15 @@
+// Choosing files from a program on a computer: files.pick opens the
+// system's own file dialog (osascript, PowerShell or zenity) and gives each
+// file's name, type, size and bytes. `ELYSIUM_PICK_FILES=a.png:b.pdf`
+// answers it without the dialog.
+
+func main() {
+    files.pick({"accept": ["image/*", ".pdf"], "multiple": true}, (got) -> {
+        for f in got {
+            print(f.name + " " + f.type + " " + f.size + " bytes, first " + f.bytes[0])
+        }
+    })
+    files.pick({"accept": ["image/*"]}, (got) -> {
+        print("one at a time: " + got.length)
+    })
+}

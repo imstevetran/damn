@@ -21,6 +21,7 @@ One source runs on every platform, and the standard modules work on each as far 
 | `fs` | — | — | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | — |
 | `storage` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | `share` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
+| `files` | ✅ | — | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | — |
 | `clipboard` | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | 🟡 | — |
 | `env` | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 |
 | `process` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
@@ -131,6 +132,17 @@ The platforms are built with:
 - ✅ iOS app: the share sheet
 - ✅ Android app: the share sheet
 - ✅ Flutter: the share sheet on phones, the Downloads folder on computers
+- — ESP32: not on a board yet
+
+**`files`**: Files the user chooses.
+- ✅ Web page: the browser's chooser, from a click; the camera on phones
+- — WebGPU page: a game takes dropped files with game.drops
+- ✅ Node: the system's file dialog
+- ✅ Desktop: the system's file dialog
+- 🟡 Raspberry Pi: zenity or kdialog, when installed
+- ✅ iOS app: Photos, the Files picker or the camera
+- ✅ Android app: the system's document picker or the camera
+- 🟡 Flutter: the phone's pickers and camera, the system's file dialog on computers; not yet on the web
 - — ESP32: not on a board yet
 
 **`clipboard`**: Copying text and pictures.

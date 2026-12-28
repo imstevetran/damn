@@ -178,6 +178,7 @@ const __ui = (() => {
     // onAppear: once, after the draw that first shows it.
     if (v.on && typeof v.on.onAppear === "function") queueMicrotask(() => rec.v.on.onAppear && rec.v.on.onAppear());
     watchLayout(rec);
+    watchFiles(rec);
     if (v.name === "Checkbox" || v.name === "Switch") {
       const box = document.createElement("input");
       box.type = "checkbox";
@@ -312,6 +313,54 @@ const __ui = (() => {
     rec._layout.observe(el);
   }
 
+  // onDrop: files dragged from the computer onto the view (it shows a ring
+  // while they're over it). onPaste: files pasted (a copied picture) while
+  // the view or something in it has the focus, or anywhere on the page when
+  // no view with the focus takes them: the newest such view on screen.
+  const pasters = new Set();
+  let pasteWatched = false;
+  function watchFiles(rec) {
+    const v = rec.v, el = rec.el || rec.dom;
+    if (!rec._drop && v.on && typeof v.on.onDrop === "function") {
+      rec._drop = true;
+      let depth = 0;
+      const has = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+      el.addEventListener("dragenter", (e) => { if (!has(e) || !rec.v.on.onDrop) return; e.preventDefault(); depth++; el.classList.add("ely-drop-over"); });
+      el.addEventListener("dragover", (e) => { if (!has(e) || !rec.v.on.onDrop) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+      el.addEventListener("dragleave", () => { depth = Math.max(0, depth - 1); if (depth === 0) el.classList.remove("ely-drop-over"); });
+      el.addEventListener("drop", async (e) => {
+        if (!has(e) || !rec.v.on.onDrop) return;
+        e.preventDefault();
+        e.stopPropagation();
+        depth = 0;
+        el.classList.remove("ely-drop-over");
+        const got = await __ely.filesOfList(e.dataTransfer.files);
+        if (got.length && rec.v.on.onDrop) __ely.resumed(rec.v.on.onDrop(got));
+      });
+    }
+    if (!rec._paste && v.on && typeof v.on.onPaste === "function") {
+      rec._paste = true;
+      pasters.add(rec);
+      if (!pasteWatched) {
+        pasteWatched = true;
+        document.addEventListener("paste", async (e) => {
+          const list = e.clipboardData ? Array.from(e.clipboardData.files || []) : [];
+          if (!list.length) return;
+          const live = [...pasters].filter((r) => (r.el || r.dom).isConnected && r.v.on && r.v.on.onPaste);
+          for (const r of [...pasters]) if (!(r.el || r.dom).isConnected) pasters.delete(r);
+          const focused = document.activeElement;
+          const inside = live.filter((r) => focused && (r.el || r.dom).contains(focused));
+          // The innermost view holding the focus, else the newest one.
+          const to = inside.length ? inside[inside.length - 1] : live[live.length - 1];
+          if (!to) return;
+          e.preventDefault();
+          const got = await __ely.filesOfList(list);
+          if (got.length && to.v.on.onPaste) __ely.resumed(to.v.on.onPaste(got));
+        });
+      }
+    }
+  }
+
   function fire(rec, event, value) {
     const on = rec.v.on;
     if (on["$bind"]) on["$bind"](value);
@@ -381,6 +430,7 @@ const __ui = (() => {
   function update(rec, v) {
     rec.v = v;
     watchLayout(rec);
+    watchFiles(rec);
     const d = rec.el || rec.dom, a = v.a;
     const s = d.style;
     s.color = color(a.color) || "";
@@ -1350,6 +1400,7 @@ const __ui = (() => {
     .ely-screen > [hidden] + .ely-screen-body { padding-top: 16px; }
     .ely-stack:has(> .ely-sheet) { align-self: stretch; }
     .ely-sheet { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; background: var(--ely-surface, #fff); color: var(--ely-text, inherit); border-radius: 16px 16px 0 0; box-shadow: 0 -4px 24px rgba(0,0,0,.12); transition: height .25s cubic-bezier(.2,.8,.2,1); overflow: hidden; z-index: 1; }
+    .ely-drop-over { outline: 2px dashed var(--ely-primary, #2563eb); outline-offset: -2px; }
     .ely-sheet-handle { flex: none; height: 24px; display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; }
     .ely-sheet-handle::before { content: ""; width: var(--ely-handle-w, 36px); height: var(--ely-handle-h, 4px); border-radius: 999px; background: var(--ely-handle, currentColor); opacity: var(--ely-handle-opacity, .25); }
     .ely-sheet-body { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 0 16px 16px; }

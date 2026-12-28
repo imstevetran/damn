@@ -89,6 +89,16 @@ const MODULES: &[(&str, &str, &[(&str, Level, &str)])] = {
             ("android", Yes, "the share sheet"),
             ("flutter", Yes, "the share sheet on phones, the Downloads folder on computers"),
         ]),
+        ("files", "Files the user chooses", &[
+            ("web", Yes, "the browser's chooser, from a click; the camera on phones"),
+            ("webgpu", No, "a game takes dropped files with game.drops"),
+            ("node", Yes, "the system's file dialog"),
+            ("desktop", Yes, "the system's file dialog"),
+            ("pi", Partly, "zenity or kdialog, when installed"),
+            ("ios", Yes, "Photos, the Files picker or the camera"),
+            ("android", Yes, "the system's document picker or the camera"),
+            ("flutter", Partly, "the phone's pickers and camera, the system's file dialog on computers; not yet on the web"),
+        ]),
         ("clipboard", "Copying text and pictures", &[
             ("web", Yes, "the browser's clipboard, from a click"),
             ("webgpu", Yes, "the browser's clipboard, from a click"),

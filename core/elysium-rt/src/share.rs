@@ -23,6 +23,11 @@ pub(crate) fn set_host() {
     HOST.with(|h| h.set(true));
 }
 
+/// Whether a native UI host (SwiftUI, Compose) runs this program.
+pub(crate) fn is_host() -> bool {
+    HOST.with(|h| h.get())
+}
+
 /// What the host is asked to do, for the screen's answer (none left after).
 pub(crate) fn take_effects() -> Vec<String> {
     EFFECTS.with(|e| std::mem::take(&mut *e.borrow_mut()))

@@ -16,7 +16,11 @@ import java.io.File
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.app.Activity
 import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.embedding.engine.plugins.activity.ActivityAware
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
+import io.flutter.plugin.common.PluginRegistry
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import kotlin.concurrent.thread
@@ -25,10 +29,70 @@ import kotlin.concurrent.thread
  *  `play` plays it once. The Dart side makes the samples (tones and WAV
  *  files), so every platform plays the same ones. Also `share` {name,
  *  bytes}: the share sheet with that file, and `copyPicture` {bytes}: a PNG
- *  on the clipboard (both through [ElysiumFiles]). */
-class ElysiumGamePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
+ *  on the clipboard (both through [ElysiumFiles]), and `pickFiles` {accept,
+ *  multiple, camera}: the system's document picker or the camera, answered
+ *  with each file's {name, type, bytes} (none when cancelled). */
+class ElysiumGamePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware, PluginRegistry.ActivityResultListener {
     private var channel: MethodChannel? = null
     private var context: Context? = null
+    private var activity: ActivityPluginBinding? = null
+    /** The pick waiting for its answer, and the camera's photo's address. */
+    private var picking: MethodChannel.Result? = null
+    private var photo: Uri? = null
+    private val pickCode = 0x4e1f
+
+    override fun onAttachedToActivity(binding: ActivityPluginBinding) {
+        activity = binding
+        binding.addActivityResultListener(this)
+    }
+
+    override fun onDetachedFromActivityForConfigChanges() = onDetachedFromActivity()
+
+    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) = onAttachedToActivity(binding)
+
+    override fun onDetachedFromActivity() {
+        activity?.removeActivityResultListener(this)
+        activity = null
+    }
+
+    /** What the picker or the camera gave: the files, read whole. */
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode != pickCode) return false
+        val result = picking ?: return true
+        picking = null
+        val ctx = context
+        if (resultCode != Activity.RESULT_OK || ctx == null) {
+            result.success(emptyList<Any>())
+            return true
+        }
+        val uris = ArrayList<Uri>()
+        val taken = photo
+        photo = null
+        if (taken != null) {
+            uris.add(taken)
+        } else {
+            val clips = data?.clipData
+            if (clips != null) for (i in 0 until clips.itemCount) uris.add(clips.getItemAt(i).uri)
+            else data?.data?.let { uris.add(it) }
+        }
+        thread {
+            val files = uris.mapNotNull { uri ->
+                try {
+                    val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@mapNotNull null
+                    var name = uri.lastPathSegment ?: "file"
+                    ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0)?.let { name = it }
+                    }
+                    val type = ctx.contentResolver.getType(uri) ?: ElysiumFiles.typeOf(name)
+                    mapOf("name" to name, "type" to type, "bytes" to bytes)
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { result.success(files) }
+        }
+        return true
+    }
     private val clips = HashMap<String, Pair<FloatArray, Int>>()
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -71,6 +135,37 @@ class ElysiumGamePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     ctx.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
                 }
                 result.success(null)
+            }
+            "pickFiles" -> {
+                val act = activity?.activity ?: return result.success(emptyList<Any>())
+                picking?.success(emptyList<Any>())
+                picking = result
+                val camera = call.argument<String>("camera") ?: ""
+                if (camera.isNotEmpty()) {
+                    // The camera writes the photo where the app's own files are.
+                    val uri = ElysiumFiles.place(act, "photo-" + System.currentTimeMillis() + ".jpg")
+                    photo = uri
+                    val shoot = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                        putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+                        clipData = ClipData.newRawUri("photo", uri)
+                        addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        if (camera == "front") putExtra("android.intent.extras.CAMERA_FACING", 1)
+                    }
+                    act.startActivityForResult(shoot, pickCode)
+                } else {
+                    val accept = call.argument<List<String>>("accept") ?: emptyList()
+                    val types = accept.mapNotNull { a ->
+                        val t = a.trim().lowercase()
+                        if (t.startsWith(".")) MimeTypeMap.getSingleton().getMimeTypeFromExtension(t.substring(1)) else t
+                    }
+                    val open = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = if (types.size == 1) types[0] else "*/*"
+                        if (types.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, call.argument<Boolean>("multiple") == true)
+                    }
+                    act.startActivityForResult(open, pickCode)
+                }
             }
             "copyPicture" -> {
                 val ctx = context
@@ -127,6 +222,13 @@ class ElysiumFiles : ContentProvider() {
             return Uri.Builder().scheme("content").authority(authority(ctx)).appendPath(plain).build()
         }
 
+        /** An address the camera writes a photo to (read back after). */
+        fun place(ctx: Context, name: String): Uri {
+            val plain = File(name).name.ifEmpty { "photo.jpg" }
+            File(folder(ctx), plain).createNewFile()
+            return Uri.Builder().scheme("content").authority(authority(ctx)).appendPath(plain).build()
+        }
+
         fun typeOf(name: String): String =
             MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
     }
@@ -142,8 +244,9 @@ class ElysiumFiles : ContentProvider() {
 
     override fun getType(uri: Uri): String = typeOf(uri.lastPathSegment ?: "")
 
+    // Read, or written once by the camera (a photo's place it made).
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? =
-        fileOf(uri)?.let { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
+        fileOf(uri)?.let { ParcelFileDescriptor.open(it, if (mode.contains('w')) ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_TRUNCATE else ParcelFileDescriptor.MODE_READ_ONLY) }
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? {
         val f = fileOf(uri) ?: return null

@@ -199,6 +199,13 @@ class ElysiumFiles : android.content.ContentProvider() {
             return android.net.Uri.Builder().scheme("content").authority(ctx.packageName + ".elysium.files").appendPath(plain).build()
         }
 
+        /** An address the camera writes a photo to (read back after). */
+        fun place(ctx: Context, name: String): android.net.Uri {
+            val plain = java.io.File(name).name.ifEmpty { "photo.jpg" }
+            java.io.File(folder(ctx), plain).createNewFile()
+            return android.net.Uri.Builder().scheme("content").authority(ctx.packageName + ".elysium.files").appendPath(plain).build()
+        }
+
         fun typeOf(name: String): String =
             android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
     }
@@ -213,8 +220,9 @@ class ElysiumFiles : android.content.ContentProvider() {
 
     override fun getType(uri: android.net.Uri): String = typeOf(uri.lastPathSegment ?: "")
 
+    // Read, or written once by the camera (a photo's place it made).
     override fun openFile(uri: android.net.Uri, mode: String): android.os.ParcelFileDescriptor? =
-        fileOf(uri)?.let { android.os.ParcelFileDescriptor.open(it, android.os.ParcelFileDescriptor.MODE_READ_ONLY) }
+        fileOf(uri)?.let { android.os.ParcelFileDescriptor.open(it, if (mode.contains('w')) android.os.ParcelFileDescriptor.MODE_WRITE_ONLY or android.os.ParcelFileDescriptor.MODE_TRUNCATE else android.os.ParcelFileDescriptor.MODE_READ_ONLY) }
 
     override fun query(uri: android.net.Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): android.database.Cursor? {
         val f = fileOf(uri) ?: return null
@@ -330,9 +338,22 @@ class Screen {
     var signingIn: Int? = null
     var signinLeft = false
 
+    /** The files the user chose, for files.pick: `{"files": [{name, type, bytes}]}`, bytes in base64. */
+    fun answerFiles(id: Int, files: org.json.JSONArray) = answer(id, JSONObject().put("files", files))
+
     private fun ask(a: JSONObject) {
         val id = a.getInt("id")
         val ctx = appContext
+        if (a.optString("kind") == "pick") {
+            val act = appActivity
+            if (act == null) {
+                answerFiles(id, org.json.JSONArray())
+                return
+            }
+            val accept = a.optJSONArray("accept")?.let { l -> (0 until l.length()).map { l.getString(it) } } ?: emptyList()
+            act.pick(id, accept, a.optBoolean("multiple", false), a.optString("camera", ""))
+            return
+        }
         if (a.optString("kind") != "signin" || ctx == null) {
             answer(id, JSONObject().put("error", "the host can't do " + a.optString("kind")))
             return
@@ -1258,9 +1279,86 @@ fun TimeBar(at: Int, of: Int, label: String, screen: Screen) {
     }
 }
 
+/** The activity showing, to open the system's pickers over. */
+var appActivity: MainActivity? = null
+
 class MainActivity : ComponentActivity() {
+    /** The files.pick waiting for the picker or the camera, and the photo's address. */
+    private var picking: Int? = null
+    private var photo: android.net.Uri? = null
+    private val pickCode = 0x4e1f
+
+    /** files.pick: the system's document picker (the types it takes, one or
+     *  several), or the camera writing a photo where the app keeps files. */
+    fun pick(id: Int, accept: List<String>, multiple: Boolean, camera: String) {
+        picking?.let { currentScreen?.answerFiles(it, org.json.JSONArray()) }
+        picking = id
+        if (camera.isNotEmpty()) {
+            val uri = ElysiumFiles.place(this, "photo-" + System.currentTimeMillis() + ".jpg")
+            photo = uri
+            val shoot = android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+                clipData = android.content.ClipData.newRawUri("photo", uri)
+                addFlags(android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (camera == "front") putExtra("android.intent.extras.CAMERA_FACING", 1)
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(shoot, pickCode)
+            return
+        }
+        val types = accept.mapNotNull { a ->
+            val t = a.trim().lowercase()
+            if (t.startsWith(".")) android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(t.substring(1)) else t
+        }
+        val open = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            type = if (types.size == 1) types[0] else "*/*"
+            if (types.size > 1) putExtra(android.content.Intent.EXTRA_MIME_TYPES, types.toTypedArray())
+            putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, multiple)
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(open, pickCode)
+    }
+
+    @Deprecated("files.pick's answer")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != pickCode) return
+        val id = picking ?: return
+        picking = null
+        val taken = photo
+        photo = null
+        val uris = ArrayList<android.net.Uri>()
+        if (resultCode == RESULT_OK) {
+            if (taken != null) uris.add(taken)
+            else {
+                val clips = data?.clipData
+                if (clips != null) for (i in 0 until clips.itemCount) uris.add(clips.getItemAt(i).uri)
+                else data?.data?.let { uris.add(it) }
+            }
+        }
+        kotlin.concurrent.thread {
+            val files = org.json.JSONArray()
+            for (uri in uris) {
+                try {
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: continue
+                    var name = uri.lastPathSegment ?: "file"
+                    contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0)?.let { name = it }
+                    }
+                    val type = contentResolver.getType(uri) ?: ElysiumFiles.typeOf(name)
+                    files.put(JSONObject().put("name", name).put("type", type).put("bytes", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)))
+                } catch (e: Exception) {
+                }
+            }
+            runOnUiThread { currentScreen?.answerFiles(id, files) }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appActivity = this
         // storage keeps its file in the app's own folder.
         android.system.Os.setenv("ELYSIUM_DATA_DIR", filesDir.path, true)
         // Font files in the app's assets folder.
