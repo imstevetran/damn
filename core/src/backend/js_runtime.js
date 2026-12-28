@@ -3846,7 +3846,7 @@ const __ely = (() => {
       // Other lights and lamps shade the ground through any face, so with
       // them every triangle blocks them.
       // Each shape's, with a ball around them (game3d.rs's Blocker).
-      if ((scene.lights.length || scene.lamps.length) && tris.length) {
+      if ((scene.lights.some((l) => !l[4]) || scene.lamps.some((l) => !l[4])) && tris.length) {
         const pts = tris.flatMap((t) => t.p), lo = [0, 1, 2].map((k) => Math.min(...pts.map((p) => p[k]))), hi = [0, 1, 2].map((k) => Math.max(...pts.map((p) => p[k])));
         const centre = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2);
         const radius = Math.sqrt(Math.max(...pts.map((p) => dot3(sub3(p, centre), sub3(p, centre))))) + 1e-3;
@@ -3934,6 +3934,22 @@ const __ely = (() => {
       const i = Math.min(g - 1, Math.floor(u)), j = Math.min(g - 1, Math.floor(w)), fu = u - i, fv = w - j, c = (a, b) => s[a * (g + 1) + b];
       return c(i, j) * (1 - fu) * (1 - fv) + c(i + 1, j) * fu * (1 - fv) + c(i + 1, j + 1) * fu * fv + c(i, j + 1) * (1 - fu) * fv;
     }
+    // The soft shadows last worked out, and what they were worked out from.
+    const visKept = { key: 0, vis: [] };
+    // A number for the blockers, the lights and the planes: the same while none of them changes.
+    function shadowKey(blockers, planes) {
+      let h = 2166136261;
+      const mix = (x) => { h = Math.imul(h ^ (Math.round(x * 8192) | 0), 16777619); };
+      mix(blockers.length);
+      for (const b of blockers) {
+        mix(b.tris.length);
+        for (const t of b.tris) for (const p of t) { mix(p[0]); mix(p[1]); mix(p[2]); }
+      }
+      for (const [l, , , , quiet] of scene.lights) { mix(l[0]); mix(l[1]); mix(l[2]); mix(quiet ? 1 : 2); }
+      for (const [p, reach, , , quiet] of scene.lamps) { mix(p[0]); mix(p[1]); mix(p[2]); mix(reach); mix(quiet ? 1 : 2); }
+      for (const pl of planes) { mix(pl.at[0]); mix(pl.at[1]); mix(pl.at[2]); mix(pl.half[0]); mix(pl.half[1]); mix(pl.g); }
+      return (h >>> 0) || 1;
+    }
     function shadows3() {
       const { planes, casters, blockers, light } = scene;
       scene.planes = [];
@@ -3958,20 +3974,31 @@ const __ely = (() => {
         return key;
       };
       // Other lights and lamps: soft shadows (as game3d.rs's finish_frame).
-      const vis = planes.map((pl) => {
+      // Kept from frame to frame while what they depend on is the same (a
+      // still scene, the camera moving round it): the blockers, the lights
+      // and the planes.
+      const visKey = blockers.length ? shadowKey(blockers, planes) : 0;
+      const vis = visKey && visKey === visKept.key && visKept.vis.length === planes.length ? visKept.vis : planes.map((pl) => {
         if (!blockers.length) return null;
         const g = shadowGrid(pl.g), w = pl.half[0] * 2, d = pl.half[1] * 2, left = pl.at[0] - pl.half[0], near = pl.at[2] + pl.half[1], h = pl.at[1] + LIFT / 2;
         // A light's direction goes on and on; the way to a lamp stops at it.
-        const ways = [...scene.lights.map(([l]) => () => [l, Infinity]), ...scene.lamps.map(([p]) => (at) => [sub3(p, at), 1])];
+        // A light that casts no shadows reaches everywhere.
+        const ways = [...scene.lights.map(([l, , , , quiet]) => (quiet ? null : () => [l, Infinity])), ...scene.lamps.map(([p, , , , quiet]) => (quiet ? null : (at) => [sub3(p, at), 1]))];
         const seen = new Float32Array(ways.length * (g + 1) * (g + 1));
         let n = 0;
         for (const way of ways) for (let i = 0; i <= g; i++) for (let j = 0; j <= g; j++) {
+          if (!way) {
+            seen[n++] = 1;
+            continue;
+          }
           const at = [left + (w * i) / g, h, near - (d * j) / g];
           const [to, upto] = way(at);
           seen[n++] = blocked(at, to, upto, blockers) ? 0 : 1;
         }
         return { left, near, w, d, g, seen };
       });
+      visKept.key = visKey;
+      visKept.vis = vis;
       // The parts of each plane that a higher plane covers (a floor on the
       // ground): its shadows aren't drawn there, or they'd paint over it.
       const rectOf = (pl) => [pl.at[0] - pl.half[0], pl.at[0] + pl.half[0], pl.at[2] - pl.half[1], pl.at[2] + pl.half[1]];
@@ -4719,24 +4746,35 @@ const __ely = (() => {
       return poseGltf(loaded.model, [k, p[1]]);
     }
     const num = (x, d) => (x == null ? d : Number(x));
+    // A light's options ({"shadows": false}: it casts none), given after
+    // its colour or in its place.
+    const lightColor = (c) => (c != null && typeof c === "object" && !Array.isArray(c) ? (c instanceof Map ? c.get("color") : c.color) : c);
+    const quietLight = (...given) => given.some((o) => o != null && typeof o === "object" && !Array.isArray(o) && (o instanceof Map ? o.get("shadows") : o.shadows) === false);
+    // At most eight; those that cast shadows first (the GPU's shadow maps go
+    // to the first ones, and the order is the same everywhere).
+    const addCasting = (list, light) => {
+      if (list.length >= 8) return;
+      const at = light[4] ? list.length : list.findIndex((l) => l[4]);
+      list.splice(at < 0 ? list.length : at, 0, light);
+    };
     const three = {
       viewport: (x, y, w, h) => { viewport3 = Number(w) > 0 && Number(h) > 0 ? [Number(x) || 0, Number(y) || 0, Number(w), Number(h)] : null; return null; },
       camera: (x, y, z, lx, ly, lz, fov) => { scene.eye = [x, y, z]; scene.look = [lx, ly, lz]; scene.fov = Math.min(170, Math.max(1, num(fov, 60))); return null; },
       light: (x, y, z, ambient, color) => { scene.light = norm3([x, y, z]); scene.ambient = Math.min(1, Math.max(0, num(ambient, 0.35))); scene.tint = tint(color); scene.lights = []; scene.lamps = []; return null; },
       // A spot: a lamp that shines towards a point, in a cone `angle` degrees across.
-      spot: (x, y, z, ax, ay, az, angle, reach, color) => {
+      spot: (x, y, z, ax, ay, az, angle, reach, color, opts) => {
         const at = [num(x, 0), num(y, 3), num(z, 0)], d = sub3([num(ax, 0), num(ay, 0), num(az, 0)], at);
         const aim = Math.hypot(...d) < 1e-4 ? [0, -1, 0] : norm3(d);
         const half = (Math.min(179, Math.max(1, num(angle, 45))) * Math.PI) / 360;
-        if (scene.lamps.length < 8) scene.lamps.push([at, Math.max(0.01, num(reach, 8)), tint(color), [...aim, Math.cos(half)]]);
+        addCasting(scene.lamps, [at, Math.max(0.01, num(reach, 8)), tint(lightColor(color)), [...aim, Math.cos(half)], quietLight(color, opts)]);
         return null;
       },
-      lamp: (x, y, z, reach, color) => {
-        if (scene.lamps.length < 8) scene.lamps.push([[num(x, 0), num(y, 1), num(z, 0)], Math.max(0.01, num(reach, 5)), tint(color), null]);
+      lamp: (x, y, z, reach, color, opts) => {
+        addCasting(scene.lamps, [[num(x, 0), num(y, 1), num(z, 0)], Math.max(0.01, num(reach, 5)), tint(lightColor(color)), null, quietLight(color, opts)]);
         return null;
       },
-      addLight: (x, y, z, strength, color) => {
-        if (scene.lights.length < 8) scene.lights.push([norm3([num(x, 0), num(y, 1), num(z, 0)]), Math.min(1, Math.max(0, num(strength, 0.5))), tint(color)]);
+      addLight: (x, y, z, strength, color, opts) => {
+        addCasting(scene.lights, [norm3([num(x, 0), num(y, 1), num(z, 0)]), Math.min(1, Math.max(0, num(strength, 0.5))), tint(lightColor(color)), null, quietLight(color, opts)]);
         return null;
       },
       pose: (name, which, secs) => { if (which == null) poses.delete(String(name)); else poses.set(String(name), [show(which), num(secs, 0)]); return null; },

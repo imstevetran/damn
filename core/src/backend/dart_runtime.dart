@@ -2393,6 +2393,13 @@ class Scene3D {
   // Lamps (game.lamp): a point, how far it reaches, a colour; soft shadows.
   // A spot's aim and the cosine of half its cone (a lamp has none).
   List<(P3, double, P3, List<double>?)> lamps = [];
+  // Which lights and lamps cast no shadows ({"shadows": false}); those that
+  // do come first, as everywhere.
+  List<bool> lightsQuiet = [], lampsQuiet = [];
+  // The soft shadows last worked out (each plane's corners), and a number
+  // for what they were worked out from: kept while it's the same.
+  int _visKey = 0;
+  List<List<double>> _visSeen = [];
   // Materials by name, and the sky (the clear colour) smooth surfaces reflect.
   final Map<String, Mat3> materials = {};
   P3 sky = [0.6, 0.75, 0.9];
@@ -2630,7 +2637,7 @@ class Scene3D {
     if (!shadows) return;
     // Other lights and lamps shade the ground through any face, so with
     // them every triangle blocks them.
-    if ((lights.isNotEmpty || lamps.isNotEmpty) && tris.isNotEmpty) _blockers.add(_Blocker([for (final f in tris) f.p]));
+    if ((lightsQuiet.contains(false) || lampsQuiet.contains(false)) && tris.isNotEmpty) _blockers.add(_Blocker([for (final f in tris) f.p]));
     for (final face in tris) {
       final t = face.p;
       if (mid != null) {
@@ -2773,6 +2780,47 @@ class Scene3D {
     }
   }
 
+  /// A number for the blockers, the lights and the planes: the same while none of them changes.
+  int _shadowKey(List<_Blocker> bs, List<_Plane3> ps) {
+    var h = 0x811c9dc5;
+    void mix(num x) => h = ((h ^ ((x * 8192).round() & 0xffffffff)) * 16777619) & 0xffffffff;
+    mix(bs.length);
+    for (final b in bs) {
+      mix(b.tris.length);
+      for (final t in b.tris) {
+        for (final p in t) {
+          mix(p[0]);
+          mix(p[1]);
+          mix(p[2]);
+        }
+      }
+    }
+    for (var k = 0; k < lights.length; k++) {
+      final l = lights[k].$1;
+      mix(l[0]);
+      mix(l[1]);
+      mix(l[2]);
+      mix(lightsQuiet[k] ? 1 : 2);
+    }
+    for (var k = 0; k < lamps.length; k++) {
+      final (p, reach, _, _) = lamps[k];
+      mix(p[0]);
+      mix(p[1]);
+      mix(p[2]);
+      mix(reach);
+      mix(lampsQuiet[k] ? 1 : 2);
+    }
+    for (final pl in ps) {
+      mix(pl.at[0]);
+      mix(pl.at[1]);
+      mix(pl.at[2]);
+      mix(pl.half[0]);
+      mix(pl.half[1]);
+      mix(pl.g);
+    }
+    return h == 0 ? 1 : h;
+  }
+
   void _shadows() {
     final ps = _planes, cs = _casters, bs = _blockers;
     _planes = [];
@@ -2803,7 +2851,11 @@ class Scene3D {
       return key;
     }
 
-    // Other lights and lamps: soft shadows (as game3d.rs's finish_frame).
+    // Other lights and lamps: soft shadows (as game3d.rs's finish_frame),
+    // kept while the blockers, the lights and the planes are the same.
+    final key = bs.isEmpty ? 0 : _shadowKey(bs, ps);
+    final kept = key != 0 && key == _visKey && _visSeen.length == ps.length;
+    final seens = <List<double>>[];
     final vis = <Vis3?>[];
     for (final pl in ps) {
       if (bs.isEmpty) {
@@ -2812,17 +2864,28 @@ class Scene3D {
       }
       final g = _shadowGrid(pl.g), w = pl.half[0] * 2, d = pl.half[1] * 2, left = pl.at[0] - pl.half[0], near = pl.at[2] + pl.half[1], h = pl.at[1] + 0.005;
       // A light's direction goes on and on; the way to a lamp stops at it.
-      final ways = <(P3, double) Function(P3)>[for (final l in lights) (_) => (l.$1, double.infinity), for (final l in lamps) (at) => (_sub(l.$1, at), 1.0)];
-      final seen = <double>[];
-      for (final way in ways) {
-        for (var i = 0; i <= g; i++) {
-          for (var j = 0; j <= g; j++) {
-            final P3 at = [left + w * i / g, h, near - d * j / g];
-            final (to, upto) = way(at);
-            seen.add(_blocked(at, to, upto, bs) ? 0 : 1);
+      // A light that casts no shadows reaches everywhere.
+      final ways = <(P3, double) Function(P3)?>[
+        for (var k = 0; k < lights.length; k++) lightsQuiet[k] ? null : (_) => (lights[k].$1, double.infinity),
+        for (var k = 0; k < lamps.length; k++) lampsQuiet[k] ? null : (at) => (_sub(lamps[k].$1, at), 1.0),
+      ];
+      final seen = kept ? _visSeen[seens.length] : <double>[];
+      if (!kept) {
+        for (final way in ways) {
+          for (var i = 0; i <= g; i++) {
+            for (var j = 0; j <= g; j++) {
+              if (way == null) {
+                seen.add(1);
+                continue;
+              }
+              final P3 at = [left + w * i / g, h, near - d * j / g];
+              final (to, upto) = way(at);
+              seen.add(_blocked(at, to, upto, bs) ? 0 : 1);
+            }
           }
         }
       }
+      seens.add(seen);
       final v = Vis3(left, near, w, d, g, seen);
       vis.add(v);
       // Drawn in the plane's own pieces (a lamp's are finer than the grid
@@ -2852,6 +2915,10 @@ class Scene3D {
           _surface = (1, 0);
         }
       }
+    }
+    if (key != 0) {
+      _visKey = key;
+      _visSeen = seens;
     }
     if (light[1] < 0.05) return;
     for (var pk = 0; pk < ps.length; pk++) {
@@ -3172,7 +3239,20 @@ class Scene3D {
     // A picture's name in place of a colour covers the shape with it, a
     // textured face cut into a 4 by 4 grid (as natively).
     // A light's colour: white unless one is given.
-    P3 lightColor(int i) => i < a.length && a[i] is String ? rgba(a[i]).sublist(0, 3) : [1.0, 1.0, 1.0];
+    P3 lightColor(int i) => i < a.length && a[i] is String
+        ? rgba(a[i]).sublist(0, 3)
+        : i < a.length && a[i] is Map && a[i]['color'] is String
+            ? rgba(a[i]['color']).sublist(0, 3)
+            : [1.0, 1.0, 1.0];
+    // A light's options, after its colour or in its place: {"shadows": false} casts none.
+    bool quiet(int i) => [for (var k = i; k < a.length && k <= i + 1; k++) a[k]].any((o) => o is Map && o['shadows'] == false);
+    void addLamp((P3, double, P3, List<double>?) lamp, bool q) {
+      if (lamps.length >= 8) return;
+      final at = q ? lamps.length : lampsQuiet.indexOf(true);
+      final k = at < 0 ? lamps.length : at;
+      lamps.insert(k, lamp);
+      lampsQuiet.insert(k, q);
+    }
     // A material's name paints with its colour or picture, repeat and surface.
     Mat3? mat(int i) => i < a.length && a[i] is String ? materials[a[i]] : null;
     List<double> col(int i) => mat(i)?.rgba ?? (i < a.length && a[i] != null && !isPicture(a[i]) ? rgba(a[i]) : (i < a.length && isPicture(a[i]) ? const [1.0, 1.0, 1.0, 1.0] : const [0.8, 0.8, 0.8, 1.0]));
@@ -3221,16 +3301,24 @@ class Scene3D {
         tint = lightColor(4);
         lights = [];
         lamps = [];
+        lightsQuiet = [];
+        lampsQuiet = [];
       case 'lamp':
-        if (lamps.length < 8) lamps.add(([n(0, 0), n(1, 1), n(2, 0)], math_.max(0.01, n(3, 5)).toDouble(), lightColor(4), null));
+        addLamp(([n(0, 0), n(1, 1), n(2, 0)], math_.max(0.01, n(3, 5)).toDouble(), lightColor(4), null), quiet(4));
       case 'spot':
         final at = [n(0, 0).toDouble(), n(1, 3).toDouble(), n(2, 0).toDouble()];
         final d = _sub([n(3, 0).toDouble(), n(4, 0).toDouble(), n(5, 0).toDouble()], at);
         final aim = _dot(d, d) < 1e-8 ? [0.0, -1.0, 0.0] : _norm(d);
         final half = n(6, 45).clamp(1, 179).toDouble() * math_.pi / 360;
-        if (lamps.length < 8) lamps.add((at, math_.max(0.01, n(7, 8)).toDouble(), lightColor(8), [...aim, math_.cos(half)]));
+        addLamp((at, math_.max(0.01, n(7, 8)).toDouble(), lightColor(8), [...aim, math_.cos(half)]), quiet(8));
       case 'addLight':
-        if (lights.length < 8) lights.add((_norm([n(0, 0), n(1, 1), n(2, 0)]), n(3, 0.5).clamp(0, 1).toDouble(), lightColor(4)));
+        if (lights.length < 8) {
+          final q = quiet(4);
+          final at = q ? lights.length : lightsQuiet.indexOf(true);
+          final k = at < 0 ? lights.length : at;
+          lights.insert(k, (_norm([n(0, 0), n(1, 1), n(2, 0)]), n(3, 0.5).clamp(0, 1).toDouble(), lightColor(4)));
+          lightsQuiet.insert(k, q);
+        }
       // Bloom, tonemapping and exposure are the GPU's (native, WebGPU): Flutter leaves them out.
       case 'fog':
         final s = math_.max(0.0, a.length > 1 && a[1] is num ? (a[1] as num).toDouble() : 0.0), e = a.length > 2 && a[2] is num ? (a[2] as num).toDouble() : 0.0;

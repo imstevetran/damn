@@ -381,9 +381,9 @@ const TABLE: &[(&str, &str, &str)] = &[
     // 3D: a camera and a light, then shapes; 2D drawing goes on top
     ("game", "camera", "(Num, Num, Num, Num, Num, Num, Num=) -> Nil"),
     ("game", "light", "(Num, Num, Num, Num=, String=) -> Nil"),
-    ("game", "addLight", "(Num, Num, Num, Num=, String=) -> Nil"),
-    ("game", "lamp", "(Num, Num, Num, Num=, String=) -> Nil"),
-    ("game", "spot", "(Num, Num, Num, Num, Num, Num, Num=, Num=, String=) -> Nil"),
+    ("game", "addLight", "(Num, Num, Num, Num=, Any=, Any=) -> Nil"),
+    ("game", "lamp", "(Num, Num, Num, Num=, Any=, Any=) -> Nil"),
+    ("game", "spot", "(Num, Num, Num, Num, Num, Num, Num=, Num=, Any=) -> Nil"),
     ("game", "shadows", "(Bool) -> Nil"),
     ("game", "shadowArea", "(Float, Float, Float, Float) -> Nil"),
     ("game", "bloom", "(Float) -> Nil"),
