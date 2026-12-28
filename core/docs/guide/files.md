@@ -1,6 +1,6 @@
 ---
 title: Files
-description: files.pick, the camera, drop and paste, fs bytes, share.file and the clipboard
+description: files.pick, the camera, drop and paste, fs bytes, share.file, share.text, share.link and the clipboard
 modules: files, fs, share, clipboard, string.toBytes, string.fromBytes
 ---
 
@@ -14,6 +14,7 @@ modules: files, fs, share, clipboard, string.toBytes, string.fromBytes
   - a download on a page;
   - the share sheet on a phone;
   - the Downloads folder on a computer, where it returns the path.
+- `share.text(text)` and `share.link(url, title)` hand text or a link to another app: the share sheet on a phone and in a browser that has one (`navigator.share`, from a click), else the clipboard (a link: its address). Both give whether it went.
 - `clipboard.copy(text)` and `clipboard.copyPicture(png)` copy. A browser copies only from a click.
 
 ```elysium

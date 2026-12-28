@@ -1844,6 +1844,8 @@ final Map<String, Map<String, Fn>> modules = {
       if (n.isEmpty) n = 'file';
       return shareFile(n, _bytesOf(a[1]));
     },
+    'text': (a) => shareText(show(a[0]), false, null),
+    'link': (a) => shareText(show(a[0]), true, a.length > 1 && a[1] != null ? show(a[1]) : null),
   },
   'files': {
     'pick': (a) {
@@ -5996,6 +5998,10 @@ T _mqttWith<T>(String broker, T Function(io.RawSynchronousSocket) f) {
     }
   }
 }
+
+/// share.text and share.link: a phone's share sheet (a Flutter app on a
+/// phone sets this), else the clipboard (a link: its address).
+bool Function(String text, bool link, String? title) shareText = (text, link, title) => copyText(text);
 
 /// screen.capture in a Flutter app: takes the app's picture, then calls the
 /// function with its PNG bytes (or nil).

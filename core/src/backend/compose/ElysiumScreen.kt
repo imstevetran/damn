@@ -173,6 +173,15 @@ fun perform(e: JSONObject) {
         val uri = ElysiumFiles.keep(ctx, "picture.png", android.util.Base64.decode(e.getString("copyPicture"), android.util.Base64.DEFAULT))
         board.setPrimaryClip(android.content.ClipData.newUri(ctx.contentResolver, "picture", uri))
     }
+    if (e.has("shareText")) {
+        val title = if (e.isNull("title")) null else e.optString("title")
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_TEXT, e.getString("shareText"))
+            if (title != null) putExtra(android.content.Intent.EXTRA_SUBJECT, title)
+        }
+        ctx.startActivity(android.content.Intent.createChooser(send, title).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
     if (e.has("share")) {
         val name = e.getString("share")
         val uri = ElysiumFiles.keep(ctx, name, android.util.Base64.decode(e.optString("bytes"), android.util.Base64.DEFAULT))

@@ -79,15 +79,15 @@ const MODULES: &[(&str, &str, &[(&str, Level, &str)])] = {
             ("android", Yes, "a file in the app's files folder"),
             ("flutter", Yes, "shared_preferences"),
         ]),
-        ("share", "Giving the user a file", &[
-            ("web", Yes, "a download"),
-            ("webgpu", Yes, "a download"),
-            ("node", Yes, "the Downloads folder"),
-            ("desktop", Yes, "the Downloads folder"),
-            ("pi", Yes, "the Downloads folder"),
+        ("share", "Giving the user a file, a text or a link", &[
+            ("web", Yes, "a download; text and links to navigator.share, else the clipboard"),
+            ("webgpu", Yes, "a download; text and links to navigator.share, else the clipboard"),
+            ("node", Yes, "the Downloads folder; text and links to the clipboard"),
+            ("desktop", Yes, "the Downloads folder; text and links to the clipboard"),
+            ("pi", Yes, "the Downloads folder; text and links to the clipboard"),
             ("ios", Yes, "the share sheet"),
             ("android", Yes, "the share sheet"),
-            ("flutter", Yes, "the share sheet on phones, the Downloads folder on computers"),
+            ("flutter", Yes, "the share sheet on phones; the Downloads folder and the clipboard on computers"),
         ]),
         ("files", "Files the user chooses", &[
             ("web", Yes, "the browser's chooser, from a click; the camera on phones"),

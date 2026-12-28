@@ -71,6 +71,24 @@ public class ElysiumGamePlugin: NSObject, FlutterPlugin {
       }
       #endif
       result(nil)
+    case "shareText":
+      #if os(iOS)
+      if let text = a["text"] as? String {
+        // A link is shared as an address (apps show its page), else as text.
+        let item: Any = (a["link"] as? Bool ?? false) ? (URL(string: text) as Any? ?? text) : text
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        if var top = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController ?? scene?.windows.first?.rootViewController {
+          while let shown = top.presentedViewController { top = shown }
+          let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
+          if let title = a["title"] as? String { sheet.setValue(title, forKey: "subject") }
+          sheet.popoverPresentationController?.sourceView = top.view
+          sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+          sheet.popoverPresentationController?.permittedArrowDirections = []
+          top.present(sheet, animated: true)
+        }
+      }
+      #endif
+      result(nil)
     case "pickFiles":
       #if os(iOS)
       ElysiumPicker.pick(accept: a["accept"] as? [String] ?? [], multiple: a["multiple"] as? Bool ?? false, camera: a["camera"] as? String ?? "") { files in

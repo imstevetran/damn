@@ -135,6 +135,10 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("datetime", "weekday", "(Int) -> Int"),
     ("datetime", "nextRun", "(String, Int) -> Int?"),
     ("share", "file", "(String, [Int]) -> String?"),
+    // Text or a link to another app: the share sheet (a phone, a browser
+    // with Web Share), else the clipboard; whether it went.
+    ("share", "text", "(String) -> Bool"),
+    ("share", "link", "(String, String=) -> Bool"),
     ("clipboard", "copy", "(String) -> Bool"),
     ("clipboard", "copyPicture", "([Int]) -> Bool"),
     ("files", "pick", "(Any, Any) -> Nil"),

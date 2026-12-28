@@ -419,6 +419,9 @@ fn sharing_and_copying_ask_the_host() {
     s.event("Button", "Share notes", "onClick", "null");
     assert_eq!(s.effects, serde_json::json!([{"share": "notes.txt", "bytes": "aGk="}]));
     assert_eq!(s.words().last().map(String::as_str), Some("Shared"));
+    s.event("Button", "Share link", "onClick", "null");
+    assert_eq!(s.effects, serde_json::json!([{"shareText": "https://example.com/house/3", "link": true, "title": "Oak Lane"}]));
+    assert_eq!(s.words().last().map(String::as_str), Some("Link shared"));
     s.event("Button", "Copy link", "onClick", "null");
     assert_eq!(s.effects, serde_json::json!([{"copy": "https://example.com/house/3"}]));
     assert_eq!(s.words().last().map(String::as_str), Some("Link copied"));

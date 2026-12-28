@@ -106,11 +106,34 @@ private struct Effect: Decodable {
     let bytes: String?
     let copy: String?
     let copyPicture: String?
+    let shareText: String?
+    let link: Bool?
+    let title: String?
 }
 
 /// Do what the core asked: on a phone the share sheet and the pasteboard;
 /// on a Mac the Downloads folder and the pasteboard.
 private func perform(_ e: Effect) {
+    if let text = e.shareText {
+        #if os(iOS)
+        // A link is shared as an address (apps show its page), else as text.
+        let item: Any = (e.link ?? false) ? (URL(string: text) as Any? ?? text) : text
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        if var top = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController ?? scene?.windows.first?.rootViewController {
+            while let shown = top.presentedViewController { top = shown }
+            let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
+            if let title = e.title { sheet.setValue(title, forKey: "subject") }
+            sheet.popoverPresentationController?.sourceView = top.view
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+            sheet.popoverPresentationController?.permittedArrowDirections = []
+            top.present(sheet, animated: true)
+        }
+        #else
+        // A Mac: the pasteboard.
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #endif
+    }
     if let text = e.copy {
         #if os(iOS)
         UIPasteboard.general.string = text

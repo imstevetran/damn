@@ -1095,7 +1095,21 @@ const __ely = (() => {
       for (let k = 2; nodeFs.existsSync(p); k++) p = path.join(dir, `${stem} (${k})${ext}`);
       try { nodeFs.writeFileSync(p, data); return p; } catch { return null; }
     },
+    // A browser with Web Share opens its share sheet (from a click); one
+    // without, and Node, copy it (a link: its address).
+    text: (text) => shareText(show(text), false, null),
+    link: (url, title) => shareText(show(url), true, title == null ? null : show(title)),
   };
+  function shareText(text, link, title) {
+    if (typeof navigator !== "undefined" && typeof document !== "undefined" && typeof navigator.share === "function") {
+      const data = link ? (title != null ? { url: text, title } : { url: text }) : { text };
+      if (!navigator.canShare || navigator.canShare(data)) {
+        navigator.share(data).catch((e) => { if (!(e && e.name === "AbortError")) clipboard.copy(text); });
+        return true;
+      }
+    }
+    return clipboard.copy(text);
+  }
   // clipboard.copy(text) and clipboard.copyPicture(png): a page asks the
   // browser (from a click); Node, the system's tool.
   const clipboard = (() => {

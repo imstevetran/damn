@@ -104,6 +104,10 @@ void start(dynamic Function() setup, Widget Function()? root) {
       _sound.invokeMethod<void>('share', {'name': name, 'bytes': bytes}).catchError((Object e) => debugPrint('the file could not be shared: $e'));
       return null;
     };
+    ely.shareText = (text, link, title) {
+      _sound.invokeMethod<void>('shareText', {'text': text, 'link': link, 'title': title}).catchError((Object e) => debugPrint('the text could not be shared: $e'));
+      return true;
+    };
   }
   if (phone || defaultTargetPlatform == TargetPlatform.macOS) {
     ely.copyPicture = (png) {

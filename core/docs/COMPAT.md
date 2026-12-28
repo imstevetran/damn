@@ -124,15 +124,15 @@ The platforms are built with:
 - ✅ Flutter: shared_preferences
 - — ESP32: not on a board yet
 
-**`share`**: Giving the user a file.
-- ✅ Web page: a download
-- ✅ WebGPU page: a download
-- ✅ Node: the Downloads folder
-- ✅ Desktop: the Downloads folder
-- ✅ Raspberry Pi: the Downloads folder
+**`share`**: Giving the user a file, a text or a link.
+- ✅ Web page: a download; text and links to navigator.share, else the clipboard
+- ✅ WebGPU page: a download; text and links to navigator.share, else the clipboard
+- ✅ Node: the Downloads folder; text and links to the clipboard
+- ✅ Desktop: the Downloads folder; text and links to the clipboard
+- ✅ Raspberry Pi: the Downloads folder; text and links to the clipboard
 - ✅ iOS app: the share sheet
 - ✅ Android app: the share sheet
-- ✅ Flutter: the share sheet on phones, the Downloads folder on computers
+- ✅ Flutter: the share sheet on phones; the Downloads folder and the clipboard on computers
 - — ESP32: not on a board yet
 
 **`files`**: Files the user chooses.

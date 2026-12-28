@@ -74,10 +74,30 @@ fn plain_name(name: &str) -> String {
 /// `share.file(name, bytes)`: the path it was saved at on a computer; nil
 /// where the browser or the phone takes it from there.
 pub(crate) fn file(name: &str, a: &[V]) -> Option<R> {
-    if name != "file" {
-        return None;
+    match name {
+        "file" => Some(save_as(a)),
+        "text" | "link" => Some(Ok(V::Bool(share_text(name == "link", a)))),
+        _ => None,
     }
-    Some(save_as(a))
+}
+
+/// `share.text(text)` and `share.link(url, title)`: a phone's share sheet
+/// (asked of the host), else the clipboard (a link: its address).
+fn share_text(link: bool, a: &[V]) -> bool {
+    let text = a.first().map(show).unwrap_or_default();
+    let title = if link { a.get(1).filter(|v| !matches!(v, V::Nil)).map(show) } else { None };
+    if HOST.with(|h| h.get()) {
+        let title = title.as_deref().map(json_quote).unwrap_or_else(|| "null".into());
+        ask_host(format!("{{\"shareText\":{},\"link\":{},\"title\":{}}}", json_quote(&text), link, title));
+        return true;
+    }
+    #[cfg(all(target_arch = "wasm32", feature = "webgpu"))]
+    {
+        page("text, link, title", "const data = link ? (title ? {url: text, title} : {url: text}) : {text}; const copy = () => navigator.clipboard && navigator.clipboard.writeText(text).catch((e) => console.warn('the text could not be copied: ' + e)); if (navigator.share && (!navigator.canShare || navigator.canShare(data))) navigator.share(data).catch((e) => { if (e.name !== 'AbortError') copy(); }); else copy();", &[&text, if link { "1" } else { "" }, title.as_deref().unwrap_or("")]);
+        true
+    }
+    #[cfg(not(all(target_arch = "wasm32", feature = "webgpu")))]
+    copy_text(&text)
 }
 
 fn save_as(a: &[V]) -> R {
