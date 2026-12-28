@@ -80,7 +80,7 @@ pub fn with_std_modules(file: &PathBuf, source: &str, program: ast::Program) -> 
     if used.is_empty() {
         return Ok((program, std::collections::HashSet::new()));
     }
-    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new() };
+    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new(), names: std::collections::HashMap::new(), renamed: Vec::new() };
     let span = program.items.first().map(|i| i.span.clone()).unwrap_or_else(|| crate::error::SourceSpan::new(0, 0));
     for name in used {
         let path = format!("std/{}", name);
@@ -98,7 +98,7 @@ pub fn load_with_imports(file: &PathBuf) -> error::Result<(String, ast::Program,
     let root_program = elyx::parse_file(file, &source)?;
 
     // Resolve imports by loading referenced files
-    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new() };
+    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new(), names: std::collections::HashMap::new(), renamed: Vec::new() };
     // The standard modules it uses come first, as an import would.
     for name in std_modules_used(&source) {
         let path = format!("std/{}", name);
@@ -107,12 +107,21 @@ pub fn load_with_imports(file: &PathBuf) -> error::Result<(String, ast::Program,
         state.items.push(ast::Node::new(ast::Item::Import(path, Some(name.to_string())), root_program.items.first().map(|i| i.span.clone()).unwrap_or_else(|| ast::Node::new((), crate::error::SourceSpan::new(0, 0)).span)));
     }
 
+    let mark = state.renamed.len();
+    for item in &root_program.items {
+        if let ast::Item::Import(import_path, alias) = &item.value {
+            import_into(file, import_path, alias, &mut state).map_err(|e| at_import(e, &item.span))?;
+        }
+    }
+    let renames = state.renamed.split_off(mark);
+    let mut root_program = root_program;
+    rename_aliases(&mut root_program, &renames);
     for item in &root_program.items {
         match &item.value {
+            // Kept (the backends skip it), so errors can say `lib.Box`; not
+            // a second name for a file loaded under another.
             ast::Item::Import(import_path, alias) => {
-                import_into(file, import_path, alias, &mut state).map_err(|e| at_import(e, &item.span))?;
-                // Kept (the backends skip it), so errors can say `lib.Box`.
-                if alias.is_some() && !super::npm::is_npm(import_path) {
+                if alias.is_some() && !super::npm::is_npm(import_path) && !renames.iter().any(|(b, _)| Some(b) == alias.as_ref()) {
                     state.items.push(item.clone());
                 }
             }
@@ -147,8 +156,49 @@ struct Loading {
     plain: std::collections::HashSet<PathBuf>,
     /// The files being loaded, each with the name it's imported as.
     stack: Vec<(PathBuf, Option<String>)>,
+    /// The name each file was first imported as: the one it has, however
+    /// many names its importers give it.
+    names: std::collections::HashMap<PathBuf, String>,
+    /// An importer's name for a file loaded under another (`second` for
+    /// `first`): its uses are renamed, by the file that wrote it.
+    renamed: Vec<(String, String)>,
     /// The style sheets imported (`import "styles.css"`), in order.
     sheets: Vec<super::stylesheet::Sheet>,
+}
+
+/// `second.token` where `second` names a file loaded as `first`: `first.token`.
+fn rename_aliases(program: &mut ast::Program, renames: &[(String, String)]) {
+    if renames.is_empty() {
+        return;
+    }
+    let mut rename = |e: &mut ast::Expr| {
+        let named = match e {
+            ast::Expr::MemberAccess { target, .. } => &mut target.value,
+            ast::Expr::MethodCall { object, .. } => &mut object.value,
+            _ => return,
+        };
+        if let ast::Expr::Identifier(n) = named {
+            if let Some((_, to)) = renames.iter().find(|(from, _)| from == n) {
+                *n = to.clone();
+            }
+        }
+    };
+    for item in &mut program.items {
+        match &mut item.value {
+            ast::Item::Function(f) => ast::walk_block_exprs_mut(&mut f.body, &mut rename),
+            ast::Item::Class(c) => {
+                for m in &mut c.methods {
+                    ast::walk_block_exprs_mut(&mut m.body, &mut rename);
+                }
+            }
+            ast::Item::Spec(s) => {
+                for feat in &mut s.feats {
+                    ast::walk_block_exprs_mut(&mut feat.body, &mut rename);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Load `import_path` (imported by `file`) and, first, what it imports.
@@ -194,6 +244,15 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                         .map_err(|e| error::CompileError::new(e))?;
                     resolved.canonicalize().unwrap_or(resolved)
                 };
+                // Loaded (or loading) under another name: that's its name here too.
+                if let Some(a) = alias {
+                    if let Some(first) = state.names.get(&resolved) {
+                        if first != a {
+                            state.renamed.push((a.clone(), first.clone()));
+                            return Ok(());
+                        }
+                    }
+                }
                 if alias.is_some() {
                     match state.loaded.get(alias) {
                         Some(earlier) if *earlier == resolved => return Ok(()),
@@ -234,13 +293,19 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                 }
 
                 // What it imports comes first (the standard modules it uses too).
+                if let Some(a) = alias {
+                    state.names.entry(resolved.clone()).or_insert_with(|| a.clone());
+                }
                 state.stack.push((resolved.clone(), alias.clone()));
+                let mark = state.renamed.len();
                 for it in &imported_program.items {
                     if let ast::Item::Import(inner, inner_alias) = &it.value {
                         import_into(&resolved, inner, inner_alias, state).map_err(|e| at_import(e, &it.span))?;
                     }
                 }
                 state.stack.pop();
+                let renames = state.renamed.split_off(mark);
+                rename_aliases(&mut imported_program, &renames);
                 if alias.is_some() {
                     state.loaded.insert(alias.clone(), resolved.clone());
                 } else {

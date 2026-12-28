@@ -113,7 +113,10 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
         let text = std::fs::read_to_string(test).map_err(|e| fail(format!("couldn't read {}: {}", test.display(), e)))?;
         // A test file that can't be ported is left out (and said so): the
         // library's port stands on its own; fewer of its tests check it.
-        let code = match port_tests_with(&text, &file_label(test, dir), lib, required) {
+        let mut classes: Vec<(String, Rc<Library>)> = modules.done.values().filter(|l| !l.classes.is_empty()).map(|l| (format!("c_{}", identifier_for(&l.module)), l.clone())).collect();
+        classes.sort_by(|a, b| a.0.cmp(&b.0));
+        classes.dedup_by(|a, b| a.0 == b.0);
+        let code = match port_tests_in(&text, &file_label(test, dir), lib, required, &classes) {
             Ok(code) => code,
             Err(e) => {
                 let first = e.message.lines().take(3).collect::<Vec<_>>().join("\n    ");
@@ -751,6 +754,8 @@ pub struct Library {
     throwing: HashSet<String>,
     /// Constructors with prototype methods: class → method → function.
     classes: HashMap<String, HashMap<String, String>>,
+    /// Those written as `class C {...}`: called without `new`, they throw.
+    strict_classes: HashSet<String>,
 }
 
 /// The library's files, ported each into its own module.
@@ -784,7 +789,7 @@ impl Modules {
                 return Ok(lib.clone());
             }
             if self.outlining > 0 {
-                return Ok(Rc::new(Library { module: module.to_string(), name: String::new(), values: HashSet::new(), variadic: HashSet::new(), arity: HashMap::new(), throwing: HashSet::new(), classes: HashMap::new() }));
+                return Ok(Rc::new(Library { module: module.to_string(), name: String::new(), values: HashSet::new(), variadic: HashSet::new(), arity: HashMap::new(), throwing: HashSet::new(), classes: HashMap::new(), strict_classes: HashSet::new() }));
             }
             let (done, code) = (self.done.clone(), self.code.len());
             self.outlining += 1;
@@ -814,6 +819,7 @@ impl Modules {
                 arity: HashMap::new(),
                 throwing: HashSet::new(),
                 classes: HashMap::new(),
+                strict_classes: HashSet::new(),
             });
             self.done.insert(file.to_path_buf(), lib.clone());
             self.code.push((module.to_string(), label, format!("var value: Any = json.parse({})\n", quote(source.trim_end())), package));
@@ -971,6 +977,7 @@ fn prototype_of(e: &Expr) -> Option<String> {
 /// export), constructors with prototype methods, and the files it requires.
 fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, name: &str) -> Result<(Library, String)> {
     let (mut script, cm) = parse(source, label)?;
+    exports_as_value(&mut script);
     plain_commonjs(&mut script);
     top_arrows_to_functions(&mut script);
     let mut p = Porter::new(cm, label);
@@ -994,6 +1001,36 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
         let mut f = Fields(HashSet::new());
         script.visit_with(&mut f);
         p.collections.extend(f.0);
+        // Names that hold what `s.match(re)` or `re.exec(s)` gives: nil there
+        // is JavaScript's null (no match), so `m === null` is nil too.
+        struct Matches(HashSet<String>);
+        fn is_match_call(e: &Expr) -> bool {
+            match e.unwrap_parens() {
+                Expr::Call(CallExpr { callee: Callee::Expr(f), .. }) => matches!(&**f, Expr::Member(m) if matches!(&m.prop, MemberProp::Ident(p) if matches!(&*p.sym, "match" | "exec"))),
+                Expr::Cond(c) => is_match_call(&c.cons) || is_match_call(&c.alt),
+                Expr::Assign(a) => is_match_call(&a.right),
+                _ => false,
+            }
+        }
+        impl swc_core::ecma::visit::Visit for Matches {
+            fn visit_assign_expr(&mut self, a: &AssignExpr) {
+                if let (AssignTarget::Simple(SimpleAssignTarget::Ident(i)), true) = (&a.left, is_match_call(&a.right)) {
+                    self.0.insert(i.id.sym.to_string());
+                }
+                a.visit_children_with(self);
+            }
+            fn visit_var_declarator(&mut self, d: &VarDeclarator) {
+                if let (Pat::Ident(i), Some(init)) = (&d.name, &d.init) {
+                    if is_match_call(init) {
+                        self.0.insert(i.id.sym.to_string());
+                    }
+                }
+                d.visit_children_with(self);
+            }
+        }
+        let mut m = Matches(HashSet::new());
+        script.visit_with(&mut m);
+        p.match_results = m.0;
     }
     let mut imports_code = String::new();
     let mut package_classes: Vec<(String, Rc<Library>)> = modules.done.values().chain(modules.outlines.values()).filter(|l| !l.classes.is_empty()).map(|l| (format!("c_{}", identifier_for(&l.module)), l.clone())).collect();
@@ -1111,7 +1148,13 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
                 let (Pat::Ident(i), Some(Expr::Fn(f))) = (&v.decls[0].name, v.decls[0].init.as_deref()) else { unreachable!() };
                 funcs.push((escape_name(&i.id.sym), &f.function))
             }
-            Stmt::Expr(ExprStmt { expr, .. }) if is_directive(expr) => {}
+            Stmt::Expr(ExprStmt { expr, .. }) if is_directive(expr) => {
+                if let Expr::Lit(Lit::Str(k)) = &**expr {
+                    if let Some(c) = k.value.to_string_lossy().strip_prefix(STRICT_CLASS) {
+                        p.strict_classes.insert(c.to_string());
+                    }
+                }
+            }
             // `F.prototype.m = function () {...}`, or another method's name.
             Stmt::Expr(ExprStmt { expr, .. }) if prototype_assign(expr).is_some() => {
                 let (class, method, value) = prototype_assign(expr).expect("checked");
@@ -1148,7 +1191,8 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
                         }
                     }
                 }
-                (Some(Expr::Ident(i)), _) => export = escape_name(&i.sym),
+                // (`exported_` is a value: see `exports_as_value`.)
+                (Some(Expr::Ident(i)), _) if &*i.sym != "exported_" => export = escape_name(&i.sym),
                 // `module.exports = [['1.0.0', '0.9.9'], ...]`: a value (a
                 // variable of the module, named after it).
                 (Some(other), _) if !matches!(other, Expr::Arrow(_) | Expr::Class(_)) => {
@@ -1448,7 +1492,7 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
         }
     }
     let code = if imports_code.is_empty() { p.out } else { format!("{}\n{}", imports_code, p.out) };
-    Ok((Library { module, name: name.to_string(), values: p.values, variadic: p.variadic, arity: p.arity, throwing: p.throwing, classes }, code))
+    Ok((Library { module, name: name.to_string(), values: p.values, variadic: p.variadic, arity: p.arity, throwing: p.throwing, classes, strict_classes: p.strict_classes }, code))
 }
 
 
@@ -1478,6 +1522,71 @@ fn balanced(s: &str) -> bool {
         }
     }
     depth == 0
+}
+
+/// `module.exports = []` and then `module.exports.push(x)` (the export used as
+/// a value): `const exported_ = []`, its uses `exported_`, and at the end
+/// `module.exports = exported_`.
+fn exports_as_value(script: &mut Script) {
+    use swc_core::ecma::visit::{VisitMut, VisitMutWith};
+    let is_module_exports = |e: &Expr| matches!(e, Expr::Member(m) if matches!(&*m.obj, Expr::Ident(i) if &*i.sym == "module") && matches!(&m.prop, MemberProp::Ident(p) if &*p.sym == "exports"));
+    let assigned: Vec<usize> = script.body.iter().enumerate().filter(|(_, s)| matches!(s, Stmt::Expr(ExprStmt { expr, .. }) if module_export(expr).is_some_and(|v| !matches!(v, Expr::Fn(_) | Expr::Arrow(_) | Expr::Class(_) | Expr::Ident(_))))).map(|(k, _)| k).collect();
+    let [at] = assigned.as_slice() else { return };
+    struct Uses<'a>(bool, &'a dyn Fn(&Expr) -> bool);
+    impl swc_core::ecma::visit::Visit for Uses<'_> {
+        fn visit_expr(&mut self, e: &Expr) {
+            if (self.1)(e) {
+                self.0 = true;
+            }
+            use swc_core::ecma::visit::VisitWith;
+            e.visit_children_with(self);
+        }
+    }
+    let later = &script.body[at + 1..];
+    let mut uses = Uses(false, &is_module_exports);
+    {
+        use swc_core::ecma::visit::VisitWith;
+        later.iter().for_each(|s| s.visit_with(&mut uses));
+    }
+    if !uses.0 {
+        return;
+    }
+    struct Rename<'a>(&'a dyn Fn(&Expr) -> bool);
+    impl VisitMut for Rename<'_> {
+        fn visit_mut_expr(&mut self, e: &mut Expr) {
+            if (self.0)(e) {
+                *e = Expr::Ident(Ident::new_no_ctxt("exported_".into(), e.span()));
+                return;
+            }
+            e.visit_mut_children_with(self);
+        }
+    }
+    let Stmt::Expr(ExprStmt { span, expr }) = script.body[*at].clone() else { return };
+    let value = module_export(&expr).expect("checked").clone();
+    script.body[*at] = Stmt::Decl(Decl::Var(Box::new(VarDecl {
+        span,
+        kind: VarDeclKind::Const,
+        decls: vec![VarDeclarator { span, name: Pat::Ident(BindingIdent { id: Ident::new_no_ctxt("exported_".into(), span), type_ann: None }), init: Some(Box::new(value)), definite: false }],
+        ..Default::default()
+    })));
+    let mut rename = Rename(&is_module_exports);
+    for s in &mut script.body[at + 1..] {
+        s.visit_mut_with(&mut rename);
+    }
+    let left = MemberExpr {
+        span,
+        obj: Box::new(Expr::Ident(Ident::new_no_ctxt("module".into(), span))),
+        prop: MemberProp::Ident(IdentName::new("exports".into(), span)),
+    };
+    script.body.push(Stmt::Expr(ExprStmt {
+        span,
+        expr: Box::new(Expr::Assign(AssignExpr {
+            span,
+            op: AssignOp::Assign,
+            left: AssignTarget::Simple(SimpleAssignTarget::Member(left)),
+            right: Box::new(Expr::Ident(Ident::new_no_ctxt("exported_".into(), span))),
+        })),
+    }));
 }
 
 /// `module.exports = X` or `exports = module.exports = X`: X.
@@ -1620,6 +1729,8 @@ fn class_as_functions(s: Stmt) -> Vec<Stmt> {
         }
     }
     fields.extend(body);
+    // (A directive saying it was a `class`: see `Library::strict_classes`.)
+    out.push(Stmt::Expr(ExprStmt { span, expr: Box::new(Expr::Lit(Lit::Str(Str::from(swc_core::atoms::Atom::from(format!("{}{}", STRICT_CLASS, name.sym).as_str()))))) }));
     out.push(Stmt::Decl(Decl::Fn(FnDecl {
         ident: name.clone(),
         declare: false,
@@ -1798,6 +1909,9 @@ fn node_builtin(e: &Expr) -> Option<&'static str> {
         _ => None,
     }
 }
+
+/// The directive `class_as_functions` leaves before a class's constructor.
+const STRICT_CLASS: &str = "elysium: class ";
 
 /// `'use strict';`
 fn is_directive(e: &Expr) -> bool {
@@ -2080,6 +2194,10 @@ struct Porter {
     private_funcs: HashSet<String>,
     /// Names that hold a `new Set()` or `new Map()`.
     collections: HashSet<String>,
+    /// Variables that hold a regular expression's match (see `port_library`).
+    match_results: HashSet<String>,
+    /// This module's classes written as `class C {...}`.
+    strict_classes: HashSet<String>,
     /// Names for a typed array's constructor (`var Arr = Uint8Array`).
     typed: HashSet<String>,
     depth: usize,
@@ -2180,6 +2298,8 @@ impl Porter {
             out: String::new(),
             private_funcs: HashSet::new(),
             collections: HashSet::new(),
+            match_results: HashSet::new(),
+            strict_classes: HashSet::new(),
             typed: HashSet::new(),
             depth: 0,
             problems: Vec::new(),
@@ -2891,11 +3011,20 @@ impl Porter {
             // `for (const k in o)`: each key (as text, a list's too).
             Stmt::ForOf(ForOfStmt { left, right, body, is_await: false, .. }) | Stmt::ForIn(ForInStmt { left, right, body, .. }) => {
                 let of = matches!(s, Stmt::ForOf(_));
+                // `[range, version, options = false]`: a name may have a default.
+                let mut defaults: Vec<Option<Expr>> = Vec::new();
                 let names: Option<Vec<Option<String>>> = match left {
                     ForHead::VarDecl(v) if v.decls.len() == 1 => match &v.decls[0].name {
                         Pat::Ident(i) => Some(vec![Some(i.id.sym.to_string())]),
-                        Pat::Array(a) if of && a.elems.iter().all(|e| e.as_ref().is_none_or(|p| p.as_ident().is_some())) => {
-                            Some(a.elems.iter().map(|e| e.as_ref().map(|p| p.as_ident().expect("checked").id.sym.to_string())).collect())
+                        Pat::Array(a) if of && a.elems.iter().all(|e| e.as_ref().is_none_or(|p| p.as_ident().is_some() || matches!(p, Pat::Assign(x) if x.left.as_ident().is_some()))) => {
+                            defaults = a.elems.iter().map(|e| match e {
+                                Some(Pat::Assign(x)) => Some((*x.right).clone()),
+                                _ => None,
+                            }).collect();
+                            Some(a.elems.iter().map(|e| e.as_ref().map(|p| match p {
+                                Pat::Assign(x) => x.left.as_ident().expect("checked").id.sym.to_string(),
+                                p => p.as_ident().expect("checked").id.sym.to_string(),
+                            })).collect())
                         }
                         _ => None,
                     },
@@ -2921,6 +3050,13 @@ impl Porter {
                         self.line(&format!("{} = {}", escape_name(n), value));
                     } else {
                         self.line(&format!("var {}: Any = {}", escape_name(n), value));
+                    }
+                    // Its default, when the item has nothing there.
+                    if let Some(Some(d)) = defaults.get(k) {
+                        let d = self.expr(d).0;
+                        self.line(&format!("if {} == nil {{", escape_name(n)));
+                        self.line(&format!("    {} = {}", escape_name(n), d));
+                        self.line("}");
                     }
                 }
                 self.depth -= 1;
@@ -3263,6 +3399,11 @@ impl Porter {
                     let (exp, flags) = self.regexes[n].clone();
                     (format!("js.regex({}, {})", quote(&exp), quote(&flags)), Kind::Any)
                 }
+                // A module of several things, as one value: not ported.
+                n if self.imports.get(n).is_some_and(|i| i.lib.name.is_empty()) => {
+                    self.unsupported(i.span, &format!("the module `{}` as a value", n));
+                    ("nil".into(), Kind::Any)
+                }
                 n if self.imports.contains_key(n) => {
                     let i = &self.imports[n];
                     (format!("{}.{}", i.alias, i.lib.name), Kind::Any)
@@ -3585,6 +3726,14 @@ impl Porter {
                 let not = if b.op == NotEq { "!" } else { "" };
                 (format!("{}js.nullish({})", not, other), Kind::Bool)
             }
+            // `m === null` of a match: nil, as no match gives here.
+            EqEqEq | NotEqEq
+                if [(&b.left, &b.right), (&b.right, &b.left)].iter().any(|(x, n)| matches!(n.unwrap_parens(), Expr::Lit(Lit::Null(_))) && matches!(x.unwrap_parens(), Expr::Ident(i) if self.match_results.contains(&*i.sym))) =>
+            {
+                let other = if matches!(b.right.unwrap_parens(), Expr::Lit(Lit::Null(_))) { &l } else { &r };
+                let not = if b.op == NotEqEq { "!" } else { "" };
+                (format!("{}js.nullish({})", not, other), Kind::Bool)
+            }
             EqEq | EqEqEq => (format!("{} == {}", l, r), Kind::Bool),
             NotEq | NotEqEq => (format!("{} != {}", l, r), Kind::Bool),
             Lt | Gt | LtEq | GtEq if (kl == Kind::Num && kr == Kind::Num) || (kl == Kind::Str && kr == Kind::Str) => {
@@ -3658,6 +3807,12 @@ impl Porter {
                     "Symbol" if !self.scopes.iter().chain(&self.params).any(|s| s.contains("Symbol")) => return (format!("unique.create({})", one(&args)), Kind::Any),
                     "isNaN" => return (format!("js.isNaN({})", one(&args)), Kind::Bool),
                     _ => {}
+                }
+                // A `class` called without `new` throws, which the port can't say.
+                let strict = self.imports.get(n).is_some_and(|i| i.lib.strict_classes.contains(&i.lib.name)) || self.strict_classes.contains(n);
+                if strict && !self.scopes.iter().chain(&self.params).any(|s| s.contains(n)) {
+                    self.unsupported(i.span, &format!("calling the class `{}` without `new`", n));
+                    return ("nil".into(), Kind::Any);
                 }
                 // A constructor called without `new` has no `this`.
                 let mut args = args;
@@ -4341,6 +4496,27 @@ impl Porter {
             // `res.getHeader(name)`: a function kept in an object, called.
             // (A built-in method of text, lists or numbers isn't this: it's
             // reported, so a missing one doesn't fail only when it runs.)
+            // `overrides.has(x)` of a value that may be a Map or a Set: a
+            // function the value keeps, or else the collection's method.
+            (m @ ("has" | "add" | "delete" | "clear" | "get" | "set"), _) if self.branch == 0 || !target.contains('(') => {
+                let t = if target.contains('(') {
+                    self.fresh += 1;
+                    let t = format!("target{}", self.fresh);
+                    self.line(&format!("var {}: Any = {}", t, target));
+                    t
+                } else {
+                    target.clone()
+                };
+                (
+                    format!(
+                        "(if js.get({t}, {m}) == nil {{ js.method({t}, {m}, [{a}]) }} else {{ js.invoke(js.get({t}, {m}), [{a}]) }})",
+                        t = t,
+                        m = quote(m),
+                        a = a.join(", ")
+                    ),
+                    Kind::Any,
+                )
+            }
             (m, _) if !BUILT_IN_METHODS.contains(&m) => (format!("js.invoke(js.get({}, {}), [{}])", target, quote(m), a.join(", ")), Kind::Any),
             // The rest of text's and lists' methods that take no function.
             ("includes", _) => (format!("js.truthy(js.method({}, \"includes\", [{}]))", target, a.join(", ")), Kind::Bool),
@@ -4603,12 +4779,14 @@ impl Porter {
 /// Port mocha + expect.js (or node's assert) tests into `spec` / `feat` blocks.
 #[cfg(test)]
 fn port_tests(source: &str, label: &str, lib: &Rc<Library>) -> Result<String> {
-    port_tests_with(source, label, lib, &HashMap::new())
+    port_tests_in(source, label, lib, &HashMap::new(), &[])
 }
 
-/// A test file, `lib` the library it tests and `required` the package's
-/// other files it requires (by what it writes: `../../functions/gt`).
-fn port_tests_with(source: &str, label: &str, lib: &Rc<Library>, required: &HashMap<String, Rc<Library>>) -> Result<String> {
+/// A test file, `lib` the library it tests, `required` the package's other
+/// files it requires (by what it writes: `../../functions/gt`) and `classes`
+/// the package's modules with classes (by the alias they'd be imported as):
+/// a method of one, called in the tests, is theirs.
+fn port_tests_in(source: &str, label: &str, lib: &Rc<Library>, required: &HashMap<String, Rc<Library>>, classes: &[(String, Rc<Library>)]) -> Result<String> {
     let (script, cm) = parse(source, label)?;
     let mut p = Porter::new(cm, label);
     p.throwing = lib.throwing.clone();
@@ -4617,20 +4795,20 @@ fn port_tests_with(source: &str, label: &str, lib: &Rc<Library>, required: &Hash
     }
     p.lib = Some(lib.clone());
     p.test_requires = required.clone();
+    p.package_classes = classes.to_vec();
     let mut stmts = script.body.clone();
     tap_tests(&mut stmts);
     let mut body = Vec::new();
     for s in &stmts {
         p.requires(s, &mut body);
     }
-    p.out.push_str(&format!("import \"./{}.ely\" as {}\n", lib.module, lib.module));
+    let mut header = format!("import \"./{}.ely\" as {}\n", lib.module, lib.module);
     let mut others: Vec<&String> = required.values().map(|l| &l.module).filter(|m| **m != lib.module).collect();
     others.sort();
     others.dedup();
-    for m in others {
-        p.out.push_str(&format!("import \"./{}.ely\" as {}\n", m, m));
+    for m in &others {
+        header.push_str(&format!("import \"./{}.ely\" as {}\n", m, m));
     }
-    p.out.push('\n');
     // The test file's own functions: helpers that write `describe`s or a
     // test's body are expanded where they're used; the others are ported.
     let mut rest = Vec::new();
@@ -4662,14 +4840,23 @@ fn port_tests_with(source: &str, label: &str, lib: &Rc<Library>, required: &Hash
     if !p.out.contains("\n    it ") && !p.out.contains("feat ") && !p.out.contains("\n        it ") {
         return Err(CompileError::new("none of its tests could be ported yet".to_string()));
     }
-    Ok(p.out)
+    // The class modules its method calls may reach.
+    for (alias, module) in &p.class_imports {
+        if *module != lib.module && !others.contains(&module) {
+            header.push_str(&format!("import \"./{}.ely\" as {}\n", module, alias));
+        } else {
+            // Already imported under its own name: call it by that.
+            p.out = p.out.replace(&format!("{}.", alias), &format!("{}.", module));
+        }
+    }
+    Ok(format!("{}\n{}", header, p.out))
 }
 
 /// tap's tests (`const t = require('tap')`, `const { test } = require('tap')`):
 /// `t.test(name, fn)` at the top is a `test`; in a test, a subtest's
 /// statements are its own (in a block: a subtest only groups checks), and
 /// `cases.forEach(([a, b]) => { ... })` with checks in it is a loop over them.
-fn tap_tests(body: &mut [Stmt]) {
+fn tap_tests(body: &mut Vec<Stmt>) {
     let mut names: HashSet<String> = HashSet::new();
     let mut uses_tap = false;
     for s in body.iter() {
@@ -4686,6 +4873,71 @@ fn tap_tests(body: &mut [Stmt]) {
     }
     if !uses_tap {
         return;
+    }
+    // tap's checks at the top of the file (outside any test) are a test of
+    // their own: each run of them, the values between them staying shared.
+    let is_test_call = |s: &Stmt| {
+        let Stmt::Expr(ExprStmt { expr, .. }) = s else { return false };
+        let Expr::Call(c) = &**expr else { return false };
+        let Callee::Expr(f) = &c.callee else { return false };
+        match &**f {
+            Expr::Ident(i) => &*i.sym == "test",
+            Expr::Member(m) => matches!((&*m.obj, &m.prop), (Expr::Ident(o), MemberProp::Ident(p)) if names.contains(&*o.sym) && &*p.sym == "test"),
+            _ => false,
+        }
+    };
+    let checks = |s: &Stmt| {
+        use swc_core::ecma::visit::VisitWith;
+        let mut f = UsesT(false);
+        s.visit_with(&mut f);
+        f.0
+    };
+    if names.contains("t") {
+        let mut out: Vec<Stmt> = Vec::new();
+        let mut run: Vec<Stmt> = Vec::new();
+        let mut count = 0;
+        let flush = |run: &mut Vec<Stmt>, out: &mut Vec<Stmt>, count: &mut usize| {
+            if run.is_empty() {
+                return;
+            }
+            *count += 1;
+            let span = run[0].span();
+            let title = if *count == 1 { "checks".to_string() } else { format!("checks {}", count) };
+            let arrow = ArrowExpr {
+                span,
+                params: vec![Pat::Ident(BindingIdent { id: Ident::new_no_ctxt("t".into(), span), type_ann: None })],
+                body: Box::new(BlockStmtOrExpr::BlockStmt(BlockStmt { span, stmts: std::mem::take(run), ..Default::default() })),
+                ..Default::default()
+            };
+            let call = CallExpr {
+                span,
+                callee: Callee::Expr(Box::new(Expr::Ident(Ident::new_no_ctxt("test".into(), span)))),
+                args: vec![
+                    ExprOrSpread { spread: None, expr: Box::new(Expr::Lit(Lit::Str(Str::from(swc_core::atoms::Atom::from(title.as_str()))))) },
+                    ExprOrSpread { spread: None, expr: Box::new(Expr::Arrow(arrow)) },
+                ],
+                ..Default::default()
+            };
+            out.push(Stmt::Expr(ExprStmt { span, expr: Box::new(Expr::Call(call)) }));
+        };
+        // A `require` stays where it is, as does a function.
+        let kept = |s: &Stmt| match s {
+            Stmt::Decl(Decl::Fn(_)) => true,
+            Stmt::Decl(Decl::Var(v)) => v.decls.iter().all(|d| d.init.as_deref().is_some_and(|e| mentions_require_call(e))),
+            _ => false,
+        };
+        for s in std::mem::take(body) {
+            // A check, or what comes between checks (`const found = []`, a loop).
+            let loose = !is_test_call(&s) && !kept(&s) && (checks(&s) || !run.is_empty());
+            if loose {
+                run.push(s);
+            } else {
+                flush(&mut run, &mut out, &mut count);
+                out.push(s);
+            }
+        }
+        flush(&mut run, &mut out, &mut count);
+        *body = out;
     }
     let mut fresh = 0;
     for s in body.iter_mut() {
@@ -5179,6 +5431,10 @@ impl Porter {
     fn bind(&mut self, name: &str, module: &str, span: Span) {
         if let Some(lib) = self.test_requires.get(module).cloned() {
             self.imports.insert(name.to_string(), Import { alias: lib.module.clone(), lib });
+        } else if module.starts_with('.') && !self.test_requires.is_empty() {
+            // A file of the package (or a fixture) that didn't port: the tests
+            // that use it are left out.
+            self.unavailable.insert(name.to_string());
         } else if module.starts_with('.') {
             let lib = self.lib.clone().expect("the tests have their library");
             self.imports.insert(name.to_string(), Import { alias: lib.module.clone(), lib });
@@ -5662,6 +5918,18 @@ impl Porter {
             self.expectation(check);
             return true;
         }
+        // Another of tap's checks (`t.match(found, {shape})`, `t.has`): the
+        // test is left out, not ported as a method of nothing.
+        if let Expr::Call(CallExpr { callee: Callee::Expr(f), span, .. }) = &**expr {
+            if let Expr::Member(m) = &**f {
+                if let (Expr::Ident(o), MemberProp::Ident(p)) = (&*m.obj, &m.prop) {
+                    if &*o.sym == "t" && !self.scopes.iter().chain(&self.params).any(|s| s.contains("t")) {
+                        self.unsupported(*span, &format!("tap's `t.{}` of these values", p.sym));
+                        return true;
+                    }
+                }
+            }
+        }
         false
     }
 
@@ -5899,7 +6167,8 @@ fn assertion(e: &Expr) -> Option<Expectation<'_>> {
         let (assertion, negated, values) = ava_names?;
         // `t.throws(f, {message: '...'})`: the message isn't checked;
         // tap's `t.throws(f, /re/, 'what')` checks it matches.
-        let extra = if assertion == "throws" { 2 } else { 1 };
+        // (tap's `t.ok(x, 'what', { extra })` too.)
+        let extra = 2;
         if args.len() < values || args.len() > values + extra {
             return None;
         }
@@ -5941,6 +6210,14 @@ fn required(e: &Expr) -> Option<String> {
     match c.args.first().map(|a| &*a.expr) {
         Some(Expr::Lit(Lit::Str(s))) => Some(s.value.to_atom_lossy().to_string()),
         _ => None,
+    }
+}
+
+/// `require('x')`, or something read from it (`require('tap').test`).
+fn mentions_require_call(e: &Expr) -> bool {
+    match e.unwrap_parens() {
+        Expr::Member(m) => mentions_require_call(&m.obj),
+        e => required(e).is_some(),
     }
 }
 

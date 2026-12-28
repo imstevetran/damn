@@ -34,6 +34,13 @@ A test file that imports another file of the package (`import cx from
 ported too, as `<name>_<file>.ely`, and those tests use it. When it can't
 be ported, its tests are left out, and the port says why.
 
+A package tested with tap has its tests in every file under `test/`
+(fixtures and helpers apart), each ported as `<name>_<path>_test.ely`.
+Its subtests (`t.test(...)`), loops over cases (`cases.forEach(...)`) and
+checks written at the top of a file, outside any test, are ported too;
+a check tap makes that the port can't say (`t.match(found, {shape})`)
+leaves that test out.
+
 `v instanceof Array` (and `RegExp`, `Error`, `Map`, `Set`, `Date`,
 `Object`, `Function`) asks each target what it holds; `Object.assign(t,
 a, b)` copies the fields onto `t`; `o.toString !== Object.prototype.toString`

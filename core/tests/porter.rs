@@ -153,7 +153,7 @@ fn package_shapes_and_loops_pass_their_tests() {
 /// fall-through, and tap's tests (subtests, `forEach` over a fixture file).
 #[test]
 fn classes_and_tap_tests_pass() {
-    port_and_test("js-classes", &[("jsClasses_counter_test.ely", 4), ("jsClasses_tally_test.ely", 1), ("jsClasses_index_test.ely", 1)]);
+    port_and_test("js-classes", &[("jsClasses_counter_test.ely", 4), ("jsClasses_tally_test.ely", 1), ("jsClasses_index_test.ely", 1), ("jsClasses_words_test.ely", 1)]);
 }
 
 // Real npm packages with their own upstream tests (camelcase and decamelize from

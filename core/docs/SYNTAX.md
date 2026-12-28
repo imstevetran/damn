@@ -347,7 +347,9 @@ func widest(boxes: [shapes.Box]) -> shapes.Box { ... }
 ```
 
 A file imported from several places (by the program and by a file it
-imports) is loaded once: its variables are one set, shared by all of them.
+imports) is loaded once: its variables are one set, shared by all of them,
+even when each place gives it a name of its own (`as counter` here, `as
+tally` there).
 
 Two files may import each other (`even.ely` imports `odd.ely`, which
 imports `even.ely`): each calls the other's functions. A variable one file

@@ -1,0 +1,12 @@
+// One file imported under two names (here `counter`, in shelf.ely `tally`)
+// is loaded once: its variables are one set.
+import "./import_once/counter.ely" as counter
+import "./import_once/shelf.ely" as shelf
+
+func main() {
+    counter.add(2)
+    shelf.addBooks(3)
+    print("count: " + counter.count)
+    print("same token: " + (counter.token == shelf.token()))
+    print("shelf sees: " + shelf.seen())
+}
