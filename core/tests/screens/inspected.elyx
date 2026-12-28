@@ -1,0 +1,16 @@
+// The inspector of a debug build on a page with a long top-level value:
+// it shortens the value (a click shows it all), filters by name, and closes
+// with its button, the badge beside it, or Esc.
+
+let rooms = ["the front room by the window", "the kitchen at the back", "the hall with the stairs", "the bedroom over the porch", "the small study in the attic", "the garden shed past the apple tree"]
+
+component Inspected {
+    state count = 0
+
+    render {
+        <Column>
+            <Text>{"Count " + count}</Text>
+            <Button label="Add" onClick={count = count + 1} />
+        </Column>
+    }
+}

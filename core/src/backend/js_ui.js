@@ -1039,27 +1039,49 @@ const __ui = (() => {
       if (!history.enabled || !host) return;
       if (!this.el) {
         this.el = document.createElement("div");
-        this.el.className = "ely-timebar";
+        this.el.className = "ely-timebar ely-devtool";
+        // Plainly the dev tools', not the app's.
+        this.el.setAttribute("role", "toolbar");
+        this.el.setAttribute("aria-label", "Debug: step through changes");
+        const tag = document.createElement("small");
+        tag.className = "ely-devtool-tag";
+        tag.textContent = "Debug · step through changes";
         const back = document.createElement("button");
-        back.title = "Step back";
-        back.setAttribute("aria-label", "Step back");
+        back.title = "Undo the last change";
+        back.setAttribute("aria-label", "Undo the last change");
         back.textContent = "↶";
         back.onclick = () => history.back();
         const label = document.createElement("span");
         const fwd = document.createElement("button");
-        fwd.title = "Step forward";
-        fwd.setAttribute("aria-label", "Step forward");
+        fwd.title = "Redo the change";
+        fwd.setAttribute("aria-label", "Redo the change");
         fwd.textContent = "↷";
         fwd.onclick = () => history.forward();
-        this.el.append(back, label, fwd);
+        // It can go to the top, out of the way of a page's own bar at the
+        // bottom, or away (the inspector brings it back).
+        const move = document.createElement("button");
+        move.title = "Move to the top";
+        move.setAttribute("aria-label", "Move to the top");
+        move.textContent = "⇅";
+        move.onclick = () => {
+          const top = this.el.classList.toggle("ely-timebar-top");
+          move.title = top ? "Move to the bottom" : "Move to the top";
+          move.setAttribute("aria-label", move.title);
+        };
+        const hide = document.createElement("button");
+        hide.title = "Hide (the inspector shows it again)";
+        hide.setAttribute("aria-label", "Hide the time bar");
+        hide.textContent = "×";
+        hide.onclick = () => { this.away = true; this.update(); };
+        this.el.append(tag, back, label, fwd, move, hide);
         document.body.appendChild(this.el);
       }
-      const [back, label, fwd] = this.el.children;
-      this.el.hidden = history.changes.length === 0;
+      const [, back, label, fwd] = this.el.children;
+      this.el.hidden = history.changes.length === 0 || this.away === true;
       back.disabled = history.cursor === 0;
       fwd.disabled = history.cursor >= history.changes.length;
       const c = history.changes[Math.max(history.cursor - 1, 0)];
-      label.textContent = history.cursor + "/" + history.changes.length + "  " + (history.cursor ? c.label : "start");
+      label.textContent = history.cursor ? "change " + history.cursor + " of " + history.changes.length + ": " + String(c.label).replace(": ", " ") : "before the " + history.changes.length + (history.changes.length === 1 ? " change" : " changes");
     },
   };
 
@@ -1067,7 +1089,7 @@ const __ui = (() => {
   // ---------- the inspector (debug builds) ----------
   // A panel over the page: frames a second, the components with their
   // state, the program's top-level values, and errors at their Elysium
-  // line. Opened by the "ely" button or Alt+Shift+D; a release build has none.
+  // line. Opened by its "Inspect · Elysium" button or Alt+Shift+D; a release build has none.
   const inspector = {
     el: null,
     open: false,
@@ -1078,13 +1100,32 @@ const __ui = (() => {
     start() {
       if (!history.enabled || !host || this.el) return;
       const button = document.createElement("button");
-      button.className = "ely-inspect-button";
-      button.textContent = "ely";
-      button.title = "Inspector (Alt+Shift+D)";
+      button.className = "ely-inspect-button ely-devtool";
+      // Plainly the dev tools', not the app's: a magnifier and what it is,
+      // its shortcut in the tooltip.
+      // (Made of elements, not markup: the page's first draw, made ahead on
+      // Node, has no innerHTML.)
+      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const draw = (tag, attrs) => {
+        const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+        return el;
+      };
+      for (const [k, v] of Object.entries({ viewBox: "0 0 16 16", width: "12", height: "12", "aria-hidden": "true" })) icon.setAttribute(k, v);
+      icon.append(
+        draw("circle", { cx: "6.5", cy: "6.5", r: "4.5", fill: "none", stroke: "currentColor", "stroke-width": "2" }),
+        draw("path", { d: "M10 10l4.5 4.5", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" }),
+      );
+      const words = document.createElement("span");
+      words.textContent = "Inspect · Elysium";
+      button.append(icon, words);
+      button.title = "Elysium's inspector, in development builds only (Alt+Shift+D)";
       button.setAttribute("aria-label", "Open the inspector");
+      button.setAttribute("aria-expanded", "false");
       button.onclick = () => this.toggle();
+      this.button = button;
       this.el = document.createElement("aside");
-      this.el.className = "ely-inspector";
+      this.el.className = "ely-inspector ely-devtool";
       this.el.hidden = true;
       this.el.setAttribute("aria-label", "Inspector");
       document.body.append(button, this.el);
@@ -1092,6 +1133,8 @@ const __ui = (() => {
         if (e.altKey && e.shiftKey && e.code === "KeyD") {
           e.preventDefault();
           this.toggle();
+        } else if (e.key === "Escape" && this.open) {
+          this.toggle(false);
         }
       });
       const tick = () => {
@@ -1107,10 +1150,61 @@ const __ui = (() => {
       addEventListener("error", (e) => this.fail(e.error || e.message));
       addEventListener("unhandledrejection", (e) => this.fail(e.reason));
     },
-    toggle() {
-      this.open = !this.open;
+    // The panel's insides, made when it first opens: until then the page
+    // holds no field or text of the inspector's.
+    build() {
+      if (this.body) return;
+      // Its head stays as the body below is drawn again: the filter keeps
+      // what's typed in it, and the close button its focus.
+      const head = document.createElement("div");
+      head.className = "ely-inspector-head";
+      this.title = document.createElement("h2");
+      const close = document.createElement("button");
+      close.className = "ely-inspector-close";
+      close.textContent = "×";
+      close.title = "Close (Esc)";
+      close.setAttribute("aria-label", "Close the inspector");
+      close.onclick = () => this.toggle(false);
+      const filter = document.createElement("input");
+      filter.type = "search";
+      filter.className = "ely-inspector-filter";
+      filter.placeholder = "Filter by name";
+      filter.setAttribute("aria-label", "Filter components and values by name");
+      filter.oninput = () => { this.filter = filter.value.trim().toLowerCase(); this.draw(); };
+      const timebar = document.createElement("button");
+      timebar.className = "ely-inspector-timebar";
+      timebar.textContent = "Show the time bar";
+      timebar.onclick = () => { bar.away = false; bar.update(); this.draw(); };
+      this.timebar = timebar;
+      head.append(this.title, close, filter, timebar);
+      this.body = document.createElement("div");
+      // A long value opens to show all of it; it stays open as it's drawn again.
+      this.body.addEventListener("toggle", (e) => {
+        const d = e.target;
+        if (!d || d.tagName !== "DETAILS") return;
+        if (d.open) this.opened.add(d.dataset.key); else this.opened.delete(d.dataset.key);
+        if (d.open) this.fill(d);
+      }, true);
+      this.el.append(head, this.body);
+    },
+    filter: "",
+    opened: new Set(),
+    full: new Map(),
+    toggle(open) {
+      this.open = typeof open === "boolean" ? open : !this.open;
+      if (this.open) this.build();
       this.el.hidden = !this.open;
+      // The badge moves beside the panel, so it can close it too.
+      this.button.classList.toggle("ely-inspect-open", this.open);
+      this.button.setAttribute("aria-label", this.open ? "Close the inspector" : "Open the inspector");
+      this.button.setAttribute("aria-expanded", String(this.open));
       if (this.open) this.draw();
+    },
+    // A long value's whole text, put in once it's opened.
+    fill(d) {
+      const text = this.full.get(d.dataset.key);
+      const pre = d.querySelector("pre");
+      if (pre && text !== undefined && pre.textContent !== text) pre.textContent = text.length > 100000 ? text.slice(0, 100000) + "\n… " + (text.length - 100000) + " more characters" : text;
     },
     fail(err) {
       const message = err && err.message ? err.message : String(err);
@@ -1147,32 +1241,50 @@ const __ui = (() => {
     draw() {
       if (!this.open) return;
       const parts = [];
-      const row = (k, v) => `<div class="ely-row-kv"><b>${esc(k)}</b> <span>${esc(v)}</span></div>`;
-      parts.push(`<h2>${this.fps} frames a second</h2>`);
+      const f = this.filter;
+      const full = new Map();
+      // A value past a line is shortened; a click opens it in full.
+      const row = (key, k, v) => {
+        const text = __ely.show(v);
+        if (text.length <= 120) return `<div class="ely-row-kv"><b>${esc(k)}</b> <span>${esc(text)}</span></div>`;
+        full.set(key, text);
+        const open = this.opened.has(key);
+        return `<details class="ely-row-kv" data-key="${esc(key)}"${open ? " open" : ""}><summary><b>${esc(k)}</b> <span>${esc(text.slice(0, 100))}… (${text.length} characters)</span></summary><pre></pre></details>`;
+      };
+      this.title.textContent = this.fps + " frames a second";
+      this.timebar.hidden = !bar.away;
       parts.push("<h3>Components</h3>");
-      const walk = (rec, depth) => {
+      const walk = (rec, depth, path) => {
         if (!rec) return;
         if (rec.inst) {
           const name = (rec.inst.constructor.name || "Component").replace(/^ely_/, "");
-          parts.push(`<div class="ely-comp" style="padding-left:${depth * 12}px">${esc(name)}</div>`);
-          for (const [k, v] of Object.entries(rec.inst.$state())) parts.push(`<div style="padding-left:${depth * 12 + 12}px">${row(k, __ely.show(v))}</div>`);
-          walk(rec.kid, depth + 1);
+          const here = path + "/" + name;
+          const named = !f || name.toLowerCase().includes(f);
+          const rows = Object.entries(rec.inst.$state()).filter(([k]) => named || k.toLowerCase().includes(f));
+          if (named || rows.length) {
+            parts.push(`<div class="ely-comp" style="padding-left:${depth * 12}px">${esc(name)}</div>`);
+            for (const [k, v] of rows) parts.push(`<div style="padding-left:${depth * 12 + 12}px">${row(here + "." + k, k, v)}</div>`);
+          }
+          walk(rec.kid, depth + 1, here);
         } else if (rec.kids) {
-          for (const k of rec.kids) walk(k, depth);
+          rec.kids.forEach((k, i) => walk(k, depth, path + "/" + i));
         } else if (rec.kid) {
-          walk(rec.kid, depth);
+          walk(rec.kid, depth, path);
         }
       };
-      walk(root, 0);
+      walk(root, 0, "");
       const globals = __ely.globals();
-      if (globals && Object.keys(globals).length) {
+      const shown = globals ? Object.entries(globals).filter(([k]) => !f || k.toLowerCase().includes(f)) : [];
+      if (shown.length) {
         parts.push("<h3>Top-level values</h3>");
-        for (const [k, v] of Object.entries(globals)) parts.push(row(k, __ely.show(v)));
+        for (const [k, v] of shown) parts.push(row("$" + k, k, v));
       }
       parts.push(`<h3>Errors (${this.errors.length})</h3>`);
       if (!this.errors.length) parts.push("<div>none</div>");
       for (const e of this.errors) parts.push(`<div class="ely-err">${esc(e.message)}${e.where ? `<br><small>${esc(e.where)}</small>` : ""}</div>`);
-      this.el.innerHTML = parts.join("");
+      this.full = full;
+      this.body.innerHTML = parts.join("");
+      for (const d of this.body.querySelectorAll("details[open]")) this.fill(d);
     },
   };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -1297,20 +1409,32 @@ const __ui = (() => {
        otherwise keeps its own size). */
     .ely-grid { display: grid; width: 100%; box-sizing: border-box; align-items: start; }
     .ely-timebar { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; align-items: center;
-      gap: 12px; padding: 6px 12px; border-radius: 24px; background: #2b2930; color: #fff; font: 14px system-ui, sans-serif;
-      box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+      gap: 10px; padding: 4px 12px; border-radius: 24px; box-shadow: 0 2px 6px rgba(0,0,0,.3); z-index: 2147483645; }
+    .ely-timebar.ely-timebar-top { bottom: auto; top: 24px; }
+    /* Elysium's dev tools (the inspector, its button, the time bar) share one
+       look, unlike any app's: dark, monospace, a dashed violet edge. */
+    .ely-devtool { background: #1d1b20; color: #e6e1e5; font: 12px/1.5 ui-monospace, monospace; border: 1px dashed #d0bcff; }
+    .ely-devtool-tag { color: #d0bcff; font-size: 11px; white-space: nowrap; }
     .ely-timebar[hidden] { display: none; }
-    .ely-timebar button { background: none; border: 0; color: #fff; font-size: 20px; cursor: pointer; }
+    .ely-timebar button { background: none; border: 0; color: inherit; font-size: 18px; cursor: pointer; }
     .ely-timebar button:disabled { opacity: .35; cursor: default; }
     /* <debug> */
-    .ely-inspect-button { position: fixed; right: 12px; bottom: 12px; z-index: 2147483646; border: 0; border-radius: 14px;
-      padding: 4px 10px; background: #2b2930; color: #fff; font: 12px ui-monospace, monospace; opacity: .7; cursor: pointer; }
+    .ely-inspect-button { position: fixed; right: 12px; bottom: 12px; z-index: 2147483646; display: flex; align-items: center; gap: 6px;
+      border-radius: 14px; padding: 4px 10px; opacity: .85; cursor: pointer; }
     .ely-inspect-button:hover { opacity: 1; }
+    .ely-inspect-button.ely-inspect-open { right: calc(min(340px, 90vw) + 12px); opacity: 1; }
     .ely-inspector { position: fixed; top: 0; right: 0; bottom: 0; width: min(340px, 90vw); z-index: 2147483647; overflow: auto;
-      padding: 12px 14px 56px; background: #1d1b20; color: #e6e1e5; font: 12px/1.5 ui-monospace, monospace;
-      box-shadow: -2px 0 8px rgba(0,0,0,.4); box-sizing: border-box; }
+      padding: 12px 14px 56px; border-width: 0 0 0 1px; box-shadow: -2px 0 8px rgba(0,0,0,.4); box-sizing: border-box; }
     .ely-inspector[hidden] { display: none; }
-    .ely-inspector h2 { font-size: 14px; margin: 0 0 8px; }
+    .ely-inspector-head { position: sticky; top: -12px; margin: -12px -14px 0; padding: 12px 14px 8px; background: #1d1b20; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .ely-inspector-head h2 { flex: 1; }
+    .ely-inspector-close { border: 0; background: none; color: #e6e1e5; font-size: 20px; line-height: 1; cursor: pointer; padding: 0 4px; }
+    .ely-inspector-filter { width: 100%; box-sizing: border-box; padding: 4px 8px; border: 1px solid #49454f; border-radius: 6px; background: #2b2930; color: #e6e1e5; font: inherit; }
+    .ely-inspector-timebar { border: 1px solid #49454f; border-radius: 6px; background: none; color: #e6e1e5; font: inherit; cursor: pointer; }
+    .ely-inspector-timebar[hidden] { display: none; }
+    .ely-inspector summary { cursor: pointer; }
+    .ely-inspector pre { white-space: pre-wrap; word-break: break-all; margin: 4px 0 8px; max-height: 60vh; overflow: auto; }
+    .ely-inspector h2 { font-size: 14px; margin: 0; }
     .ely-inspector h3 { font-size: 12px; margin: 12px 0 4px; color: #cac4d0; text-transform: uppercase; letter-spacing: .05em; }
     .ely-inspector .ely-comp { color: #d0bcff; }
     .ely-inspector .ely-row-kv span { word-break: break-all; }
