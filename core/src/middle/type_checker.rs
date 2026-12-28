@@ -2549,10 +2549,11 @@ impl TypeChecker {
                     .unwrap_or(None);
                 self.pop_scope();
                 self.moved.extend(after_then);
-                // `if x < 0 { return }`: afterwards, x >= 0.
+                // `if x < 0 { return }`: afterwards, x >= 0. So too after a
+                // `continue` or `break`, in the rest of the loop's body.
                 let exits = matches!(
                     ifs.then_block.statements.last().map(|s| &s.value),
-                    Some(Stmt::Return(_)) | Some(Stmt::Throw(_))
+                    Some(Stmt::Return(_)) | Some(Stmt::Throw(_)) | Some(Stmt::Continue(_)) | Some(Stmt::Break(_))
                 );
                 // `if name == nil { return }`: afterwards, `name` isn't optional.
                 if exits && ifs.else_block.is_none() {
@@ -5315,6 +5316,10 @@ mod tests {
     fn test_nil_checks_narrow() {
         assert_ok("func f(name: String?) -> String { if name != nil { name } else { \"anon\" } }");
         assert_ok("func f(name: String?) -> String { if name == nil { return \"anon\" }\n name }");
+        // `continue` and `break` narrow the rest of the loop's body too.
+        assert_ok("func len(s: String) -> Int { s.length }\nfunc f(xs: [String?]) { for x in xs {\n if x == nil { continue }\n print(len(x))\n } }");
+        assert_ok("func len(s: String) -> Int { s.length }\nfunc f(xs: [String?]) { for x in xs {\n if x == nil { break }\n print(len(x))\n } }");
+        assert_err("func len(s: String) -> Int { s.length }\nfunc f(xs: [String?]) { for x in xs {\n if x == nil { print(0) }\n print(len(x))\n } }", "may be nil");
         assert_ok("func f(a: String?, b: String?) -> String { if a != nil && b != nil { a + b } else { \"\" } }");
         assert_err("func f(name: String?) -> String { name }", "this may be nil");
     }

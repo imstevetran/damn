@@ -13,6 +13,17 @@ func both(a: String?, b: String?) -> String {
     if a != nil && b != nil { a + b } else { "" }
 }
 
+/// Summary: The total length of the names that are there, up to the first "stop".
+func lengths(names: [String?]) -> Int {
+    var total = 0
+    for name in names {
+        if name == nil { continue }
+        if name == "stop" { break }
+        total = total + name.length
+    }
+    total
+}
+
 func main() {
     let port = env.get("ELYSIUM_EXAMPLE_PORT") ?? "8080"
     let text = fs.readFile("/nonexistent/file.txt") ?? "(none)"
@@ -22,4 +33,5 @@ func main() {
     visit()
     print(greet(nil) + " " + greet("Ann") + " " + both("a", "b") + " " + port + " " + text + " " + n + " " + f + " " + visits)
     print([1, 2, 3].map(x -> x * 2).join(","))
+    print(lengths(["ab", nil, "cde", "stop", "fghij"]))
 }

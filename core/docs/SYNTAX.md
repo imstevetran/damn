@@ -1455,6 +1455,15 @@ func greet(name: String?) -> String {
 func add(a: Int?, b: Int?) -> Int {
     if a != nil && b != nil { a + b } else { 0 }   // both are checked
 }
+
+func total(names: [String?]) -> Int {
+    var sum = 0
+    for name in names {
+        if name == nil { continue }  // or break: the rest of the loop
+        sum = sum + name.length      // has a String
+    }
+    sum
+}
 ```
 
 Or give a default with `??`: `env.get("PORT") ?? "8080"` is a `String`.
