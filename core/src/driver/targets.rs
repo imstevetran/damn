@@ -20,6 +20,7 @@ pub const TARGETS: &[(&str, &str)] = &[
     ("ios", "a Flutter app, built for the iOS Simulator (SwiftUI with \"ui.mobile.target\": \"native\")"),
     ("android", "a Flutter app, built as an Android debug APK (arm64) (Compose with \"ui.mobile.target\": \"native\")"),
     ("web", "a web page (index.html + app.js) from your components; run serves it"),
+    ("worker", "a Cloudflare Worker from a server (worker.js with export default { fetch }, and a wrangler.toml)"),
     ("webgpu", "a game as a web page drawn with WebGPU: the native game runtime in WebAssembly; run serves it"),
     ("wasm32", "a core module as WebAssembly, with a .js module to call it from a page"),
     ("swiftui", "a UI app with SwiftUI's own widgets, for the iOS Simulator (an .app); run installs and opens it"),
@@ -202,6 +203,15 @@ pub fn build_for(target: &str, file: &PathBuf, output: Option<PathBuf>, env: &st
             println!("Wrote the crate {} to {} ({}; its public functions are typed Rust, see src/lib.rs)", name, dir.display(), how);
             Ok(true)
         }
+        "worker" => {
+            let dir = output.unwrap_or_else(|| {
+                let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "server".into());
+                file.with_file_name(format!("{}_worker", stem))
+            });
+            let js = super::compile::build_worker(file, &dir, env)?;
+            println!("Wrote {} (deploy it with `npx wrangler deploy` in {})", js.display(), dir.display());
+            Ok(true)
+        }
         "web" => {
             let dir = web_dir(file, output);
             let index = super::compile::build_web(file, &dir, env, debug_build())?;
@@ -347,6 +357,7 @@ pub fn run_for(target: &str, file: &PathBuf, env: &str, record: Option<&PathBuf>
             super::native_ui::run_on_android(&apk, &id)?;
             Ok(true)
         }
+        "worker" => super::compile::run_worker(file, env).map(|_| true),
         "wasm32" | "wasm" | "lib" => Err(CompileError::new(format!(
             "--target {} builds a core module for other code to call; use `elysium build --target {}`",
             target, target

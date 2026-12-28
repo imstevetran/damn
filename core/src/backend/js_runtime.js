@@ -1,8 +1,15 @@
 // ==== Elysium runtime for JavaScript (Node and browsers) ====
 const __ely = (() => {
   const isNode = typeof process !== "undefined" && process.versions && process.versions.node;
-  const nodeRequire = isNode ? (typeof require === "function" ? require : (globalThis.process.getBuiltinModule || (() => null))) : null;
+  // In a Cloudflare Worker (--target worker), Node's modules are those its
+  // nodejs_compat has, through getBuiltinModule; one it hasn't is null.
+  const nodeRequire = !isNode ? null
+    : globalThis.__elyWorker ? (name) => { try { const get = globalThis.process.getBuiltinModule; return get ? get("node:" + name) ?? null : null; } catch (_) { return null; } }
+    : (typeof require === "function" ? require : (globalThis.process.getBuiltinModule || (() => null)));
   const nodeFs = isNode ? nodeRequire("fs") : null;
+  // A Cloudflare Worker (--target worker): its `main`, the handler
+  // server.listen gave, and the env of the request being answered.
+  let workerMain = null, workerStarted = null, workerServer = null, workerEnv = null;
 
   // ---------- output ----------
   let pending = "";
@@ -838,6 +845,9 @@ const __ely = (() => {
 
   function runMain(main) {
     if (asTask()) return;
+    // A Cloudflare Worker (--target worker): `main` runs on the first
+    // request, where a Worker may do its work (not while it loads).
+    if (globalThis.__elyWorker) { workerMain = main; return; }
     try {
       const r = main();
       if (r && typeof r.then === "function") r.then(flush, report);
@@ -1294,8 +1304,14 @@ const __ely = (() => {
   };
 
   const env = {
-    get: (k) => (isNode ? process.env[k] ?? null : null),
-    has: (k) => (isNode ? k in process.env : false),
+    // In a Worker, its variables and secrets (wrangler.toml's [vars],
+    // `wrangler secret put`); a binding that isn't text (a KV namespace) isn't one.
+    get: (k) => {
+      if (workerEnv && typeof workerEnv[k] === "string") return workerEnv[k];
+      if (workerEnv && workerEnv[k] != null && typeof workerEnv[k] === "object" && !("fetch" in workerEnv[k]) && !("get" in workerEnv[k])) return JSON.stringify(workerEnv[k]);
+      return isNode && process.env ? process.env[k] ?? null : null;
+    },
+    has: (k) => (workerEnv && typeof workerEnv[k] === "string") || (isNode && process.env ? k in process.env : false),
     set: (k, v) => { if (isNode) process.env[k] = String(v); return null; },
     // `elysium run file -- a b` passes them in ELYSIUM_ARGS; a program run
     // by itself has its own.
@@ -2902,8 +2918,55 @@ const __ely = (() => {
     socket.on("error", close);
     wsEvent(live, "open", sk, "");
   }
+  // A Worker's fetch(request, env): the program's main runs on the first
+  // request; each request becomes the same record as on Node, and the
+  // handler's reply a Response.
+  async function workerFetch(request, env) {
+    workerEnv = env || {};
+    if (!workerStarted) {
+      workerStarted = (async () => {
+        if (!workerMain) return;
+        try { await workerMain(); } catch (e) { report(e); }
+        flush();
+      })();
+    }
+    await workerStarted;
+    const plain = { "content-type": "text/plain; charset=utf-8" };
+    if (!workerServer) return new Response("The program didn't call server.listen", { status: 500, headers: plain });
+    const url = new URL(request.url);
+    const own = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+    const query = {};
+    for (const p of url.search.replace(/^\?/, "").split("&")) if (p) { const i = p.indexOf("="); own(query, serverDecode(i < 0 ? p : p.slice(0, i)), i < 0 ? "" : serverDecode(p.slice(i + 1))); }
+    const headers = {};
+    for (const [k, x] of request.headers) own(headers, k.toLowerCase(), x);
+    const whole = new Uint8Array(await request.arrayBuffer());
+    const record = { method: request.method, path: serverDecode(url.pathname), query, headers, body: new TextDecoder().decode(whole), bytes: Array.from(whole) };
+    const fail = (e) => {
+      const msg = e instanceof Thrown ? messageOf(e.value) : e && e.message ? e.message : String(e);
+      writeErr("error in the handler: " + msg + "\n");
+      flush();
+      return [500, { "content-type": "text/plain; charset=utf-8" }, "Server error: " + msg];
+    };
+    let out;
+    try {
+      let got = workerServer.table ? workerServer.table(record, url.pathname) : workerServer.handler(record);
+      if (got != null && typeof got.then === "function") got = await got;
+      out = serverToReply(got);
+      if (request.method === "GET" && typeof Buffer !== "undefined") out = serverRanged(String(headers.range || ""), String(headers["if-range"] || ""), out);
+    } catch (e) {
+      out = fail(e);
+    }
+    flush();
+    const [status, h, body] = out;
+    return new Response(request.method === "HEAD" || status === 204 || status === 304 ? null : body, { status, headers: h });
+  }
   const server = {
     listen(port, handler, live) {
+      // In a Worker, Cloudflare listens: each request comes to workerFetch.
+      if (globalThis.__elyWorker) {
+        workerServer = { handler, table: handler != null && typeof handler === "object" ? serverTable(handler) : null };
+        return null;
+      }
       needNode("server.listen");
       // In place of the port, {port, cert, key} serves HTTPS. Only this
       // computer reaches it, unless "host" (or the HOST variable) opens it
@@ -5582,7 +5645,7 @@ const __ely = (() => {
     sum: (...xs) => (xs.length === 1 && Array.isArray(xs[0]) ? xs[0] : xs).reduce((a, b) => a + b, 0),
     assert: (c, m) => { if (c !== true) panic("assertion failed" + (m ? ": " + m : "")); return null; },
     console: console_, process: processMod, fs, string, regex, datetime, math, json, js: jsm, set, dict, env, exception, unique, jsobject, jsreflect, auth, screen, storage, share, clipboard, files, filesOfList,
-    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, app, sqlite, timer, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
+    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, app, workerFetch, sqlite, timer, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
     langchain: notYet("langchain"), langgraph: notYet("langgraph"),
   };
 })();

@@ -19,6 +19,7 @@ turns it into each platform's own technology:
 | Platform | What Elysium compiles to |
 | --- | --- |
 | Desktop and servers (macOS, Linux, Windows) | Native code, through Rust and LLVM |
+| Cloudflare Workers | A server as a Worker module (`--target worker`) |
 | Rust projects | A Cargo crate with typed Rust functions and its runtime (`--target rust`) |
 | The web | JavaScript and the DOM (`--target web`), or WebAssembly with WebGPU for games (`--target webgpu`) |
 | iOS and Android | Flutter (Dart), or native SwiftUI and Jetpack Compose (`--target swiftui`, `--target compose`, `--target xcode`) |
@@ -132,6 +133,7 @@ elysium hardware Esp32S3               # what a device has (its profile); no nam
 elysium compat app.ely                 # which platforms a program (or a package folder) runs on, and what stops the others
 ELYSIUM_DEVICE=Esp32S3 elysium check app.ely   # refuse a device that can't run the program ("device" in elysium.json)
 elysium build --target rust lib.ely -o mylib/   # a Cargo crate Rust code depends on (typed functions)
+elysium build --target worker server.ely       # a server as a Cloudflare Worker (then npx wrangler deploy)
 elysium build --release ...            # the build to ship: optimized, obfuscated, no dev tools (every target)
 elysium add date-fns                   # a library: from the registry, or ported from npm on the spot
 elysium add pypi:inflection            # a Python library, ported from PyPI with its pytest tests
@@ -285,7 +287,7 @@ func main() {
 
 A server listens only on this computer. To serve other machines (deployed,
 in a container), write `server.listen({"port": 8080, "host": "0.0.0.0"}, handle)`
-or set `HOST=0.0.0.0` where it runs. A program for Windows (`elysium build --target windows`) that shouldn't open a console window, such as a server started by a double-click, puts `"windows": {"console": false}` in elysium.json.
+or set `HOST=0.0.0.0` where it runs. `elysium build --target worker server.ely` makes the same server a Cloudflare Worker (`worker.js` with `export default { fetch }`, and a `wrangler.toml` to `npx wrangler deploy`): the handler answers each request, `server.page` serves the page from the same Worker, `env.get` reads its variables and secrets, and a handler that makes requests is an `async func`, so `http` goes through fetch. A program for Windows (`elysium build --target windows`) that shouldn't open a console window, such as a server started by a double-click, puts `"windows": {"console": false}` in elysium.json.
 
 A background service (`elysium new service my-job`): a function runs on a
 schedule while the program waits, here a server with a health page. The

@@ -285,6 +285,110 @@ fn build_js_mapped(file: &PathBuf, output: Option<PathBuf>, env: &str, test: boo
     Ok(out)
 }
 
+/// `--target worker`: a Cloudflare Worker. The program as JavaScript, as an
+/// ES module whose `fetch` answers each request with the handler
+/// `server.listen` gave (`main` runs on the first request); `env.get` reads
+/// the Worker's variables and secrets. `dir` gets worker.js, its source map
+/// and, unless there is one, a wrangler.toml to deploy it with.
+pub fn build_worker(file: &PathBuf, dir: &Path, env: &str) -> error::Result<PathBuf> {
+    use crate::backend::sourcemap::Names;
+    let (program, type_checker) = load_checked(file, env, "js")?;
+    let home = file.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    let mapped = crate::backend::js::emit_worker_mapped(&program, Some(&type_checker), Names::RelativeTo(&home));
+    let code = mapped.code;
+    // A request that waits for its answer (outside an async func) needs a
+    // thread to wait on, which a Worker doesn't have.
+    let mut waits: Vec<String> = Vec::new();
+    let mut func = String::from("the top level");
+    for line in code.lines() {
+        let t = line.trim_start();
+        if let Some(rest) = t.strip_prefix("function ").or_else(|| t.strip_prefix("async function ")) {
+            func = rest.split('(').next().unwrap_or("").to_string();
+        }
+        for (m, shown) in [("__ely.http.", "http"), ("__ely.transport.", "transport")] {
+            if let Some(i) = line.find(m) {
+                let call: String = line[i + m.len()..].chars().take_while(|c| c.is_alphanumeric()).collect();
+                let what = format!("`{}.{}` in `{}`", shown, call, func.trim_start_matches('$'));
+                if !waits.contains(&what) {
+                    waits.push(what);
+                }
+            }
+        }
+    }
+    if !waits.is_empty() {
+        return Err(error::CompileError::new(format!(
+            "in a Worker, a request can't wait for its answer: {} {}. Make the function an `async func` (and the handler too), so the request goes through fetch while the Worker waits",
+            waits.join(", "),
+            if waits.len() == 1 { "does" } else { "do" }
+        )));
+    }
+    fs::create_dir_all(dir).map_err(|e| error::CompileError::new(format!("couldn't make {}: {}", dir.display(), e)))?;
+    let out = dir.join("worker.js");
+    let mut js = String::from("// A Cloudflare Worker, made by `elysium build --target worker`.\nglobalThis.__elyWorker = true;\n");
+    js.push_str(&code);
+    js.push_str("\nexport default { fetch: (request, env) => __ely.workerFetch(request, env) };\n");
+    if let Some(map) = mapped.map {
+        // The two lines put before the program move its lines down.
+        let map = map.replacen("\"mappings\":\"", "\"mappings\":\";;", 1);
+        write_file(&dir.join("worker.js.map"), &map)?;
+        js.push_str("//# sourceMappingURL=worker.js.map\n");
+    }
+    fs::write(&out, js).map_err(|e| error::CompileError::new(format!("couldn't write {}: {}", out.display(), e)))?;
+    let toml = dir.join("wrangler.toml");
+    if !toml.exists() {
+        let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "app".into());
+        let name: String = stem.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+        let text = format!(
+            "# Deploy with `npx wrangler deploy` here (`npx wrangler dev` runs it on this computer).\n\
+             # Variables go in [vars]; secrets with `npx wrangler secret put NAME`. env.get reads both.\n\
+             name = \"{}\"\n\
+             main = \"worker.js\"\n\
+             compatibility_date = \"2025-09-01\"\n\
+             # Buffer and the parts of Node the runtime uses.\n\
+             compatibility_flags = [\"nodejs_compat\"]\n\
+             upload_source_maps = true\n",
+            name.trim_matches('-')
+        );
+        write_file(&toml, &text)?;
+    }
+    Ok(out)
+}
+
+/// `elysium run --target worker`: the Worker on this computer, through Node,
+/// as `wrangler dev` would run it: each request to the port (PORT, else
+/// 8787) goes to its fetch, with this computer's environment as its env.
+pub fn run_worker(file: &PathBuf, env: &str) -> error::Result<()> {
+    let dir = std::env::temp_dir().join(format!("ely-worker-{}", std::process::id()));
+    build_worker(file, &dir, env)?;
+    write_file(&dir.join("package.json"), "{\"type\": \"module\"}\n")?;
+    write_file(&dir.join("here.mjs"), WORKER_HERE)?;
+    let node = which("node").ok_or_else(|| error::CompileError::new("running a Worker here needs Node (or `npx wrangler dev` in the built folder)".to_string()))?;
+    let status = Command::new(node).arg("--enable-source-maps").arg(dir.join("here.mjs")).status().map_err(|e| error::CompileError::new(format!("couldn't start node: {}", e)))?;
+    let _ = fs::remove_dir_all(&dir);
+    if !status.success() {
+        std::process::exit(status.code().unwrap_or(1));
+    }
+    Ok(())
+}
+
+/// Serves a built Worker from Node (`run_worker`).
+const WORKER_HERE: &str = r#"import worker from "./worker.js";
+import http from "node:http";
+const port = Number(process.env.PORT || 8787);
+const env = Object.fromEntries(Object.entries(process.env).filter(([, v]) => typeof v === "string"));
+http.createServer(async (req, res) => {
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const body = Buffer.concat(chunks);
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(req.headers)) headers.set(k, Array.isArray(v) ? v.join(", ") : String(v));
+  const request = new Request("http://localhost:" + port + req.url, { method: req.method, headers, body: req.method === "GET" || req.method === "HEAD" ? undefined : body });
+  const reply = await worker.fetch(request, env, { waitUntil() {}, passThroughOnException() {} });
+  res.writeHead(reply.status, Object.fromEntries(reply.headers));
+  res.end(Buffer.from(await reply.arrayBuffer()));
+}).listen(port, "127.0.0.1", () => console.log("The Worker is on http://localhost:" + port));
+"#;
+
 /// Load a program (with its imports), keep the bodies for `target`, desugar
 /// what every non-native backend shares, and type-check it.
 pub fn load_checked(file: &PathBuf, env: &str, target: &str) -> error::Result<(ast::Program, type_checker::TypeChecker)> {

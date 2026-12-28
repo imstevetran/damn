@@ -1,0 +1,9 @@
+component App {
+    state n = 0
+    render {
+        <Column>
+            <Text>"Hello from the Worker"</Text>
+            <Button label="Add" onClick={n = n + 1} />
+        </Column>
+    }
+}

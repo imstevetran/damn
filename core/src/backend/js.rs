@@ -113,6 +113,9 @@ pub struct JsEmitter<'a> {
     spawned: std::collections::BTreeSet<String>,
     /// Split components that may not show at first into their own files.
     split: bool,
+    /// Runtime parts kept though the program doesn't name them (what a
+    /// build adds around it: a Worker's `fetch`).
+    also_uses: &'static str,
     /// Those files: (the component's JavaScript name, its code).
     chunks: Vec<(String, String)>,
     /// Top-level functions only ever run by `spawn`: made `async`, so their
@@ -207,6 +210,7 @@ fn new_emitter(tc: Option<&TypeChecker>) -> JsEmitter<'_> {
         time_travel: false,
         spawned: Default::default(),
         split: false,
+        also_uses: "",
         chunks: Vec::new(),
         task_only: Default::default(),
     }
@@ -220,6 +224,15 @@ pub fn emit_program(program: &Program, tc: Option<&TypeChecker>, mode: JsMode) -
 pub fn emit_program_mapped(program: &Program, tc: Option<&TypeChecker>, mode: JsMode, names: super::sourcemap::Names) -> super::sourcemap::Mapped {
     let mut e = new_emitter(tc);
     e.emit(program, mode);
+    super::sourcemap::finish(&e.out, &e.marks, names)
+}
+
+/// The program as a Cloudflare Worker's code: `emit_program_mapped` in Run
+/// mode, keeping the runtime's `workerFetch` that the Worker's export calls.
+pub fn emit_worker_mapped(program: &Program, tc: Option<&TypeChecker>, names: super::sourcemap::Names) -> super::sourcemap::Mapped {
+    let mut e = new_emitter(tc);
+    e.also_uses = "__ely.workerFetch";
+    e.emit(program, JsMode::Run);
     super::sourcemap::finish(&e.out, &e.marks, names)
 }
 
@@ -466,7 +479,7 @@ impl<'a> JsEmitter<'a> {
         let ui_text = ui_runtime(self.time_travel);
         let ui = if mode == JsMode::Web { ui_text.as_str() } else { "" };
         let program_code = super::shake::program(&program_code);
-        let uses = format!("{}\n{}", ui, program_code);
+        let uses = format!("{}\n{}\n{}", ui, program_code, self.also_uses);
         self.out.push_str(&super::shake::runtime(RUNTIME, &uses));
         if self.split {
             let root = root_component(program);
