@@ -219,7 +219,9 @@ fn with_places(code: &str, marks: &crate::backend::sourcemap::Marks) -> String {
 }
 
 fn mangle(name: &str) -> String {
-    if DART_RESERVED.contains(&name) {
+    // `_` is a name in Elysium (a parameter that's passed on); in Dart 3 it
+    // names nothing.
+    if DART_RESERVED.contains(&name) || name == "_" {
         format!("{}$", name)
     } else {
         name.replace(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'), "_")

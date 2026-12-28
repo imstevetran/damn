@@ -1,0 +1,8 @@
+{
+  "name": "js-classes",
+  "version": "1.0.0",
+  "description": "A test fixture for elysium port: ES classes (fields, getters, statics) across files, a method chosen as it runs, files that require each other, labels, do-while, fall-through, and tap's tests with a fixture.",
+  "main": "index.js",
+  "license": "MIT",
+  "scripts": { "test": "tap" }
+}

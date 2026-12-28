@@ -1,0 +1,10 @@
+// Two files that import each other: each calls the other.
+import "./import_cycle/even.ely" as even
+import "./import_cycle/odd.ely" as odd
+
+func main() {
+    for n in [0, 1, 2, 3, 10] {
+        print(odd.describe(n))
+    }
+    print(even.isEven(7))
+}

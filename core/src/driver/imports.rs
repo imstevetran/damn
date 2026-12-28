@@ -145,7 +145,8 @@ struct Loading {
     /// paths reach it (A imports B and C, and both import D: one D, one copy
     /// of its variables).
     plain: std::collections::HashSet<PathBuf>,
-    stack: Vec<PathBuf>,
+    /// The files being loaded, each with the name it's imported as.
+    stack: Vec<(PathBuf, Option<String>)>,
     /// The style sheets imported (`import "styles.css"`), in order.
     sheets: Vec<super::stylesheet::Sheet>,
 }
@@ -210,8 +211,11 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                 if alias.is_none() && state.plain.contains(&resolved) {
                     return Ok(());
                 }
-                if state.stack.contains(&resolved) {
-                    return Err(error::CompileError::new(format!("{} imports itself through other files", resolved.display())));
+                // Files that import each other (a parser and its nodes): the one
+                // still loading under this name is there when it's done, so a
+                // call into it from here finds it.
+                if state.stack.iter().any(|(f, a)| *f == resolved && a == alias) {
+                    return Ok(());
                 }
 
                 // Read and parse the imported file
@@ -230,7 +234,7 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                 }
 
                 // What it imports comes first (the standard modules it uses too).
-                state.stack.push(resolved.clone());
+                state.stack.push((resolved.clone(), alias.clone()));
                 for it in &imported_program.items {
                     if let ast::Item::Import(inner, inner_alias) = &it.value {
                         import_into(&resolved, inner, inner_alias, state).map_err(|e| at_import(e, &it.span))?;

@@ -148,6 +148,14 @@ fn package_shapes_and_loops_pass_their_tests() {
     port_and_test("js-shapes", &[("jsShapes_test.ely", 13)]);
 }
 
+/// ES classes across files (fields, getters, statics, a method chosen as it
+/// runs, `toString`), files that require each other, a label, do-while and
+/// fall-through, and tap's tests (subtests, `forEach` over a fixture file).
+#[test]
+fn classes_and_tap_tests_pass() {
+    port_and_test("js-classes", &[("jsClasses_counter_test.ely", 4), ("jsClasses_tally_test.ely", 1), ("jsClasses_index_test.ely", 1)]);
+}
+
 // Real npm packages with their own upstream tests (camelcase and decamelize from
 // their GitHub tags, minimist's from its npm package): what the porter can't read
 // yet is left out test by test; the rest must pass on every target.

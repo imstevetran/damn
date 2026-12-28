@@ -634,7 +634,9 @@ fn regex(pattern: &str, flags: &str) -> Result<std::rc::Rc<fancy_regex::Regex>, 
     }
     let inline: String = ['i', 'm', 's'].into_iter().filter(|f| flags.contains(*f)).collect();
     let full = if inline.is_empty() { pattern.to_string() } else { format!("(?{}){}", inline, pattern) };
-    match fancy_regex::Regex::new(&full) {
+    // JavaScript has no size limit; patterns with long counted repeats
+    // (semver's `\d{0,256}`) need more room than the default 10 MB.
+    match fancy_regex::RegexBuilder::new(&full).delegate_size_limit(256 << 20).delegate_dfa_size_limit(64 << 20).build() {
         Ok(r) => {
             let r = std::rc::Rc::new(r);
             REGEXES.with(|m| m.borrow_mut().insert(key, r.clone()));

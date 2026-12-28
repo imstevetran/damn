@@ -349,6 +349,11 @@ func widest(boxes: [shapes.Box]) -> shapes.Box { ... }
 A file imported from several places (by the program and by a file it
 imports) is loaded once: its variables are one set, shared by all of them.
 
+Two files may import each other (`even.ely` imports `odd.ely`, which
+imports `even.ely`): each calls the other's functions. A variable one file
+sets when it loads is ready for the other's functions, not for the other's
+own variables as they're set.
+
 ### 6.3 Record Literals (Dictionary-like Values)
 
 Inline key-value records can be created with `{ key: value }` syntax (desugared to `json.buildObject`):

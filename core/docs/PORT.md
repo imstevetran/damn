@@ -14,8 +14,9 @@ elysium test --target dart ms_ely/ms_test.ely
 It writes `<name>.ely`, the library, and `<name>_test.ely`, its tests.
 The library's export is a function with the package's name (`ms.ms("2h")`).
 Each file the library requires (`require('./lib/charset')`) becomes a
-module of its own, `<name>_libCharset.ely`, imported where it's used; a
-file required in a circle stops the port.
+module of its own, `<name>_libCharset.ely`, imported where it's used.
+Files that require each other in a circle (a `Range` and its
+`Comparator`) import each other.
 
 A package it depends on (`require('content-type')`) is found as Node
 finds it, in a `node_modules` folder beside the file or further up, and
