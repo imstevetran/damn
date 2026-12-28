@@ -107,6 +107,8 @@ elysium run app.ely                    # compile natively and run (on Node if Ru
 elysium run --target js app.ely        # run on Node
 elysium run tool.ely -- notes.txt -v   # arguments: env.args() or env.flags(); input: console.readLine()
 elysium test app.ely                   # run the file's spec blocks
+elysium test src --changed             # only the specs that use what isn't committed changes (through the calls)
+elysium impact src                     # what a change touches: the declarations changed, their users, the specs to run
 elysium check app.ely                  # type-check only (files or folders; --format short or json for agents)
 elysium guide                          # the language on one screen; elysium guide sql: one topic
 elysium diagram flow app.ely --func main   # a picture as Mermaid: flow, calls, modules, data (UML) or infra (-o chart.html)

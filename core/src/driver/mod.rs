@@ -35,7 +35,7 @@ pub mod stylesheet;
 
 pub use commands::{
     cmd_test, default_test_dir, dep_graph_file, doc_file, gen_test_file, highlight_file, lint_file, port_js_file, format_paths};
-pub use compile::{build_dart, build_flutter, build_js, build_native, check_file, check_paths, diagnose, js_of_source, run_dart, run_js, run_native, run_native_status, Playground};
+pub use compile::{build_dart, build_flutter, build_js, build_native, check_file, check_paths, diagnose, source_files, js_of_source, run_dart, run_js, run_native, run_native_status, Playground};
 pub use targets::{build_for, run_for, TARGETS};
 pub use source::is_elyx_file;
 pub use stubs::resolve_env_alias;

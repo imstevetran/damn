@@ -27,6 +27,8 @@ spec "withTax" {
 }
 ```
 
+- `elysium test src --changed` runs only the spec files whose specs use what changed: the functions, methods, components and types whose lines changed, followed through the calls across files. `--changed main` compares with another commit.
+- `elysium impact src` lists those: what changed, what uses it, and the specs to run, one line per file (`--format json` for a record). After an edit, look again at what it names, and at nothing else.
 - `elysium check app.ely` type-checks without building, and is quicker than a test run. Run it after every change.
 - `elysium check --format short src/` checks a whole folder and gives one line per problem, with a fix where there is one.
 - Specs can try controls without the devices: `input.simulate("pad:A", 1.0)`, then `input.tick(0.016)`.

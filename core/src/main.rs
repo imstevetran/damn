@@ -45,6 +45,10 @@ fn main() {
         cli::Commands::Mcp { root } => driver::serve_mcp(root.clone()),
         cli::Commands::Fmt { paths, check } => driver::format_paths(paths, *check),
         cli::Commands::Guide { topic, list } => driver::guide::command(topic, *list),
+        cli::Commands::Impact { paths, since, format } => {
+            let paths = if paths.is_empty() { vec![std::path::PathBuf::from(".")] } else { paths.clone() };
+            elysium::tools::impact::command(&paths, since, format)
+        }
         cli::Commands::Check { paths, env, format } => {
             if paths.len() == 1 && paths[0].is_file() && format == "human" {
                 let env = driver::resolve_env_alias(&paths[0], env);
@@ -75,7 +79,7 @@ fn main() {
         cli::Commands::DepGraph { file, format, output } => {
             driver::dep_graph_file(file, format, output)
         }
-        cli::Commands::Test { path, dry_run, env, target } => driver::cmd_test(
+        cli::Commands::Test { path, dry_run, env, target, changed } => driver::cmd_test(
             path,
             *dry_run,
             &driver::resolve_env_alias(
@@ -86,6 +90,7 @@ fn main() {
                 env,
             ),
             target,
+            changed.as_deref(),
         ),
         cli::Commands::Update { package, apply, latest, force } => {
             update::cmd_update(package.as_deref(), *apply, *latest, *force)

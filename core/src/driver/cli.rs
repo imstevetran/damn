@@ -165,6 +165,20 @@ pub enum Commands {
         #[arg(long)]
         root: Option<PathBuf>,
     },
+    /// What a change touches: from git, the functions, methods, components
+    /// and types whose lines changed, everything that uses them (through
+    /// the calls, across files) and the specs to run. A line per file, or
+    /// `--format json`
+    Impact {
+        /// Files or folders (default: the current folder)
+        paths: Vec<PathBuf>,
+        /// Compare with this commit (default HEAD: what is not committed)
+        #[arg(long, default_value = "HEAD")]
+        since: String,
+        /// short (a line per file) or json
+        #[arg(long, default_value = "short")]
+        format: String,
+    },
     /// Elysium in a few kilobytes: with no topic, the language on one
     /// screen, the mistakes models make most and the topics; with a topic
     /// (sql, components, game, ...), its short guide and its functions;
@@ -264,6 +278,11 @@ pub enum Commands {
         /// What to run the tests on: js (default, Node), dart, or native (compiled through Rust)
         #[arg(long, default_value = "js")]
         target: String,
+        /// Run only the spec files a change can affect: those changed, and
+        /// those that import a changed file (directly or through others),
+        /// by git since a commit (HEAD when none is given: what isn't committed)
+        #[arg(long, num_args = 0..=1, default_missing_value = "HEAD", value_name = "COMMIT")]
+        changed: Option<String>,
     },
     /// Update package dependencies to latest compatible versions
     Update {

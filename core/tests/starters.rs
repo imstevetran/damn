@@ -367,3 +367,42 @@ fn the_gallery_page_shows_every_template() {
         assert!(page.is_file(), "{} has no demo: run with ELY_UPDATE_TEMPLATES=1", page.display());
     }
 }
+
+/// `elysium test --changed` runs only the spec files whose specs reach a
+/// changed declaration through the calls (here two files away), not every
+/// file that imports the changed one; `elysium impact` names the same.
+#[test]
+fn test_changed_runs_only_what_a_change_reaches() {
+    if std::process::Command::new("git").arg("--version").output().is_err() {
+        return;
+    }
+    let work = std::env::temp_dir().join(format!("ely-changed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(work.join("src")).unwrap();
+    let git = |args: &[&str]| {
+        let o = std::process::Command::new("git").args(args).current_dir(&work).output().unwrap();
+        assert!(o.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&o.stderr));
+    };
+    std::fs::write(work.join("src/rates.ely"), "/// Summary: The tax rate, in percent.\nfunc rate() -> Int {\n    8\n}\n").unwrap();
+    std::fs::write(work.join("src/price.ely"), "import \"./rates.ely\" as rates\n\n/// Summary: A price with tax.\nfunc withTax(c: Int) -> Int {\n    c + c * rates.rate() / 100\n}\n\n/// Summary: A price as text.\nfunc label(c: Int) -> String {\n    \"$\" + c\n}\n").unwrap();
+    std::fs::write(work.join("src/cart.ely"), "import \"./price.ely\" as price\n\nspec \"cart\" {\n    it \"adds tax\" {\n        expect price.withTax(100) == 108\n    }\n}\n").unwrap();
+    // names.ely imports price.ely too, but uses only its label, which the change doesn't reach.
+    std::fs::write(work.join("src/names.ely"), "import \"./price.ely\" as price\n\nspec \"names\" {\n    it \"labels\" {\n        expect price.label(5) == \"$5\"\n    }\n}\n").unwrap();
+    git(&["init", "-q"]);
+    git(&["-c", "user.name=t", "-c", "user.email=t@example.com", "add", "."]);
+    git(&["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "start"]);
+    let (ok, out) = elysium(&["test", "src", "--changed"], &work);
+    assert!(ok && out.contains("nothing to run"), "{}", out);
+    // A change two imports away reaches cart's specs, not names'.
+    std::fs::write(work.join("src/rates.ely"), "/// Summary: The tax rate, in percent.\nfunc rate() -> Int {\n    10\n}\n").unwrap();
+    let (ok, out) = elysium(&["test", "src", "--changed"], &work);
+    assert!(!ok, "the cart's spec should now fail:\n{}", out);
+    assert!(out.contains("Running 1 of 4 test files") && out.contains("cart.ely") && !out.contains("names.ely"), "{}", out);
+    let (ok, out) = elysium(&["impact", "src"], &work);
+    assert!(ok, "{}", out);
+    assert!(out.contains("rates.ely: rate (2)") && out.contains("withTax") && !out.contains("label"), "{}", out);
+    assert!(out.contains("spec \"cart\" / adds tax") && !out.contains("names"), "{}", out);
+    let (_, json) = elysium(&["impact", "src", "--format", "json"], &work);
+    assert!(json.contains("\"kind\":\"func\"") && json.contains("\"name\":\"withTax\""), "{}", json);
+    std::fs::remove_dir_all(&work).unwrap();
+}

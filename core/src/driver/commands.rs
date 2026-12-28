@@ -33,7 +33,7 @@ pub fn default_test_dir() -> PathBuf {
     PathBuf::from(".")
 }
 
-pub fn cmd_test(path: &Option<PathBuf>, dry_run: bool, env: &str, target: &str) -> error::Result<()> {
+pub fn cmd_test(path: &Option<PathBuf>, dry_run: bool, env: &str, target: &str, changed: Option<&str>) -> error::Result<()> {
     // A web page's specs run its JavaScript (on Node); Flutter's run its Dart.
     let target = match target {
         "web" => "js",
@@ -49,7 +49,7 @@ pub fn cmd_test(path: &Option<PathBuf>, dry_run: bool, env: &str, target: &str) 
     let files: Vec<PathBuf> = if test_path.is_dir() {
         test_runner::find_test_files(&test_path)
     } else if test_path.exists() {
-        vec![test_path]
+        vec![test_path.clone()]
     } else {
         println!("No test files found at {:?}.", test_path);
         return Ok(());
@@ -59,6 +59,23 @@ pub fn cmd_test(path: &Option<PathBuf>, dry_run: bool, env: &str, target: &str) 
         println!("No test files found.");
         return Ok(());
     }
+    let files = match changed {
+        None => files,
+        Some(since) => {
+            let dir = if test_path.is_dir() { test_path.clone() } else { test_path.parent().map(|p| p.to_path_buf()).filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| PathBuf::from(".")) };
+            // The specs that reach a changed declaration, through the project's calls.
+            let found = crate::tools::impact::impact(&super::source_files(&[dir.clone()]), since)?;
+            let spec_files: std::collections::HashSet<PathBuf> = found.specs.iter().map(|d| d.path.clone()).collect();
+            let picked: Vec<PathBuf> = files.iter().filter(|f| spec_files.contains(&f.canonicalize().unwrap_or_else(|_| (*f).clone()))).cloned().collect();
+            let since_said = if since == "HEAD" { "the uncommitted work".to_string() } else { format!("the work since {}", since) };
+            if picked.is_empty() {
+                println!("No test file depends on {}: nothing to run ({} test files).", since_said, files.len());
+                return Ok(());
+            }
+            println!("Running {} of {} test files: those whose specs use what changed in {} ({} declaration{} changed).", picked.len(), files.len(), since_said, found.changed.len(), if found.changed.len() == 1 { "" } else { "s" });
+            picked
+        }
+    };
 
     if dry_run {
         for file in &files {
