@@ -32,9 +32,6 @@ on [Discord](https://discord.gg/b2jmJ65ep5) or in an issue.
 
 - 3D is simple: shapes, glTF and OBJ models, a few lights, shadows on the
   ground and animated glTF models. No scene editor, physics or particles.
-- In a Flutter build, a game controller's buttons work (Android sends
-  them as keys) but its sticks read 0. On the desktop, in a WebGPU page
-  and on a canvas page, sticks and buttons both work.
 - Radio controllers (an RC transmitter's receiver: CRSF, SBUS, iBus, PPM)
   aren't read yet; they're the next step of the `input` module.
 - A text field in a game's menus (`game.ui`) takes typing, a paste and a

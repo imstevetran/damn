@@ -980,8 +980,10 @@ How controls are written:
 Where controllers come from: on the desktop and in a WebGPU page, every
 controller the system knows (XInput and DirectInput on Windows, evdev on
 Linux, IOKit on macOS; the Gamepad API in a browser); on a canvas page,
-the Gamepad API. In a Flutter app a controller's buttons come in as keys
-(Android sends them that way), so its sticks read 0 there.
+the Gamepad API. In a Flutter app, each platform's own API (Android's
+input devices, GameController on iOS and macOS, XInput on Windows, evdev
+on Linux, the Gamepad API on the web) through the `gamepads` plugin, which
+the build adds to apps that read controllers.
 
 Where MIDI devices come from: in a web page, the Web MIDI API (Chrome,
 Edge and Firefox; the browser asks the user the first time the program

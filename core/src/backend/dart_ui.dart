@@ -37,6 +37,23 @@ abstract class GameVideos {
 
 GameVideos? gameVideos;
 
+/// Game controllers' sticks and buttons, through the platform's own API (the
+/// gamepads plugin): apps that read controllers get `elysium_pads.dart`,
+/// which puts one here. Without it, Android's controller buttons still come
+/// as keys, and sticks read 0.
+abstract class GamePads {
+  int count();
+  String name(int pad);
+  /// Standard layout: axes 0 to 3 are LX, LY, RX, RY (-1 to 1, down and
+  /// right positive); buttons 0 to 17 as the web's standard gamepad.
+  double axis(int pad, int axis);
+  double button(int pad, int button);
+  /// The buttons held now, for what was pressed since the last frame.
+  Set<int> held(int pad);
+}
+
+GamePads? gamePads;
+
 /// Where a video goes among the frame's drawing: what is drawn before it is
 /// under it, what is drawn after it is over it.
 class _VideoOp {
@@ -223,6 +240,8 @@ class _Game {
   bool padSeen = false;
   final Set<int> padDown = {};
   Set<int> padBefore = {};
+  /// The buttons each plugin controller held at the last frame.
+  Map<int, Set<int>> padsBefore = {};
   /// What was typed this frame, for a TextField ('\b' for Backspace, '\n' for Enter).
   String typed = '';
   Color clear = const Color(0xFF000000);
@@ -575,15 +594,27 @@ class _Game {
     'frame': (a) => frames,
     'mouseButton': (a) => buttons.contains((a[0] as num).toInt()),
     'mouseButtonPressed': (a) => buttonsPressed.contains((a[0] as num).toInt()),
-    'pads': (a) => padSeen ? 1 : 0,
+    'pads': (a) => math.max(padSeen ? 1 : 0, gamePads?.count() ?? 0),
     'midiStart': (a) => null,
     'midis': (a) => 0,
     'midiName': (a) => '',
     'midiBytes': (a) => <dynamic>[],
-    'padName': (a) => padSeen && (a[0] as num).toInt() == 0 ? 'Game controller' : '',
-    'padButton': (a) => (a[0] as num).toInt() == 0 && padDown.contains((a[1] as num).toInt()) ? 1.0 : 0.0,
-    'padAxis': (a) => 0.0,
-    'padPressed': (a) => (a[0] as num).toInt() == 0 && padDown.contains((a[1] as num).toInt()) && !padBefore.contains((a[1] as num).toInt()),
+    'padName': (a) {
+      final p = (a[0] as num).toInt();
+      final named = gamePads != null && p < gamePads!.count() ? gamePads!.name(p) : '';
+      return named.isNotEmpty ? named : padSeen && p == 0 ? 'Game controller' : '';
+    },
+    'padButton': (a) {
+      final p = (a[0] as num).toInt(), b = (a[1] as num).toInt();
+      final keyed = p == 0 && padDown.contains(b) ? 1.0 : 0.0;
+      return math.max(keyed, gamePads?.button(p, b) ?? 0.0);
+    },
+    'padAxis': (a) => gamePads?.axis((a[0] as num).toInt(), (a[1] as num).toInt()) ?? 0.0,
+    'padPressed': (a) {
+      final p = (a[0] as num).toInt(), b = (a[1] as num).toInt();
+      if (p == 0 && padDown.contains(b) && !padBefore.contains(b)) return true;
+      return (gamePads?.held(p).contains(b) ?? false) && !(padsBefore[p]?.contains(b) ?? false);
+    },
     'mouseX': (a) => mouseX,
     'touches': (a) => touches.length,
     'touchX': (a) => touches.values.elementAtOrNull((a[0] as num).toInt())?.dx ?? 0.0,
@@ -832,6 +863,8 @@ class _GameViewState extends State<GameView> with SingleTickerProviderStateMixin
     g.mousePressed = false;
     g.buttonsPressed.clear();
     g.padBefore = {...g.padDown};
+    final pads = gamePads;
+    if (pads != null) g.padsBefore = {for (var i = 0; i < pads.count(); i++) i: {...pads.held(i)}};
     g.frames++;
     g.wheel = 0;
     g.typed = '';

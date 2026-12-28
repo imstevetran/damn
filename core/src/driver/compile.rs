@@ -1598,6 +1598,23 @@ pub fn build_flutter(file: &PathBuf, dir: &std::path::Path, env: &str) -> error:
             write_file(&pubspec_path, &pubspec.replacen("\ndependencies:\n", "\ndependencies:\n  video_player: ^2.10.0\n", 1))?;
         }
     }
+    // Game controllers (issue 22) are read through each platform's own API:
+    // apps that read them (game.pad*, or `input`'s controls) get the gamepads
+    // plugin and the file that hands it to the game.
+    let pads = std::iter::once(&code).chain(flutter.libraries.iter().map(|(_, c)| c)).any(|c| c.contains("$ely.call(\"game\", \"pad"));
+    if pads {
+        code = code
+            .replacen("import 'elysium_ui.dart' as $ui;\n", "import 'elysium_ui.dart' as $ui;\nimport 'elysium_pads.dart';\n", 1)
+            .replacen("void main() {\n", "void main() {\n  $ui.gamePads = AppPads();\n", 1);
+        write_file(&dir.join("lib/elysium_pads.dart"), include_str!("../backend/flutter_game/elysium_pads.dart"))?;
+        let pubspec_path = dir.join("pubspec.yaml");
+        let pubspec = fs::read_to_string(&pubspec_path).map_err(|e| error::CompileError::new(format!("couldn't read {}: {}", pubspec_path.display(), e)))?;
+        if !pubspec.contains("\n  gamepads:") {
+            write_file(&pubspec_path, &pubspec.replacen("\ndependencies:\n", "\ndependencies:\n  gamepads: ^0.1.16\n", 1))?;
+        }
+    } else {
+        let _ = fs::remove_file(dir.join("lib/elysium_pads.dart"));
+    }
     // Storage (decision 33) keeps its texts in shared_preferences: the app
     // gets the plugin, and reads what's kept before it starts.
     if code.contains("$ely.call(\"storage\"") {
