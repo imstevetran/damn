@@ -4247,6 +4247,29 @@ impl TypeChecker {
                         return self.check_construct(c, args);
                     }
                 }
+                // `String.fromBytes(...)`: a type's name where its module was
+                // meant (`string`, `json`, `math`), which nothing defines.
+                if let Expr::Identifier(c) = &object.value {
+                    let lower = c.to_lowercase();
+                    if c.starts_with(|ch: char| ch.is_ascii_uppercase())
+                        && self.lookup(c).is_none()
+                        && !self.class_infos.contains_key(c)
+                        && !self.enums.contains_key(c)
+                        && lower != *c
+                        && self.is_module_name(&lower)
+                    {
+                        for arg in args {
+                            self.check_expr(&arg.value);
+                        }
+                        let has = super::stdlib::signature(&lower, method).is_some();
+                        let e = CompileError::new(format!(
+                            "`{c}` isn't a module: the `{lower}` module is written in lowercase{}",
+                            if has { format!(", `{lower}.{method}(...)`") } else { format!(", and it has no `{method}`") }
+                        ));
+                        self.errors.push(if has { e.with_help(format!("{lower}.{method}(...)")) } else { e });
+                        return Type::Error;
+                    }
+                }
                 let before = self.errors.len();
                 let obj_ty = self.check_expr(&object.value);
                 // `dayjs.format()` with no `dayjs`: likely a library the project hasn't got.
@@ -4620,6 +4643,18 @@ mod tests {
         assert!(e.message.contains("hides the `screen` module"), "{}", e.message);
         // Its own methods still work.
         assert_ok("func main() {\n    let screen = \"home\"\n    print(screen.length)\n}\n");
+    }
+
+    #[test]
+    fn a_type_name_used_as_its_module_is_refused() {
+        let e = check_src("func main() {\n    let s = String.fromBytes([104, 105]) ?? \"?\"\n    print(s)\n}\n").unwrap_err();
+        assert!(e.message.contains("`String` isn't a module") && e.message.contains("`string.fromBytes(...)`"), "{}", e.message);
+        assert_eq!(e.help.as_deref(), Some("string.fromBytes(...)"));
+        // A function the module hasn't got is said so, with no fix to try.
+        let e = check_src("func main() {\n    print(Json.shout(1))\n}\n").unwrap_err();
+        assert!(e.message.contains("it has no `shout`") && e.help.is_none(), "{:?}", e);
+        // A class or enum of that name is the program's own.
+        assert_ok("class Json {\n    func make() -> Int { 1 }\n}\nfunc main() {\n    print(Json.new().make())\n}\n");
     }
 
     // ----- Spec items are ignored -----
