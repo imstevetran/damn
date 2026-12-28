@@ -127,6 +127,13 @@ fn template_strings() {
 /// An ES module package (`import`, `export`, `export default`, arrows,
 /// functions held in variables, an `exports` entry), tests written as an ES
 /// module too.
+/// A module whose export is a variable holding a function, picked when it
+/// loads (semver's `internal/debug.js` is one).
+#[test]
+fn a_held_function_export_passes_its_tests() {
+    port_and_test("held-export", &[("heldExport_test.ely", 1)]);
+}
+
 #[test]
 fn an_es_module_package_passes_its_own_tests() {
     port_and_test("esm-words", &[("esmWords_test.ely", 2)]);

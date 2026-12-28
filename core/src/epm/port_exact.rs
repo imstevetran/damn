@@ -1029,10 +1029,19 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
             classes.entry(n.clone()).or_default();
         }
     }
-    let name = export.as_str();
-    if !name.is_empty() && !funcs.iter().any(|(n, _)| n == name) {
-        return Err(CompileError::new(format!("{}: the module doesn't export a function (`module.exports = function ...`)", label)));
+    // `const debug = cond ? (...args) => ... : () => {}; module.exports = debug`:
+    // a variable that holds the function. The export calls it as JavaScript would.
+    let mut held: Option<String> = None;
+    if !export.is_empty() && !funcs.iter().any(|(n, _)| *n == export) {
+        let declared = rest.iter().any(|s| matches!(s, Stmt::Decl(Decl::Var(v)) if v.decls.iter().any(|d| matches!(&d.name, Pat::Ident(i) if escape_name(&i.id.sym) == export))));
+        if !declared || export == name {
+            return Err(CompileError::new(format!("{}: the module doesn't export a function (`module.exports = function ...`)", label)));
+        }
+        held = Some(std::mem::replace(&mut export, name.to_string()));
+        p.variadic.insert(name.to_string());
+        p.arity.insert(name.to_string(), 0);
     }
+    let name = export.as_str();
     // Constructors and methods take `this` first.
     let mut methods: HashSet<String> = classes.values().flat_map(|m| m.values().cloned()).collect();
     methods.extend(classes.keys().cloned());
@@ -1118,6 +1127,12 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
         let typed: Vec<String> = params.iter().map(|a| format!("{}: Any", a)).collect();
         p.line(&format!("func {}({}){} -> Any {{", key, typed.join(", "), throws));
         p.line(&format!("    return {}({})", f, params.join(", ")));
+        p.line("}");
+        p.out.push('\n');
+    }
+    if let Some(var) = &held {
+        p.line(&format!("func {}(arguments_: Any) -> Any {{", name));
+        p.line(&format!("    return js.invoke({}, arguments_)", var));
         p.line("}");
         p.out.push('\n');
     }

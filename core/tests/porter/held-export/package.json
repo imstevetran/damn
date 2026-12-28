@@ -1,0 +1,8 @@
+{
+  "name": "held-export",
+  "version": "1.0.0",
+  "description": "A test fixture for elysium port: a module whose export is a variable holding a function, picked when it loads.",
+  "main": "index.js",
+  "license": "MIT",
+  "scripts": { "test": "mocha" }
+}
