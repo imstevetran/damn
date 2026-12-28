@@ -2,7 +2,7 @@
 
 <!-- Written by `elysium compat --markdown`; a test keeps it current. -->
 
-One source runs on every platform, and the standard modules work on each as far as the platform allows. ✅ works, 🟡 works with a limit (below), — isn't there. `elysium compat app.ely` says which platforms a program runs on, and which call stops it on the others; `elysium compat <package folder>` does the same for a package. The modules written in Elysium itself (`input`, `ease`, `image`, `py`, `big`, `compress`, `memcache`, `sql`, `hash`, `postgres`, `form`, `url`, `plist`, `rc`) are compiled with the program, so they run wherever it does.
+One source runs on every platform, and the standard modules work on each as far as the platform allows. ✅ works, 🟡 works with a limit (below), — isn't there. `elysium compat app.ely` says which platforms a program runs on, and which call stops it on the others; `elysium compat <package folder>` does the same for a package. The modules written in Elysium itself (`input`, `ease`, `image`, `py`, `big`, `compress`, `memcache`, `sql`, `hash`, `postgres`, `form`, `url`, `plist`, `rc`, `multipart`, `upload`) are compiled with the program, so they run wherever it does.
 
 | Module | Web page | WebGPU page | Node | Desktop | Raspberry Pi | iOS app | Android app | Flutter | ESP32 |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
@@ -161,7 +161,7 @@ The platforms are built with:
 - — ESP32: not on a board yet
 
 **`http`**: Web requests.
-- 🟡 Web page: in an async func (fetch)
+- 🟡 Web page: in an async func (fetch); download offers the file as a download
 - 🟡 WebGPU page: in an async func (fetch)
 - 🟡 Flutter: in an async func on phones and the web
 - 🟡 ESP32: has get, post, request

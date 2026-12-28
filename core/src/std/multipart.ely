@@ -1,0 +1,183 @@
+/// Summary: Forms with files over HTTP (multipart/form-data, RFC 7578), the same on every target: `multipart.body(parts)` makes a request's body and headers to send with `http.fetch`, and `multipart.parse(req)` reads one a server received, with each file's bytes as they were sent.
+
+/// Summary: A text field of a form, for multipart.body: `multipart.field("note", "Lunch")`.
+func field(name: String, value: String) -> Any {
+    {"name": name, "value": value}
+}
+
+/// Summary: A file of a form, for multipart.body: the field's name, the file's name, its type ("image/png"; "" for "application/octet-stream") and its bytes.
+func file(name: String, filename: String, type: String, bytes: [Int]) -> Any {
+    {"name": name, "filename": filename, "type": if type == "" { "application/octet-stream" } else { type }, "bytes": bytes}
+}
+
+/// A name in a part's header, with what would end it escaped.
+private func quoted(text: String) -> String {
+    "\"" + text.replace("\\", "\\\\").replace("\"", "%22").replace("\r", "%0D").replace("\n", "%0A") + "\""
+}
+
+/// A boundary no part holds: random, and checked against the parts.
+private func boundaryFor(parts: [Any]) -> String {
+    var tries = 0
+    var b = ""
+    while tries < 8 {
+        b = "----elysium"
+        for n in crypto.randomBytes(12) {
+            b = b + "0123456789abcdef".substring(n / 16, n / 16 + 1) + "0123456789abcdef".substring(n % 16, n % 16 + 1)
+        }
+        let mark = string.toBytes(b)
+        var clash = false
+        for p in parts {
+            let bytes: [Int] = if js.hasKey(p, "bytes") { p.bytes } else { string.toBytes(p.value) }
+            if find(bytes, mark, 0) >= 0 {
+                clash = true
+            }
+        }
+        if !clash {
+            return b
+        }
+        tries = tries + 1
+    }
+    b
+}
+
+/// Summary: A form's fields and files as a request: `{headers, bytes}`, so `http.fetch("POST", url, form.bytes, form.headers)` sends it.
+func body(parts: [Any]) -> Any {
+    let b = boundaryFor(parts)
+    var out: [Int] = []
+    for p in parts {
+        var head = "--" + b + "\r\nContent-Disposition: form-data; name=" + quoted(p.name)
+        var content: [Int] = []
+        if js.hasKey(p, "bytes") {
+            head = head + "; filename=" + quoted(p.filename) + "\r\nContent-Type: " + p.type
+            content = p.bytes
+        } else {
+            content = string.toBytes(p.value)
+        }
+        out = out.concat(string.toBytes(head + "\r\n\r\n")).concat(content).concat(string.toBytes("\r\n"))
+    }
+    out = out.concat(string.toBytes("--" + b + "--\r\n"))
+    {"headers": {"content-type": "multipart/form-data; boundary=" + b}, "bytes": out}
+}
+
+/// Summary: Where `mark` first comes in `bytes` at `from` or after, or -1.
+func find(bytes: [Int], mark: [Int], from: Int) -> Int {
+    let n = mark.length
+    if n == 0 {
+        return from
+    }
+    let first = mark[0]
+    var i = from
+    let last = bytes.length - n
+    while i <= last {
+        if bytes[i] == first {
+            var k = 1
+            while k < n && bytes[i + k] == mark[k] {
+                k = k + 1
+            }
+            if k == n {
+                return i
+            }
+        }
+        i = i + 1
+    }
+    -1
+}
+
+/// A parameter of a header (`name="photo"`), or "" when it hasn't one.
+private func param(header: String, key: String) -> String {
+    for piece in header.split(";") {
+        let t = piece.trim()
+        let eq = t.indexOf("=")
+        if eq > 0 && t.substring(0, eq).trim().toLower() == key {
+            var v = t.substring(eq + 1).trim()
+            if v.startsWith("\"") && v.endsWith("\"") && v.length >= 2 {
+                v = v.substring(1, v.length - 1)
+            }
+            return v.replace("%22", "\"").replace("%0D", "\r").replace("%0A", "\n")
+        }
+    }
+    ""
+}
+
+/// Summary: The boundary of a multipart content type, or "" when it isn't one.
+func boundaryOf(contentType: String) -> String {
+    if !contentType.toLower().trim().startsWith("multipart/") {
+        return ""
+    }
+    param(contentType, "boundary")
+}
+
+/// Summary: A multipart body read into its fields (a record of text) and files (each `{name, filename, type, bytes}`, the bytes as sent), given the boundary from its content type. A body that isn't one gives no fields and no files.
+func parseBytes(bytes: [Int], boundary: String) -> {fields: Any, files: [{name: String, filename: String, type: String, bytes: [Int]}]} {
+    var fields = {}
+    var files: [{name: String, filename: String, type: String, bytes: [Int]}] = []
+    if boundary == "" {
+        return {"fields": fields, "files": files}
+    }
+    let mark = string.toBytes("--" + boundary)
+    let gap = string.toBytes("\r\n\r\n")
+    var at = find(bytes, mark, 0)
+    while at >= 0 {
+        let start = at + mark.length
+        // "--" after the boundary: the end.
+        if start + 1 < bytes.length && bytes[start] == 45 && bytes[start + 1] == 45 {
+            return {"fields": fields, "files": files}
+        }
+        let headEnd = find(bytes, gap, start)
+        if headEnd < 0 {
+            return {"fields": fields, "files": files}
+        }
+        let next = find(bytes, string.toBytes("\r\n--" + boundary), headEnd + 4)
+        if next < 0 {
+            return {"fields": fields, "files": files}
+        }
+        let head = string.fromBytes(bytes.slice(start, headEnd)) ?? ""
+        var disposition = ""
+        var type = ""
+        for line in head.split("\r\n") {
+            let colon = line.indexOf(":")
+            if colon > 0 {
+                let key = line.substring(0, colon).trim().toLower()
+                let value = line.substring(colon + 1).trim()
+                if key == "content-disposition" { disposition = value }
+                if key == "content-type" { type = value }
+            }
+        }
+        let content = bytes.slice(headEnd + 4, next)
+        let name = param(disposition, "name")
+        if disposition.indexOf("filename=") >= 0 {
+            let f = {"name": name, "filename": param(disposition, "filename"), "type": if type == "" { "application/octet-stream" } else { type }, "bytes": content}
+            files.push(f)
+        } else {
+            fields[name] = string.fromBytes(content) ?? ""
+        }
+        at = next + 2
+    }
+    {"fields": fields, "files": files}
+}
+
+/// Summary: A request a server received, read as a form: `multipart.parse(req).files` are its files (each `{name, filename, type, bytes}`) and `.fields` its text fields. A request that isn't multipart gives no fields and no files.
+func parse(req: Any) -> {fields: Any, files: [{name: String, filename: String, type: String, bytes: [Int]}]} {
+    let ct: Any = js.get(req.headers, "content-type")
+    let type: String = if ct == nil { "" } else { ct }
+    let bytes: [Int] = req.bytes
+    parseBytes(bytes, boundaryOf(type))
+}
+
+spec "multipart" {
+    it "makes a body and reads it back, bytes as they were" {
+        let photo = [0, 255, 13, 10, 45, 45, 128, 7]
+        let form = body([field("note", "Lunch \"receipt\""), file("photo", "receipt.png", "image/png", photo)])
+        let type: String = js.get(form.headers, "content-type")
+        let got = parseBytes(form.bytes, boundaryOf(type))
+        expect got.fields.note == "Lunch \"receipt\""
+        expect got.files.length == 1
+        expect got.files[0].filename == "receipt.png"
+        expect got.files[0].type == "image/png"
+        expect got.files[0].bytes == photo
+    }
+    it "gives nothing for a body that isn't a form" {
+        expect parseBytes([1, 2, 3], "").files.length == 0
+        expect boundaryOf("text/plain") == ""
+    }
+}

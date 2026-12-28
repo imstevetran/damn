@@ -1,0 +1,307 @@
+/// Summary: Uploads that survive a dropped connection, the same on every target: the open tus protocol (tus.io, version 1.0.0, with its "creation" extension), so they work with any tus server or client. `await upload.send(url, path, options)` sends a file in parts and, after a failure, asks the server how much it has and carries on from there (a later run too); `upload.receive(req, folder)` is the server's side.
+
+/// A header of a reply or a request, or "" when it hasn't it.
+private func header(headers: Any, name: String) -> String {
+    let v: Any = js.get(headers, name)
+    if v == nil { "" } else { js.str(v) }
+}
+
+/// The tus version these speak.
+private func version() -> String {
+    "1.0.0"
+}
+
+/// An address the server gave (it may be a path), made whole by the one asked.
+private func resolve(base: String, location: String) -> String {
+    if location.startsWith("http://") || location.startsWith("https://") {
+        return location
+    }
+    let scheme = base.indexOf("://")
+    let rest = if scheme >= 0 { base.substring(scheme + 3) } else { base }
+    let slash = rest.indexOf("/")
+    let origin = if slash >= 0 { base.substring(0, base.length - rest.length + slash) } else { base }
+    if location.startsWith("/") { origin + location } else { base + "/" + location }
+}
+
+/// The wait before try number `n` (1, 2, 4... seconds, at most 30).
+private func backoff(n: Int) -> Int {
+    var ms = 1000
+    var k = 1
+    while k < n && ms < 30000 {
+        ms = ms * 2
+        k = k + 1
+    }
+    if ms > 30000 { 30000 } else { ms }
+}
+
+/// A number from options, or `fallback` when it isn't given.
+private func option(options: Any, key: String, fallback: Int) -> Int {
+    if options == nil {
+        return fallback
+    }
+    let v: Any = js.get(options, key)
+    if v == nil { fallback } else { string.toInt(js.str(v)) ?? fallback }
+}
+
+/// Upload-Metadata: each key with its value in base64.
+private func metadata(name: String, options: Any) -> String {
+    var out = "filename " + string.base64Encode(name)
+    if options != nil {
+        let extra: Any = js.get(options, "metadata")
+        if extra != nil {
+            for k in js.keys(extra) {
+                let key: String = k
+                out = out + "," + key + " " + string.base64Encode(js.str(js.get(extra, key)))
+            }
+        }
+    }
+    out
+}
+
+/// The request's own headers from options, with tus's added.
+private func headersWith(options: Any, more: Any) -> Any {
+    var h = {}
+    if options != nil {
+        let given: Any = js.get(options, "headers")
+        if given != nil {
+            for k in js.keys(given) {
+                let key: String = k
+                h[key] = js.str(js.get(given, key))
+            }
+        }
+    }
+    for k in js.keys(more) {
+        let key: String = k
+        h[key] = js.str(js.get(more, key))
+    }
+    h["Tus-Resumable"] = version()
+    h
+}
+
+/// How much of an upload the server has, or -1 when it doesn't know it.
+async func offsetAt(location: String, options: Any) -> Int {
+    let r = http.fetch("HEAD", location, nil, headersWith(options, {}))
+    if r == nil {
+        return -2
+    }
+    if r.status == 200 || r.status == 204 {
+        return string.toInt(header(r.headers, "upload-offset")) ?? -1
+    }
+    -1
+}
+
+/// Summary: Sends `size` bytes that `read(start, count)` gives, to a tus server at `url`, as `name`: in parts (`"chunk"`, 4 MB unless given), each tried again after a failure (`"retries"`, 5 unless given) from what the server says it has. The address the server gave is kept (storage), so a later run carries on too. Gives `{status, location, size}`: status 200 when all of it is there, or the server's own when it refused, or 0 when it couldn't be reached.
+async func sendWith(url: String, name: String, size: Int, read: (Int, Int) -> [Int], options: Any) -> {status: Int, location: String, size: Int} {
+    let chunk = option(options, "chunk", 4194304)
+    let retries = option(options, "retries", 5)
+    let key = "upload:" + url + "|" + name + "|" + size
+    var location = storage.get(key) ?? ""
+    var offset = -1
+    var tries = 0
+    while true {
+        if location != "" && offset < 0 {
+            let at = await offsetAt(location, options)
+            if at == -2 {
+                // Not reached: try again later.
+                if tries >= retries {
+                    return {"status": 0, "location": location, "size": 0}
+                }
+                tries = tries + 1
+                wait backoff(tries)
+            } else if at < 0 {
+                // The server forgot it (or it expired): a new one.
+                location = ""
+                storage.remove(key)
+            } else {
+                offset = at
+            }
+        } else if location == "" {
+            let r = http.fetch("POST", url, nil, headersWith(options, {"Upload-Length": "" + size, "Upload-Metadata": metadata(name, options)}))
+            if r == nil || r.status >= 500 || r.status == 429 {
+                if tries >= retries {
+                    return {"status": if r == nil { 0 } else { r.status }, "location": "", "size": 0}
+                }
+                tries = tries + 1
+                wait backoff(tries)
+            } else if r.status != 201 {
+                return {"status": r.status, "location": "", "size": 0}
+            } else {
+                location = resolve(url, header(r.headers, "location"))
+                storage.set(key, location)
+                offset = 0
+                tries = 0
+            }
+        } else if offset >= size {
+            storage.remove(key)
+            return {"status": 200, "location": location, "size": size}
+        } else {
+            let count = if size - offset < chunk { size - offset } else { chunk }
+            let part = read(offset, count)
+            let r = http.fetch("PATCH", location, part, headersWith(options, {"Upload-Offset": "" + offset, "Content-Type": "application/offset+octet-stream"}))
+            if r != nil && r.status == 204 {
+                offset = string.toInt(header(r.headers, "upload-offset")) ?? (offset + part.length)
+                tries = 0
+            } else if r != nil && r.status == 409 {
+                // The server has a different amount: ask it.
+                offset = -1
+            } else if r == nil || r.status >= 500 || r.status == 429 {
+                if tries >= retries {
+                    return {"status": if r == nil { 0 } else { r.status }, "location": location, "size": offset}
+                }
+                tries = tries + 1
+                wait backoff(tries)
+                offset = -1
+            } else {
+                return {"status": r.status, "location": location, "size": offset}
+            }
+        }
+    }
+    {"status": 0, "location": location, "size": 0}
+}
+
+/// Summary: Sends a file to a tus server, carrying on after a dropped connection: `await upload.send("http://host/files", "receipt.png", {})`. Options: `"chunk"` (bytes a request, 4 MB), `"retries"` (5), `"headers"` and `"metadata"` (a record sent along). Natively, on Node and on Dart; it reads a part at a time, so a big file never sits in memory.
+async func send(url: String, path: String, options: Any) -> {status: Int, location: String, size: Int} {
+    let size = fs.size(path) ?? -1
+    if size < 0 {
+        return {"status": 0, "location": "", "size": 0}
+    }
+    let pieces = path.replace("\\", "/").split("/")
+    let name = pieces[pieces.length - 1]
+    await sendWith(url, name, size, (start, count) -> fs.readRange(path, start, count) ?? [], options)
+}
+
+/// Summary: Sends bytes to a tus server as a file named `name` (a picked photo in a page), carrying on after a dropped connection, with send's options.
+async func sendBytes(url: String, name: String, bytes: [Int], options: Any) -> {status: Int, location: String, size: Int} {
+    await sendWith(url, name, bytes.length, (start, count) -> bytes.slice(start, start + count), options)
+}
+
+/// Upload-Metadata read back: each key with its value.
+private func metadataOf(text: String) -> Any {
+    var out = {}
+    for pair in text.split(",") {
+        let t = pair.trim()
+        if t != "" {
+            let space = t.indexOf(" ")
+            if space < 0 {
+                out[t] = ""
+            } else {
+                out[t.substring(0, space)] = string.base64Decode(t.substring(space + 1).trim()) ?? ""
+            }
+        }
+    }
+    out
+}
+
+/// A reply with tus's headers.
+private func reply(status: Int, headers: Any) -> Any {
+    var h = {"Tus-Resumable": version(), "Cache-Control": "no-store"}
+    for k in js.keys(headers) {
+        let key: String = k
+        h[key] = js.str(js.get(headers, key))
+    }
+    server.response(status, "", h)
+}
+
+/// An upload's id from the end of a path: letters, digits and dashes only.
+private func idOf(path: String) -> String {
+    let pieces = path.split("/")
+    let id = pieces[pieces.length - 1]
+    for c in id.split("") {
+        if !("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-".indexOf(c) >= 0) {
+            return ""
+        }
+    }
+    id
+}
+
+/// Summary: The server's side of tus: given a request and a folder, it answers the upload requests (OPTIONS, POST to make one, HEAD to say how much it has, PATCH to add a part) and keeps each upload's bytes in the folder. Gives nil for a request that isn't one (answer it yourself), or `{reply, done, id, path, name, size, metadata}`: send `reply`, and when `done` the whole file is at `path` (its name as sent in `name`). `"maxSize"` in options refuses a larger one (413).
+func receive(req: Any, folder: String, options: Any) -> {reply: Any, done: Bool, id: String, path: String, name: String, size: Int, metadata: Any}? {
+    let method: String = req.method
+    let path: String = req.path
+    let asked = header(req.headers, "tus-resumable")
+    let maxSize = option(options, "maxSize", 0)
+    if method == "OPTIONS" {
+        var h = {"Tus-Version": version(), "Tus-Extension": "creation"}
+        if maxSize > 0 { h["Tus-Max-Size"] = "" + maxSize }
+        if asked == "" && header(req.headers, "access-control-request-method") == "" {
+            return nil
+        }
+        return {"reply": reply(204, h), "done": false, "id": "", "path": "", "name": "", "size": 0, "metadata": {}}
+    }
+    if asked == "" {
+        return nil
+    }
+    let answer = (status: Int, h: Any) -> {"reply": reply(status, h), "done": false, "id": "", "path": "", "name": "", "size": 0, "metadata": {}}
+    if asked != version() {
+        return answer(412, {"Tus-Version": version()})
+    }
+    fs.createDir(folder)
+    if method == "POST" {
+        let length = string.toInt(header(req.headers, "upload-length")) ?? -1
+        if length < 0 {
+            return answer(400, {})
+        }
+        if maxSize > 0 && length > maxSize {
+            return answer(413, {})
+        }
+        var id = ""
+        for n in crypto.randomBytes(16) {
+            id = id + "0123456789abcdef".substring(n / 16, n / 16 + 1) + "0123456789abcdef".substring(n % 16, n % 16 + 1)
+        }
+        let meta = metadataOf(header(req.headers, "upload-metadata"))
+        fs.writeBytes(folder + "/" + id, [])
+        fs.writeFile(folder + "/" + id + ".info", json.stringify({"length": length, "metadata": meta}))
+        let base = if path.endsWith("/") { path } else { path + "/" }
+        return answer(201, {"Location": base + id, "Upload-Offset": "0"})
+    }
+    let id = idOf(path)
+    let info = if id == "" { nil } else { fs.readFile(folder + "/" + id + ".info") }
+    if info == nil {
+        return answer(404, {})
+    }
+    let record = json.parse(info ?? "{}")
+    let length: Int = record.length
+    let have = fs.size(folder + "/" + id) ?? 0
+    let meta: Any = record.metadata
+    let nameAny: Any = js.get(meta, "filename")
+    let name = if nameAny == nil { id } else { js.str(nameAny) }
+    if method == "HEAD" {
+        return answer(200, {"Upload-Offset": "" + have, "Upload-Length": "" + length})
+    }
+    if method == "PATCH" {
+        if header(req.headers, "content-type") != "application/offset+octet-stream" {
+            return answer(415, {})
+        }
+        let at = string.toInt(header(req.headers, "upload-offset")) ?? -1
+        if at != have {
+            return answer(409, {"Upload-Offset": "" + have})
+        }
+        let bytes: [Int] = req.bytes
+        if have + bytes.length > length {
+            return answer(400, {})
+        }
+        fs.appendBytes(folder + "/" + id, bytes)
+        let now = have + bytes.length
+        let done = now == length
+        return {"reply": reply(204, {"Upload-Offset": "" + now}), "done": done, "id": id, "path": folder + "/" + id, "name": name, "size": now, "metadata": meta}
+    }
+    let refused = {"reply": server.response(405, "", {"Allow": "OPTIONS, POST, HEAD, PATCH", "Tus-Resumable": version()}), "done": false, "id": "", "path": "", "name": "", "size": 0, "metadata": {}}
+    refused
+}
+
+spec "upload" {
+    it "finds the address the server gave" {
+        expect resolve("http://127.0.0.1:8080/files", "/files/ab12") == "http://127.0.0.1:8080/files/ab12"
+        expect resolve("http://127.0.0.1:8080/files", "http://other/x") == "http://other/x"
+    }
+    it "reads metadata back" {
+        let m = metadataOf(metadata("receipt.png", {"metadata": {"note": "lunch"}}))
+        expect js.str(js.get(m, "filename")) == "receipt.png"
+        expect js.str(js.get(m, "note")) == "lunch"
+    }
+    it "waits longer each try, up to 30 seconds" {
+        expect backoff(1) == 1000
+        expect backoff(3) == 4000
+        expect backoff(9) == 30000
+    }
+}

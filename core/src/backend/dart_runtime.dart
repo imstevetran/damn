@@ -1172,6 +1172,24 @@ final Map<String, Map<String, Fn>> modules = {
       io.File('${a[0]}').writeAsStringSync(show(a[1]), mode: io.FileMode.append);
       return true;
     },
+    'appendBytes': (a) => _tryBool(() => io.File('${a[0]}').writeAsBytesSync(_bytesOf(a[1]), mode: io.FileMode.append)),
+    'size': (a) {
+      final f = io.File('${a[0]}');
+      return f.existsSync() ? f.lengthSync() : null;
+    },
+    'readRange': (a) {
+      try {
+        final f = io.File('${a[0]}').openSync();
+        try {
+          f.setPositionSync(math_.max(0, (a[1] as num).toInt()));
+          return <dynamic>[...f.readSync(math_.max(0, (a[2] as num).toInt()))];
+        } finally {
+          f.closeSync();
+        }
+      } catch (_) {
+        return null;
+      }
+    },
     'exists': (a) => io.FileSystemEntity.typeSync('${a[0]}') != io.FileSystemEntityType.notFound,
     'remove': (a) => _tryBool(() => io.FileSystemEntity.typeSync('${a[0]}') == io.FileSystemEntityType.directory
         ? io.Directory('${a[0]}').deleteSync(recursive: true)
@@ -1834,6 +1852,7 @@ final Map<String, Map<String, Fn>> modules = {
   'http': {
     'request': (a) => _httpSync('${a[0]}'.toUpperCase(), a[1], _arg(a, 2), _arg(a, 3)),
     'fetch': (a) => _httpSync('${a[0]}'.toUpperCase(), a[1], _arg(a, 2), _arg(a, 3), whole: true),
+    'download': (a) => _downloadSync('${a[0]}', '${a[1]}', _arg(a, 2)),
     'get': (a) => _httpSync('GET', a[0], null, _arg(a, 1)),
     'post': (a) => _httpSync('POST', a[0], _arg(a, 1), _arg(a, 2)),
   },
@@ -4270,23 +4289,63 @@ Map<String, dynamic> _runProgram(String cmd, List<String> args, String? input, n
 }
 
 /// curl's `-D -` output, the headers before the body, as http.fetch's
-/// {status, headers, body} (a 100 Continue's headers are skipped).
-Map<String, dynamic>? _httpWhole(String text) {
-  var rest = text;
+/// {status, headers, body, bytes} (a 100 Continue's headers are skipped).
+Map<String, dynamic>? _httpWhole(List<int> raw) {
+  var at = 0;
   while (true) {
-    final end = rest.indexOf('\r\n\r\n');
-    if (!rest.startsWith('HTTP/') || end < 0) return null;
-    final lines = rest.substring(0, end).split('\r\n');
-    final status = int.tryParse(lines.first.split(' ').length > 1 ? lines.first.split(' ')[1] : '') ?? 0;
-    rest = rest.substring(end + 4);
-    if (status >= 100 && status < 200 && rest.startsWith('HTTP/')) continue;
-    final hs = <String, dynamic>{};
-    for (final l in lines.skip(1)) {
-      final i = l.indexOf(':');
-      if (i > 0) hs[l.substring(0, i).trim().toLowerCase()] = l.substring(i + 1).trim();
+    final head = _headAt(raw, at);
+    if (head == null) return null;
+    final (status, hs, next) = head;
+    if (status >= 100 && status < 200 && _startsHttp(raw, next)) {
+      at = next;
+      continue;
     }
-    return <String, dynamic>{'status': status, 'headers': hs, 'body': rest};
+    final body = raw.sublist(next);
+    return <String, dynamic>{'status': status, 'headers': hs, 'body': cv.utf8.decode(body, allowMalformed: true), 'bytes': <dynamic>[...body]};
   }
+}
+
+bool _startsHttp(List<int> raw, int at) => raw.length >= at + 5 && cv.ascii.decode(raw.sublist(at, at + 5), allowInvalid: true) == 'HTTP/';
+
+/// The status, headers and where the body starts, of the reply head at `at`.
+(int, Map<String, dynamic>, int)? _headAt(List<int> raw, int at) {
+  if (!_startsHttp(raw, at)) return null;
+  var end = -1;
+  for (var i = at; i + 3 < raw.length; i++) {
+    if (raw[i] == 13 && raw[i + 1] == 10 && raw[i + 2] == 13 && raw[i + 3] == 10) {
+      end = i;
+      break;
+    }
+  }
+  if (end < 0) return null;
+  final lines = cv.utf8.decode(raw.sublist(at, end), allowMalformed: true).split('\r\n');
+  final status = int.tryParse(lines.first.split(' ').length > 1 ? lines.first.split(' ')[1] : '') ?? 0;
+  final hs = <String, dynamic>{};
+  for (final l in lines.skip(1)) {
+    final i = l.indexOf(':');
+    if (i > 0) hs[l.substring(0, i).trim().toLowerCase()] = l.substring(i + 1).trim();
+  }
+  return (status, hs, end + 4);
+}
+
+/// Whether a value is a list of numbers (bytes).
+bool _isByteList(dynamic v) => v is List && v.every((x) => x is num);
+
+/// A request's body as bytes: a list of numbers is bytes; anything else its text.
+List<int> _bodyBytes(dynamic v) => _isByteList(v) ? _bytesOf(v) : cv.utf8.encode(show(v));
+
+/// The request's headers, with a content type for a body that has none.
+Map<String, String> _requestHeaders(dynamic headers, dynamic body) {
+  final h = <String, String>{};
+  if (headers is Map) {
+    for (final e in headers.entries) {
+      h['${e.key}'] = show(e.value);
+    }
+  }
+  if (body != null && !h.keys.any((k) => k.toLowerCase() == 'content-type')) {
+    h['content-type'] = _isByteList(body) ? 'application/octet-stream' : 'text/plain; charset=utf-8';
+  }
+  return h;
 }
 
 dynamic _httpSync(String method, dynamic url, dynamic body, dynamic headers, {bool whole = false}) {
@@ -4296,22 +4355,114 @@ dynamic _httpSync(String method, dynamic url, dynamic body, dynamic headers, {bo
     panic("http calls that wait for the answer aren't available on phones yet (use the native target)");
   }
   final args = ['-sS', if (whole) ...['-D', '-'], '-X', method, _urlSafe('$url')];
-  if (headers is Map) {
-    for (final e in headers.entries) {
-      args.addAll(['-H', '${e.key}: ${e.value}']);
-    }
+  _requestHeaders(headers, body).forEach((k, v) => args.addAll(['-H', '$k: $v']));
+  // The body goes in a file curl reads, so its bytes arrive as they are.
+  io.File? bodyFile;
+  if (body != null) {
+    bodyFile = io.File('${io.Directory.systemTemp.path}${io.Platform.pathSeparator}elysium-body-${io.pid}-${DateTime.now().microsecondsSinceEpoch}');
+    bodyFile.writeAsBytesSync(_bodyBytes(body));
+    args.addAll(['--data-binary', '@${bodyFile.path}']);
   }
-  if (body != null) args.addAll(['--data-binary', '$body']);
   try {
-    final r = io.Process.runSync('curl', args);
+    final r = io.Process.runSync('curl', args, stdoutEncoding: null);
     if (r.exitCode != 0) {
       writeErr('http $method $url failed: ${'${r.stderr}'.trim()}\n');
       return null;
     }
-    return whole ? _httpWhole('${r.stdout}') : '${r.stdout}';
+    final out = r.stdout as List<int>;
+    return whole ? _httpWhole(out) : cv.utf8.decode(out, allowMalformed: true);
   } catch (e) {
     writeErr('http $method $url failed: $e\n');
     return null;
+  } finally {
+    if (bodyFile != null && bodyFile.existsSync()) bodyFile.deleteSync();
+  }
+}
+
+/// http.download, waiting: curl saves the body in `path.part` until it's
+/// whole; `path.part.tag` keeps its ETag, so a later run carries on only
+/// when the server's file is the same one. A dropped connection or a 5xx
+/// (or 429) is tried again after 1, 2, 4... seconds, from the bytes saved.
+dynamic _downloadSync(String url, String path, dynamic opts) {
+  final headers = _requestHeaders(opts is Map ? opts['headers'] : null, null);
+  final retries = opts is Map && opts['retries'] is num ? math_.max(0, (opts['retries'] as num).toInt()) : 3;
+  final part = io.File('$path.part'), tagFile = io.File('$path.part.tag');
+  void fresh() {
+    for (final f in [part, tagFile]) {
+      if (f.existsSync()) f.deleteSync();
+    }
+  }
+  String? tag = tagFile.existsSync() ? tagFile.readAsStringSync().trim() : null;
+  if (tag == null || tag.isEmpty) {
+    tag = null;
+    fresh();
+  }
+  var tries = 0;
+  var restarted = false;
+  while (true) {
+    final have = part.existsSync() ? part.lengthSync() : 0;
+    final args = ['-sS', '-D', '-', '-o', part.path, if (have > 0) ...['-C', '-', if (tag != null) ...['-H', 'If-Range: $tag']]];
+    headers.forEach((k, v) => args.addAll(['-H', '$k: $v']));
+    args.add(_urlSafe(url));
+    final io.ProcessResult r;
+    try {
+      r = io.Process.runSync('curl', args, stdoutEncoding: null);
+    } catch (e) {
+      writeErr('http GET $url failed: $e\n');
+      return null;
+    }
+    final raw = r.stdout as List<int>;
+    // The last reply's head (after a redirect).
+    (int, Map<String, dynamic>, int)? head;
+    for (var at = 0;;) {
+      final h = _headAt(raw, at);
+      if (h == null) break;
+      head = h;
+      at = h.$3;
+    }
+    if (head != null && have == 0) {
+      final t = head.$2['etag'] ?? head.$2['last-modified'];
+      if (t != null) {
+        tagFile.writeAsStringSync('$t');
+        tag = '$t';
+      }
+    }
+    if (r.exitCode == 33 && !restarted) {
+      restarted = true;
+      fresh();
+      tag = null;
+      continue;
+    }
+    final status = head?.$1 ?? 0;
+    // A reply that isn't the file (a 503's own text) doesn't stay in it.
+    if (status != 200 && status != 206 && part.existsSync()) {
+      final f = part.openSync(mode: io.FileMode.append);
+      f.truncateSync(have);
+      f.closeSync();
+    }
+    if ((r.exitCode != 0 || status >= 500 || status == 429) && tries < retries) {
+      tries++;
+      io.sleep(Duration(seconds: math_.min(30, 1 << (tries - 1))));
+      continue;
+    }
+    if (status == 416 && !restarted) {
+      restarted = true;
+      fresh();
+      tag = null;
+      continue;
+    }
+    if (r.exitCode != 0 || head == null) {
+      writeErr('http GET $url failed: ${'${r.stderr}'.trim()}\n');
+      return null;
+    }
+    if (status == 200 || status == 206) {
+      if (io.File(path).existsSync()) io.File(path).deleteSync();
+      part.renameSync(path);
+      if (tagFile.existsSync()) tagFile.deleteSync();
+      return <String, dynamic>{'status': 200, 'headers': head.$2, 'size': io.File(path).lengthSync()};
+    }
+    fresh();
+    return <String, dynamic>{'status': status, 'headers': head.$2, 'size': 0};
   }
 }
 
@@ -4323,23 +4474,21 @@ Future<dynamic> httpAsync(String name, List<dynamic> a) async {
       : name == 'get' || name == 'delete'
           ? (name.toUpperCase(), a[0], null, _arg(a, 1))
           : (name.toUpperCase(), a[0], _arg(a, 1), _arg(a, 2));
+  if (name == 'download') return _downloadAsync('${a[0]}', '${a[1]}', _arg(a, 2));
   final client = io.HttpClient();
   try {
     final req = await client.openUrl(method, Uri.parse(_urlSafe('$url')));
-    if (headers is Map) {
-      for (final e in headers.entries) {
-        req.headers.set('${e.key}', '${e.value}');
-      }
-    }
-    if (body != null) req.add(cv.utf8.encode('$body'));
+    _requestHeaders(headers, body).forEach((k, v) => req.headers.set(k, v));
+    // Settings go before the body: once bytes are written they're fixed.
     if (name == 'fetch') req.followRedirects = false;
+    if (body != null) req.add(_bodyBytes(body));
     final res = await req.close();
     final bytes = await res.fold<List<int>>(<int>[], (x, y) => x..addAll(y));
     final text = cv.utf8.decode(bytes, allowMalformed: true);
     if (name == 'fetch') {
       final hs = <String, dynamic>{};
       res.headers.forEach((k, v) => hs[k.toLowerCase()] = v.join(', '));
-      return <String, dynamic>{'status': res.statusCode, 'headers': hs, 'body': text};
+      return <String, dynamic>{'status': res.statusCode, 'headers': hs, 'body': text, 'bytes': <dynamic>[...bytes]};
     }
     return text;
   } catch (e) {
@@ -4347,6 +4496,89 @@ Future<dynamic> httpAsync(String name, List<dynamic> a) async {
     return null;
   } finally {
     client.close();
+  }
+}
+
+/// http.download in an async func: as _downloadSync, while other work goes on.
+Future<dynamic> _downloadAsync(String url, String path, dynamic opts) async {
+  final headers = _requestHeaders(opts is Map ? opts['headers'] : null, null);
+  final retries = opts is Map && opts['retries'] is num ? math_.max(0, (opts['retries'] as num).toInt()) : 3;
+  final part = io.File('$path.part'), tagFile = io.File('$path.part.tag');
+  void fresh() {
+    for (final f in [part, tagFile]) {
+      if (f.existsSync()) f.deleteSync();
+    }
+  }
+  String? tag = tagFile.existsSync() ? tagFile.readAsStringSync().trim() : null;
+  if (tag == null || tag.isEmpty) {
+    tag = null;
+    fresh();
+  }
+  var tries = 0;
+  var restarted = false;
+  var last = '';
+  while (true) {
+    final have = part.existsSync() ? part.lengthSync() : 0;
+    final client = io.HttpClient();
+    try {
+      final req = await client.getUrl(Uri.parse(_urlSafe(url)));
+      headers.forEach((k, v) => req.headers.set(k, v));
+      if (have > 0) {
+        req.headers.set('range', 'bytes=$have-');
+        if (tag != null) req.headers.set('if-range', tag);
+      }
+      final res = await req.close();
+      final hs = <String, dynamic>{};
+      res.headers.forEach((k, v) => hs[k.toLowerCase()] = v.join(', '));
+      final status = res.statusCode;
+      if ((status >= 500 || status == 429) && tries < retries) {
+        await res.drain<void>();
+        tries++;
+        await Future<void>.delayed(Duration(seconds: math_.min(30, 1 << (tries - 1))));
+        continue;
+      }
+      if (status == 416 && !restarted) {
+        await res.drain<void>();
+        restarted = true;
+        fresh();
+        tag = null;
+        continue;
+      }
+      if (status != 200 && status != 206) {
+        await res.drain<void>();
+        fresh();
+        return <String, dynamic>{'status': status, 'headers': hs, 'size': 0};
+      }
+      if (status == 200 && have > 0) fresh();
+      if (have == 0 || status == 200) {
+        final t = hs['etag'] ?? hs['last-modified'];
+        if (t != null) {
+          tagFile.writeAsStringSync('$t');
+          tag = '$t';
+        }
+      }
+      final sink = part.openWrite(mode: io.FileMode.append);
+      try {
+        await res.forEach(sink.add);
+      } finally {
+        await sink.close();
+      }
+      if (io.File(path).existsSync()) io.File(path).deleteSync();
+      part.renameSync(path);
+      if (tagFile.existsSync()) tagFile.deleteSync();
+      return <String, dynamic>{'status': 200, 'headers': hs, 'size': io.File(path).lengthSync()};
+    } catch (e) {
+      last = '$e';
+      if (tries < retries) {
+        tries++;
+        await Future<void>.delayed(Duration(seconds: math_.min(30, 1 << (tries - 1))));
+        continue;
+      }
+      writeErr('http GET $url failed: $last\n');
+      return null;
+    } finally {
+      client.close();
+    }
   }
 }
 
@@ -5119,9 +5351,12 @@ Future<void> _serverListen(dynamic port, Function handler, [Function? live]) asy
   // "0.0.0.0" for every network.
   io.SecurityContext? tls;
   var host = io.Platform.environment['HOST'] ?? '127.0.0.1';
+  // The most a request's body may be ("maxBody"): 64 MB unless given.
+  var maxBody = 64 << 20;
   if (port is Map) {
     final o = port;
     if (o['host'] != null) host = '${o['host']}';
+    if (o['maxBody'] is num && (o['maxBody'] as num) >= 0) maxBody = (o['maxBody'] as num).toInt();
     port = o['port'] ?? (o['cert'] != null ? 443 : 8080);
     if (o['cert'] != null || o['key'] != null) {
       if (o['cert'] == null || o['key'] == null) panic('HTTPS needs both a cert and a key');
@@ -5162,7 +5397,7 @@ Future<void> _serverListen(dynamic port, Function handler, [Function? live]) asy
       continue;
     }
     // Each request on its own, so one that waits holds up no other.
-    _serveOne(req, handler).catchError((_) {});
+    _serveOne(req, handler, maxBody).catchError((_) {});
   }
 }
 
@@ -5197,8 +5432,56 @@ Function _serverTable(Map table) {
 }
 
 /// Answer one request with the handler's reply.
-Future<void> _serveOne(io.HttpRequest req, Function handler) async {
-  final bytes = await req.fold<List<int>>(<int>[], (a, b) => a..addAll(b));
+/// A whole reply cut to the Range a GET asks for: a 206 with that part, a
+/// 416 past the end, or the reply as it was (several ranges, or an If-Range
+/// that isn't the reply's ETag or Last-Modified).
+(int, Map<String, String>, List<int>) _serverRanged(String range, String ifRange, (int, Map<String, String>, List<int>) out) {
+  final (status, h, body) = out;
+  if (status != 200 || range.isEmpty || h.containsKey('content-range') || h.containsKey('content-encoding')) return out;
+  if (ifRange.isNotEmpty && h['etag'] != ifRange && h['last-modified'] != ifRange) return out;
+  final m = RegExp(r'^\s*bytes=\s*(\d*)\s*-\s*(\d*)\s*$').firstMatch(range);
+  if (m == null || (m[1]!.isEmpty && m[2]!.isEmpty)) return out;
+  final len = body.length;
+  int a, b = len - 1;
+  if (m[1]!.isEmpty) {
+    final n = int.parse(m[2]!);
+    a = n == 0 ? len : math_.max(0, len - n);
+  } else {
+    a = int.parse(m[1]!);
+    if (m[2]!.isNotEmpty) b = math_.min(len - 1, int.parse(m[2]!));
+  }
+  if (a >= len) {
+    final hs = Map<String, String>.of(h)..remove('content-type');
+    hs['content-range'] = 'bytes */$len';
+    return (416, hs, const <int>[]);
+  }
+  if (b < a) return out;
+  return (206, Map<String, String>.of(h)..['content-range'] = 'bytes $a-$b/$len', body.sublist(a, b + 1));
+}
+
+Future<void> _serveOne(io.HttpRequest req, Function handler, [int maxBody = 64 << 20]) async {
+  Future<void> tooLarge() async {
+    final text = cv.utf8.encode('The request is larger than this server takes ($maxBody bytes)');
+    final res = req.response;
+    res.statusCode = 413;
+    res.headers.set('content-type', _plain);
+    res.headers.set('connection', 'close');
+    res.contentLength = text.length;
+    res.add(text);
+    await res.close();
+  }
+  if (req.contentLength > maxBody) {
+    await tooLarge();
+    return;
+  }
+  final bytes = <int>[];
+  await for (final chunk in req) {
+    bytes.addAll(chunk);
+    if (bytes.length > maxBody) {
+      await tooLarge();
+      return;
+    }
+  }
   final raw = req.uri.query;
   final query = <String, dynamic>{};
   for (final p in raw.split('&')) {
@@ -5213,7 +5496,9 @@ Future<void> _serveOne(io.HttpRequest req, Function handler) async {
     'path': _serverDecode(req.uri.path),
     'query': query,
     'headers': headers,
+    // The body as text, and its exact bytes (an upload, a picture).
     'body': cv.utf8.decode(bytes, allowMalformed: true),
+    'bytes': <dynamic>[...bytes],
   };
   (int, Map<String, String>, List<int>) out;
   try {
@@ -5228,6 +5513,7 @@ Future<void> _serveOne(io.HttpRequest req, Function handler) async {
     io.stderr.writeln('error in the handler: $msg');
     out = (500, {'content-type': _plain}, cv.utf8.encode('Server error: $msg'));
   }
+  if (req.method == 'GET') out = _serverRanged(req.headers.value('range') ?? '', req.headers.value('if-range') ?? '', out);
   final (status, h, body) = out;
   final res = req.response;
   res.statusCode = status;
@@ -6421,10 +6707,18 @@ final Map<String, dynamic Function(List<dynamic>)> _server = {
     if (path.split('/').contains('..')) return null;
     final f = io.File(path);
     if (!f.existsSync()) return null;
+    final bytes = f.readAsBytesSync();
+    final secs = f.lastModifiedSync().millisecondsSinceEpoch ~/ 1000;
     return <String, dynamic>{
       'status': 200,
-      'headers': <String, dynamic>{'content-type': _serverTypes[path.split('.').last.toLowerCase()] ?? 'application/octet-stream'},
-      'body': f.readAsBytesSync().toList(),
+      // Its type, and what a client carrying on a download checks it by.
+      'headers': <String, dynamic>{
+        'content-type': _serverTypes[path.split('.').last.toLowerCase()] ?? 'application/octet-stream',
+        'etag': '"${bytes.length.toRadixString(16)}-${secs.toRadixString(16)}"',
+        'last-modified': io.HttpDate.format(DateTime.fromMillisecondsSinceEpoch(secs * 1000, isUtc: true)),
+        'accept-ranges': 'bytes',
+      },
+      'body': bytes.toList(),
     };
   },
   // server.page's files, built into the program: the one a GET asks for,

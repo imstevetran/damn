@@ -103,6 +103,7 @@ pub fn try_call(module: &str, name: &str, a: Vec<V>) -> Option<R> {
         "http" => match name {
             "request" => Some(http_sync(&text(&a, 0).to_uppercase(), &text(&a, 1), opt(&a, 2), opt(&a, 3))),
             "fetch" => Some(http_whole(&text(&a, 0).to_uppercase(), &text(&a, 1), opt(&a, 2), opt(&a, 3), false)),
+            "download" => Some(http_download(&text(&a, 0), &text(&a, 1), opt(&a, 2), false)),
             "get" => Some(http_sync("GET", &text(&a, 0), None, opt(&a, 1))),
             "post" => Some(http_sync("POST", &text(&a, 0), opt(&a, 1), opt(&a, 2))),
             _ => None,
@@ -169,6 +170,34 @@ fn fs(name: &str, a: &[V]) -> Option<R> {
                 .and_then(|mut file| file.write_all(show(&arg(a, 1)).as_bytes()))
                 .is_ok();
             bool_v(ok)
+        }
+        // Bytes added to the end of a file (made if it isn't there).
+        "appendBytes" => {
+            use std::io::Write as _;
+            let bytes = crate::share::bytes_of(&arg(a, 1));
+            bool_v(sfs::OpenOptions::new().create(true).append(true).open(&p).and_then(|mut f| f.write_all(&bytes)).is_ok())
+        }
+        // A file's size in bytes, or nil when there's no such file.
+        "size" => Ok(match sfs::metadata(&p) {
+            Ok(m) if m.is_file() => V::Int(m.len() as i64),
+            _ => V::Nil,
+        }),
+        // `count` bytes from `start` (fewer at the end of the file), without
+        // reading the rest: a part of a big file.
+        "readRange" => {
+            use std::io::{Read as _, Seek as _};
+            let start = match arg(a, 1) { V::Int(n) => n.max(0) as u64, V::Float(f) => f.max(0.0) as u64, _ => 0 };
+            let count = match arg(a, 2) { V::Int(n) => n.max(0) as u64, V::Float(f) => f.max(0.0) as u64, _ => 0 };
+            Ok(match sfs::File::open(&p) {
+                Ok(mut f) => {
+                    let mut buf = Vec::new();
+                    match f.seek(std::io::SeekFrom::Start(start)).and_then(|_| f.take(count).read_to_end(&mut buf)) {
+                        Ok(_) => list(buf.into_iter().map(|b| V::Int(b as i64)).collect()),
+                        Err(_) => V::Nil,
+                    }
+                }
+                Err(_) => V::Nil,
+            })
         }
         "exists" => bool_v(std::path::Path::new(&p).exists()),
         "remove" => {
@@ -1461,18 +1490,25 @@ pub fn http_async(name: &str, a: &[V]) -> R {
     match name {
         "request" => http_call(&text(&a, 0).to_uppercase(), &text(&a, 1), opt(&a, 2), opt(&a, 3), true),
         "fetch" => http_whole(&text(&a, 0).to_uppercase(), &text(&a, 1), opt(&a, 2), opt(&a, 3), true),
+        "download" => http_download(&text(&a, 0), &text(&a, 1), opt(&a, 2), true),
         "get" | "delete" => http_call(&name.to_uppercase(), &text(&a, 0), None, opt(&a, 1), true),
         _ => http_call(&name.to_uppercase(), &text(&a, 0), opt(&a, 1), opt(&a, 2), true),
     }
 }
 
-/// A request with curl: the reply's text, or what went wrong. `whole`: the
-/// headers come first (`-D -`), for http.fetch.
-fn curl(method: &str, url: &str, headers: &[(String, String)], body: Option<&str>, whole: bool) -> Result<String, String> {
+/// A request with curl: the reply's bytes, or what went wrong. `whole`:
+/// the headers come first (`-D -`), for http.fetch. The body goes on curl's
+/// input, so its bytes arrive as they are (`--data-binary @-`). `to`: the
+/// reply's body is written to that file instead.
+fn curl(method: &str, url: &str, headers: &[(String, String)], body: Option<&[u8]>, whole: bool, to: Option<&str>) -> Result<Vec<u8>, String> {
+    use std::io::Write;
     let mut cmd = std::process::Command::new("curl");
     cmd.arg("-sS");
     if whole {
         cmd.args(["-D", "-"]);
+    }
+    if let Some(path) = to {
+        cmd.args(["-o", path]);
     }
     cmd.args(["-X", method, url]);
     #[cfg(windows)]
@@ -1483,14 +1519,68 @@ fn curl(method: &str, url: &str, headers: &[(String, String)], body: Option<&str
     for (k, v) in headers {
         cmd.args(["-H", &format!("{}: {}", k, v)]);
     }
-    if let Some(b) = body {
-        cmd.args(["--data-binary", b]);
+    if body.is_some() {
+        cmd.args(["--data-binary", "@-"]);
     }
-    match cmd.output() {
-        Ok(out) if out.status.success() => Ok(String::from_utf8_lossy(&out.stdout).to_string()),
+    cmd.stdin(if body.is_some() { std::process::Stdio::piped() } else { std::process::Stdio::null() });
+    cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    if let (Some(b), Some(mut input)) = (body, child.stdin.take()) {
+        // Written on its own thread, so a big body and a big reply can't
+        // wait on each other.
+        let b = b.to_vec();
+        std::thread::spawn(move || {
+            let _ = input.write_all(&b);
+        });
+    }
+    match child.wait_with_output() {
+        Ok(out) if out.status.success() => Ok(out.stdout),
         Ok(out) => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
         Err(e) => Err(e.to_string()),
     }
+}
+
+/// A request's body as bytes: a list of numbers is bytes (0 to 255);
+/// anything else is its text.
+fn body_bytes(v: &V) -> Vec<u8> {
+    match v {
+        V::List(_) if is_byte_list(v) => crate::share::bytes_of(v),
+        other => show(other).into_bytes(),
+    }
+}
+
+/// Whether a value is a list of numbers (bytes).
+fn is_byte_list(v: &V) -> bool {
+    match v {
+        V::List(xs) => xs.borrow().iter().all(|x| matches!(x, V::Int(_))),
+        _ => false,
+    }
+}
+
+/// The request's headers as pairs, with a content type for bytes when none
+/// is given (curl would otherwise call them a form).
+fn request_headers(headers: &Option<V>, body: &Option<V>) -> Vec<(String, String)> {
+    let mut hs: Vec<(String, String)> = Vec::new();
+    if let Some(V::Rec(h)) = headers {
+        for (k, v) in h.borrow().iter() {
+            hs.push((k.to_string(), show(v)));
+        }
+    }
+    let typed = hs.iter().any(|(k, _)| k.eq_ignore_ascii_case("content-type"));
+    if !typed {
+        match body {
+            Some(b) if is_byte_list(b) => hs.push(("content-type".into(), "application/octet-stream".into())),
+            // Text: curl's own default would be a form.
+            Some(V::Nil) | None => {}
+            Some(_) => hs.push(("content-type".into(), "text/plain; charset=utf-8".into())),
+        }
+    }
+    hs
+}
+
+/// The bytes as a list of numbers.
+fn byte_list(b: &[u8]) -> V {
+    crate::value::list(b.iter().map(|x| V::Int(*x as i64)).collect())
 }
 
 fn http_sync(method: &str, url: &str, body: Option<V>, headers: Option<V>) -> R {
@@ -1507,21 +1597,16 @@ fn http_call(method: &str, url: &str, body: Option<V>, headers: Option<V>, aside
             return panic(format!("{} devices can't be reached from the native target yet", dev.to_uppercase()));
         }
     }
-    let mut hs: Vec<(String, String)> = Vec::new();
-    if let Some(V::Rec(h)) = &headers {
-        for (k, v) in h.borrow().iter() {
-            hs.push((k.to_string(), show(v)));
-        }
-    }
-    let body = body.as_ref().map(show);
+    let hs = request_headers(&headers, &body);
+    let body = body.as_ref().filter(|b| !matches!(b, V::Nil)).map(body_bytes);
     let got = if aside {
         let (m, u) = (method.to_string(), url.to_string());
-        crate::fiber::off_thread(move || curl(&m, &u, &hs, body.as_deref(), false))
+        crate::fiber::off_thread(move || curl(&m, &u, &hs, body.as_deref(), false, None))
     } else {
-        curl(method, url, &hs, body.as_deref(), false)
+        curl(method, url, &hs, body.as_deref(), false, None)
     };
     match got {
-        Ok(text) => Ok(string(text)),
+        Ok(bytes) => Ok(string(String::from_utf8_lossy(&bytes).into_owned())),
         Err(e) => {
             write_err(&format!("http {} {} failed: {}\n", method, url, e));
             Ok(V::Nil)
@@ -1534,39 +1619,196 @@ fn http_call(method: &str, url: &str, body: Option<V>, headers: Option<V>, aside
 fn http_whole(method: &str, url: &str, body: Option<V>, headers: Option<V>, aside: bool) -> R {
     let safe = crate::nav::safe(url);
     let url = safe.as_str();
-    let mut hs: Vec<(String, String)> = Vec::new();
-    if let Some(V::Rec(h)) = &headers {
-        for (k, v) in h.borrow().iter() {
-            hs.push((k.to_string(), show(v)));
-        }
-    }
-    let body = body.as_ref().map(show);
+    let hs = request_headers(&headers, &body);
+    let body = body.as_ref().filter(|b| !matches!(b, V::Nil)).map(body_bytes);
     let got = if aside {
         let (m, u) = (method.to_string(), url.to_string());
-        crate::fiber::off_thread(move || curl(&m, &u, &hs, body.as_deref(), true))
+        crate::fiber::off_thread(move || curl(&m, &u, &hs, body.as_deref(), true, None))
     } else {
-        curl(method, url, &hs, body.as_deref(), true)
+        curl(method, url, &hs, body.as_deref(), true, None)
     };
-    let text = match got {
+    let raw = match got {
         Ok(t) => t,
         Err(e) => {
             write_err(&format!("http {} {} failed: {}\n", method, url, e));
             return Ok(V::Nil);
         }
     };
-    let mut rest = text.as_str();
+    let Some((status, fields, at)) = reply_head(&raw) else { return Ok(V::Nil) };
+    let after = &raw[at..];
+    Ok(rec(vec![
+        ("status", V::Int(status)),
+        ("headers", crate::server::dyn_rec(fields)),
+        ("body", string(String::from_utf8_lossy(after).into_owned())),
+        ("bytes", byte_list(after)),
+    ]))
+}
+
+/// curl's `-D -` output: the status, the headers and where the body starts
+/// (a 100 Continue's headers are skipped).
+fn reply_head(raw: &[u8]) -> Option<(i64, Vec<(String, V)>, usize)> {
+    let mut at = 0;
     loop {
-        let Some(end) = rest.find("\r\n\r\n").filter(|_| rest.starts_with("HTTP/")) else { return Ok(V::Nil) };
-        let mut lines = rest[..end].split("\r\n");
+        let rest = &raw[at..];
+        if !rest.starts_with(b"HTTP/") {
+            return None;
+        }
+        let end = rest.windows(4).position(|w| w == b"\r\n\r\n")?;
+        let head = String::from_utf8_lossy(&rest[..end]).into_owned();
+        let mut lines = head.split("\r\n");
         let status: i64 = lines.next().and_then(|l| l.split(' ').nth(1)).and_then(|n| n.parse().ok()).unwrap_or(0);
-        let after = &rest[end + 4..];
-        if (100..200).contains(&status) && after.starts_with("HTTP/") {
-            rest = after;
+        let next = at + end + 4;
+        if (100..200).contains(&status) && raw[next..].starts_with(b"HTTP/") {
+            at = next;
             continue;
         }
         let fields: Vec<(String, V)> = lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_lowercase(), s(v.trim()))).collect();
-        return Ok(rec(vec![("status", V::Int(status)), ("headers", crate::server::dyn_rec(fields)), ("body", string(after.to_string()))]));
+        return Some((status, fields, next));
     }
+}
+
+/// http.download(url, path, options): the reply's body saved in a file as
+/// it comes (a big one never sits in memory); {status, headers, size}, or
+/// nil with a note when no reply came. Options: `headers`, and `retries`
+/// (3 unless given): a dropped connection or a 5xx (or 429) is tried again
+/// after 1, 2, 4... seconds, carrying on from the bytes already saved.
+fn http_download(url: &str, path: &str, opts: Option<V>, aside: bool) -> R {
+    let safe = crate::nav::safe(url);
+    let url = safe.to_string();
+    let headers = opts.as_ref().map(|o| field_of(o, "headers"));
+    let hs = request_headers(&headers, &None);
+    let retries = match opts.as_ref().map(|o| field_of(o, "retries")) {
+        Some(V::Int(n)) => n.max(0) as u32,
+        Some(V::Float(f)) => f.max(0.0) as u32,
+        _ => 3,
+    };
+    let path = path.to_string();
+    let got = if aside {
+        let u = url.clone();
+        crate::fiber::off_thread(move || download_to(&u, &path, &hs, retries))
+    } else {
+        download_to(&url, &path, &hs, retries)
+    };
+    match got {
+        Ok((status, fields, size)) => Ok(rec(vec![
+            ("status", V::Int(status)),
+            ("headers", crate::server::dyn_rec(fields.into_iter().map(|(k, v)| (k, s(&v))).collect())),
+            ("size", V::Int(size)),
+        ])),
+        Err(e) => {
+            write_err(&format!("http GET {} failed: {}\n", url, e));
+            Ok(V::Nil)
+        }
+    }
+}
+
+fn field_of(v: &V, k: &str) -> V {
+    match v {
+        V::Rec(r) => r.borrow().iter().find(|(n, _)| &**n == k).map(|(_, x)| x.clone()).unwrap_or(V::Nil),
+        _ => V::Nil,
+    }
+}
+
+/// The download's loop: the body goes in `path.part` until it's whole, then
+/// takes the file's name. `path.part.tag` keeps the file's ETag (or
+/// Last-Modified), so a later run carries on only if the file on the server
+/// is still the same one (`If-Range`); a changed file starts again.
+fn download_to(url: &str, path: &str, hs: &[(String, String)], retries: u32) -> Result<(i64, Vec<(String, String)>, i64), String> {
+    let part = format!("{}.part", path);
+    let tag_file = format!("{}.part.tag", path);
+    let fresh = |_: ()| {
+        let _ = std::fs::remove_file(&part);
+        let _ = std::fs::remove_file(&tag_file);
+    };
+    // A part with nothing to check it by can't be trusted.
+    let mut tag = std::fs::read_to_string(&tag_file).ok().filter(|t| !t.trim().is_empty());
+    if tag.is_none() {
+        fresh(());
+    }
+    let mut tries = 0u32;
+    let mut restarted = false;
+    loop {
+        let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+        let mut cmd = std::process::Command::new("curl");
+        cmd.args(["-sS", "-D", "-", "-o", &part]);
+        if have > 0 {
+            cmd.args(["-C", "-"]);
+            if let Some(t) = &tag {
+                cmd.args(["-H", &format!("If-Range: {}", t.trim())]);
+            }
+        }
+        for (k, v) in hs {
+            cmd.args(["-H", &format!("{}: {}", k, v)]);
+        }
+        cmd.arg(url);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let out = cmd.stdin(std::process::Stdio::null()).output().map_err(|e| e.to_string())?;
+        let head = reply_head_last(&out.stdout);
+        if let Some((_, fields)) = &head {
+            let t = fields.iter().find(|(k, _)| k == "etag").or_else(|| fields.iter().find(|(k, _)| k == "last-modified"));
+            if let Some((_, t)) = t {
+                if tag.as_deref().map(str::trim) != Some(t.as_str()) && have == 0 {
+                    let _ = std::fs::write(&tag_file, t);
+                    tag = Some(t.clone());
+                }
+            }
+        }
+        let code = out.status.code().unwrap_or(-1);
+        // 33: the server can't carry on from a byte (or the file changed).
+        if code == 33 && !restarted {
+            restarted = true;
+            fresh(());
+            tag = None;
+            continue;
+        }
+        let status = head.as_ref().map(|(st, _)| *st).unwrap_or(0);
+        // A reply that isn't the file (a 503's own text) doesn't stay in it.
+        if status != 200 && status != 206 {
+            if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&part) {
+                let _ = f.set_len(have);
+            }
+        }
+        let again = !out.status.success() || status >= 500 || status == 429;
+        if again && tries < retries {
+            tries += 1;
+            std::thread::sleep(std::time::Duration::from_secs((1u64 << (tries - 1)).min(30)));
+            continue;
+        }
+        if status == 416 && !restarted {
+            restarted = true;
+            fresh(());
+            tag = None;
+            continue;
+        }
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        }
+        let (status, fields) = head.ok_or_else(|| "no reply".to_string())?;
+        if status == 200 || status == 206 {
+            std::fs::rename(&part, path).map_err(|e| e.to_string())?;
+            let _ = std::fs::remove_file(&tag_file);
+            let size = std::fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
+            return Ok((200, fields, size));
+        }
+        // An error page isn't the file.
+        fresh(());
+        return Ok((status, fields, 0));
+    }
+}
+
+/// The last reply's status and headers in curl's `-D -` output (after a
+/// redirect or a 100 Continue).
+fn reply_head_last(raw: &[u8]) -> Option<(i64, Vec<(String, String)>)> {
+    let text = String::from_utf8_lossy(raw);
+    let block = text.split("\r\n\r\n").filter(|b| b.starts_with("HTTP/")).last()?;
+    let mut lines = block.split("\r\n");
+    let status: i64 = lines.next().and_then(|l| l.split(' ').nth(1)).and_then(|n| n.parse().ok()).unwrap_or(0);
+    let fields = lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_lowercase(), v.trim().to_string())).collect();
+    Some((status, fields))
 }
 
 // ---------- workers: each worker echoes what it's sent ----------

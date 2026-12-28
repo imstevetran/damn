@@ -858,6 +858,19 @@ const __ely = (() => {
     readBytes: (p) => { needNode("fs"); try { return Array.from(nodeFs.readFileSync(p)); } catch { return null; } },
     writeBytes: (p, b) => { needNode("fs"); try { nodeFs.writeFileSync(p, Uint8Array.from(b, (x) => Number(x) & 255)); return true; } catch { return false; } },
     appendFile: (p, s) => { needNode("fs"); nodeFs.appendFileSync(p, String(s)); return true; },
+    appendBytes: (p, b) => { needNode("fs"); try { nodeFs.appendFileSync(p, Uint8Array.from(b, (x) => Number(x) & 255)); return true; } catch { return false; } },
+    size: (p) => { needNode("fs"); try { const st = nodeFs.statSync(p); return st.isFile() ? st.size : null; } catch { return null; } },
+    readRange: (p, start, count) => {
+      needNode("fs");
+      let fd;
+      try {
+        fd = nodeFs.openSync(p, "r");
+        const n = Math.max(0, Number(count)), buf = Buffer.alloc(n);
+        let got = 0;
+        while (got < n) { const k = nodeFs.readSync(fd, buf, got, n - got, Math.max(0, Number(start)) + got); if (k === 0) break; got += k; }
+        return Array.from(buf.subarray(0, got));
+      } catch { return null; } finally { if (fd !== undefined) nodeFs.closeSync(fd); }
+    },
     exists: (p) => { needNode("fs"); return nodeFs.existsSync(p); },
     removeFile: (p) => { needNode("fs"); try { nodeFs.unlinkSync(p); return true; } catch { return false; } },
     createDir: (p) => { needNode("fs"); nodeFs.mkdirSync(p, { recursive: true }); return true; },
@@ -1582,6 +1595,96 @@ const __ely = (() => {
   // child Node process. A failed request gives "" and a note on stderr.
   // An address with what can't be in one encoded ("/houses/Oak Lane"), as url.safe does.
   const httpSafe = (a) => String(a).replace(/%(?![0-9A-Fa-f]{2})|[^A-Za-z0-9\-._~\/?#:@&=+$,;!'()*\[\]%]/gu, (c) => encodeURIComponent(c));
+  // A request's body: a list of numbers is bytes (sent as they are, as
+  // application/octet-stream unless a type is given); anything else is text.
+  const isByteList = (b) => Array.isArray(b) && b.every((x) => typeof x === "number" || typeof x === "bigint");
+  const httpHeaders = (headers, body) => {
+    const h = {};
+    for (const [k, v] of Object.entries(headers || {})) h[k] = String(v);
+    if (body != null && !Object.keys(h).some((k) => k.toLowerCase() === "content-type")) {
+      h["content-type"] = isByteList(body) ? "application/octet-stream" : "text/plain; charset=utf-8";
+    }
+    return h;
+  };
+  // For a helper process: the body as base64 (bytes) or text.
+  const bodyWire = (b) => (b == null ? null : isByteList(b) ? { b64: Buffer.from(Uint8Array.from(b, (x) => Number(x) & 255)).toString("base64") } : { text: String(b) });
+  const bodyOut = (b) => (b == null ? undefined : isByteList(b) ? Uint8Array.from(b, (x) => Number(x) & 255) : String(b));
+  // http.download's loop (a helper process runs it for the waiting form):
+  // the body goes in `path.part` until it's whole, then takes the file's
+  // name; `path.part.tag` keeps its ETag so a later run carries on only
+  // when the server's file is the same one. A dropped connection or a 5xx
+  // (or 429) is tried again after 1, 2, 4... seconds, from the bytes saved.
+  async function downloadLoop(url, path, headers, retries, fs) {
+    const part = path + ".part", tagFile = path + ".part.tag";
+    const fresh = () => { for (const f of [part, tagFile]) { try { fs.unlinkSync(f); } catch {} } };
+    let tag = null;
+    try { tag = fs.readFileSync(tagFile, "utf8").trim() || null; } catch {}
+    if (!tag) fresh();
+    let tries = 0, restarted = false, last = "";
+    for (;;) {
+      let have = 0;
+      try { have = fs.statSync(part).size; } catch {}
+      const h = { ...headers };
+      if (have > 0) { h.range = "bytes=" + have + "-"; if (tag) h["if-range"] = tag; }
+      let r = null;
+      try { r = await fetch(url, { headers: h }); } catch (e) { last = String(e && e.cause ? e.cause.message || e.cause : e); }
+      const again = r == null || r.status >= 500 || r.status === 429;
+      if (again && tries < retries) { tries++; await new Promise((ok) => setTimeout(ok, Math.min(30, 2 ** (tries - 1)) * 1000)); continue; }
+      if (r == null) throw new Error(last);
+      const hs = [...r.headers].map(([k, v]) => [String(k).toLowerCase(), v]);
+      if (r.status === 416 && !restarted) { restarted = true; fresh(); tag = null; continue; }
+      if (r.status !== 200 && r.status !== 206) { fresh(); return { status: r.status, headers: hs, size: 0 }; }
+      // A 200 to a request that asked to carry on: the whole file again.
+      if (r.status === 200 && have > 0) fresh();
+      if (have === 0 || r.status === 200) {
+        const t = r.headers.get("etag") || r.headers.get("last-modified");
+        if (t) { fs.writeFileSync(tagFile, t); tag = t; }
+      }
+      const fd = fs.openSync(part, "a");
+      try {
+        const reader = r.body.getReader();
+        for (;;) { const { done, value } = await reader.read(); if (done) break; fs.writeSync(fd, value); }
+      } catch (e) {
+        fs.closeSync(fd);
+        last = String(e && e.cause ? e.cause.message || e.cause : e);
+        if (tries < retries) { tries++; await new Promise((ok) => setTimeout(ok, Math.min(30, 2 ** (tries - 1)) * 1000)); continue; }
+        throw new Error(last);
+      }
+      fs.closeSync(fd);
+      fs.renameSync(part, path);
+      try { fs.unlinkSync(tagFile); } catch {}
+      return { status: 200, headers: hs, size: fs.statSync(path).size };
+    }
+  }
+  const downloadOpts = (o) => ({ headers: httpHeaders(o && o.headers, null), retries: o && o.retries != null ? Math.max(0, Number(o.retries)) : 3 });
+  // In a page: the file, fetched again from where it stopped, is offered
+  // as a download named after the path's last part.
+  async function downloadInPage(url, path, o) {
+    const { headers, retries } = downloadOpts(o);
+    const chunks = [];
+    let have = 0, tries = 0, tag = null;
+    for (;;) {
+      const h = { ...headers };
+      if (have > 0) { h.range = "bytes=" + have + "-"; if (tag) h["if-range"] = tag; }
+      let r = null;
+      try { r = await fetch(url, { headers: h }); } catch {}
+      if ((r == null || r.status >= 500 || r.status === 429) && tries < retries) { tries++; await new Promise((ok) => setTimeout(ok, Math.min(30, 2 ** (tries - 1)) * 1000)); continue; }
+      if (r == null) return null;
+      const hs = [...r.headers].map(([k, v]) => [String(k).toLowerCase(), v]);
+      if (r.status !== 200 && r.status !== 206) return httpReplyOf(r.status, hs, { size: 0 });
+      if (r.status === 200) { chunks.length = 0; have = 0; tag = r.headers.get("etag") || r.headers.get("last-modified"); }
+      try {
+        const reader = r.body.getReader();
+        for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); have += value.length; }
+      } catch {
+        if (tries < retries) { tries++; continue; }
+        return null;
+      }
+      share.file(String(path).split(/[\/\\]/).pop(), [].concat(...chunks.map((c) => Array.from(c))));
+      return httpReplyOf(200, hs, { size: have });
+    }
+  }
+  const httpReplyOf = (status, hs, more) => ({ status, headers: Object.fromEntries(hs), ...more });
   function httpSync(method, url, body, headers) {
     needNode("http");
     // Packages reach devices through addresses like `__ble__/scan`; the
@@ -1589,9 +1692,9 @@ const __ely = (() => {
     const dev = String(url).match(/^__([a-z]+)__\//);
     if (dev) panic(dev[1].toUpperCase() + " devices can't be reached from the JavaScript target; use --target native");
     const cp = nodeRequire("child_process");
-    const script = "const [m,u,b,h]=JSON.parse(process.argv[1]);fetch(u,{method:m,body:b??undefined,headers:h??undefined}).then(r=>r.text()).then(t=>process.stdout.write(t),e=>{process.stderr.write(String(e&&e.cause?e.cause.message||e.cause:e));process.exit(3)})";
+    const script = "const [m,u,b,h]=JSON.parse(process.argv[1]);fetch(u,{method:m,body:b==null?undefined:b.b64!=null?Buffer.from(b.b64,'base64'):b.text,headers:h??undefined}).then(r=>r.text()).then(t=>process.stdout.write(t),e=>{process.stderr.write(String(e&&e.cause?e.cause.message||e.cause:e));process.exit(3)})";
     try {
-      return cp.execFileSync(process.execPath, ["-e", script, JSON.stringify([method, httpSafe(url), body == null ? null : String(body), headers || null])], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      return cp.execFileSync(process.execPath, ["-e", script, JSON.stringify([method, httpSafe(url), bodyWire(body), httpHeaders(headers, body)])], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 30 });
     } catch (e) {
       writeErr("http " + method + " " + url + " failed: " + String(e.stderr || e.message).trim() + "\n");
       return null;
@@ -1599,14 +1702,16 @@ const __ely = (() => {
   }
   // http.fetch: the whole reply, {status, headers, body}, whatever its
   // status (a 404 too); nil only when no reply came.
-  const httpReply = (status, hs, body) => ({ status, headers: Object.fromEntries([...hs].map(([k, v]) => [String(k).toLowerCase(), v])), body });
+  const httpReply = (status, hs, body, bytes) => ({ status, headers: Object.fromEntries([...hs].map(([k, v]) => [String(k).toLowerCase(), v])), body, bytes });
+  // The reply's bytes: as they came, and as text (UTF-8).
+  const replyOf = (status, hs, buf) => httpReply(status, hs, new TextDecoder().decode(buf), Array.from(buf));
   function httpFetchSync(method, url, body, headers) {
     needNode("http");
     const cp = nodeRequire("child_process");
-    const script = "const [m,u,b,h]=JSON.parse(process.argv[1]);fetch(u,{method:m,body:b??undefined,headers:h??undefined,redirect:'manual'}).then(async r=>process.stdout.write(JSON.stringify({status:r.status,headers:[...r.headers],body:await r.text()})),e=>{process.stderr.write(String(e&&e.cause?e.cause.message||e.cause:e));process.exit(3)})";
+    const script = "const [m,u,b,h]=JSON.parse(process.argv[1]);fetch(u,{method:m,body:b==null?undefined:b.b64!=null?Buffer.from(b.b64,'base64'):b.text,headers:h??undefined,redirect:'manual'}).then(async r=>process.stdout.write(JSON.stringify({status:r.status,headers:[...r.headers],body:Buffer.from(await r.arrayBuffer()).toString('base64')})),e=>{process.stderr.write(String(e&&e.cause?e.cause.message||e.cause:e));process.exit(3)})";
     try {
-      const r = JSON.parse(cp.execFileSync(process.execPath, ["-e", script, JSON.stringify([String(method).toUpperCase(), httpSafe(url), body == null ? null : String(body), headers || null])], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 30 }));
-      return httpReply(r.status, r.headers, r.body);
+      const r = JSON.parse(cp.execFileSync(process.execPath, ["-e", script, JSON.stringify([String(method).toUpperCase(), httpSafe(url), bodyWire(body), httpHeaders(headers, body)])], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 30 }));
+      return replyOf(r.status, r.headers, new Uint8Array(Buffer.from(r.body, "base64")));
     } catch (e) {
       writeErr("http " + method + " " + url + " failed: " + String(e.stderr || e.message).trim() + "\n");
       return null;
@@ -1615,11 +1720,22 @@ const __ely = (() => {
   // `http.*` in an async func: fetch, while other work goes on. The same
   // replies as httpSync (a failed request gives nil and a note on stderr).
   async function httpAsync(name, a) {
+    if (name === "download") {
+      try {
+        if (typeof window !== "undefined" || !isNode) return await downloadInPage(httpSafe(a[0]), String(a[1]), a[2]);
+        const { headers, retries } = downloadOpts(a[2]);
+        const r = await downloadLoop(httpSafe(a[0]), String(a[1]), headers, retries, nodeFs);
+        return httpReplyOf(r.status, r.headers, { size: r.size });
+      } catch (e) {
+        writeErr("http GET " + a[0] + " failed: " + String(e && e.message ? e.message : e) + "\n");
+        return null;
+      }
+    }
     if (name === "fetch") {
       const [method, url, body, headers] = [String(a[0]).toUpperCase(), a[1], a[2], a[3]];
       try {
-        const r = await fetch(httpSafe(url), { method, body: body == null ? undefined : String(body), headers: headers || undefined, redirect: typeof window === "undefined" ? "manual" : "follow" });
-        return httpReply(r.status, r.headers, await r.text());
+        const r = await fetch(httpSafe(url), { method, body: bodyOut(body), headers: httpHeaders(headers, body), redirect: typeof window === "undefined" ? "manual" : "follow" });
+        return replyOf(r.status, r.headers, new Uint8Array(await r.arrayBuffer()));
       } catch (e) {
         writeErr("http " + method + " " + url + " failed: " + String(e && e.cause ? e.cause.message || e.cause : e) + "\n");
         return null;
@@ -1628,7 +1744,7 @@ const __ely = (() => {
     const [method, url, body, headers] = name === "request" ? [String(a[0]).toUpperCase(), a[1], a[2], a[3]]
       : name === "get" || name === "delete" ? [name.toUpperCase(), a[0], null, a[1]] : [name.toUpperCase(), a[0], a[1], a[2]];
     try {
-      const r = await fetch(httpSafe(url), { method, body: body == null ? undefined : String(body), headers: headers || undefined });
+      const r = await fetch(httpSafe(url), { method, body: bodyOut(body), headers: httpHeaders(headers, body) });
       return await r.text();
     } catch (e) {
       writeErr("http " + method + " " + url + " failed: " + String(e && e.cause ? e.cause.message || e.cause : e) + "\n");
@@ -1640,7 +1756,21 @@ const __ely = (() => {
     put: (u, b, h) => httpSync("PUT", u, b, h), delete: (u, h) => httpSync("DELETE", u, null, h),
     patch: (u, b, h) => httpSync("PATCH", u, b, h),
   };
-  const http = { request: (m, u, b, h) => httpSync(String(m).toUpperCase(), u, b, h), fetch: httpFetchSync, get: transport.get, post: transport.post };
+  // http.download, waiting: a helper process runs the loop.
+  function httpDownloadSync(url, path, o) {
+    needNode("http");
+    const cp = nodeRequire("child_process");
+    const { headers, retries } = downloadOpts(o);
+    const script = "const [u,p,h,n]=JSON.parse(process.argv[1]);(" + downloadLoop.toString() + ")(u,p,h,n,require('fs')).then(r=>process.stdout.write(JSON.stringify(r)),e=>{process.stderr.write(String(e&&e.message?e.message:e));process.exit(3)})";
+    try {
+      const r = JSON.parse(cp.execFileSync(process.execPath, ["-e", script, JSON.stringify([httpSafe(url), String(path), headers, retries])], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
+      return httpReplyOf(r.status, r.headers, { size: r.size });
+    } catch (e) {
+      writeErr("http GET " + url + " failed: " + String(e.stderr || e.message).trim() + "\n");
+      return null;
+    }
+  }
+  const http = { request: (m, u, b, h) => httpSync(String(m).toUpperCase(), u, b, h), fetch: httpFetchSync, download: httpDownloadSync, get: transport.get, post: transport.post };
 
   // A computer is on its own network already; an ESP32 joins one (--target arduino).
   const wifi = { connect: () => true, connected: () => true };
@@ -2486,6 +2616,34 @@ const __ely = (() => {
   const serverTypes = { html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", json: "application/json", txt: "text/plain; charset=utf-8", md: "text/plain; charset=utf-8", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", ico: "image/x-icon", wasm: "application/wasm", mp4: "video/mp4", wav: "audio/wav", mp3: "audio/mpeg", woff2: "font/woff2" };
   const serverDecode = (t) => { try { return decodeURIComponent(String(t).replace(/\+/g, " ")); } catch (_) { return String(t).replace(/\+/g, " "); } };
   const serverReply = (status, body, type) => ({ status, headers: { "content-type": type }, body });
+  // A whole reply cut to the Range a GET asks for: a 206 with that part, a
+  // 416 past the end, or the reply as it was (several ranges, or an
+  // If-Range that isn't the reply's ETag or Last-Modified).
+  function serverRanged(range, ifRange, [status, h, body]) {
+    if (status !== 200 || !range || h["content-range"] || h["content-encoding"]) return [status, h, body];
+    if (ifRange && h.etag !== ifRange && h["last-modified"] !== ifRange) return [status, h, body];
+    const m = /^\s*bytes=\s*(\d*)\s*-\s*(\d*)\s*$/.exec(range);
+    if (!m || (m[1] === "" && m[2] === "")) return [status, h, body];
+    const buf = typeof body === "string" ? Buffer.from(body) : body, len = buf.length;
+    let a, b;
+    if (m[1] === "") { const n = Number(m[2]); if (n === 0) a = len; else { a = Math.max(0, len - n); b = len - 1; } }
+    else { a = Number(m[1]); b = m[2] === "" ? len - 1 : Math.min(len - 1, Number(m[2])); }
+    if (a >= len) { const out = { ...h, "content-range": "bytes */" + len }; delete out["content-type"]; return [416, out, ""]; }
+    if (b < a) return [status, h, body];
+    return [206, { ...h, "content-range": "bytes " + a + "-" + b + "/" + len }, buf.subarray(a, b + 1)];
+  }
+  // server.file's headers: its type, and what a client carrying on a
+  // download checks it by (an ETag of its size and time, Last-Modified).
+  function fileHeaders(path, len) {
+    const h = { "content-type": serverTypes[String(path).split(".").pop().toLowerCase()] || "application/octet-stream" };
+    try {
+      const secs = Math.floor(nodeFs.statSync(String(path)).mtimeMs / 1000);
+      h.etag = '"' + len.toString(16) + "-" + secs.toString(16) + '"';
+      h["last-modified"] = new Date(secs * 1000).toUTCString();
+    } catch {}
+    h["accept-ranges"] = "bytes";
+    return h;
+  }
   function serverToReply(v) {
     const plain = "text/plain; charset=utf-8";
     if (v == null) return [404, { "content-type": plain }, "Not found"];
@@ -2612,9 +2770,12 @@ const __ely = (() => {
       // up: "0.0.0.0" for every network.
       let tls = null;
       let host = process.env.HOST || "127.0.0.1";
+      // The most a request's body may be ("maxBody"): 64 MB unless given.
+      let maxBody = 64 * 1024 * 1024;
       if (port != null && typeof port === "object") {
         const o = port;
         if (o.host != null) host = String(o.host);
+        if (o.maxBody != null && Number(o.maxBody) >= 0) maxBody = Number(o.maxBody);
         port = o.port ?? (o.cert != null ? 443 : 8080);
         if (o.cert != null || o.key != null) {
           if (o.cert == null || o.key == null) panic("HTTPS needs both a cert and a key");
@@ -2627,8 +2788,18 @@ const __ely = (() => {
       const table = handler != null && typeof handler === "object" ? serverTable(handler) : null;
       const onRequest = (req, res) => {
         const chunks = [];
-        req.on("data", (c) => chunks.push(c));
+        let size = 0, refused = false;
+        const tooLarge = () => {
+          refused = true;
+          const text = "The request is larger than this server takes (" + maxBody + " bytes)";
+          res.writeHead(413, { "content-type": "text/plain; charset=utf-8", "content-length": Buffer.byteLength(text), connection: "close" });
+          res.end(text);
+          req.resume();
+        };
+        if (Number(req.headers["content-length"] || 0) > maxBody) { tooLarge(); return; }
+        req.on("data", (c) => { if (refused) return; size += c.length; if (size > maxBody) { chunks.length = 0; tooLarge(); return; } chunks.push(c); });
         req.on("end", () => {
+          if (refused) return;
           const [path, q = ""] = String(req.url).split(/\?(.*)/s);
           // Names from the request are plain keys, `__proto__` too.
           const own = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
@@ -2636,7 +2807,9 @@ const __ely = (() => {
           for (const p of q.split("&")) if (p) { const i = p.indexOf("="); own(query, serverDecode(i < 0 ? p : p.slice(0, i)), i < 0 ? "" : serverDecode(p.slice(i + 1))); }
           const headers = {};
           for (const [k, x] of Object.entries(req.headers)) own(headers, k, Array.isArray(x) ? x.join(", ") : String(x));
-          const record = { method: req.method, path: serverDecode(path), query, headers, body: Buffer.concat(chunks).toString("utf8") };
+          const whole = Buffer.concat(chunks);
+          // The body as text, and its exact bytes (an upload, a picture).
+          const record = { method: req.method, path: serverDecode(path), query, headers, body: whole.toString("utf8"), bytes: Array.from(whole) };
           const fail = (e) => {
             const msg = e instanceof Thrown ? messageOf(e.value) : e.message;
             writeErr("error in the handler: " + msg + "\n");
@@ -2645,6 +2818,7 @@ const __ely = (() => {
           const send = (got) => {
             let out;
             try { out = serverToReply(got); } catch (e) { out = fail(e); }
+            if (req.method === "GET") out = serverRanged(String(req.headers.range || ""), String(req.headers["if-range"] || ""), out);
             const [status, h, body] = out;
             res.writeHead(status, Object.assign(h, { "content-length": Buffer.byteLength(body), connection: "close" }));
             res.end(req.method === "HEAD" ? undefined : body);
@@ -2678,7 +2852,7 @@ const __ely = (() => {
     file(path) {
       needNode("server.file");
       if (String(path).split("/").includes("..")) return null;
-      try { return { status: 200, headers: { "content-type": serverTypes[String(path).split(".").pop().toLowerCase()] || "application/octet-stream" }, body: Array.from(nodeFs.readFileSync(String(path))) }; }
+      try { const bytes = nodeFs.readFileSync(String(path)); return { status: 200, headers: fileHeaders(path, bytes.length), body: Array.from(bytes) }; }
       catch (_) { return null; }
     },
     // server.page's files, built into the program: the one a GET asks for,

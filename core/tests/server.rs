@@ -567,3 +567,110 @@ fn https_on_dart() {
         secure("dart");
     }
 }
+
+/// One request with bytes: (status, headers in lower case, body bytes).
+fn ask_bytes(port: u16, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> (u16, String, Vec<u8>) {
+    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+    let mut head = format!("{} {} HTTP/1.1\r\nhost: 127.0.0.1:{}\r\ncontent-length: {}\r\nconnection: close\r\n", method, path, port, body.len());
+    for (k, v) in headers {
+        head.push_str(&format!("{}: {}\r\n", k, v));
+    }
+    head.push_str("\r\n");
+    s.write_all(head.as_bytes()).unwrap();
+    // A server may refuse a big body before it's all sent.
+    let _ = s.write_all(body);
+    let mut raw = Vec::new();
+    let _ = s.read_to_end(&mut raw);
+    let end = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap_or(raw.len());
+    let head = String::from_utf8_lossy(&raw[..end]).to_ascii_lowercase();
+    let status = head.split_whitespace().nth(1).unwrap_or("0").parse().unwrap_or(0);
+    (status, head, raw.get(end + 4..).unwrap_or(&[]).to_vec())
+}
+
+/// Files both ways on one target: bytes that arrive as they were sent (all
+/// 256 values), a form with a file, a body past the limit (413), a part of a
+/// file (Range, 206), downloads that carry on and try again, and a tus
+/// upload that goes on after a refused part. `/check` is the program's own
+/// client side, so both ends are the target's.
+fn files(target: &str) {
+    let dir = std::env::temp_dir().join(format!("elysium-files-{}-{}", target, std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let example = root.join("examples/server/files.ely");
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_elysium"));
+    cmd.args(["run", "--target", target]).arg(&example).current_dir(&dir).env("PORT", "0").stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    let mut child = cmd.spawn().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let port: u16 = loop {
+        match lines.next() {
+            Some(Ok(line)) => {
+                if let Some(p) = line.strip_prefix("Listening on http://localhost:") {
+                    break p.trim().parse().unwrap();
+                }
+            }
+            _ => {
+                let mut err = String::new();
+                let _ = child.stderr.take().unwrap().read_to_string(&mut err);
+                stop(&mut child);
+                panic!("the {} server didn't start: {}", target, err);
+            }
+        }
+    };
+    let result = std::panic::catch_unwind(|| {
+        let every: Vec<u8> = (0..=255u8).cycle().take(2048).collect();
+        let (st, _, body) = ask_bytes(port, "POST", "/echo", &[("content-type", "application/octet-stream")], &every);
+        assert_eq!(st, 200);
+        assert_eq!(body, every, "the bytes came back changed");
+        let big = vec![7u8; 1_100_000];
+        assert_eq!(ask_bytes(port, "POST", "/echo", &[], &big).0, 413);
+        let (st, head, body) = ask_bytes(port, "GET", "/blob", &[("range", "bytes=10-19")], &[]);
+        assert_eq!(st, 206, "{}", head);
+        assert!(head.contains("content-range: bytes 10-19/2048"), "{}", head);
+        assert_eq!(body, (10..20u8).collect::<Vec<_>>());
+        assert_eq!(ask_bytes(port, "GET", "/blob", &[("range", "bytes=5000-")], &[]).0, 416);
+        let (st, _, report) = ask_bytes(port, "GET", "/check", &[], &[]);
+        assert_eq!(st, 200);
+        assert_eq!(
+            String::from_utf8_lossy(&report),
+            "echo: 200, same bytes\n\
+             form: note Lunch, 12.50; photo receipt.png image/png 1024 bytes, sum 71403859\n\
+             download: 200, 2048 bytes, sum 978501396\n\
+             carried on: 200, 2048 bytes, sum 978501396\n\
+             tried again: 200, 512 bytes, sum 706462238\n\
+             upload: 200, 10240 bytes, refused once: true\n\
+             uploaded file: 10240 bytes, sum 396058890"
+        );
+    });
+    stop(&mut child);
+    let _ = std::fs::remove_dir_all(&dir);
+    if let Err(e) = result {
+        std::panic::resume_unwind(e);
+    }
+}
+
+#[test]
+fn files_on_node() {
+    if !have("node") {
+        return;
+    }
+    files("js");
+}
+
+#[test]
+fn files_natively() {
+    if !have("cargo") {
+        return;
+    }
+    files("native");
+}
+
+#[test]
+fn files_on_dart() {
+    if !have("dart") {
+        return;
+    }
+    files("dart");
+}

@@ -114,7 +114,7 @@ const MODULES: &[(&str, &str, &[(&str, Level, &str)])] = {
             ("flutter", Partly, "on a computer only; no time limit on Windows"),
         ]),
         ("http", "Web requests", &[
-            ("web", Partly, "in an async func (fetch)"),
+            ("web", Partly, "in an async func (fetch); download offers the file as a download"),
             ("webgpu", Partly, "in an async func (fetch)"),
             ("flutter", Partly, "in an async func on phones and the web"),
         ]),

@@ -226,32 +226,50 @@ fn reason(status: i64) -> &'static str {
     }
 }
 
-/// Read one request from the connection: the request record.
+/// The most a request's body may be unless `server.listen` says otherwise
+/// (`"maxBody"`): 64 MB.
+pub const MAX_BODY: usize = 64 << 20;
+
+/// Why a request isn't answered by the handler.
+#[derive(Debug, PartialEq)]
+pub enum Refused {
+    /// Not HTTP: a 400.
+    Bad,
+    /// A body past the limit: a 413.
+    TooLarge,
+}
+
 /// What a connection has sent so far: a whole request (and how many bytes
 /// it took), nothing yet (`Ok(None)`), or something that isn't HTTP.
 pub fn parse_request(buf: &[u8]) -> Result<Option<(V, usize)>, ()> {
+    parse_request_within(buf, MAX_BODY).map_err(|_| ())
+}
+
+/// parse_request with a limit on the body: a larger one is refused as soon
+/// as its length is known, before it's read.
+pub fn parse_request_within(buf: &[u8], max_body: usize) -> Result<Option<(V, usize)>, Refused> {
     let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") else {
         // Headers larger than this aren't a request we answer.
-        return if buf.len() > 64 << 10 { Err(()) } else { Ok(None) };
+        return if buf.len() > 64 << 10 { Err(Refused::Bad) } else { Ok(None) };
     };
     let head = String::from_utf8_lossy(&buf[..end]);
     let mut lines = head.split("\r\n");
-    let mut parts = lines.next().ok_or(())?.split_whitespace();
-    let method = parts.next().ok_or(())?.to_string();
-    let target = parts.next().ok_or(())?.to_string();
+    let mut parts = lines.next().ok_or(Refused::Bad)?.split_whitespace();
+    let method = parts.next().ok_or(Refused::Bad)?.to_string();
+    let target = parts.next().ok_or(Refused::Bad)?.to_string();
     let mut headers = Vec::new();
     let mut length = 0usize;
     for h in lines {
         if let Some((k, v)) = h.split_once(':') {
             let k = k.trim().to_ascii_lowercase();
             if k == "content-length" {
-                length = v.trim().parse().map_err(|_| ())?;
+                length = v.trim().parse().map_err(|_| Refused::Bad)?;
             }
             headers.push((k, s(v.trim())));
         }
     }
-    if length > 64 << 20 {
-        return Err(());
+    if length > max_body {
+        return Err(Refused::TooLarge);
     }
     let start = end + 4;
     if buf.len() < start + length {
@@ -272,7 +290,9 @@ pub fn parse_request(buf: &[u8]) -> Result<Option<(V, usize)>, ()> {
         ("path", s(&decode(path))),
         ("query", dyn_rec(query)),
         ("headers", dyn_rec(headers)),
+        // The body as text, and its exact bytes (an upload, a picture).
         ("body", string(String::from_utf8_lossy(body).into_owned())),
+        ("bytes", crate::value::list(body.iter().map(|b| V::Int(*b as i64)).collect())),
     ]);
     Ok(Some((req, start + length)))
 }
@@ -650,8 +670,113 @@ fn serve_sockets(live: &V) -> Result<bool, Ctl> {
     Ok(busy)
 }
 
+/// What the reply depends on in a request: its method, and the part of the
+/// body it asks for (`Range`, and `If-Range`: only if the file is the same).
+#[derive(Clone, Default)]
+struct Ask {
+    method: String,
+    range: String,
+    if_range: String,
+}
+
+impl Ask {
+    fn of(req: &V) -> Ask {
+        let headers = field(req, "headers");
+        let h = |k: &str| match field(&headers, k) {
+            V::Nil => String::new(),
+            v => text_of(&v),
+        };
+        Ask { method: text_of(&field(req, "method")), range: h("range"), if_range: h("if-range") }
+    }
+}
+
+/// A `Range: bytes=a-b` the reply can give, for a body of `len` bytes: the
+/// first and last byte, or `Err(())` when it starts past the end (a 416).
+/// `None`: the whole body (no range, several ranges, or one it can't read).
+pub fn byte_range(range: &str, len: usize) -> Option<Result<(usize, usize), ()>> {
+    let spec = range.trim().strip_prefix("bytes=")?.trim();
+    if spec.contains(',') {
+        return None;
+    }
+    let (a, b) = spec.split_once('-')?;
+    let (a, b) = (a.trim(), b.trim());
+    if a.is_empty() {
+        // The last n bytes.
+        let n: usize = b.parse().ok()?;
+        if n == 0 {
+            return Some(Err(()));
+        }
+        return Some(Ok((len.saturating_sub(n), len.checked_sub(1)?)));
+    }
+    let first: usize = a.parse().ok()?;
+    if first >= len {
+        return Some(Err(()));
+    }
+    let last = if b.is_empty() { len - 1 } else { b.parse::<usize>().ok()?.min(len - 1) };
+    if last < first {
+        return None;
+    }
+    Some(Ok((first, last)))
+}
+
+/// A whole reply cut to the range the request asks for: a 206 with that
+/// part, a 416 for a range past the end, or the reply as it was. An
+/// `If-Range` that isn't the reply's ETag or Last-Modified gets it all.
+pub fn ranged(ask_range: &str, if_range: &str, (status, mut headers, body): (i64, Vec<(String, String)>, Vec<u8>)) -> (i64, Vec<(String, String)>, Vec<u8>) {
+    if status != 200 || ask_range.is_empty() || headers.iter().any(|(k, _)| k == "content-range" || k == "content-encoding") {
+        return (status, headers, body);
+    }
+    if !if_range.is_empty() && !headers.iter().any(|(k, v)| (k == "etag" || k == "last-modified") && v == if_range) {
+        return (status, headers, body);
+    }
+    match byte_range(ask_range, body.len()) {
+        None => (status, headers, body),
+        Some(Err(())) => {
+            headers.retain(|(k, _)| k != "content-type");
+            headers.push(("content-range".into(), format!("bytes */{}", body.len())));
+            (416, headers, Vec::new())
+        }
+        Some(Ok((a, b))) => {
+            headers.push(("content-range".into(), format!("bytes {}-{}/{}", a, b, body.len())));
+            (206, headers, body[a..=b].to_vec())
+        }
+    }
+}
+
+/// server.file's headers: its type, and what a client that carries on a
+/// download checks it by (an ETag of its size and time, Last-Modified).
+fn file_headers(path: &str, len: usize) -> Vec<(String, V)> {
+    let mut h = vec![("content-type".to_string(), s(content_type(path)))];
+    if let Some(secs) = std::fs::metadata(path).ok().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()) {
+        h.push(("etag".into(), s(&format!("\"{:x}-{:x}\"", len, secs))));
+        h.push(("last-modified".into(), s(&http_date(secs))));
+    }
+    h.push(("accept-ranges".into(), s("bytes")));
+    h
+}
+
+/// A time as HTTP writes it: `Sun, 06 Nov 1994 08:49:37 GMT`.
+pub fn http_date(secs: u64) -> String {
+    let days = (secs / 86400) as i64;
+    let (h, m, sec) = ((secs % 86400) / 3600, (secs % 3600) / 60, secs % 60);
+    // Civil date from days since 1970 (Howard Hinnant's algorithm).
+    let z = days + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let mo = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + if mo <= 2 { 1 } else { 0 };
+    let wd = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][(days.rem_euclid(7)) as usize];
+    let mn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][(mo - 1) as usize];
+    format!("{}, {:02} {} {} {:02}:{:02}:{:02} GMT", wd, d, mn, y, h, m, sec)
+}
+
 /// Write what a handler gave (or the 500 for its error) to its client.
-fn answer(stream: &mut Conn, method: &str, out: R) -> Result<(), Ctl> {
+fn answer(stream: &mut Conn, ask: &Ask, out: R) -> Result<(), Ctl> {
+    let method = ask.method.as_str();
     let out = match out {
         Ok(v) => to_reply(&v),
         Err(Ctl::Panic(msg)) => {
@@ -667,6 +792,7 @@ fn answer(stream: &mut Conn, method: &str, out: R) -> Result<(), Ctl> {
     };
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(30)));
+    let out = if method == "GET" { ranged(&ask.range, &ask.if_range, out) } else { out };
     write_reply(stream, method, out);
     Ok(())
 }
@@ -678,10 +804,16 @@ fn answer(stream: &mut Conn, method: &str, out: R) -> Result<(), Ctl> {
 /// variable) opens it up: `"0.0.0.0"` for every network.
 fn listen(a: &[V]) -> R {
     let mut host = std::env::var("HOST").ok().filter(|h| !h.is_empty()).unwrap_or_else(|| "127.0.0.1".to_string());
+    let mut max_body = MAX_BODY;
     let (port, cert, key) = match a.first() {
         Some(r @ V::Rec(_)) => {
             if let V::Str(h) = field(r, "host") {
                 host = h.to_string();
+            }
+            match field(r, "maxBody") {
+                V::Int(n) if n >= 0 => max_body = n as usize,
+                V::Float(f) if f >= 0.0 => max_body = f as usize,
+                _ => {}
             }
             let port = match field(r, "port") {
                 V::Int(n) => n,
@@ -722,7 +854,7 @@ fn listen(a: &[V]) -> R {
     let _ = std::io::stdout().flush();
     let _ = listener.set_nonblocking(true);
     let mut pending: Vec<Pending> = Vec::new();
-    let mut running: Vec<(crate::fiber::Turn, Conn, String)> = Vec::new();
+    let mut running: Vec<(crate::fiber::Turn, Conn, Ask)> = Vec::new();
     loop {
         let mut busy = serve_sockets(&live)?;
         busy |= crate::modules::run_due();
@@ -762,6 +894,8 @@ fn listen(a: &[V]) -> R {
                     Ok(n) => {
                         busy = true;
                         p.buf.extend_from_slice(&chunk[..n]);
+                        // A big upload that keeps coming has time to finish.
+                        p.since = std::time::Instant::now();
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
                     Err(_) => {
@@ -770,7 +904,7 @@ fn listen(a: &[V]) -> R {
                     }
                 }
             }
-            match parse_request(&p.buf) {
+            match parse_request_within(&p.buf, max_body) {
                 Ok(Some((req, _))) => {
                     let raw = sent_path(&p.buf);
                     ready.push((pending.swap_remove(i), req, raw))
@@ -779,11 +913,15 @@ fn listen(a: &[V]) -> R {
                 Ok(None) => {
                     pending.swap_remove(i);
                 }
-                Err(()) => {
+                Err(why) => {
                     let bad = pending.swap_remove(i);
                     let mut bad = bad;
                     let _ = bad.stream.set_nonblocking(false);
-                    write_reply(&mut bad.stream, "GET", (400, vec![("content-type".into(), "text/plain; charset=utf-8".into())], b"Bad request".to_vec()));
+                    let (status, text) = match why {
+                        Refused::Bad => (400, "Bad request".to_string()),
+                        Refused::TooLarge => (413, format!("The request is larger than this server takes ({} bytes)", max_body)),
+                    };
+                    write_reply(&mut bad.stream, "GET", (status, vec![("content-type".into(), "text/plain; charset=utf-8".into()), ("connection".into(), "close".into())], text.into_bytes()));
                 }
             }
         }
@@ -816,10 +954,11 @@ fn listen(a: &[V]) -> R {
             // The handler runs as a turn: an `async func` handler that waits
             // (`wait`, `http`) steps aside, and the loop goes on serving.
             let h = handler.clone();
+            let ask = Ask::of(&req);
             let (turn, done) = crate::fiber::Turn::start(move || if matches!(h, V::Rec(_)) { by_table(&h, req, &raw) } else { call(&h, vec![req]) });
             match done {
-                Some(out) => answer(&mut stream, &method, out)?,
-                None => running.push((turn, stream, method)),
+                Some(out) => answer(&mut stream, &ask, out)?,
+                None => running.push((turn, stream, ask)),
             }
         }
         let mut i = 0;
@@ -827,8 +966,8 @@ fn listen(a: &[V]) -> R {
             match running[i].0.poll() {
                 Some(out) => {
                     busy = true;
-                    let (_, mut stream, method) = running.swap_remove(i);
-                    answer(&mut stream, &method, out)?;
+                    let (_, mut stream, ask) = running.swap_remove(i);
+                    answer(&mut stream, &ask, out)?;
                 }
                 None => i += 1,
             }
@@ -859,7 +998,7 @@ pub fn call_module(name: &str, a: &[V]) -> Option<R> {
             Ok(match std::fs::read(&path) {
                 Ok(bytes) if !path.split('/').any(|p| p == "..") => rec(vec![
                     ("status", V::Int(200)),
-                    ("headers", dyn_rec(vec![("content-type".into(), s(content_type(&path)))])),
+                    ("headers", dyn_rec(file_headers(&path, bytes.len()))),
                     ("body", list(bytes.into_iter().map(|b| V::Int(b as i64)).collect())),
                 ]),
                 _ => V::Nil,
@@ -928,6 +1067,21 @@ pub fn call_module(name: &str, a: &[V]) -> Option<R> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ranges_cut_a_reply() {
+        let whole = || (200, vec![("etag".to_string(), "\"a\"".to_string())], b"0123456789".to_vec());
+        assert_eq!(super::ranged("bytes=2-4", "", whole()).2, b"234");
+        assert_eq!(super::ranged("bytes=7-", "", whole()).0, 206);
+        assert_eq!(super::ranged("bytes=7-", "", whole()).2, b"789");
+        assert_eq!(super::ranged("bytes=-3", "", whole()).2, b"789");
+        assert_eq!(super::ranged("bytes=10-", "", whole()).0, 416);
+        // A changed file: all of it again.
+        assert_eq!(super::ranged("bytes=2-", "\"b\"", whole()).0, 200);
+        assert_eq!(super::ranged("bytes=2-", "\"a\"", whole()).0, 206);
+        assert_eq!(super::ranged("bytes=0-1,4-5", "", whole()).0, 200);
+        assert_eq!(super::http_date(784111777), "Sun, 06 Nov 1994 08:49:37 GMT");
+    }
+
     use super::*;
 
     #[test]
@@ -953,6 +1107,7 @@ mod tests {
         assert_eq!(text_of(&field(&req, "body")), "hello");
         assert_eq!(text_of(&field(&field(&req, "query"), "x")), "1");
         assert!(parse_request(b"\r\n\r\n").is_err());
+        assert_eq!(parse_request_within(b"POST / HTTP/1.1\r\ncontent-length: 11\r\n\r\n", 10).unwrap_err(), Refused::TooLarge);
         assert!(parse_request(b"GET / HTTP/1.1\r\ncontent-length: x\r\n\r\n").is_err());
     }
 
