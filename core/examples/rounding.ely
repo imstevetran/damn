@@ -1,0 +1,13 @@
+// math.round and .round() agree on every target: halves go away from zero.
+
+func main() {
+    let xs = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]
+    var a: [Int] = []
+    var b: [Int] = []
+    for x in xs {
+        a.push(math.round(x))
+        b.push(x.round())
+    }
+    print(a)
+    print(b)
+}

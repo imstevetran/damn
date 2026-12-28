@@ -924,7 +924,9 @@ const __ely = (() => {
   };
 
   const math = {
-    sqrt: Math.sqrt, abs: Math.abs, floor: Math.floor, ceil: Math.ceil, round: Math.round,
+    sqrt: Math.sqrt, abs: Math.abs, floor: Math.floor, ceil: Math.ceil,
+    // Halves away from zero, as `.round()` and the other targets do.
+    round: (x) => whole(Math.sign(x) * Math.round(Math.abs(x))),
     pow: Math.pow, min: Math.min, max: Math.max, sin: Math.sin, cos: Math.cos, tan: Math.tan,
     asin: Math.asin, acos: Math.acos, atan: Math.atan, atan2: Math.atan2, hypot: (a, b) => Math.hypot(a, b),
     log: Math.log, exp: Math.exp, random: Math.random, pi: Math.PI, e: Math.E, PI: Math.PI, E: Math.E,

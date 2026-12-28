@@ -1,0 +1,22 @@
+PNG: 24x16, pixel 5,5 #faf014ff, digest 702050697
+PNG with alpha: 24x16, pixel 5,5 #faf014ff, digest 848735357
+palette PNG: 24x16, pixel 5,5 #faf01400, digest 258667587
+1-bit PNG: 24x16, pixel 5,5 #000000ff, digest 839419792
+16-bit PNG: 24x16, pixel 5,5 #575757ff, digest 258993989
+interlaced PNG: 24x16, pixel 5,5 #faf014ff, digest 848735357
+JPEG: 24x16, pixel 5,5 #e6f100ff, digest 288196116
+progressive JPEG: 24x16, pixel 5,5 #e6f100ff, digest 288196116
+full-colour JPEG: 24x16, pixel 5,5 #fff420ff, digest 287227196
+grey JPEG: 24x16, pixel 5,5 #d2d2d2ff, digest 130746195
+turned JPEG: 16x24, pixel 5,5 #f9ee18ff, digest 64956175
+JPEG with restarts: 24x16, pixel 5,5 #ebfd0bff, digest 292050097
+info: {"type":"jpeg","width":16,"height":24}
+not a picture: true
+changed: 24x40, digest 99469074
+turned 30 degrees: 41x47
+fit in 10x10: 6x10
+text width: 48
+PNG back the same: true
+JPEG: 1263 bytes, back 24x40, digest 427201825
+JPEG close: true
+decoded to fit 6x6: 6x4

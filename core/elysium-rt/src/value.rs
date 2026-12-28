@@ -1627,7 +1627,8 @@ pub fn builtin(name: &str, a: Vec<V>) -> R {
         }
         "floor" => Ok(V::Int(num(&arg(&a, 0))?.floor() as i64)),
         "ceil" => Ok(V::Int(num(&arg(&a, 0))?.ceil() as i64)),
-        "round" => Ok(V::Int((num(&arg(&a, 0))? + 0.5).floor() as i64)),
+        // Halves away from zero, as `.round()` and the other targets do.
+        "round" => Ok(V::Int(num(&arg(&a, 0))?.round() as i64)),
         "toString" | "str" => Ok(string(show(&arg(&a, 0)))),
         "toInt" | "int" | "parseInt" => Ok(to_int(&arg(&a, 0))),
         "toFloat" | "float" | "parseFloat" => Ok(to_float(&arg(&a, 0))),

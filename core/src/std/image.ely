@@ -1,4 +1,4 @@
-/// Summary: Pictures made in code: an image of pixels to draw on, and saved as a PNG file (for a game's materials, icons, charts), on every target.
+/// Summary: Pictures on every target, in Elysium: read PNG and JPEG files (photos turned upright), change them (crop, resize, rotate, blur, draw lines, boxes and text) and save them as PNG or JPEG.
 
 /// Summary: A picture of width by height pixels, each red, green, blue and alpha from 0 to 255, row by row from the top left.
 class Image {
@@ -554,6 +554,1836 @@ func savePng(img: Image, path: String) -> Bool {
     fs.writeBytes(path, png(img))
 }
 
+// The font's glyphs: 9 rows of 5 pixels each (a row as a number, the leftmost pixel its highest bit), for the characters 32 to 126, then Đ and đ.
+
+let fontRows: [Int] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 0, 4, 0, 0, 10, 10, 10, 0, 0, 0,
+    0, 0, 0, 10, 10, 31, 10, 31, 10, 10, 0, 0, 4, 15, 20, 14, 5, 30, 4, 0, 0, 24, 25, 2,
+    4, 8, 19, 3, 0, 0, 12, 18, 20, 8, 21, 18, 13, 0, 0, 4, 4, 8, 0, 0, 0, 0, 0, 0,
+    2, 4, 8, 8, 8, 4, 2, 0, 0, 8, 4, 2, 2, 2, 4, 8, 0, 0, 0, 4, 21, 14, 21, 4,
+    0, 0, 0, 0, 4, 4, 31, 4, 4, 0, 0, 0, 0, 0, 0, 0, 0, 4, 4, 8, 0, 0, 0, 0,
+    31, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 0, 0, 1, 2, 4, 8, 16, 0, 0, 0,
+    14, 17, 19, 21, 25, 17, 14, 0, 0, 4, 12, 4, 4, 4, 4, 14, 0, 0, 14, 17, 1, 2, 4, 8,
+    31, 0, 0, 31, 2, 4, 2, 1, 17, 14, 0, 0, 2, 6, 10, 18, 31, 2, 2, 0, 0, 31, 16, 30,
+    1, 1, 17, 14, 0, 0, 6, 8, 16, 30, 17, 17, 14, 0, 0, 31, 1, 2, 4, 8, 8, 8, 0, 0,
+    14, 17, 17, 14, 17, 17, 14, 0, 0, 14, 17, 17, 15, 1, 2, 12, 0, 0, 0, 12, 12, 0, 12, 12,
+    0, 0, 0, 0, 12, 12, 0, 12, 12, 4, 8, 0, 2, 4, 8, 16, 8, 4, 2, 0, 0, 0, 0, 31,
+    0, 31, 0, 0, 0, 0, 8, 4, 2, 1, 2, 4, 8, 0, 0, 14, 17, 1, 2, 4, 0, 4, 0, 0,
+    14, 17, 1, 13, 21, 21, 14, 0, 0, 14, 17, 17, 31, 17, 17, 17, 0, 0, 30, 17, 17, 30, 17, 17,
+    30, 0, 0, 14, 17, 16, 16, 16, 17, 14, 0, 0, 28, 18, 17, 17, 17, 18, 28, 0, 0, 31, 16, 16,
+    30, 16, 16, 31, 0, 0, 31, 16, 16, 30, 16, 16, 16, 0, 0, 14, 17, 16, 23, 17, 17, 15, 0, 0,
+    17, 17, 17, 31, 17, 17, 17, 0, 0, 14, 4, 4, 4, 4, 4, 14, 0, 0, 7, 2, 2, 2, 2, 18,
+    12, 0, 0, 17, 18, 20, 24, 20, 18, 17, 0, 0, 16, 16, 16, 16, 16, 16, 31, 0, 0, 17, 27, 21,
+    21, 17, 17, 17, 0, 0, 17, 17, 25, 21, 19, 17, 17, 0, 0, 14, 17, 17, 17, 17, 17, 14, 0, 0,
+    30, 17, 17, 30, 16, 16, 16, 0, 0, 14, 17, 17, 17, 21, 18, 13, 0, 0, 30, 17, 17, 30, 20, 18,
+    17, 0, 0, 15, 16, 16, 14, 1, 1, 30, 0, 0, 31, 4, 4, 4, 4, 4, 4, 0, 0, 17, 17, 17,
+    17, 17, 17, 14, 0, 0, 17, 17, 17, 17, 17, 10, 4, 0, 0, 17, 17, 17, 21, 21, 21, 10, 0, 0,
+    17, 17, 10, 4, 10, 17, 17, 0, 0, 17, 17, 10, 4, 4, 4, 4, 0, 0, 31, 1, 2, 4, 8, 16,
+    31, 0, 0, 14, 8, 8, 8, 8, 8, 14, 0, 0, 0, 16, 8, 4, 2, 1, 0, 0, 0, 14, 2, 2,
+    2, 2, 2, 14, 0, 0, 4, 10, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 31, 0, 0,
+    8, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 14, 1, 15, 17, 15, 0, 0, 16, 16, 30, 17, 17, 17,
+    30, 0, 0, 0, 0, 14, 16, 16, 17, 14, 0, 0, 1, 1, 15, 17, 17, 17, 15, 0, 0, 0, 0, 14,
+    17, 31, 16, 14, 0, 0, 6, 9, 8, 28, 8, 8, 8, 0, 0, 0, 0, 15, 17, 17, 17, 15, 1, 14,
+    16, 16, 22, 25, 17, 17, 17, 0, 0, 4, 0, 12, 4, 4, 4, 14, 0, 0, 2, 0, 6, 2, 2, 2,
+    2, 18, 12, 16, 16, 18, 20, 24, 20, 18, 0, 0, 12, 4, 4, 4, 4, 4, 14, 0, 0, 0, 0, 26,
+    21, 21, 21, 21, 0, 0, 0, 0, 22, 25, 17, 17, 17, 0, 0, 0, 0, 14, 17, 17, 17, 14, 0, 0,
+    0, 0, 30, 17, 17, 17, 30, 16, 16, 0, 0, 15, 17, 17, 17, 15, 1, 1, 0, 0, 22, 25, 16, 16,
+    16, 0, 0, 0, 0, 15, 16, 14, 1, 30, 0, 0, 8, 8, 28, 8, 8, 9, 6, 0, 0, 0, 0, 17,
+    17, 17, 19, 13, 0, 0, 0, 0, 17, 17, 17, 10, 4, 0, 0, 0, 0, 17, 17, 21, 21, 10, 0, 0,
+    0, 0, 17, 10, 4, 10, 17, 0, 0, 0, 0, 17, 17, 17, 17, 15, 1, 14, 0, 0, 31, 2, 4, 8,
+    31, 0, 0, 2, 4, 4, 8, 4, 4, 2, 0, 0, 4, 4, 4, 4, 4, 4, 4, 0, 0, 8, 4, 4,
+    2, 4, 4, 8, 0, 0, 0, 0, 8, 21, 2, 0, 0, 0, 0, 28, 18, 17, 29, 17, 18, 28, 0, 0,
+    3, 7, 15, 17, 17, 17, 15, 0, 0
+]
+
+// The marks above and below letters (2 rows each): grave, acute, circumflex, tilde, macron, breve, diaeresis, hook, ring, caron, dot below, cedilla, horn.
+
+let markRows: [Int] = [
+    8, 4, 2, 4, 4, 10, 9, 22, 0, 14, 10, 4, 0, 10, 6, 4, 4, 10, 10, 4, 4, 0, 4, 8,
+    0, 0
+]
+
+// Letters with marks: the character, its glyph, and up to two marks (numbered from 1 as above).
+
+let accented: [Int] = [
+    192, 33, 1, 0, 193, 33, 2, 0, 194, 33, 3, 0, 195, 33, 4, 0,
+    196, 33, 7, 0, 197, 33, 9, 0, 199, 35, 12, 0, 200, 37, 1, 0,
+    201, 37, 2, 0, 202, 37, 3, 0, 203, 37, 7, 0, 204, 41, 1, 0,
+    205, 41, 2, 0, 206, 41, 3, 0, 207, 41, 7, 0, 208, 95, 0, 0,
+    209, 46, 4, 0, 210, 47, 1, 0, 211, 47, 2, 0, 212, 47, 3, 0,
+    213, 47, 4, 0, 214, 47, 7, 0, 217, 53, 1, 0, 218, 53, 2, 0,
+    219, 53, 3, 0, 220, 53, 7, 0, 221, 57, 2, 0, 224, 65, 1, 0,
+    225, 65, 2, 0, 226, 65, 3, 0, 227, 65, 4, 0, 228, 65, 7, 0,
+    229, 65, 9, 0, 231, 67, 12, 0, 232, 69, 1, 0, 233, 69, 2, 0,
+    234, 69, 3, 0, 235, 69, 7, 0, 236, 73, 1, 0, 237, 73, 2, 0,
+    238, 73, 3, 0, 239, 73, 7, 0, 241, 78, 4, 0, 242, 79, 1, 0,
+    243, 79, 2, 0, 244, 79, 3, 0, 245, 79, 4, 0, 246, 79, 7, 0,
+    249, 85, 1, 0, 250, 85, 2, 0, 251, 85, 3, 0, 252, 85, 7, 0,
+    253, 89, 2, 0, 255, 89, 7, 0, 256, 33, 5, 0, 257, 65, 5, 0,
+    258, 33, 6, 0, 259, 65, 6, 0, 262, 35, 2, 0, 263, 67, 2, 0,
+    264, 35, 3, 0, 265, 67, 3, 0, 268, 35, 10, 0, 269, 67, 10, 0,
+    270, 36, 10, 0, 271, 68, 10, 0, 272, 95, 0, 0, 273, 96, 0, 0,
+    274, 37, 5, 0, 275, 69, 5, 0, 276, 37, 6, 0, 277, 69, 6, 0,
+    282, 37, 10, 0, 283, 69, 10, 0, 284, 39, 3, 0, 285, 71, 3, 0,
+    286, 39, 6, 0, 287, 71, 6, 0, 290, 39, 12, 0, 291, 71, 12, 0,
+    292, 40, 3, 0, 293, 72, 3, 0, 296, 41, 4, 0, 297, 73, 4, 0,
+    298, 41, 5, 0, 299, 73, 5, 0, 300, 41, 6, 0, 301, 73, 6, 0,
+    308, 42, 3, 0, 309, 74, 3, 0, 310, 43, 12, 0, 311, 75, 12, 0,
+    313, 44, 2, 0, 314, 76, 2, 0, 315, 44, 12, 0, 316, 76, 12, 0,
+    317, 44, 10, 0, 318, 76, 10, 0, 323, 46, 2, 0, 324, 78, 2, 0,
+    325, 46, 12, 0, 326, 78, 12, 0, 327, 46, 10, 0, 328, 78, 10, 0,
+    332, 47, 5, 0, 333, 79, 5, 0, 334, 47, 6, 0, 335, 79, 6, 0,
+    340, 50, 2, 0, 341, 82, 2, 0, 342, 50, 12, 0, 343, 82, 12, 0,
+    344, 50, 10, 0, 345, 82, 10, 0, 346, 51, 2, 0, 347, 83, 2, 0,
+    348, 51, 3, 0, 349, 83, 3, 0, 350, 51, 12, 0, 351, 83, 12, 0,
+    352, 51, 10, 0, 353, 83, 10, 0, 354, 52, 12, 0, 355, 84, 12, 0,
+    356, 52, 10, 0, 357, 84, 10, 0, 360, 53, 4, 0, 361, 85, 4, 0,
+    362, 53, 5, 0, 363, 85, 5, 0, 364, 53, 6, 0, 365, 85, 6, 0,
+    366, 53, 9, 0, 367, 85, 9, 0, 372, 55, 3, 0, 373, 87, 3, 0,
+    374, 57, 3, 0, 375, 89, 3, 0, 376, 57, 7, 0, 377, 58, 2, 0,
+    378, 90, 2, 0, 381, 58, 10, 0, 382, 90, 10, 0, 416, 47, 13, 0,
+    417, 79, 13, 0, 431, 53, 13, 0, 432, 85, 13, 0, 461, 33, 10, 0,
+    462, 65, 10, 0, 463, 41, 10, 0, 464, 73, 10, 0, 465, 47, 10, 0,
+    466, 79, 10, 0, 467, 53, 10, 0, 468, 85, 10, 0, 469, 53, 7, 5,
+    470, 85, 7, 5, 471, 53, 7, 2, 472, 85, 7, 2, 473, 53, 7, 10,
+    474, 85, 7, 10, 475, 53, 7, 1, 476, 85, 7, 1, 478, 33, 7, 5,
+    479, 65, 7, 5, 486, 39, 10, 0, 487, 71, 10, 0, 488, 43, 10, 0,
+    489, 75, 10, 0, 496, 74, 10, 0, 500, 39, 2, 0, 501, 71, 2, 0,
+    504, 46, 1, 0, 505, 78, 1, 0, 506, 33, 9, 2, 507, 65, 9, 2,
+    542, 40, 10, 0, 543, 72, 10, 0, 552, 37, 12, 0, 553, 69, 12, 0,
+    554, 47, 7, 5, 555, 79, 7, 5, 556, 47, 4, 5, 557, 79, 4, 5,
+    562, 57, 5, 0, 563, 89, 5, 0, 7684, 34, 11, 0, 7685, 66, 11, 0,
+    7688, 35, 12, 2, 7689, 67, 12, 2, 7692, 36, 11, 0, 7693, 68, 11, 0,
+    7696, 36, 12, 0, 7697, 68, 12, 0, 7700, 37, 5, 1, 7701, 69, 5, 1,
+    7702, 37, 5, 2, 7703, 69, 5, 2, 7708, 37, 12, 6, 7709, 69, 12, 6,
+    7712, 39, 5, 0, 7713, 71, 5, 0, 7716, 40, 11, 0, 7717, 72, 11, 0,
+    7718, 40, 7, 0, 7719, 72, 7, 0, 7720, 40, 12, 0, 7721, 72, 12, 0,
+    7726, 41, 7, 2, 7727, 73, 7, 2, 7728, 43, 2, 0, 7729, 75, 2, 0,
+    7730, 43, 11, 0, 7731, 75, 11, 0, 7734, 44, 11, 0, 7735, 76, 11, 0,
+    7736, 44, 11, 5, 7737, 76, 11, 5, 7742, 45, 2, 0, 7743, 77, 2, 0,
+    7746, 45, 11, 0, 7747, 77, 11, 0, 7750, 46, 11, 0, 7751, 78, 11, 0,
+    7756, 47, 4, 2, 7757, 79, 4, 2, 7758, 47, 4, 7, 7759, 79, 4, 7,
+    7760, 47, 5, 1, 7761, 79, 5, 1, 7762, 47, 5, 2, 7763, 79, 5, 2,
+    7764, 48, 2, 0, 7765, 80, 2, 0, 7770, 50, 11, 0, 7771, 82, 11, 0,
+    7772, 50, 11, 5, 7773, 82, 11, 5, 7778, 51, 11, 0, 7779, 83, 11, 0,
+    7788, 52, 11, 0, 7789, 84, 11, 0, 7800, 53, 4, 2, 7801, 85, 4, 2,
+    7802, 53, 5, 7, 7803, 85, 5, 7, 7804, 54, 4, 0, 7805, 86, 4, 0,
+    7806, 54, 11, 0, 7807, 86, 11, 0, 7808, 55, 1, 0, 7809, 87, 1, 0,
+    7810, 55, 2, 0, 7811, 87, 2, 0, 7812, 55, 7, 0, 7813, 87, 7, 0,
+    7816, 55, 11, 0, 7817, 87, 11, 0, 7820, 56, 7, 0, 7821, 88, 7, 0,
+    7824, 58, 3, 0, 7825, 90, 3, 0, 7826, 58, 11, 0, 7827, 90, 11, 0,
+    7831, 84, 7, 0, 7832, 87, 9, 0, 7833, 89, 9, 0, 7840, 33, 11, 0,
+    7841, 65, 11, 0, 7842, 33, 8, 0, 7843, 65, 8, 0, 7844, 33, 3, 2,
+    7845, 65, 3, 2, 7846, 33, 3, 1, 7847, 65, 3, 1, 7848, 33, 3, 8,
+    7849, 65, 3, 8, 7850, 33, 3, 4, 7851, 65, 3, 4, 7852, 33, 11, 3,
+    7853, 65, 11, 3, 7854, 33, 6, 2, 7855, 65, 6, 2, 7856, 33, 6, 1,
+    7857, 65, 6, 1, 7858, 33, 6, 8, 7859, 65, 6, 8, 7860, 33, 6, 4,
+    7861, 65, 6, 4, 7862, 33, 11, 6, 7863, 65, 11, 6, 7864, 37, 11, 0,
+    7865, 69, 11, 0, 7866, 37, 8, 0, 7867, 69, 8, 0, 7868, 37, 4, 0,
+    7869, 69, 4, 0, 7870, 37, 3, 2, 7871, 69, 3, 2, 7872, 37, 3, 1,
+    7873, 69, 3, 1, 7874, 37, 3, 8, 7875, 69, 3, 8, 7876, 37, 3, 4,
+    7877, 69, 3, 4, 7878, 37, 11, 3, 7879, 69, 11, 3, 7880, 41, 8, 0,
+    7881, 73, 8, 0, 7882, 41, 11, 0, 7883, 73, 11, 0, 7884, 47, 11, 0,
+    7885, 79, 11, 0, 7886, 47, 8, 0, 7887, 79, 8, 0, 7888, 47, 3, 2,
+    7889, 79, 3, 2, 7890, 47, 3, 1, 7891, 79, 3, 1, 7892, 47, 3, 8,
+    7893, 79, 3, 8, 7894, 47, 3, 4, 7895, 79, 3, 4, 7896, 47, 11, 3,
+    7897, 79, 11, 3, 7898, 47, 13, 2, 7899, 79, 13, 2, 7900, 47, 13, 1,
+    7901, 79, 13, 1, 7902, 47, 13, 8, 7903, 79, 13, 8, 7904, 47, 13, 4,
+    7905, 79, 13, 4, 7906, 47, 13, 11, 7907, 79, 13, 11, 7908, 53, 11, 0,
+    7909, 85, 11, 0, 7910, 53, 8, 0, 7911, 85, 8, 0, 7912, 53, 13, 2,
+    7913, 85, 13, 2, 7914, 53, 13, 1, 7915, 85, 13, 1, 7916, 53, 13, 8,
+    7917, 85, 13, 8, 7918, 53, 13, 4, 7919, 85, 13, 4, 7920, 53, 13, 11,
+    7921, 85, 13, 11, 7922, 57, 1, 0, 7923, 89, 1, 0, 7924, 57, 11, 0,
+    7925, 89, 11, 0, 7926, 57, 8, 0, 7927, 89, 8, 0, 7928, 57, 4, 0,
+    7929, 89, 4, 0
+]
+
+// Where each of a block's 64 coefficients is, in the order JPEG writes them.
+
+let zigzag: [Int] = [
+    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5,
+    12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28,
+    35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
+    58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63
+]
+
+// cos((2x + 1)uπ/16) / 2, scaled by 1/√2 for u = 0: the DCT's basis, as constants so every target gets the same pixels.
+
+let dctCos: [Float] = [
+    0.35355339059327373, 0.4903926402016152, 0.46193976625564337, 0.4157348061512726,
+    0.3535533905932738, 0.27778511650980114, 0.19134171618254492, 0.09754516100806417,
+    0.35355339059327373, 0.4157348061512726, 0.19134171618254492, -0.0975451610080641,
+    -0.35355339059327373, -0.4903926402016152, -0.4619397662556434, -0.2777851165098011,
+    0.35355339059327373, 0.27778511650980114, -0.19134171618254486, -0.4903926402016152,
+    -0.35355339059327384, 0.09754516100806415, 0.46193976625564326, 0.41573480615127273,
+    0.35355339059327373, 0.09754516100806417, -0.46193976625564337, -0.2777851165098011,
+    0.3535533905932737, 0.41573480615127273, -0.19134171618254495, -0.4903926402016153,
+    0.35355339059327373, -0.0975451610080641, -0.4619397662556434, 0.2777851165098009,
+    0.35355339059327384, -0.41573480615127256, -0.19134171618254528, 0.4903926402016152,
+    0.35355339059327373, -0.277785116509801, -0.19134171618254517, 0.4903926402016152,
+    -0.35355339059327334, -0.09754516100806401, 0.46193976625564337, -0.4157348061512725,
+    0.35355339059327373, -0.4157348061512727, 0.191341716182545, 0.09754516100806439,
+    -0.3535533905932736, 0.4903926402016153, -0.4619397662556432, 0.27778511650980076,
+    0.35355339059327373, -0.4903926402016152, 0.46193976625564326, -0.41573480615127256,
+    0.3535533905932733, -0.27778511650980076, 0.19134171618254478, -0.09754516100806429
+]
+
+// ---------- Reading pictures ----------
+
+// Powers of two, for taking bits out of bytes.
+let twos: [Int] = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576, 2097152, 4194304, 8388608, 16777216, 33554432, 67108864, 134217728, 268435456, 536870912, 1073741824]
+
+private func zerosOf(n: Int) -> [Int] {
+    var out: [Int] = []
+    for i in 0..n {
+        out.push(0)
+    }
+    out
+}
+
+private func be16At(b: [Int], at: Int) -> Int {
+    b[at] * 256 + b[at + 1]
+}
+
+private func be32At(b: [Int], at: Int) -> Int {
+    ((b[at] * 256 + b[at + 1]) * 256 + b[at + 2]) * 256 + b[at + 3]
+}
+
+private func isPng(b: [Int]) -> Bool {
+    b.length > 24 && b[0] == 137 && b[1] == 80 && b[2] == 78 && b[3] == 71
+}
+
+private func isJpeg(b: [Int]) -> Bool {
+    b.length > 4 && b[0] == 255 && b[1] == 216
+}
+
+/// Summary: A picture from the bytes of a PNG or JPEG file (a photo turned upright as its EXIF orientation says), or nil when they aren't a picture this reads.
+func decode(bytes: [Int]) -> Image? {
+    if isPng(bytes) {
+        return decodePng(bytes)
+    }
+    if isJpeg(bytes) {
+        return decodeJpeg(bytes, 1)
+    }
+    nil
+}
+
+/// Summary: A picture from a PNG or JPEG file's bytes, made smaller to fit in maxW by maxH pixels (keeping its shape; a smaller one stays as it is). A JPEG is read straight at a fraction of its size, so a large photo takes far less memory than decode then fit.
+func decodeFit(bytes: [Int], maxW: Int, maxH: Int) -> Image? {
+    var scale = 1
+    if isJpeg(bytes) {
+        let size = info(bytes)
+        if size != nil {
+            let w: Int = size.width
+            let h: Int = size.height
+            // The JPEG's own fractions (1/2, 1/4, 1/8) while it still covers the box.
+            while scale < 8 && w / (scale * 2) >= maxW.min(w) && h / (scale * 2) >= maxH.min(h) {
+                scale = scale * 2
+            }
+        }
+    }
+    let img = if isJpeg(bytes) { decodeJpeg(bytes, scale) } else { decode(bytes) }
+    if img == nil {
+        return nil
+    }
+    fit(img, maxW, maxH)
+}
+
+/// Summary: A picture from a PNG or JPEG file, or nil when it can't be read or isn't one.
+func load(path: String) -> Image? {
+    let bytes = fs.readBytes(path)
+    if bytes == nil {
+        return nil
+    }
+    decode(bytes)
+}
+
+/// Summary: What a PNG or JPEG file's bytes hold, without reading its pixels: {type: "png" or "jpeg", width, height} as it shows (a photo's EXIF orientation applied), or nil.
+func info(bytes: [Int]) -> {type: String, width: Int, height: Int}? {
+    if isPng(bytes) {
+        return {"type": "png", "width": be32At(bytes, 16), "height": be32At(bytes, 20)}
+    }
+    if !isJpeg(bytes) {
+        return nil
+    }
+    var at = 2
+    var orientation = 1
+    while at + 9 < bytes.length {
+        if bytes[at] != 255 {
+            at = at + 1
+            continue
+        }
+        let m = bytes[at + 1]
+        if m == 255 || m == 0 || m == 216 || m == 1 || (m >= 208 && m <= 215) {
+            at = at + (if m == 255 { 1 } else { 2 })
+            continue
+        }
+        let end = at + 2 + be16At(bytes, at + 2)
+        if m == 225 {
+            orientation = exifOrientation(bytes, at + 4, end.min(bytes.length))
+        }
+        if m == 192 || m == 193 || m == 194 {
+            let h = be16At(bytes, at + 5)
+            let w = be16At(bytes, at + 7)
+            if orientation >= 5 {
+                return {"type": "jpeg", "width": h, "height": w}
+            }
+            return {"type": "jpeg", "width": w, "height": h}
+        }
+        if m == 217 || m == 218 {
+            return nil
+        }
+        at = end
+    }
+    nil
+}
+
+// ---------- PNG ----------
+
+private func sampleAt(row: [Int], index: Int, depth: Int) -> Int {
+    if depth == 8 {
+        return row[index]
+    }
+    if depth == 16 {
+        return row[index * 2] * 256 + row[index * 2 + 1]
+    }
+    let bit = index * depth
+    let shift = 8 - depth - bit % 8
+    (row[bit / 8] / twos[shift]) % twos[depth]
+}
+
+private func decodePng(b: [Int]) -> Image? {
+    var at = 8
+    var w = 0
+    var h = 0
+    var depth = 0
+    var kind = 0
+    var laced = 0
+    var palette: [Int] = []
+    var trans: [Int] = []
+    var packed: [Int] = []
+    var ended = false
+    while !ended && at + 12 <= b.length {
+        let len = be32At(b, at)
+        let t = be32At(b, at + 4)
+        let body = at + 8
+        if body + len > b.length {
+            return nil
+        }
+        if t == 1229472850 && len >= 13 {
+            // IHDR
+            w = be32At(b, body)
+            h = be32At(b, body + 4)
+            depth = b[body + 8]
+            kind = b[body + 9]
+            laced = b[body + 12]
+        } else if t == 1347179589 {
+            // PLTE
+            palette = b.slice(body, body + len)
+        } else if t == 1951551059 {
+            // tRNS
+            trans = b.slice(body, body + len)
+        } else if t == 1229209940 {
+            // IDAT
+            for k in body..(body + len) {
+                packed.push(b[k])
+            }
+        } else if t == 1229278788 {
+            // IEND
+            ended = true
+        }
+        at = body + len + 4
+    }
+    let channels = if kind == 0 { 1 } else if kind == 2 { 3 } else if kind == 3 { 1 } else if kind == 4 { 2 } else if kind == 6 { 4 } else { 0 }
+    if w <= 0 || h <= 0 || channels == 0 || w * h > 100000000 {
+        return nil
+    }
+    if depth != 1 && depth != 2 && depth != 4 && depth != 8 && depth != 16 {
+        return nil
+    }
+    let raw: [Int] = compress.unzlib(packed) ?? []
+    if raw.length == 0 {
+        return nil
+    }
+    let img = new(w, h)
+    let bits = channels * depth
+    let step = if bits >= 8 { bits / 8 } else { 1 }
+    let most = twos[depth] - 1
+    let passes: [[Int]] = if laced == 1 { [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]] } else { [[0, 0, 1, 1]] }
+    var pos = 0
+    for p in passes {
+        let pw = (w - p[0] + p[2] - 1) / p[2]
+        let ph = (h - p[1] + p[3] - 1) / p[3]
+        if pw > 0 && ph > 0 {
+            let stride = (pw * bits + 7) / 8
+            var prev = zerosOf(stride)
+            for y in 0..ph {
+                if pos + 1 + stride > raw.length {
+                    return img
+                }
+                let f = raw[pos]
+                var row = raw.slice(pos + 1, pos + 1 + stride)
+                pos = pos + 1 + stride
+                for i in 0..stride {
+                    let a = if i >= step { row[i - step] } else { 0 }
+                    let up = prev[i]
+                    let c = if i >= step { prev[i - step] } else { 0 }
+                    let guess = if f == 1 { a } else if f == 2 { up } else if f == 3 { (a + up) / 2 } else if f == 4 { paeth(a, up, c) } else { 0 }
+                    row[i] = (row[i] + guess) % 256
+                }
+                let oy = p[1] + y * p[3]
+                for x in 0..pw {
+                    let o = (oy * w + p[0] + x * p[2]) * 4
+                    let s0 = sampleAt(row, x * channels, depth)
+                    if kind == 3 {
+                        if s0 * 3 + 2 < palette.length {
+                            img.data[o] = palette[s0 * 3]
+                            img.data[o + 1] = palette[s0 * 3 + 1]
+                            img.data[o + 2] = palette[s0 * 3 + 2]
+                        }
+                        img.data[o + 3] = if s0 < trans.length { trans[s0] } else { 255 }
+                    } else if kind == 0 || kind == 4 {
+                        let g = if depth == 16 { s0 / 256 } else if depth == 8 { s0 } else { s0 * 255 / most }
+                        img.data[o] = g
+                        img.data[o + 1] = g
+                        img.data[o + 2] = g
+                        if kind == 4 {
+                            let a = sampleAt(row, x * channels + 1, depth)
+                            img.data[o + 3] = if depth == 16 { a / 256 } else { a }
+                        } else {
+                            img.data[o + 3] = if trans.length >= 2 && s0 == be16At(trans, 0) { 0 } else { 255 }
+                        }
+                    } else {
+                        let s1 = sampleAt(row, x * channels + 1, depth)
+                        let s2 = sampleAt(row, x * channels + 2, depth)
+                        img.data[o] = if depth == 16 { s0 / 256 } else { s0 }
+                        img.data[o + 1] = if depth == 16 { s1 / 256 } else { s1 }
+                        img.data[o + 2] = if depth == 16 { s2 / 256 } else { s2 }
+                        if kind == 6 {
+                            let a = sampleAt(row, x * channels + 3, depth)
+                            img.data[o + 3] = if depth == 16 { a / 256 } else { a }
+                        } else {
+                            let clear = trans.length >= 6 && s0 == be16At(trans, 0) && s1 == be16At(trans, 2) && s2 == be16At(trans, 4)
+                            img.data[o + 3] = if clear { 0 } else { 255 }
+                        }
+                    }
+                }
+                prev = row
+            }
+        }
+    }
+    img
+}
+
+// ---------- JPEG ----------
+
+/// Summary: A Huffman table as JPEG decodes it: for each code length, the first and last code and where its symbols start.
+class Huff {
+    let mincode: [Int]
+    let maxcode: [Int]
+    let valptr: [Int]
+    let values: [Int]
+}
+
+private func huffOf(counts: [Int], values: [Int]) -> Huff {
+    var mincode: [Int] = [0]
+    var maxcode: [Int] = [-1]
+    var valptr: [Int] = [0]
+    var code = 0
+    var k = 0
+    for len in 1..17 {
+        let n = if len - 1 < counts.length { counts[len - 1] } else { 0 }
+        valptr.push(k)
+        mincode.push(code)
+        code = code + n
+        k = k + n
+        maxcode.push(if n > 0 { code - 1 } else { -1 })
+        code = code * 2
+    }
+    Huff(mincode, maxcode, valptr, values)
+}
+
+/// Summary: The bits of a JPEG scan, its stuffed zero bytes taken out; zeros once a marker is reached.
+class ScanBits {
+    let data: [Int]
+    var pos: Int
+    var acc: Int
+    var count: Int
+    var marker: Int
+    var eobrun: Int
+
+    /// Summary: The next bit.
+    func bit() -> Int {
+        if count == 0 {
+            var byte = 0
+            if marker == 0 && pos < data.length {
+                byte = data[pos]
+                if byte == 255 {
+                    let next = if pos + 1 < data.length { data[pos + 1] } else { 217 }
+                    if next == 0 {
+                        pos = pos + 2
+                    } else {
+                        marker = next
+                        byte = 0
+                    }
+                } else {
+                    pos = pos + 1
+                }
+            }
+            acc = byte
+            count = 8
+        }
+        count = count - 1
+        (acc / twos[count]) % 2
+    }
+
+    /// Summary: The next n bits as a number.
+    func get(n: Int) -> Int {
+        var v = 0
+        for i in 0..n {
+            v = v * 2 + bit()
+        }
+        v
+    }
+
+    /// Summary: The next symbol of a Huffman table (0 when the bits aren't a code).
+    func decode(h: Huff) -> Int {
+        var code = bit()
+        var len = 1
+        while len < 16 && code > h.maxcode[len] {
+            code = code * 2 + bit()
+            len = len + 1
+        }
+        if code > h.maxcode[len] {
+            return 0
+        }
+        let at = h.valptr[len] + code - h.mincode[len]
+        if at < 0 || at >= h.values.length { 0 } else { h.values[at] }
+    }
+
+    /// Summary: On past the next restart marker, with no bits kept.
+    func restart() {
+        acc = 0
+        count = 0
+        marker = 0
+        while pos + 1 < data.length && !(data[pos] == 255 && data[pos + 1] >= 208 && data[pos + 1] <= 215) {
+            pos = pos + 1
+        }
+        pos = pos + 2
+        eobrun = 0
+    }
+}
+
+/// Summary: One colour component of a JPEG: its sampling, its table, and its blocks' coefficients.
+class Part {
+    let id: Int
+    let h: Int
+    let v: Int
+    let tq: Int
+    var bw: Int
+    var bh: Int
+    var coefs: [Int]
+    var pred: Int
+    var dc: Int
+    var ac: Int
+}
+
+private func extend(v: Int, t: Int) -> Int {
+    if t == 0 {
+        return 0
+    }
+    if v < twos[t - 1] { v - twos[t] + 1 } else { v }
+}
+
+/// Summary: Decode one block of a scan into p's coefficients at base.
+private func block(r: ScanBits, p: Part, base: Int, ss: Int, se: Int, ah: Int, al: Int, progressive: Bool, dcs: [Huff], acs: [Huff]) {
+    if !progressive {
+        let t = r.decode(dcs[p.dc])
+        p.pred = p.pred + extend(r.get(t), t)
+        p.coefs[base] = p.pred
+        var k = 1
+        while k < 64 {
+            let rs = r.decode(acs[p.ac])
+            let s = rs % 16
+            let run = rs / 16
+            if s == 0 {
+                if run < 15 {
+                    break
+                }
+                k = k + 16
+            } else {
+                k = k + run
+                if k > 63 {
+                    break
+                }
+                p.coefs[base + zigzag[k]] = extend(r.get(s), s)
+                k = k + 1
+            }
+        }
+        return
+    }
+    if ss == 0 {
+        // The DC coefficient: first its high bits, then one bit a scan.
+        if ah == 0 {
+            let t = r.decode(dcs[p.dc])
+            p.pred = p.pred + extend(r.get(t), t)
+            p.coefs[base] = p.pred * twos[al]
+        } else if r.bit() == 1 {
+            p.coefs[base] = p.coefs[base] + twos[al]
+        }
+        return
+    }
+    if ah == 0 {
+        // AC coefficients ss to se, first pass, with runs of empty blocks.
+        if r.eobrun > 0 {
+            r.eobrun = r.eobrun - 1
+            return
+        }
+        var k = ss
+        while k <= se {
+            let rs = r.decode(acs[p.ac])
+            let s = rs % 16
+            let run = rs / 16
+            if s == 0 {
+                if run < 15 {
+                    r.eobrun = twos[run] - 1 + (if run > 0 { r.get(run) } else { 0 })
+                    break
+                }
+                k = k + 16
+            } else {
+                k = k + run
+                if k > 63 {
+                    break
+                }
+                p.coefs[base + zigzag[k]] = extend(r.get(s), s) * twos[al]
+                k = k + 1
+            }
+        }
+        return
+    }
+    // A refining pass: a bit for each coefficient already there, and new ones of ±1.
+    let p1 = twos[al]
+    var k = ss
+    if r.eobrun == 0 {
+        while k <= se {
+            let rs = r.decode(acs[p.ac])
+            let s = rs % 16
+            var run = rs / 16
+            var value = 0
+            var ending = false
+            if s != 0 {
+                value = if r.bit() == 1 { p1 } else { 0 - p1 }
+            } else if run != 15 {
+                r.eobrun = twos[run] + (if run > 0 { r.get(run) } else { 0 })
+                ending = true
+            }
+            if ending {
+                break
+            }
+            var placed = false
+            while k <= se && !placed {
+                let z = base + zigzag[k]
+                let c = p.coefs[z]
+                if c != 0 {
+                    if r.bit() == 1 && (c.abs() / p1) % 2 == 0 {
+                        p.coefs[z] = if c >= 0 { c + p1 } else { c - p1 }
+                    }
+                    k = k + 1
+                } else if run == 0 {
+                    if value != 0 {
+                        p.coefs[z] = value
+                    }
+                    placed = true
+                    k = k + 1
+                } else {
+                    run = run - 1
+                    k = k + 1
+                }
+            }
+        }
+    }
+    if r.eobrun > 0 {
+        while k <= se {
+            let z = base + zigzag[k]
+            let c = p.coefs[z]
+            if c != 0 && r.bit() == 1 && (c.abs() / p1) % 2 == 0 {
+                p.coefs[z] = if c >= 0 { c + p1 } else { c - p1 }
+            }
+            k = k + 1
+        }
+        r.eobrun = r.eobrun - 1
+    }
+}
+
+private func readU16(b: [Int], at: Int, little: Bool) -> Int {
+    if little { b[at] + b[at + 1] * 256 } else { b[at] * 256 + b[at + 1] }
+}
+
+private func readU32(b: [Int], at: Int, little: Bool) -> Int {
+    if little { readU16(b, at, true) + readU16(b, at + 2, true) * 65536 } else { readU16(b, at, false) * 65536 + readU16(b, at + 2, false) }
+}
+
+/// Summary: The orientation (1 to 8) an APP1 Exif segment gives, 1 when it gives none.
+private func exifOrientation(b: [Int], body: Int, end: Int) -> Int {
+    if end - body < 20 || b[body] != 69 || b[body + 1] != 120 || b[body + 2] != 105 || b[body + 3] != 102 {
+        return 1
+    }
+    let t = body + 6
+    let little = b[t] == 73
+    let ifd = t + readU32(b, t + 4, little)
+    if ifd + 2 > end {
+        return 1
+    }
+    let n = readU16(b, ifd, little)
+    for i in 0..n {
+        let e = ifd + 2 + i * 12
+        if e + 12 > end {
+            return 1
+        }
+        if readU16(b, e, little) == 274 {
+            let v = readU16(b, e + 8, little)
+            return if v >= 1 && v <= 8 { v } else { 1 }
+        }
+    }
+    1
+}
+
+private func clamp255(f: Float) -> Int {
+    if f <= 0.0 { 0 } else if f >= 255.0 { 255 } else { math.round(f) }
+}
+
+// Whole numbers -32768 to 32767 as Floats, made once: a coefficient's
+// Float without a conversion for each (the decoder's hottest loop).
+var floatsOf: [Float] = []
+
+private func floatOf(n: Int) -> Float {
+    if floatsOf.length == 0 {
+        var x = -32768.0
+        for i in 0..65536 {
+            floatsOf.push(x)
+            x = x + 1.0
+        }
+    }
+    if n >= -32768 && n < 32768 { floatsOf[n + 32768] } else { n.toFloat() }
+}
+
+/// Summary: A part's samples, each block made into pixels (1/scale of its size).
+private func planeOf(p: Part, q: [Int], scale: Int) -> [Int] {
+    let cell = 8 / scale
+    let bw = p.bw
+    let bh = p.bh
+    let coefs = p.coefs
+    let pw = bw * cell
+    var plane = zerosOf(pw * bh * cell)
+    var qf: [Float] = []
+    for k in 0..64 {
+        qf.push(floatOf(q[k]))
+    }
+    let half = scale * scale / 2
+    let area = scale * scale
+    // The inverse DCT's two passes, as separable sums; the first only over
+    // the coefficients that aren't zero (most of a photo's are), the second
+    // only over the columns the first filled.
+    var t: [Float] = []
+    var px: [Int] = []
+    for i in 0..64 {
+        t.push(0.0)
+        px.push(0)
+    }
+    var used: [Bool] = [false, false, false, false, false, false, false, false]
+    for by in 0..bh {
+        for bx in 0..bw {
+            let base = (by * bw + bx) * 64
+            var flat = true
+            for k in 1..64 {
+                if coefs[base + k] != 0 {
+                    flat = false
+                    break
+                }
+            }
+            let row0 = by * cell * pw + bx * cell
+            if flat || scale == 8 {
+                // Only the average: one colour for the block.
+                let v = clamp255(floatOf(coefs[base]) * qf[0] / 8.0 + 128.0)
+                for y in 0..cell {
+                    for x in 0..cell {
+                        plane[row0 + y * pw + x] = v
+                    }
+                }
+            } else {
+                for i in 0..64 {
+                    t[i] = 0.0
+                }
+                for u in 0..8 {
+                    used[u] = false
+                }
+                for k in 0..64 {
+                    let c = coefs[base + k]
+                    if c != 0 {
+                        let f = floatOf(c) * qf[k]
+                        let v = k / 8
+                        let u = k % 8
+                        used[u] = true
+                        for y in 0..8 {
+                            t[y * 8 + u] = t[y * 8 + u] + f * dctCos[y * 8 + v]
+                        }
+                    }
+                }
+                for y in 0..8 {
+                    for x in 0..8 {
+                        var acc = 0.0
+                        for u in 0..8 {
+                            if used[u] {
+                                acc = acc + t[y * 8 + u] * dctCos[x * 8 + u]
+                            }
+                        }
+                        px[y * 8 + x] = clamp255(acc + 128.0)
+                    }
+                }
+                if scale == 1 {
+                    for y in 0..8 {
+                        for x in 0..8 {
+                            plane[row0 + y * pw + x] = px[y * 8 + x]
+                        }
+                    }
+                } else {
+                    for y in 0..cell {
+                        for x in 0..cell {
+                            var total = 0
+                            for j in 0..scale {
+                                for i in 0..scale {
+                                    total = total + px[(y * scale + j) * 8 + x * scale + i]
+                                }
+                            }
+                            plane[row0 + y * pw + x] = (total + half) / area
+                        }
+                    }
+                }
+            }
+        }
+    }
+    plane
+}
+
+private func decodeJpeg(b: [Int], scale: Int) -> Image? {
+    var quant: [[Int]] = [zerosOf(64), zerosOf(64), zerosOf(64), zerosOf(64)]
+    let none = huffOf([], [])
+    var dcs: [Huff] = [none, none, none, none]
+    var acs: [Huff] = [none, none, none, none]
+    var parts: [Part] = []
+    var w = 0
+    var h = 0
+    var hmax = 1
+    var vmax = 1
+    var mcusX = 0
+    var mcusY = 0
+    var progressive = false
+    var framed = false
+    var interval = 0
+    var orientation = 1
+    var adobe = -1
+    var at = 2
+    while at + 4 <= b.length {
+        if b[at] != 255 {
+            at = at + 1
+            continue
+        }
+        let m = b[at + 1]
+        if m == 255 {
+            at = at + 1
+            continue
+        }
+        if m == 0 || m == 1 || m == 216 || (m >= 208 && m <= 215) {
+            at = at + 2
+            continue
+        }
+        if m == 217 {
+            break
+        }
+        let body = at + 4
+        let end = at + 2 + be16At(b, at + 2)
+        if end > b.length {
+            break
+        }
+        if m == 219 {
+            // DQT: quantization tables, 8 or 16 bits a value.
+            var p = body
+            while p < end {
+                let wide = b[p] / 16 == 1
+                let id = b[p] % 16
+                p = p + 1
+                var table = zerosOf(64)
+                for k in 0..64 {
+                    if p + 1 >= b.length {
+                        return nil
+                    }
+                    table[zigzag[k]] = if wide { be16At(b, p) } else { b[p] }
+                    p = p + (if wide { 2 } else { 1 })
+                }
+                if id < 4 {
+                    quant[id] = table
+                }
+            }
+        } else if m == 196 {
+            // DHT: Huffman tables.
+            var p = body
+            while p + 17 <= end {
+                let tc = b[p] / 16
+                let th = b[p] % 16
+                let counts = b.slice(p + 1, p + 17)
+                var total = 0
+                for c in counts {
+                    total = total + c
+                }
+                let table = huffOf(counts, b.slice(p + 17, p + 17 + total))
+                p = p + 17 + total
+                if th < 4 {
+                    if tc == 0 {
+                        dcs[th] = table
+                    } else {
+                        acs[th] = table
+                    }
+                }
+            }
+        } else if m == 192 || m == 193 || m == 194 {
+            // SOF: the frame's size and its components.
+            progressive = m == 194
+            h = be16At(b, body + 1)
+            w = be16At(b, body + 3)
+            let n = b[body + 5]
+            for i in 0..n {
+                let q = body + 6 + i * 3
+                let part = Part(b[q], (b[q + 1] / 16).max(1), (b[q + 1] % 16).max(1), b[q + 2] % 4, 0, 0, [], 0, 0, 0)
+                parts.push(part)
+                hmax = hmax.max(part.h)
+                vmax = vmax.max(part.v)
+            }
+            if w <= 0 || h <= 0 || w * h > 100000000 || parts.length == 0 {
+                return nil
+            }
+            mcusX = (w + 8 * hmax - 1) / (8 * hmax)
+            mcusY = (h + 8 * vmax - 1) / (8 * vmax)
+            for p in parts {
+                p.bw = mcusX * p.h
+                p.bh = mcusY * p.v
+                p.coefs = zerosOf(p.bw * p.bh * 64)
+            }
+            framed = true
+        } else if m == 195 || (m >= 197 && m <= 207 && m != 200 && m != 204) {
+            // Lossless, hierarchical or arithmetic-coded JPEGs (rare): not read.
+            return nil
+        } else if m == 221 {
+            interval = be16At(b, body)
+        } else if m == 225 {
+            orientation = exifOrientation(b, body, end)
+        } else if m == 238 && end - body >= 12 && b[body] == 65 && b[body + 1] == 100 {
+            adobe = b[body + 11]
+        } else if m == 218 {
+            // SOS: a scan.
+            if !framed {
+                return nil
+            }
+            let n = b[body]
+            var scan: [Part] = []
+            for i in 0..n {
+                let id = b[body + 1 + i * 2]
+                let tables = b[body + 2 + i * 2]
+                for p in parts {
+                    if p.id == id {
+                        p.dc = (tables / 16) % 4
+                        p.ac = (tables % 16) % 4
+                        p.pred = 0
+                        scan.push(p)
+                    }
+                }
+            }
+            let q = body + 1 + n * 2
+            let ss = b[q]
+            let se = b[q + 1].min(63)
+            let ah = b[q + 2] / 16
+            let al = b[q + 2] % 16
+            let r = ScanBits(b, end, 0, 0, 0, 0)
+            if scan.length == 1 {
+                // One component: its blocks in order, as many as cover the picture.
+                let p = scan[0]
+                let across = ((w * p.h + hmax - 1) / hmax + 7) / 8
+                let down = ((h * p.v + vmax - 1) / vmax + 7) / 8
+                var left = interval
+                for i in 0..(across * down) {
+                    if interval > 0 && left == 0 {
+                        r.restart()
+                        p.pred = 0
+                        left = interval
+                    }
+                    block(r, p, ((i / across) * p.bw + i % across) * 64, ss, se, ah, al, progressive, dcs, acs)
+                    left = left - 1
+                }
+            } else {
+                var left = interval
+                for i in 0..(mcusX * mcusY) {
+                    if interval > 0 && left == 0 {
+                        r.restart()
+                        for p in scan {
+                            p.pred = 0
+                        }
+                        left = interval
+                    }
+                    let row = i / mcusX
+                    let col = i % mcusX
+                    for p in scan {
+                        for v in 0..p.v {
+                            for u in 0..p.h {
+                                block(r, p, ((row * p.v + v) * p.bw + col * p.h + u) * 64, ss, se, ah, al, progressive, dcs, acs)
+                            }
+                        }
+                    }
+                    left = left - 1
+                }
+            }
+            at = r.pos
+            continue
+        }
+        at = end
+    }
+    if !framed {
+        return nil
+    }
+    // Each component's samples, then the colours.
+    var planes: [[Int]] = []
+    for p in parts {
+        planes.push(planeOf(p, quant[p.tq], scale))
+    }
+    let ow = (w + scale - 1) / scale
+    let oh = (h + scale - 1) / scale
+    let n = parts.length
+    var data = zerosOf(ow * oh * 4)
+    // Where each output pixel's samples are in each part's plane: a row's
+    // start, and an offset across (parts sampled less often repeat).
+    var rows: [[Int]] = []
+    var cols: [[Int]] = []
+    for i in 0..n {
+        let p = parts[i]
+        let pw = p.bw * 8 / scale
+        var r: [Int] = []
+        for y in 0..oh {
+            r.push((y * p.v / vmax) * pw)
+        }
+        var c: [Int] = []
+        for x in 0..ow {
+            c.push(x * p.h / hmax)
+        }
+        rows.push(r)
+        cols.push(c)
+    }
+    if n == 3 && adobe != 0 {
+        // YCbCr: each term of the sums looked up, the same Floats on every target.
+        let p0 = planes[0]
+        let p1 = planes[1]
+        let p2 = planes[2]
+        let r0 = rows[0]
+        let r1 = rows[1]
+        let r2 = rows[2]
+        let c0 = cols[0]
+        let c1 = cols[1]
+        let c2 = cols[2]
+        var ys: [Float] = []
+        var crR: [Float] = []
+        var cbG: [Float] = []
+        var crG: [Float] = []
+        var cbB: [Float] = []
+        for v in 0..256 {
+            let f = floatOf(v)
+            let d = floatOf(v - 128)
+            ys.push(f)
+            crR.push(1.402 * d)
+            cbG.push(0.344136 * d)
+            crG.push(0.714136 * d)
+            cbB.push(1.772 * d)
+        }
+        var o = 0
+        for y in 0..oh {
+            let a0 = r0[y]
+            let a1 = r1[y]
+            let a2 = r2[y]
+            for x in 0..ow {
+                let yy = ys[p0[a0 + c0[x]]]
+                let cb = p1[a1 + c1[x]]
+                let cr = p2[a2 + c2[x]]
+                data[o] = clamp255(yy + crR[cr])
+                data[o + 1] = clamp255(yy - cbG[cb] - crG[cr])
+                data[o + 2] = clamp255(yy + cbB[cb])
+                data[o + 3] = 255
+                o = o + 4
+            }
+        }
+    } else {
+        for y in 0..oh {
+            for x in 0..ow {
+                var c: [Int] = []
+                for i in 0..n {
+                    c.push(planes[i][rows[i][y] + cols[i][x]])
+                }
+                let o = (y * ow + x) * 4
+                if n == 1 {
+                    data[o] = c[0]
+                    data[o + 1] = c[0]
+                    data[o + 2] = c[0]
+                } else if n == 3 {
+                    data[o] = c[0]
+                    data[o + 1] = c[1]
+                    data[o + 2] = c[2]
+                } else if n >= 4 {
+                    // Adobe's CMYK (stored inverted), or YCCK.
+                    var cmy = [c[0], c[1], c[2]]
+                    if adobe == 2 {
+                        let yy = c[0].toFloat()
+                        let cb = (c[1] - 128).toFloat()
+                        let cr = (c[2] - 128).toFloat()
+                        cmy = [255 - clamp255(yy + 1.402 * cr), 255 - clamp255(yy - 0.344136 * cb - 0.714136 * cr), 255 - clamp255(yy + 1.772 * cb)]
+                    }
+                    data[o] = cmy[0] * c[3] / 255
+                    data[o + 1] = cmy[1] * c[3] / 255
+                    data[o + 2] = cmy[2] * c[3] / 255
+                }
+                data[o + 3] = 255
+            }
+        }
+    }
+    let img = Image(ow, oh, data)
+    oriented(img, orientation)
+}
+
+/// Summary: A picture turned as an EXIF orientation (1 to 8) says, so it shows upright.
+func oriented(img: Image, orientation: Int) -> Image {
+    if orientation == 2 {
+        flip(img, "horizontal")
+    } else if orientation == 3 {
+        rotate(img, 180)
+    } else if orientation == 4 {
+        flip(img, "vertical")
+    } else if orientation == 5 {
+        flip(rotate(img, 90), "horizontal")
+    } else if orientation == 6 {
+        rotate(img, 90)
+    } else if orientation == 7 {
+        flip(rotate(img, 270), "horizontal")
+    } else if orientation == 8 {
+        rotate(img, 270)
+    } else {
+        img
+    }
+}
+
+// ---------- Changing pictures ----------
+
+/// Summary: A copy of a picture, to change without changing the first.
+func copy(img: Image) -> Image {
+    Image(img.width, img.height, img.data.slice(0, img.data.length))
+}
+
+/// Summary: The part of a picture from x, y (the top left), w by h pixels; what falls outside the picture is left out.
+func crop(img: Image, x: Int, y: Int, w: Int, h: Int) -> Image {
+    let x0 = x.max(0).min(img.width)
+    let y0 = y.max(0).min(img.height)
+    let x1 = (x + w).min(img.width).max(x0)
+    let y1 = (y + h).min(img.height).max(y0)
+    if x1 == x0 || y1 == y0 {
+        return new(1, 1)
+    }
+    var data: [Int] = []
+    for j in y0..y1 {
+        let row = j * img.width * 4
+        for k in (row + x0 * 4)..(row + x1 * 4) {
+            data.push(img.data[k])
+        }
+    }
+    Image(x1 - x0, y1 - y0, data)
+}
+
+/// Summary: One axis of a picture resampled to n pixels: averaged over each new pixel's span when smaller, blended between neighbours when larger (colours weighted by their alpha).
+private func resampled(data: [Int], w: Int, h: Int, n: Int, across: Bool) -> [Int] {
+    let size = if across { w } else { h }
+    let lines = if across { h } else { w }
+    let ow = if across { n } else { w }
+    var out = zerosOf(ow * (if across { h } else { n }) * 4)
+    let ratio = size.toFloat() / n.toFloat()
+    for i in 0..n {
+        var taps: [Int] = []
+        var weights: [Float] = []
+        if ratio > 1.0 {
+            let a = i.toFloat() * ratio
+            let b = a + ratio
+            var j = a.floor()
+            while j.toFloat() < b && j < size {
+                let lo = if j.toFloat() > a { j.toFloat() } else { a }
+                let hi = if (j + 1).toFloat() < b { (j + 1).toFloat() } else { b }
+                if hi > lo {
+                    taps.push(j)
+                    weights.push(hi - lo)
+                }
+                j = j + 1
+            }
+        } else {
+            let center = (i.toFloat() + 0.5) * ratio - 0.5
+            let j0 = center.floor()
+            let t = center - j0.toFloat()
+            taps.push(j0.max(0).min(size - 1))
+            weights.push(1.0 - t)
+            taps.push((j0 + 1).max(0).min(size - 1))
+            weights.push(t)
+        }
+        for l in 0..lines {
+            var total = 0.0
+            var sa = 0.0
+            var sr = 0.0
+            var sg = 0.0
+            var sb = 0.0
+            for k in 0..taps.length {
+                let at = if across { (l * w + taps[k]) * 4 } else { (taps[k] * w + l) * 4 }
+                let wt = weights[k]
+                let a = data[at + 3].toFloat() * wt
+                total = total + wt
+                sa = sa + a
+                sr = sr + data[at].toFloat() * a
+                sg = sg + data[at + 1].toFloat() * a
+                sb = sb + data[at + 2].toFloat() * a
+            }
+            let o = if across { (l * n + i) * 4 } else { (i * w + l) * 4 }
+            if sa > 0.0 {
+                out[o] = clamp255(sr / sa)
+                out[o + 1] = clamp255(sg / sa)
+                out[o + 2] = clamp255(sb / sa)
+            }
+            out[o + 3] = if total > 0.0 { clamp255(sa / total) } else { 0 }
+        }
+    }
+    out
+}
+
+/// Summary: A picture made w by h pixels (smoothly: averaged when smaller, blended when larger).
+func resize(img: Image, w: Int, h: Int) -> Image {
+    let tw = w.max(1)
+    let th = h.max(1)
+    if tw == img.width && th == img.height {
+        return copy(img)
+    }
+    let across = if tw == img.width { img.data } else { resampled(img.data, img.width, img.height, tw, true) }
+    let down = if th == img.height { across.slice(0, across.length) } else { resampled(across, tw, img.height, th, false) }
+    Image(tw, th, down)
+}
+
+/// Summary: A picture made smaller to fit in maxW by maxH pixels, keeping its shape; one that already fits comes back as it is.
+func fit(img: Image, maxW: Int, maxH: Int) -> Image {
+    if img.width <= maxW && img.height <= maxH {
+        return img
+    }
+    let fx = maxW.max(1).toFloat() / img.width.toFloat()
+    let fy = maxH.max(1).toFloat() / img.height.toFloat()
+    let f = if fx < fy { fx } else { fy }
+    resize(img, (img.width.toFloat() * f).round().max(1), (img.height.toFloat() * f).round().max(1))
+}
+
+/// Summary: A picture mirrored: "horizontal" (left to right) or "vertical" (top to bottom).
+func flip(img: Image, way: String) -> Image {
+    var data: [Int] = []
+    let w = img.width
+    let h = img.height
+    for y in 0..h {
+        for x in 0..w {
+            let sx = if way == "vertical" { x } else { w - 1 - x }
+            let sy = if way == "vertical" { h - 1 - y } else { y }
+            let at = (sy * w + sx) * 4
+            data.push(img.data[at])
+            data.push(img.data[at + 1])
+            data.push(img.data[at + 2])
+            data.push(img.data[at + 3])
+        }
+    }
+    Image(w, h, data)
+}
+
+/// Summary: A picture turned clockwise by some degrees: a quarter turn (90, 180, 270) exactly; any other angle smoothly, on a larger see-through canvas that holds all of it.
+func rotate(img: Image, degrees: Int) -> Image {
+    let turn = ((degrees % 360) + 360) % 360
+    let w = img.width
+    let h = img.height
+    if turn == 0 {
+        return copy(img)
+    }
+    if turn == 90 || turn == 180 || turn == 270 {
+        let ow = if turn == 180 { w } else { h }
+        let oh = if turn == 180 { h } else { w }
+        var data: [Int] = []
+        for y in 0..oh {
+            for x in 0..ow {
+                let sx = if turn == 90 { y } else if turn == 180 { w - 1 - x } else { w - 1 - y }
+                let sy = if turn == 90 { h - 1 - x } else if turn == 180 { h - 1 - y } else { x }
+                let at = (sy * w + sx) * 4
+                data.push(img.data[at])
+                data.push(img.data[at + 1])
+                data.push(img.data[at + 2])
+                data.push(img.data[at + 3])
+            }
+        }
+        return Image(ow, oh, data)
+    }
+    let rad = turn.toFloat() * 3.141592653589793 / 180.0
+    let c = math.cos(rad)
+    let s = math.sin(rad)
+    let ow = (w.toFloat() * c.abs() + h.toFloat() * s.abs()).ceil()
+    let oh = (w.toFloat() * s.abs() + h.toFloat() * c.abs()).ceil()
+    let out = new(ow, oh)
+    for y in 0..oh {
+        for x in 0..ow {
+            let dx = x.toFloat() + 0.5 - ow.toFloat() / 2.0
+            let dy = y.toFloat() + 0.5 - oh.toFloat() / 2.0
+            let sx = dx * c + dy * s + w.toFloat() / 2.0 - 0.5
+            let sy = 0.0 - dx * s + dy * c + h.toFloat() / 2.0 - 0.5
+            let x0 = sx.floor()
+            let y0 = sy.floor()
+            let fx = sx - x0.toFloat()
+            let fy = sy - y0.toFloat()
+            var sa = 0.0
+            var sr = 0.0
+            var sg = 0.0
+            var sb = 0.0
+            for k in 0..4 {
+                let px = x0 + k % 2
+                let py = y0 + k / 2
+                if px >= 0 && py >= 0 && px < w && py < h {
+                    let wt = (if k % 2 == 1 { fx } else { 1.0 - fx }) * (if k / 2 == 1 { fy } else { 1.0 - fy })
+                    let at = (py * w + px) * 4
+                    let a = img.data[at + 3].toFloat() * wt
+                    sa = sa + a
+                    sr = sr + img.data[at].toFloat() * a
+                    sg = sg + img.data[at + 1].toFloat() * a
+                    sb = sb + img.data[at + 2].toFloat() * a
+                }
+            }
+            if sa > 0.0 {
+                let o = (y * ow + x) * 4
+                out.data[o] = clamp255(sr / sa)
+                out.data[o + 1] = clamp255(sg / sa)
+                out.data[o + 2] = clamp255(sb / sa)
+                out.data[o + 3] = clamp255(sa)
+            }
+        }
+    }
+    out
+}
+
+/// Summary: Blurs a rectangle of a picture (x, y from the top left, w by h pixels), as much as radius pixels, to hide what's in it (a face, a number); the rest stays sharp.
+func blur(img: Image, x: Int, y: Int, w: Int, h: Int, radius: Int) {
+    let x0 = x.max(0)
+    let y0 = y.max(0)
+    let x1 = (x + w).min(img.width)
+    let y1 = (y + h).min(img.height)
+    if x1 <= x0 || y1 <= y0 || radius < 1 {
+        return
+    }
+    // Three box blurs one way and then the other come close to a Gaussian.
+    for times in 0..3 {
+        for j in y0..y1 {
+            boxLine(img, (j * img.width + x0) * 4, 4, x1 - x0, radius)
+        }
+        for i in x0..x1 {
+            boxLine(img, (y0 * img.width + i) * 4, img.width * 4, y1 - y0, radius)
+        }
+    }
+}
+
+/// Summary: A box blur along n pixels from start, step apart, the ends held at their edge.
+private func boxLine(img: Image, start: Int, step: Int, n: Int, r: Int) {
+    for ch in 0..4 {
+        var vals: [Int] = []
+        for k in 0..n {
+            vals.push(img.data[start + k * step + ch])
+        }
+        var total = 0
+        for k in (0 - r)..(r + 1) {
+            total = total + vals[k.max(0).min(n - 1)]
+        }
+        let span = 2 * r + 1
+        for k in 0..n {
+            img.data[start + k * step + ch] = (total + span / 2) / span
+            total = total + vals[(k + r + 1).min(n - 1)] - vals[(k - r).max(0)]
+        }
+    }
+}
+
+/// Summary: Covers a rectangle of a picture with squares of size pixels, each the average of what it covers.
+func pixelate(img: Image, x: Int, y: Int, w: Int, h: Int, size: Int) {
+    let cell = size.max(1)
+    let x0 = x.max(0)
+    let y0 = y.max(0)
+    let x1 = (x + w).min(img.width)
+    let y1 = (y + h).min(img.height)
+    var cy = y0
+    while cy < y1 {
+        var cx = x0
+        let ey = (cy + cell).min(y1)
+        while cx < x1 {
+            let ex = (cx + cell).min(x1)
+            var sums = [0, 0, 0, 0]
+            for j in cy..ey {
+                for i in cx..ex {
+                    let at = (j * img.width + i) * 4
+                    for k in 0..4 {
+                        sums[k] = sums[k] + img.data[at + k]
+                    }
+                }
+            }
+            let count = (ex - cx) * (ey - cy)
+            for j in cy..ey {
+                for i in cx..ex {
+                    let at = (j * img.width + i) * 4
+                    for k in 0..4 {
+                        img.data[at + k] = (sums[k] + count / 2) / count
+                    }
+                }
+            }
+            cx = ex
+        }
+        cy = ey
+    }
+}
+
+/// Summary: Paints a colour (with its alpha, times cover out of 255) over the pixel at x, y.
+private func blendAt(img: Image, x: Int, y: Int, c: [Int], cover: Int) {
+    if x < 0 || y < 0 || x >= img.width || y >= img.height {
+        return
+    }
+    let a = c[3] * cover / 255
+    if a <= 0 {
+        return
+    }
+    let o = (y * img.width + x) * 4
+    let da = img.data[o + 3]
+    let under = da * (255 - a) / 255
+    let oa = a + under
+    for k in 0..3 {
+        img.data[o + k] = (c[k] * a + img.data[o + k] * under + oa / 2) / oa
+    }
+    img.data[o + 3] = oa
+}
+
+private func blendRect(img: Image, x: Int, y: Int, w: Int, h: Int, c: [Int]) {
+    for j in y.max(0)..(y + h).min(img.height) {
+        for i in x.max(0)..(x + w).min(img.width) {
+            blendAt(img, i, j, c, 255)
+        }
+    }
+}
+
+/// Summary: Draws a straight line from x1, y1 to x2, y2, width pixels wide, with smooth edges; a colour with alpha ("#ff000080") shows what's under it.
+func line(img: Image, x1: Int, y1: Int, x2: Int, y2: Int, color: String, width: Int) {
+    let c = rgba(color)
+    let half = width.max(1).toFloat() / 2.0
+    let pad = half.ceil() + 1
+    let dx = (x2 - x1).toFloat()
+    let dy = (y2 - y1).toFloat()
+    let len2 = dx * dx + dy * dy
+    for py in (y1.min(y2) - pad).max(0)..(y1.max(y2) + pad + 1).min(img.height) {
+        for px in (x1.min(x2) - pad).max(0)..(x1.max(x2) + pad + 1).min(img.width) {
+            let qx = (px - x1).toFloat()
+            let qy = (py - y1).toFloat()
+            var t = if len2 > 0.0 { (qx * dx + qy * dy) / len2 } else { 0.0 }
+            if t < 0.0 {
+                t = 0.0
+            }
+            if t > 1.0 {
+                t = 1.0
+            }
+            let ex = qx - t * dx
+            let ey = qy - t * dy
+            let cover = half - math.sqrt(ex * ex + ey * ey) + 0.5
+            if cover > 0.0 {
+                blendAt(img, px, py, c, clamp255(if cover > 1.0 { 255.0 } else { cover * 255.0 }))
+            }
+        }
+    }
+}
+
+/// Summary: Draws a rectangle's outline (x, y from the top left, w by h pixels), width pixels thick, inside its edges.
+func box(img: Image, x: Int, y: Int, w: Int, h: Int, color: String, width: Int) {
+    let c = rgba(color)
+    let t = width.max(1).min(w / 2 + 1).min(h / 2 + 1)
+    blendRect(img, x, y, w, t, c)
+    blendRect(img, x, y + h - t, w, t, c)
+    blendRect(img, x, y + t, t, h - 2 * t, c)
+    blendRect(img, x + w - t, y + t, t, h - 2 * t, c)
+}
+
+/// Summary: The characters of some text as Unicode code points (from its UTF-8 bytes).
+private func codePoints(words: String) -> [Int] {
+    let b = string.toBytes(words)
+    var out: [Int] = []
+    var i = 0
+    while i < b.length {
+        let c = b[i]
+        if c < 128 {
+            out.push(c)
+            i = i + 1
+        } else if c >= 240 && i + 3 < b.length {
+            out.push((((c % 8) * 64 + b[i + 1] % 64) * 64 + b[i + 2] % 64) * 64 + b[i + 3] % 64)
+            i = i + 4
+        } else if c >= 224 && i + 2 < b.length {
+            out.push(((c % 16) * 64 + b[i + 1] % 64) * 64 + b[i + 2] % 64)
+            i = i + 3
+        } else if c >= 192 && i + 1 < b.length {
+            out.push((c % 32) * 64 + b[i + 1] % 64)
+            i = i + 2
+        } else {
+            out.push(63)
+            i = i + 1
+        }
+    }
+    out
+}
+
+/// Summary: How a size in pixels (a line's height) scales the font's 14-pixel cell.
+private func fontScale(size: Int) -> Int {
+    ((size + 7) / 14).max(1)
+}
+
+/// Summary: How wide some text is drawn at a size (its longest line), in pixels.
+func textWidth(words: String, size: Int) -> Int {
+    var most = 0
+    var now = 0
+    for cp in codePoints(words) {
+        if cp == 10 {
+            now = 0
+        } else {
+            now = now + 1
+            most = most.max(now)
+        }
+    }
+    most * 6 * fontScale(size)
+}
+
+/// Summary: Writes text on a picture, its top left at x, y, each line size pixels high, in a colour; "\n" starts a new line. Letters with accents (é, ñ, ấ, ữ) get their marks; other characters show as "?".
+func text(img: Image, words: String, x: Int, y: Int, size: Int, color: String) {
+    let c = rgba(color)
+    let s = fontScale(size)
+    var cx = x
+    var cy = y
+    for cp in codePoints(words) {
+        if cp == 10 {
+            cx = x
+            cy = cy + 14 * s
+            continue
+        }
+        var glyph = 31
+        var marks = [0, 0]
+        if cp >= 32 && cp < 127 {
+            glyph = cp - 32
+        } else {
+            var k = 0
+            while k < accented.length {
+                if accented[k] == cp {
+                    glyph = accented[k + 1]
+                    marks = [accented[k + 2], accented[k + 3]]
+                    break
+                }
+                k = k + 4
+            }
+        }
+        drawGlyph(img, glyph, marks, cx, cy + 5 * s, s, c)
+        cx = cx + 6 * s
+    }
+}
+
+private func plot(img: Image, x: Int, y: Int, s: Int, c: [Int]) {
+    for j in 0..s {
+        for i in 0..s {
+            blendAt(img, x + i, y + j, c, 255)
+        }
+    }
+}
+
+/// Summary: One glyph with its marks, its body's top left at x, y, each font pixel s by s.
+private func drawGlyph(img: Image, glyph: Int, marks: [Int], x: Int, y: Int, s: Int, c: [Int]) {
+    // A capital's marks sit higher than a small letter's; i and j lose their dot under one.
+    let cap = (glyph >= 33 && glyph <= 58) || glyph == 95
+    let above = marks.any((m) -> m > 0 && m <= 10)
+    let dotless = above && (glyph == 73 || glyph == 74)
+    for row in 0..9 {
+        if !(dotless && row == 0) {
+            let bits = fontRows[glyph * 9 + row]
+            for col in 0..5 {
+                if (bits / twos[4 - col]) % 2 == 1 {
+                    plot(img, x + col * s, y + row * s, s, c)
+                }
+            }
+        }
+    }
+    var level = 0
+    for m in marks {
+        if m == 13 {
+            // The horn: a stroke at the letter's top right.
+            let top = if cap { 0 } else { 2 }
+            plot(img, x + 5 * s, y + (top - 1) * s, s, c)
+            plot(img, x + 5 * s, y + top * s, s, c)
+        } else if m > 0 {
+            let below = m == 11 || m == 12
+            let descends = glyph == 71 || glyph == 74 || glyph == 80 || glyph == 81 || glyph == 89
+            let top = if below { if descends { 8 } else { 7 } } else if cap { -3 - level * 2 } else { -1 - level * 2 }
+            for row in 0..2 {
+                let bits = markRows[(m - 1) * 2 + row]
+                for col in 0..5 {
+                    if (bits / twos[4 - col]) % 2 == 1 {
+                        plot(img, x + col * s, y + (top + row) * s, s, c)
+                    }
+                }
+            }
+            if !below {
+                level = level + 1
+            }
+        }
+    }
+}
+
+// ---------- Writing JPEG ----------
+
+// The example tables of the JPEG standard (ITU T.81, Annex K): quantization for brightness and colour, then the Huffman codes' counts by length and their symbols.
+let lumaQuant: [Int] = [16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99]
+let chromaQuant: [Int] = [17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99, 99, 47, 66, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99]
+let lumaDcCounts: [Int] = [0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0]
+let chromaDcCounts: [Int] = [0, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]
+let dcSymbols: [Int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+let lumaAcCounts: [Int] = [0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 125]
+let lumaAcSymbols: [Int] = [1, 2, 3, 0, 4, 17, 5, 18, 33, 49, 65, 6, 19, 81, 97, 7, 34, 113, 20, 50, 129, 145, 161, 8, 35, 66, 177, 193, 21, 82, 209, 240, 36, 51, 98, 114, 130, 9, 10, 22, 23, 24, 25, 26, 37, 38, 39, 40, 41, 42, 52, 53, 54, 55, 56, 57, 58, 67, 68, 69, 70, 71, 72, 73, 74, 83, 84, 85, 86, 87, 88, 89, 90, 99, 100, 101, 102, 103, 104, 105, 106, 115, 116, 117, 118, 119, 120, 121, 122, 131, 132, 133, 134, 135, 136, 137, 138, 146, 147, 148, 149, 150, 151, 152, 153, 154, 162, 163, 164, 165, 166, 167, 168, 169, 170, 178, 179, 180, 181, 182, 183, 184, 185, 186, 194, 195, 196, 197, 198, 199, 200, 201, 202, 210, 211, 212, 213, 214, 215, 216, 217, 218, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250]
+let chromaAcCounts: [Int] = [0, 2, 1, 2, 4, 4, 3, 4, 7, 5, 4, 4, 0, 1, 2, 119]
+let chromaAcSymbols: [Int] = [0, 1, 2, 3, 17, 4, 5, 33, 49, 6, 18, 65, 81, 7, 97, 113, 19, 34, 50, 129, 8, 20, 66, 145, 161, 177, 193, 9, 35, 51, 82, 240, 21, 98, 114, 209, 10, 22, 36, 52, 225, 37, 241, 23, 24, 25, 26, 38, 39, 40, 41, 42, 53, 54, 55, 56, 57, 58, 67, 68, 69, 70, 71, 72, 73, 74, 83, 84, 85, 86, 87, 88, 89, 90, 99, 100, 101, 102, 103, 104, 105, 106, 115, 116, 117, 118, 119, 120, 121, 122, 130, 131, 132, 133, 134, 135, 136, 137, 138, 146, 147, 148, 149, 150, 151, 152, 153, 154, 162, 163, 164, 165, 166, 167, 168, 169, 170, 178, 179, 180, 181, 182, 183, 184, 185, 186, 194, 195, 196, 197, 198, 199, 200, 201, 202, 210, 211, 212, 213, 214, 215, 216, 217, 218, 226, 227, 228, 229, 230, 231, 232, 233, 234, 242, 243, 244, 245, 246, 247, 248, 249, 250]
+
+/// Summary: Bits written high first into bytes, a 0 after each 255 as JPEG's scans need.
+class BitsOut {
+    var out: [Int]
+    var acc: Int
+    var count: Int
+
+    /// Summary: Writes the low n bits of v.
+    func put(v: Int, n: Int) {
+        var k = n
+        while k > 0 {
+            k = k - 1
+            acc = acc * 2 + (v / twos[k]) % 2
+            count = count + 1
+            if count == 8 {
+                out.push(acc)
+                if acc == 255 {
+                    out.push(0)
+                }
+                acc = 0
+                count = 0
+            }
+        }
+    }
+
+    /// Summary: Fills the last byte with ones.
+    func flush() {
+        if count > 0 {
+            put(twos[8 - count] - 1, 8 - count)
+        }
+    }
+}
+
+/// Summary: Each symbol's Huffman code and its length, from a table's counts and symbols.
+private func codesFor(counts: [Int], symbols: [Int]) -> [[Int]] {
+    var codes = zerosOf(256)
+    var lens = zerosOf(256)
+    var code = 0
+    var k = 0
+    for len in 1..17 {
+        for i in 0..counts[len - 1] {
+            codes[symbols[k]] = code
+            lens[symbols[k]] = len
+            code = code + 1
+            k = k + 1
+        }
+        code = code * 2
+    }
+    [codes, lens]
+}
+
+/// Summary: How many bits a coefficient takes, and those bits (a negative one as JPEG writes it).
+private func category(v: Int) -> Int {
+    var a = v.abs()
+    var n = 0
+    while a > 0 {
+        n = n + 1
+        a = a / 2
+    }
+    n
+}
+
+/// Summary: Writes one block (64 samples, 0 to 255) and gives its DC value, for the next block's difference.
+private func encodeBlock(o: BitsOut, px: [Int], q: [Int], prev: Int, dc: [[Int]], ac: [[Int]]) -> Int {
+    var t: [Float] = []
+    for y in 0..8 {
+        for u in 0..8 {
+            var acc = 0.0
+            for x in 0..8 {
+                acc = acc + (px[y * 8 + x] - 128).toFloat() * dctCos[x * 8 + u]
+            }
+            t.push(acc)
+        }
+    }
+    var zz: [Int] = []
+    for k in 0..64 {
+        let at = zigzag[k]
+        let u = at % 8
+        let v = at / 8
+        var acc = 0.0
+        for y in 0..8 {
+            acc = acc + t[y * 8 + u] * dctCos[y * 8 + v]
+        }
+        zz.push((acc / q[at].toFloat()).round())
+    }
+    let diff = zz[0] - prev
+    let n = category(diff)
+    o.put(dc[0][n], dc[1][n])
+    if n > 0 {
+        o.put(if diff >= 0 { diff } else { diff + twos[n] - 1 }, n)
+    }
+    var run = 0
+    for k in 1..64 {
+        let v = zz[k]
+        if v == 0 {
+            run = run + 1
+        } else {
+            while run > 15 {
+                o.put(ac[0][240], ac[1][240])
+                run = run - 16
+            }
+            let s = category(v)
+            let sym = run * 16 + s
+            o.put(ac[0][sym], ac[1][sym])
+            o.put(if v >= 0 { v } else { v + twos[s] - 1 }, s)
+            run = 0
+        }
+    }
+    if run > 0 {
+        o.put(ac[0][0], ac[1][0])
+    }
+    zz[0]
+}
+
+private func scaledQuant(base: [Int], quality: Int) -> [Int] {
+    let q = quality.max(1).min(100)
+    let f = if q < 50 { 5000 / q } else { 200 - q * 2 }
+    base.map((v) -> ((v * f + 50) / 100).max(1).min(255))
+}
+
+/// Summary: A picture as the bytes of a JPEG file, quality 1 to 100 (about 80 for photos: small, and the loss hard to see). JPEG has no transparency: see-through pixels come out over white.
+func jpeg(img: Image, quality: Int) -> [Int] {
+    let w = img.width
+    let h = img.height
+    let lq = scaledQuant(lumaQuant, quality)
+    let cq = scaledQuant(chromaQuant, quality)
+    // Colour at half resolution, as cameras store it, except at the highest qualities.
+    let half = quality < 90
+    let unit = if half { 16 } else { 8 }
+    var ys = zerosOf(w * h)
+    var cbs = zerosOf(w * h)
+    var crs = zerosOf(w * h)
+    for i in 0..(w * h) {
+        let a = img.data[i * 4 + 3]
+        let r = (img.data[i * 4] * a + 255 * (255 - a)).toFloat() / 255.0
+        let g = (img.data[i * 4 + 1] * a + 255 * (255 - a)).toFloat() / 255.0
+        let b = (img.data[i * 4 + 2] * a + 255 * (255 - a)).toFloat() / 255.0
+        ys[i] = clamp255(0.299 * r + 0.587 * g + 0.114 * b)
+        cbs[i] = clamp255(0.0 - 0.168736 * r - 0.331264 * g + 0.5 * b + 128.0)
+        crs[i] = clamp255(0.5 * r - 0.418688 * g - 0.081312 * b + 128.0)
+    }
+    var out: [Int] = [255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]
+    // DQT: both tables, in zigzag order.
+    out = out.concat([255, 219, 0, 132, 0])
+    for k in 0..64 {
+        out.push(lq[zigzag[k]])
+    }
+    out.push(1)
+    for k in 0..64 {
+        out.push(cq[zigzag[k]])
+    }
+    // SOF0: baseline, 8 bits, three components.
+    out = out.concat([255, 192, 0, 17, 8])
+    out = out.concat([h / 256, h % 256, w / 256, w % 256])
+    out = out.concat([3, 1, if half { 34 } else { 17 }, 0, 2, 17, 1, 3, 17, 1])
+    // DHT: the four standard tables.
+    var dht: [Int] = []
+    dht = dht.concat([0]).concat(lumaDcCounts).concat(dcSymbols)
+    dht = dht.concat([16]).concat(lumaAcCounts).concat(lumaAcSymbols)
+    dht = dht.concat([1]).concat(chromaDcCounts).concat(dcSymbols)
+    dht = dht.concat([17]).concat(chromaAcCounts).concat(chromaAcSymbols)
+    out = out.concat([255, 196])
+    out = out.concat([(dht.length + 2) / 256, (dht.length + 2) % 256])
+    out = out.concat(dht)
+    // SOS: all three components, the whole spectrum.
+    out = out.concat([255, 218, 0, 12, 3, 1, 0, 2, 17, 3, 17, 0, 63, 0])
+    let ldc = codesFor(lumaDcCounts, dcSymbols)
+    let lac = codesFor(lumaAcCounts, lumaAcSymbols)
+    let cdc = codesFor(chromaDcCounts, dcSymbols)
+    let cac = codesFor(chromaAcCounts, chromaAcSymbols)
+    let o = BitsOut([], 0, 0)
+    var py = 0
+    var pcb = 0
+    var pcr = 0
+    var my = 0
+    while my < h {
+        var mx = 0
+        while mx < w {
+            // The brightness blocks of this unit, left to right, top to bottom.
+            for by in 0..(unit / 8) {
+                for bx in 0..(unit / 8) {
+                    var px: [Int] = []
+                    for j in 0..8 {
+                        let sy = (my + by * 8 + j).min(h - 1)
+                        for i in 0..8 {
+                            px.push(ys[sy * w + (mx + bx * 8 + i).min(w - 1)])
+                        }
+                    }
+                    py = encodeBlock(o, px, lq, py, ldc, lac)
+                }
+            }
+            // One block each of the two colour planes, averaged over the unit.
+            var pb: [Int] = []
+            var pr: [Int] = []
+            let step = unit / 8
+            for j in 0..8 {
+                for i in 0..8 {
+                    var sb = 0
+                    var sr = 0
+                    for dj in 0..step {
+                        for di in 0..step {
+                            let at = (my + j * step + dj).min(h - 1) * w + (mx + i * step + di).min(w - 1)
+                            sb = sb + cbs[at]
+                            sr = sr + crs[at]
+                        }
+                    }
+                    let n = step * step
+                    pb.push((sb + n / 2) / n)
+                    pr.push((sr + n / 2) / n)
+                }
+            }
+            pcb = encodeBlock(o, pb, cq, pcb, cdc, cac)
+            pcr = encodeBlock(o, pr, cq, pcr, cdc, cac)
+            mx = mx + unit
+        }
+        my = my + unit
+    }
+    o.flush()
+    out = out.concat(o.out)
+    out.push(255)
+    out.push(217)
+    out
+}
+
+/// Summary: Saves a picture as a JPEG file at a quality from 1 to 100; true when it was written.
+func saveJpeg(img: Image, path: String, quality: Int) -> Bool {
+    fs.writeBytes(path, jpeg(img, quality))
+}
+
 spec "image" {
     it "sets and gets pixels" {
         let img = new(4, 3)
@@ -582,6 +2412,68 @@ spec "image" {
         expect bytes[0] == 137
         expect bytes[1] == 80
         expect bytes[12] == 73
+    }
+    it "reads back its own PNG" {
+        let img = new(5, 3)
+        set(img, 0, 0, "#ff000080")
+        set(img, 4, 2, "#00ff00")
+        let back = decode(png(img))
+        expect back != nil
+        if back != nil {
+            expect back.width == 5
+            expect back.data == img.data
+        }
+    }
+    it "reads back its own JPEG closely" {
+        let img = new(16, 16)
+        fill(img, "#3a86ff")
+        let back = decode(jpeg(img, 90))
+        expect back != nil
+        if back != nil {
+            let c = getRgba(back, 8, 8)
+            expect (c[0] - 58).abs() <= 3 && (c[1] - 134).abs() <= 3 && (c[2] - 255).abs() <= 3
+            expect c[3] == 255
+        }
+        expect info(jpeg(img, 50)) == {"type": "jpeg", "width": 16, "height": 16}
+    }
+    it "turns and mirrors" {
+        let img = new(3, 2)
+        set(img, 0, 0, "#ff0000")
+        let r = rotate(img, 90)
+        expect r.width == 2
+        expect get(r, 1, 0) == "#ff0000ff"
+        expect get(flip(img, "horizontal"), 2, 0) == "#ff0000ff"
+        expect get(flip(img, "vertical"), 0, 1) == "#ff0000ff"
+        expect get(oriented(img, 8), 0, 2) == "#ff0000ff"
+    }
+    it "crops and resizes" {
+        let img = new(4, 4)
+        fill(img, "white")
+        rect(img, 0, 0, 2, 4, "black")
+        expect crop(img, 1, 1, 10, 10).width == 3
+        let small = resize(img, 2, 2)
+        expect get(small, 0, 0) == "#000000ff"
+        expect get(small, 1, 0) == "#ffffffff"
+        expect fit(img, 2, 8).height == 2
+    }
+    it "blurs only the box it's given" {
+        let img = new(8, 1)
+        rect(img, 4, 0, 4, 1, "white")
+        blur(img, 2, 0, 4, 1, 2)
+        expect getRgba(img, 0, 0) == [0, 0, 0, 0]
+        expect getRgba(img, 7, 0) == [255, 255, 255, 255]
+        expect getRgba(img, 3, 0)[3] > 0
+    }
+    it "draws lines, boxes and text" {
+        let img = new(40, 20)
+        line(img, 0, 0, 39, 0, "red", 1)
+        expect get(img, 20, 0) == "#ff0000ff"
+        box(img, 10, 5, 10, 10, "blue", 2)
+        expect get(img, 11, 10) == "#0000ffff"
+        expect get(img, 15, 10) == "#00000000"
+        text(img, "Hi", 0, 0, 14, "white")
+        expect get(img, 0, 5) == "#ffffffff"
+        expect textWidth("Hi\nthere", 28) == 60
     }
     it "compresses" {
         let img = new(64, 64)
