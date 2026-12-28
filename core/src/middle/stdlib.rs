@@ -432,6 +432,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("mqtt", "publish", "(String, String, String, Bool=, Int=) -> Bool"),
     ("mqtt", "receive", "(String, String, Int=) -> String?"),
     // tcp: a connection to another program ("host:port"), its bytes as [Int]
+    ("crypto", "randomBytes", "(Int) -> [Int]"),
     ("crypto", "rsaKeys", "(Int=) -> {private: String, public: String, publicRsa: String}?"),
     ("crypto", "certificate", "(Any) -> String?"),
     ("tcp", "connect", "(String, Int=) -> Int?"),

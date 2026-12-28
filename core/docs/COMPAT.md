@@ -38,7 +38,7 @@ One source runs on every platform, and the standard modules work on each as far 
 | `nav` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | `timer` | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅ | — |
 | `tcp` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
-| `crypto` | — | — | — | ✅ | ✅ | — | — | — | — |
+| `crypto` | 🟡 | 🟡 | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 |
 | `tabs` | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | — |
 | `serial` | — | — | — | ✅ | ✅ | — | — | — | ✅ |
 | `sqlite` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
@@ -269,14 +269,14 @@ The platforms are built with:
 - 🟡 Flutter: on a computer only
 - — ESP32: not on a board yet
 
-**`crypto`**: RSA keys and certificates (a device's pairing).
-- — Web page: native only for now
-- — WebGPU page: native only for now
-- — Node: native only for now
-- — iOS app: native only for now
-- — Android app: native only for now
-- — Flutter: native only for now
-- — ESP32: not on a board yet
+**`crypto`**: Secure random bytes; RSA keys and certificates (a device's pairing).
+- 🟡 Web page: randomBytes; RSA keys and certificates natively only for now
+- 🟡 WebGPU page: randomBytes; RSA keys and certificates natively only for now
+- 🟡 Node: randomBytes; RSA keys and certificates natively only for now
+- 🟡 iOS app: randomBytes; RSA keys and certificates natively only for now
+- 🟡 Android app: randomBytes; RSA keys and certificates natively only for now
+- 🟡 Flutter: randomBytes; RSA keys and certificates natively only for now
+- 🟡 ESP32: has randomBytes
 
 **`tabs`**: Messages between the app's tabs and windows.
 - ✅ Web page: BroadcastChannel

@@ -1852,6 +1852,12 @@ final Map<String, Map<String, Fn>> modules = {
   'tabs': _tabs,
   // RSA keys and certificates: natively only for now.
   'crypto': <String, dynamic Function(List<dynamic>)>{
+    'randomBytes': (a) {
+      final n = a[0];
+      if (n is! int || n < 0 || n > 16777216) panic('crypto.randomBytes takes how many bytes, from 0 to 16777216, not ${show(n)}');
+      final r = math_.Random.secure();
+      return List<dynamic>.generate(n, (_) => r.nextInt(256));
+    },
     'rsaKeys': (a) => panic('crypto.rsaKeys is on the native target only for now (elysium run --target native)'),
     'certificate': (a) => panic('crypto.certificate is on the native target only for now (elysium run --target native)'),
   },

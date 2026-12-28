@@ -1,0 +1,27 @@
+// Secure random bytes, from the system's generator on every target: for
+// keys, tokens and IDs that mustn't be guessed (math.random is for games).
+
+/// Summary: A token of 16 random bytes, as 32 hex digits.
+func token() -> String {
+    let digits = "0123456789abcdef"
+    var out = ""
+    for b in crypto.randomBytes(16) {
+        out = out + digits.charAt(b / 16) + digits.charAt(b % 16)
+    }
+    out
+}
+
+func main() {
+    let bytes = crypto.randomBytes(1000)
+    print("bytes " + bytes.length + ", all 0 to 255 " + bytes.all((b) -> b >= 0 && b <= 255))
+    // 1000 bytes take many values (a stuck generator would give few).
+    var seen = dict.create()
+    for b in bytes {
+        dict.set(seen, "" + b, true)
+    }
+    print("many values " + (dict.keys(seen).length > 200))
+    let a = token()
+    let b = token()
+    print("token length " + a.length + ", two differ " + (a != b))
+    print("none " + crypto.randomBytes(0).length)
+}

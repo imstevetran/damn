@@ -10,6 +10,7 @@
 extern "C" {
     fn ely_host_now_ms() -> f64;
     fn ely_host_random() -> f64;
+    fn ely_host_secure_random() -> f64;
     fn ely_host_tz_offset_min(ms: f64) -> f64;
 }
 
@@ -21,6 +22,53 @@ unsafe fn ely_host_now_ms() -> f64 {
 #[cfg(all(target_arch = "wasm32", feature = "webgpu"))]
 unsafe fn ely_host_random() -> f64 {
     js_sys::Math::random()
+}
+
+/// A number from 0 to 1 from the browser's secure generator.
+#[cfg(all(target_arch = "wasm32", feature = "webgpu"))]
+unsafe fn ely_host_secure_random() -> f64 {
+    use wasm_bindgen::JsCast;
+    let crypto = js_sys::Reflect::get(&js_sys::global(), &"crypto".into()).unwrap_or(wasm_bindgen::JsValue::UNDEFINED);
+    let get = js_sys::Reflect::get(&crypto, &"getRandomValues".into()).ok().and_then(|f| f.dyn_into::<js_sys::Function>().ok());
+    let words = js_sys::Uint32Array::new_with_length(1);
+    match get {
+        Some(f) if f.call1(&crypto, &words).is_ok() => words.get_index(0) as f64 / 4294967296.0,
+        _ => js_sys::Math::random(),
+    }
+}
+
+/// Bytes from the system's secure generator (`crypto.randomBytes`): the OS's
+/// (/dev/urandom, BCryptGenRandom) or the browser's (crypto.getRandomValues).
+pub fn secure_bytes(n: usize) -> Result<Vec<u8>, String> {
+    let mut b = vec![0u8; n];
+    #[cfg(target_arch = "wasm32")]
+    {
+        for x in b.iter_mut() {
+            *x = (unsafe { ely_host_secure_random() } * 256.0) as u8;
+        }
+        Ok(b)
+    }
+    #[cfg(windows)]
+    {
+        #[link(name = "bcrypt")]
+        extern "system" {
+            fn BCryptGenRandom(algorithm: *mut core::ffi::c_void, buffer: *mut u8, size: u32, flags: u32) -> i32;
+        }
+        const SYSTEM_PREFERRED_RNG: u32 = 2;
+        for chunk in b.chunks_mut(u32::MAX as usize) {
+            // SAFETY: the buffer is ours and its length is passed with it.
+            if unsafe { BCryptGenRandom(std::ptr::null_mut(), chunk.as_mut_ptr(), chunk.len() as u32, SYSTEM_PREFERRED_RNG) } != 0 {
+                return Err("the system's random generator failed".into());
+            }
+        }
+        Ok(b)
+    }
+    #[cfg(not(any(target_arch = "wasm32", windows)))]
+    {
+        use std::io::Read as _;
+        std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).map_err(|e| format!("/dev/urandom: {}", e))?;
+        Ok(b)
+    }
 }
 
 /// JavaScript's offset is UTC minus local; this is local minus UTC.

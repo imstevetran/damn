@@ -230,6 +230,7 @@ function callback(id, p, len) {{
 const env = {{
   ely_host_now_ms: () => Date.now(),
   ely_host_random: () => Math.random(),
+  ely_host_secure_random: () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296,
   ely_host_tz_offset_min: (ms) => -new Date(ms).getTimezoneOffset(),
   ely_host_callback: callback,
 }};

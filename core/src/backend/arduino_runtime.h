@@ -1654,6 +1654,31 @@ inline V serial(const std::string& name, std::vector<V> a) {
     return nil();
 }
 
+// ---------- crypto ----------
+// Secure random bytes: the ESP32's hardware generator (its radio's noise),
+// or /dev/urandom in a sketch built for the computer.
+
+inline V crypto(const std::string& name, std::vector<V> a) {
+    if (name != "randomBytes") panic("crypto." + name + " isn't on a board yet");
+    V given = arg(a, 0);
+    if (given.t != T::Int || given.i < 0 || given.i > 65536) panic("crypto.randomBytes takes how many bytes, from 0 to 65536 on a board, not " + show(given));
+    List out;
+#ifdef ELYSIUM_HOST
+    FILE* f = fopen("/dev/urandom", "rb");
+    if (!f) panic("crypto.randomBytes: /dev/urandom can't be read");
+    for (int64_t k = 0; k < given.i; k++) out.push_back(n(fgetc(f) & 255));
+    fclose(f);
+#else
+    uint32_t word = 0;
+    for (int64_t k = 0; k < given.i; k++) {
+        if (k % 4 == 0) word = esp_random();
+        out.push_back(n(word & 255));
+        word >>= 8;
+    }
+#endif
+    return V::list(std::move(out));
+}
+
 // ---------- spi ----------
 
 #ifdef ELYSIUM_SPI
@@ -2205,6 +2230,7 @@ inline V mqtt(const std::string& name, std::vector<V> a) {
 inline V module(const std::string& mod, const std::string& name, std::vector<V> a) {
     if (mod == "gpio") return gpio(name, std::move(a));
     if (mod == "bits") return bits(name, std::move(a));
+    if (mod == "crypto") return crypto(name, std::move(a));
 #ifdef ELYSIUM_I2C
     if (mod == "i2c") return i2c(name, std::move(a));
 #endif

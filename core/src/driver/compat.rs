@@ -211,13 +211,13 @@ const MODULES: &[(&str, &str, &[(&str, Level, &str)])] = {
             ("android", No, "not on phones yet"),
             ("flutter", Partly, "on a computer only"),
         ]),
-        ("crypto", "RSA keys and certificates (a device's pairing)", &[
-            ("web", No, "native only for now"),
-            ("webgpu", No, "native only for now"),
-            ("node", No, "native only for now"),
-            ("ios", No, "native only for now"),
-            ("android", No, "native only for now"),
-            ("flutter", No, "native only for now"),
+        ("crypto", "Secure random bytes; RSA keys and certificates (a device's pairing)", &[
+            ("web", Partly, "randomBytes; RSA keys and certificates natively only for now"),
+            ("webgpu", Partly, "randomBytes; RSA keys and certificates natively only for now"),
+            ("node", Partly, "randomBytes; RSA keys and certificates natively only for now"),
+            ("ios", Partly, "randomBytes; RSA keys and certificates natively only for now"),
+            ("android", Partly, "randomBytes; RSA keys and certificates natively only for now"),
+            ("flutter", Partly, "randomBytes; RSA keys and certificates natively only for now"),
         ]),
         ("tabs", "Messages between the app's tabs and windows", &[
             ("web", Yes, "BroadcastChannel"),
@@ -298,6 +298,10 @@ fn board(module: &str) -> (Level, String) {
 /// How well one function works on a platform: its module's level, except on
 /// an ESP32, where each function is there or not.
 fn function_support(module: &str, function: &str, platform: &str) -> (Level, String) {
+    // Secure random bytes work everywhere, though the rest of crypto doesn't.
+    if module == "crypto" && function == "randomBytes" {
+        return (Level::Yes, String::new());
+    }
     if platform == "esp32" && module != "ui" {
         let on_board = crate::backend::arduino::SUPPORTED.iter().any(|(m, f)| *m == module && f.contains(&function));
         return if on_board { (Level::Yes, String::new()) } else { (Level::No, "not on a board yet".into()) };

@@ -1,0 +1,4 @@
+bytes 1000, all 0 to 255 true
+many values true
+token length 32, two differ true
+none 0

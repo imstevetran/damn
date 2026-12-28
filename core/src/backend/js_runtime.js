@@ -1853,7 +1853,14 @@ const __ely = (() => {
 
   // crypto: RSA keys and certificates, natively only for now.
   const cryptoNative = (f) => () => panic("crypto." + f + " is on the native target only for now (elysium run --target native)");
-  const cryptoMod = { rsaKeys: cryptoNative("rsaKeys"), certificate: cryptoNative("certificate") };
+  // Secure random bytes: the page's (or Node's) crypto.getRandomValues, 65536 at a time.
+  const randomBytes = (n) => {
+    if (!Number.isInteger(n) || n < 0 || n > 16777216) panic("crypto.randomBytes takes how many bytes, from 0 to 16777216, not " + show(n));
+    const out = new Uint8Array(n);
+    for (let at = 0; at < n; at += 65536) globalThis.crypto.getRandomValues(out.subarray(at, Math.min(n, at + 65536)));
+    return [...out];
+  };
+  const cryptoMod = { randomBytes, rsaKeys: cryptoNative("rsaKeys"), certificate: cryptoNative("certificate") };
 
   // sqlite: node:sqlite's synchronous database (Node 22.5 and later).
   const sqliteDbs = new Map(), sqliteErrors = new Map();

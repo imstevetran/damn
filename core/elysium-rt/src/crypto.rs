@@ -33,6 +33,20 @@ fn yes(v: &V, k: &str) -> bool {
 
 pub fn call(name: &str, a: &[V]) -> Option<R> {
     let first = a.first().cloned().unwrap_or(V::Nil);
+    if name == "randomBytes" {
+        let n = match first {
+            V::Int(n) => n,
+            V::Float(f) => f as i64,
+            _ => -1,
+        };
+        if !(0..=1 << 24).contains(&n) {
+            return Some(panic(format!("crypto.randomBytes takes how many bytes, from 0 to 16777216, not {}", show(&first))));
+        }
+        return Some(match crate::host::secure_bytes(n as usize) {
+            Ok(b) => Ok(list(b.into_iter().map(|x| V::Int(x as i64)).collect())),
+            Err(e) => panic(format!("crypto.randomBytes: {}", e)),
+        });
+    }
     let got = match name {
         "rsaKeys" => rsa_keys(match first {
             V::Int(n) => n,
