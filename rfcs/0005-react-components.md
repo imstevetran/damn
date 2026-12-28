@@ -1,7 +1,7 @@
 # RFC: React components in web apps
 
 - Start date: 2026-12-28
-- Status: proposed (the maintainer asked for it: "if a user wants to use React as a component library, we shouldn't prevent them")
+- Status: accepted (2026-12-28); not built yet. Asked for by the maintainer: "if a user wants to use React as a component library, we shouldn't prevent them".
 
 ## What it adds or changes
 
@@ -106,12 +106,24 @@ and the rest of the component works as usual.
   them, but most React libraries don't, and wrapping each by hand is the
   same work as above. A later RFC can add `<web.my-element>` the same way.
 
-## Open questions
+## Decisions (settled on acceptance)
 
-- Whether `elysium add` should also accept a React package (adding it as
-  an `npm:` dependency instead of porting it), with a note that it's
-  web-only.
-- Server prerendering: the page's first draw (index.html) leaves React
-  components out today; `renderToString` could put them in.
-- Which version of React to pin (19 now), and whether a project can
-  choose.
+- **`elysium add` and React packages:** a package that depends on React
+  (`react` or `react-dom` among its peer dependencies or dependencies) is
+  added as an `npm:` dependency, not ported. The output says it's
+  web-only and shows the import (`import "npm:react-day-picker" as
+  days`).
+- **The page's first draw:** React components are left out of index.html
+  at first: their host element is there, empty, at its place in the
+  layout. Drawing them ahead with `renderToString` is a later step.
+- **React's version:** React 19, pinned by the build. A project that
+  lists `react` in its own `package.json` uses that version instead.
+
+## Order of work
+
+1. `npm:` imports in web builds: package.json, npm install and an
+   esbuild bundle, style sheets, and the error on other targets.
+2. React tags: mounting, props and callbacks, redrawing, unmounting.
+3. Elysium views as children of a React component.
+4. `elysium add` for React packages, `elysium compat`, and the docs
+   (UI.md, ai.md).
