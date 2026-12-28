@@ -475,6 +475,50 @@ fn plain_commonjs(script: &mut Script) {
         };
         let stmts = if parts.is_empty() { vec![s] } else { parts.into_iter().map(|e| Stmt::Expr(ExprStmt { span: e.span(), expr: e })).collect() };
         for s in stmts {
+            // `exports = module.exports = {}`: a fresh, empty export, as it starts.
+            if let Stmt::Expr(ExprStmt { expr, .. }) = &s {
+                if let Expr::Assign(a) = expr.unwrap_parens() {
+                    let first = matches!(&a.left, AssignTarget::Simple(SimpleAssignTarget::Ident(i)) if &*i.id.sym == "exports")
+                        || matches!(&a.left, AssignTarget::Simple(SimpleAssignTarget::Member(m)) if is_exports(&Expr::Member(m.clone())));
+                    let empty = |e: &Expr| matches!(e.unwrap_parens(), Expr::Object(o) if o.props.is_empty());
+                    let rest_empty = match a.right.unwrap_parens() {
+                        Expr::Assign(b) if is_exports_target(&b.left) => empty(&b.right),
+                        other => is_exports(other) || (empty(other) && matches!(&a.left, AssignTarget::Simple(SimpleAssignTarget::Ident(_)))),
+                    };
+                    if first && a.op == AssignOp::Assign && rest_empty {
+                        continue;
+                    }
+                }
+            }
+            // `const re = exports.re = []`: the variable, then its export.
+            if let Stmt::Decl(Decl::Var(v)) = &s {
+                if let [d] = v.decls.as_slice() {
+                    if let (Pat::Ident(name), Some((key, value))) = (&d.name, d.init.as_deref().and_then(named_export)) {
+                        // The export is the module's variable `key` (`exports.re = []`);
+                        // another name for it (`const t = exports.tokens = {}`) holds the same.
+                        let target = MemberExpr {
+                            span: Default::default(),
+                            obj: Box::new(Expr::Ident(Ident::new_no_ctxt("exports".into(), Default::default()))),
+                            prop: MemberProp::Ident(IdentName::new(key.clone().into(), Default::default())),
+                        };
+                        out.push(Stmt::Expr(ExprStmt {
+                            span: d.span,
+                            expr: Box::new(Expr::Assign(AssignExpr {
+                                span: d.span,
+                                op: AssignOp::Assign,
+                                left: AssignTarget::Simple(SimpleAssignTarget::Member(target)),
+                                right: Box::new(value.clone()),
+                            })),
+                        }));
+                        if *name.id.sym != *key {
+                            let mut decl = (**v).clone();
+                            decl.decls[0].init = Some(Box::new(Expr::Ident(Ident::new_no_ctxt(key.into(), d.span))));
+                            out.push(Stmt::Decl(Decl::Var(Box::new(decl))));
+                        }
+                        continue;
+                    }
+                }
+            }
             let object = match &s {
                 Stmt::Expr(ExprStmt { expr, .. }) => module_export(expr).and_then(|e| match e.unwrap_parens() {
                     Expr::Object(o) => Some(o.clone()),
@@ -1046,7 +1090,7 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     let mut methods: HashSet<String> = classes.values().flat_map(|m| m.values().cloned()).collect();
     methods.extend(classes.keys().cloned());
     for (n, f) in &funcs {
-        p.arity.insert(n.clone(), f.params.len() + methods.contains(n) as usize);
+        p.arity.insert(n.clone(), fixed_params(f) + methods.contains(n) as usize);
         if uses_arguments(f) {
             if methods.contains(n) {
                 p.unsupported(f.span, "a method that reads `arguments`");
@@ -1266,8 +1310,25 @@ fn is_array_slice(e: &Expr) -> bool {
         && matches!(&*proto.obj, Expr::Ident(i) if &*i.sym == "Array")
 }
 
-/// Does the function read `arguments` (its own, not an inner function's)?
+/// `function f (a, ...rest)`: where the rest starts, and its name.
+fn rest_param(f: &Function) -> Option<(usize, String)> {
+    match &f.params.last()?.pat {
+        Pat::Rest(r) => r.arg.as_ident().map(|i| (f.params.len() - 1, i.id.sym.to_string())),
+        _ => None,
+    }
+}
+
+/// The parameters a function names before any `...rest`.
+fn fixed_params(f: &Function) -> usize {
+    rest_param(f).map_or(f.params.len(), |(k, _)| k)
+}
+
+/// Does the function read `arguments` (its own, not an inner function's),
+/// or take a `...rest`? Either way it takes every argument, as a list, last.
 fn uses_arguments(f: &Function) -> bool {
+    if rest_param(f).is_some() {
+        return true;
+    }
     use swc_core::ecma::visit::{Visit, VisitWith};
     struct Find(bool);
     impl Visit for Find {
@@ -1281,6 +1342,15 @@ fn uses_arguments(f: &Function) -> bool {
         b.visit_with(&mut find);
     }
     find.0
+}
+
+/// An assignment to `exports` or `module.exports`.
+fn is_exports_target(t: &AssignTarget) -> bool {
+    match t {
+        AssignTarget::Simple(SimpleAssignTarget::Ident(i)) => &*i.id.sym == "exports",
+        AssignTarget::Simple(SimpleAssignTarget::Member(m)) => is_exports(&Expr::Member(m.clone())),
+        _ => false,
+    }
 }
 
 /// `exports` or `module.exports`.
@@ -1611,6 +1681,8 @@ struct Porter {
     matches: HashMap<String, (String, String, String)>,
     /// `exports.key = value` in this module: its variables.
     values: HashSet<String>,
+    /// The module's own variables (`const debug = ...`), which may hold a function.
+    module_vars: HashSet<String>,
     /// Names bound to Node's own functions: name → the runtime's.
     builtins: HashMap<String, String>,
     /// Functions that read `arguments`.
@@ -1665,6 +1737,7 @@ impl Porter {
             assert_names: HashMap::new(),
             caught: Vec::new(),
             values: HashSet::new(),
+            module_vars: HashSet::new(),
             builtins: HashMap::new(),
             inits: 0,
             variadic: HashSet::new(),
@@ -1716,7 +1789,14 @@ impl Porter {
                     }
                 }
             }
-            Stmt::Decl(Decl::Var(v)) => self.var_decl(v, true),
+            Stmt::Decl(Decl::Var(v)) => {
+                for d in &v.decls {
+                    if let Pat::Ident(i) = &d.name {
+                        self.module_vars.insert(escape_name(&i.id.sym));
+                    }
+                }
+                self.var_decl(v, true)
+            }
             Stmt::Empty(_) => {}
             // `exports.types = {}`: the module's variable `types`.
             Stmt::Expr(ExprStmt { expr, .. }) if named_export(expr).is_some() => {
@@ -1845,6 +1925,12 @@ impl Porter {
                     } else {
                         params.push(format!("{}: Any", n));
                     }
+                }
+                // `...rest`: what was passed after the others, from the list of all of them.
+                Pat::Rest(_) if rest_param(f).is_some() => {
+                    let (k, n) = rest_param(f).expect("checked");
+                    copies.push(format!("var {}: Any = js.slice(arguments_, {}, nil)", escape_name(&n), k));
+                    names.insert(n);
                 }
                 other => self.unsupported(other.span(), "a parameter that isn't a plain name"),
             }
@@ -2609,6 +2695,23 @@ impl Porter {
                 let Expr::Ident(o) = &*m.obj else { unreachable!() };
                 (quote(&format!("\u{0}{}.prototype", o.sym)), Kind::Any)
             }
+            Expr::Member(m) if self.is_global(&m.obj, "process") => {
+                // `process.env` on its own (`process.env && ...`): something, not nothing.
+                // Its variables are `env.get`, below.
+                if matches!(&m.prop, MemberProp::Ident(p) if &*p.sym == "env") {
+                    return ("{}".into(), Kind::Any);
+                }
+                self.unsupported(m.span, "`process` other than `process.env`");
+                ("nil".into(), Kind::Any)
+            }
+            Expr::Member(m) if matches!(&*m.obj, Expr::Member(inner) if self.is_global(&inner.obj, "process") && matches!(&inner.prop, MemberProp::Ident(p) if &*p.sym == "env")) => {
+                let key = match &m.prop {
+                    MemberProp::Ident(p) => quote(&p.sym),
+                    MemberProp::Computed(c) => format!("js.str({})", self.expr(&c.expr).0),
+                    MemberProp::PrivateName(_) => "\"\"".into(),
+                };
+                (format!("env.get({})", key), Kind::Any)
+            }
             Expr::Member(m) => self.member(m),
             Expr::Array(a) => {
                 let mut items = Vec::new();
@@ -2648,6 +2751,10 @@ impl Porter {
     fn unary(&mut self, u: &UnaryExpr) -> (String, Kind) {
         match u.op {
             UnaryOp::Bang => (format!("!{}", wrap(&self.cond(&u.arg))), Kind::Bool),
+            // `typeof process === 'object'`: a port runs as it does on Node, where
+            // `process` is there and a browser's `window` and `document` aren't.
+            UnaryOp::TypeOf if self.is_global(&u.arg, "process") || self.is_global(&u.arg, "globalThis") => ("\"object\"".into(), Kind::Str),
+            UnaryOp::TypeOf if ["window", "document", "navigator", "self", "Deno", "Bun"].iter().any(|g| self.is_global(&u.arg, g)) => ("\"undefined\"".into(), Kind::Str),
             UnaryOp::TypeOf => (format!("js.typeof({})", self.expr(&u.arg).0), Kind::Str),
             UnaryOp::Minus => {
                 let (t, k) = self.expr(&u.arg);
@@ -2853,7 +2960,7 @@ impl Porter {
                     return (format!("js.invoke({}, [{}])", v, args.join(", ")), Kind::Any);
                 }
                 // A variable or parameter that holds a function: called as JavaScript calls it.
-                if self.scopes.iter().chain(&self.params).any(|s| s.contains(n)) || self.values.contains(&escape_name(n)) {
+                if self.scopes.iter().chain(&self.params).any(|s| s.contains(n)) || self.values.contains(&escape_name(n)) || self.module_vars.contains(&escape_name(n)) {
                     return (format!("js.invoke({}, [{}])", escape_name(n), args.join(", ")), Kind::Any);
                 }
                 self.unsupported(i.span, &format!("calling `{}`", n));
@@ -2976,7 +3083,20 @@ impl Porter {
         stmts.iter().for_each(|s| scan.stmt(s));
         // A `function` that reads `arguments`: room for what callers pass, all of it in a list.
         let reads_arguments = matches!(e, Expr::Fn(f) if uses_arguments(&f.function));
+        // `(...args) => ...`: room for what callers pass; `args` is the rest, as a list.
+        let rest = match params.last() {
+            Some(Pat::Rest(r)) => match &*r.arg {
+                Pat::Ident(i) => Some((params.len() - 1, escape_name(&i.id.sym))),
+                other => {
+                    self.unsupported(other.span(), "a `...rest` that isn't a plain name");
+                    None
+                }
+            },
+            _ => None,
+        };
+        let params: Vec<&Pat> = if rest.is_some() { params[..params.len() - 1].to_vec() } else { params };
         let at_least = if reads_arguments { at_least.max(params.len()).max(8) } else { at_least };
+        let at_least = if rest.is_some() { at_least.max(params.len() + 8) } else { at_least };
         let saved = std::mem::take(&mut self.out);
         let mut names = Vec::new();
         self.depth += 1;
@@ -3006,11 +3126,22 @@ impl Porter {
         while names.len() < at_least {
             names.push(format!("unused{}: Any", names.len()));
         }
+        if let Some((k, n)) = &rest {
+            // What wasn't given is nil at the end: the rest stops before it.
+            let given: Vec<String> = names[*k..].iter().map(|n| n.trim_end_matches(": Any").to_string()).collect();
+            self.line(&format!("var {}: Any = [{}]", n, given.join(", ")));
+            self.line(&format!("while js.compare({}.length, \">\", 0) && js.get({}, {}.length - 1) == nil {{", n, n, n));
+            self.line(&format!("    js.setLength({}, {}.length - 1)", n, n));
+            self.line("}");
+        }
         if reads_arguments {
             let given: Vec<String> = names.iter().map(|n| n.trim_end_matches(": Any").to_string()).collect();
             self.line(&format!("var arguments_: Any = [{}]", given.join(", ")));
         }
         let mut params: HashSet<String> = params.iter().filter_map(|p| param_name(p)).collect();
+        if let Some((_, n)) = &rest {
+            params.insert(n.clone());
+        }
         if reads_arguments {
             params.insert("arguments".into());
         }
@@ -3081,6 +3212,20 @@ impl Porter {
             return ("nil".into(), Kind::Any);
         };
         let method = &*prop.sym;
+        // `console.error('SEMVER', ...args)`: one line on Elysium's console, the
+        // values with a space between, as Node writes them.
+        if self.is_global(&m.obj, "console") && matches!(method, "log" | "info" | "debug" | "warn" | "error") {
+            let mut a = Vec::new();
+            for x in args {
+                let v = self.expr(&x.expr).0;
+                a.push(if x.spread.is_some() { format!("...{}", v) } else { v });
+            }
+            let line = match a.as_slice() {
+                [one] if args[0].spread.is_none() => format!("js.str({})", one),
+                _ => format!("js.join([{}], \" \")", a.join(", ")),
+            };
+            return (format!("console.{}({})", method, line), Kind::Any);
+        }
         // A set's or a map's own methods.
         if m.obj.as_ident().is_some_and(|o| self.collections.contains(&*o.sym))
             && matches!(method, "has" | "add" | "delete" | "clear" | "get" | "set" | "forEach" | "keys" | "values" | "entries")
@@ -3269,6 +3414,8 @@ impl Porter {
                 ("Math", "clz32") if a.len() == 1 => return (format!("js.clz32({})", a[0]), Kind::Num),
                 ("Math", "sign") if a.len() == 1 => return (format!("js.sign({})", a[0]), Kind::Num),
                 ("Object", "keys") if a.len() == 1 => return (format!("js.keys({})", a[0]), Kind::Any),
+                // A frozen object is the object: a port doesn't change what it froze.
+                ("Object", "freeze") if a.len() == 1 => return (a[0].clone(), Kind::Any),
                 // `Object.assign(target, a, b)`: their own fields copied onto target, which it gives back.
                 ("Object", "assign") if !a.is_empty() => return (format!("js.assign({}, [{}])", a[0], a[1..].join(", ")), Kind::Any),
                 ("Array", "isArray") if a.len() == 1 => return (format!("js.isArray({})", a[0]), Kind::Bool),
@@ -3629,7 +3776,7 @@ fn port_tests(source: &str, label: &str, lib: &Rc<Library>) -> Result<String> {
         }
     }
     for (n, f) in &ported {
-        p.arity.insert(n.clone(), f.params.len());
+        p.arity.insert(n.clone(), fixed_params(f));
     }
     for (n, f) in &ported {
         p.function(n, f);
@@ -4349,6 +4496,14 @@ impl Porter {
         self.stmt(s);
     }
 
+    /// Whether `e` is JavaScript's own global `name`, not a variable of the package.
+    fn is_global(&self, e: &Expr, name: &str) -> bool {
+        matches!(e.unwrap_parens(), Expr::Ident(i) if &*i.sym == name)
+            && !self.scopes.iter().chain(&self.params).any(|s| s.contains(name))
+            && !self.values.contains(name)
+            && !self.imports.contains_key(name)
+    }
+
     /// The namespace import an expression stands for while porting: `node`,
     /// or `type === 'node' ? node : browser` with `type` known.
     fn namespace_of(&mut self, e: &Expr) -> Option<String> {
@@ -5005,5 +5160,26 @@ mod tests {
         // `try { } finally { }`: a catch that passes the error on.
         assert!(tests.contains("} catch caught"), "{}", tests);
         assert!(tests.contains("throw caught"), "{}", tests);
+    }
+
+    #[test]
+    fn node_globals_rest_parameters_and_chained_exports() {
+        let (lib, code) = port_source("'use strict'\nconst debug = (typeof process === 'object' && process.env && process.env.ENVY_DEBUG && /\\benvy\\b/.test(process.env.ENVY_DEBUG))\n  ? (...args) => console.error('ENVY', ...args)\n  : () => {}\nexports = module.exports = {}\nconst seen = exports.seen = []\nexports.options = Object.freeze({ loose: true })\nexports.home = typeof window === 'undefined' ? 'node' : 'browser'\nexports.add = function (a) {\n  debug('add', a)\n  seen.push(a)\n  return seen.length\n}\nconst tally = (first, ...xs) => first + xs.length\nexports.count = function (a, b) { return tally(a, b, a) }\n", "envy").unwrap();
+        // `process.env` is the environment; `typeof process` is Node's answer.
+        assert!(code.contains("(\"object\" == \"object\") && js.truthy({})"), "{}", code);
+        assert!(code.contains("js.truthy(env.get(\"ENVY_DEBUG\"))"), "{}", code);
+        assert!(code.contains("if \"undefined\" == \"undefined\" { \"node\" }"), "{}", code);
+        // `(...args) =>` and `console.error('ENVY', ...args)`.
+        assert!(code.contains("var args: Any = [unused0, "), "{}", code);
+        assert!(code.contains("return console.error(js.join([\"ENVY\", ...args], \" \"))"), "{}", code);
+        // A module's variable that holds a function, called.
+        assert!(code.contains("js.invoke(debug, [\"add\", a])"), "{}", code);
+        // `exports = module.exports = {}` goes; `const seen = exports.seen = []` is one variable.
+        assert!(code.contains("var seen: Any = []"), "{}", code);
+        assert!(code.contains("var options: Any = {\"loose\": true}"), "{}", code);
+        // `function (first, ...xs)`: the rest from the list of all of them.
+        assert!(code.contains("var xs: Any = js.slice(arguments_, 1, nil)"), "{}", code);
+        assert!(code.contains("return tally(a, [a, b, a])"), "{}", code);
+        assert!(lib.values.contains("seen") && lib.arity.get("count") == Some(&2), "{:?} {:?}", lib.values, lib.arity);
     }
 }
