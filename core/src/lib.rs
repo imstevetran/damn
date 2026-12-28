@@ -1,4 +1,4 @@
-//! Elysium 2.0 compiler library.
+//! Elysium compiler library.
 //!
 //! ```
 //! // Verify the crate compiles and can be used

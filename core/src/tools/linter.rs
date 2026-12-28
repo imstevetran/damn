@@ -1,4 +1,4 @@
-// Linter for Elysium 2.0
+// Linter for Elysium
 // Provides rule-based static analysis with helpful suggestions.
 
 use crate::ast::*;

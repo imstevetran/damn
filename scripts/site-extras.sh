@@ -11,7 +11,7 @@ TODAY="$(date -u +%Y-%m-%d)"
 {
   echo '<?xml version="1.0" encoding="UTF-8"?>'
   echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-  (cd "$SITE" && find . \( -name '*.html' -o -name '*.md' -o -name 'llms*.txt' \) -not -name '404.html' -not -path './play/*/*/*' | sort) |
+  (cd "$SITE" && find . \( -name '*.html' -o -name '*.md' -o -name 'llms*.txt' \) -not -name '404.html' -not -path './play/*/*/*' -not -path './play/*/source.html' -not -path './templates/demo/*' -not -path './_layouts/*' | sort) |
     while read -r f; do
       f="${f#./}"
       case "$f" in
@@ -22,6 +22,10 @@ TODAY="$(date -u +%Y-%m-%d)"
       # GitHub Pages shows each Markdown file as a page; one with front
       # matter only as that page, not as the file itself.
       if [[ "$f" == *.md ]] && head -1 "$SITE/$f" | grep -q '^---$'; then
+        if [[ "$f" == index.md || "$f" == */index.md ]]; then
+          echo "  <url><loc>$BASE/${f%index.md}</loc><lastmod>$TODAY</lastmod></url>"
+          continue
+        fi
         echo "  <url><loc>$BASE/${f%.md}.html</loc><lastmod>$TODAY</lastmod></url>"
         continue
       fi
@@ -38,7 +42,8 @@ TODAY="$(date -u +%Y-%m-%d)"
   for doc in ai.md build.md faq.md make/game.md make/mobile-app.md make/web-app.md make/desktop-and-cli.md make/web-service.md make/boards.md make/devices.md SYNTAX.md UI.md PORT.md; do
     if [[ -f "$SITE/$doc" ]]; then
       printf '\n\n---\n\n<!-- %s/%s -->\n\n' "$BASE" "$doc"
-      cat "$SITE/$doc"
+      # Without the front matter (the page's title and description for the site).
+      awk 'NR == 1 && /^---$/ { fm = 1; next } fm && /^---$/ { fm = 0; next } !fm' "$SITE/$doc"
     fi
   done
 } > "$SITE/llms-full.txt"

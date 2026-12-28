@@ -14,27 +14,31 @@ play="$core/docs/play"
 cargo build -q -p elysium --manifest-path "$root/Cargo.toml"
 elysium="$root/target/debug/elysium"
 
-# name|source (from core/examples)
+# name|source (from core/examples)|title
 examples=(
-  "paddle|game/paddle.ely"
-  "rocket|game/rocket.ely"
-  "sprites|sprites/sprites.ely"
-  "starminer|starminer/starminer.ely"
-  "fingers|game/fingers.ely"
-  "puppy|puppy/puppy.ely"
-  "counter|counter.elyx"
-  "todos|todo_app.elyx"
-  "gallery|gallery/gallery.elyx"
+  "paddle|game/paddle.ely|Paddle"
+  "rocket|game/rocket.ely|Rocket"
+  "sprites|sprites/sprites.ely|Sprites"
+  "starminer|starminer/starminer.ely|Star Miner"
+  "fingers|game/fingers.ely|Fingers"
+  "puppy|puppy/puppy.ely|Puppy cursor"
+  "counter|counter.elyx|Counter"
+  "todos|todo_app.elyx|Todos"
+  "gallery|gallery/gallery.elyx|Gallery"
 )
 
 for entry in "${examples[@]}"; do
   name="${entry%%|*}"
-  source="$core/examples/${entry#*|}"
+  rest="${entry#*|}"
+  source="$core/examples/${rest%%|*}"
+  title="${rest#*|}"
   out="$play/$name"
   rm -rf "${out:?}"
   mkdir -p "$out"
   "$elysium" build --target web --source-maps "$source" -o "$out/app" > /dev/null
   "$elysium" highlight "$source" --format html --output "$out/source.html"
+  # The page's own title and description, for search results and links.
+  TITLE="$title" perl -0pi -e 's{<title>[^<]*</title>}{"<title>$ENV{TITLE} — an Elysium example</title>\n<meta name=\"description\" content=\"$ENV{TITLE}, written in Elysium and compiled for the web. The same source runs natively, on phones and in the browser.\">"}e' "$out/app/index.html"
   echo "built $name"
 done
 

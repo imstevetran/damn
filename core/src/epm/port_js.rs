@@ -84,7 +84,7 @@ pub fn port_source(source: &str, lang: &str) -> Result<String> {
 
     let mut out = String::new();
     out.push_str(&format!(
-        "// Ported from {} — Elysium 2.0\n// Manual review and adjustment may be needed for advanced patterns.\n\n",
+        "// Ported from {} — Elysium\n// Manual review and adjustment may be needed for advanced patterns.\n\n",
         if lang == "typescript" { "TypeScript" } else { "JavaScript" }
     ));
 
@@ -1025,7 +1025,7 @@ fn port_source_raw_text(source: &str, lang: &str) -> String {
 
     let mut out = String::new();
     out.push_str(&format!(
-        "// Ported from {} — Elysium 2.0\n// Manual review and adjustment may be needed for advanced patterns.\n\n",
+        "// Ported from {} — Elysium\n// Manual review and adjustment may be needed for advanced patterns.\n\n",
         if lang == "typescript" { "TypeScript" } else { "JavaScript" }
     ));
 

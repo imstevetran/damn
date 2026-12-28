@@ -2,7 +2,7 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "elysium", version, about = "Elysium 2.0 compiler")]
+#[command(name = "elysium", version, about = "Elysium compiler")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Commands,

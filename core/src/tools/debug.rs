@@ -11,7 +11,7 @@ impl Repl {
     }
 
     pub fn run(&mut self) -> Result<()> {
-        println!("Elysium 2.0 REPL");
+        println!("Elysium REPL");
         println!("Type expressions or statements. Press Ctrl+C to exit.");
         println!("  :help     Show help");
         println!("  :exit     Exit the REPL");

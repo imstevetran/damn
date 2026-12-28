@@ -2,7 +2,7 @@
 name = "elysium"
 version = "0.6.0"
 edition = "2021"
-description = "Elysium 2.0 compiler - a human-friendly, AI-compatible programming language"
+description = "Elysium compiler: a human-friendly, AI-compatible programming language"
 
 [lib]
 path = "src/lib.rs"

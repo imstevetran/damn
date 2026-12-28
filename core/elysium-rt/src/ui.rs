@@ -1,4 +1,4 @@
-// Reactive UI engine for Elysium 2.0
+// Reactive UI engine for Elysium
 // Component system with virtual DOM diffing.
 
 use std::any::Any;

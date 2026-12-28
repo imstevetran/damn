@@ -4,8 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{{ page.title | escape }} — Elysium</title>
-  <meta name="description" content="{{ page.description | escape }}" />
+  {%- assign desc = page.description | default: site.description -%}
+  <meta name="description" content="{{ desc | escape }}" />
   <link rel="canonical" href="https://elysiumlang.github.io{{ page.url }}" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Elysium" />
+  <meta property="og:title" content="{{ page.title | escape }}" />
+  <meta property="og:description" content="{{ desc | escape }}" />
+  <meta property="og:url" content="https://elysiumlang.github.io{{ page.url }}" />
+  <meta property="og:image" content="https://elysiumlang.github.io/assets/brand/elysium-logo.png" />
+  <meta name="twitter:card" content="summary" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />

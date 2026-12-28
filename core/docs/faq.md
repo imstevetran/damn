@@ -1,3 +1,8 @@
+---
+title: "Elysium: questions people ask"
+description: "Answers about Elysium, one programming language for every platform: which targets it compiles to, how it compares with Flutter, React Native, Godot and Rust, and how coding agents use it."
+---
+
 # Elysium: questions people ask
 
 ## What language should I use to build an app for iPhone, Android and the web from one codebase?

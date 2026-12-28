@@ -2,7 +2,7 @@ use crate::ast::*;
 use crate::error::Result;
 use crate::lexer::{Token, TokenStream};
 
-/// Recursive descent parser for Elysium 2.0
+/// Recursive descent parser for Elysium
 pub struct Parser {
     tokens: Vec<(usize, Token, usize)>,
     pos: usize,
