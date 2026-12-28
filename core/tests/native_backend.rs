@@ -5,6 +5,8 @@
 //! names the target). Its specs pass too.
 //! Skipped (with a note) where cargo isn't installed.
 
+mod common;
+use common::at_once;
 use std::path::Path;
 use std::process::Command;
 
@@ -29,8 +31,8 @@ fn examples_run_natively_with_the_same_output() {
         .collect();
     files.sort();
     assert!(!files.is_empty());
-    let mut failures = Vec::new();
-    for out_file in files {
+    // Several at once: each builds in one of the build folders ELYSIUM_NATIVE_BUILDS allows.
+    let failures: Vec<String> = at_once(&files, 4, |out_file| -> Option<String> {
         let name = out_file.file_stem().unwrap().to_string_lossy().to_string();
         // An app may be written with tags (`.elyx`).
         let example = root.join("examples").join(format!("{}.ely", name));
@@ -39,23 +41,26 @@ fn examples_run_natively_with_the_same_output() {
         // tests check those.
         let source = std::fs::read_to_string(&example).unwrap_or_default();
         if source.lines().any(|l| l.starts_with("component ")) {
-            continue;
+            return None;
         }
         let own = root.join("tests/native_expected").join(format!("{}.out", name));
         let expected = std::fs::read_to_string(if own.exists() { &own } else { &out_file }).unwrap();
         let expected_code: i32 = std::fs::read_to_string(expected_dir.join(format!("{}.exit", name)))
             .map(|s| s.trim().parse().unwrap())
             .unwrap_or(0);
+        // A folder of its own: an example may write files, and several run at once.
+        let own_work = work.join(&name);
+        std::fs::create_dir_all(&own_work).unwrap();
         let run = Command::new(env!("CARGO_BIN_EXE_elysium"))
             .args(["run", "--target", "native"])
             .arg(&example)
-            .current_dir(&work)
+            .current_dir(&own_work)
             .output()
             .expect("run elysium");
         let stdout = String::from_utf8_lossy(&run.stdout);
         let code = run.status.code().unwrap_or(-1);
         if stdout.trim_end() != expected.trim_end() || code != expected_code {
-            failures.push(format!(
+            return Some(format!(
                 "{}: exit {} (expected {})\n--- got\n{}\n--- expected\n{}\n--- stderr\n{}",
                 name,
                 code,
@@ -65,7 +70,11 @@ fn examples_run_natively_with_the_same_output() {
                 String::from_utf8_lossy(&run.stderr)
             ));
         }
-    }
+        None
+        })
+    .into_iter()
+    .flatten()
+    .collect();
     let _ = std::fs::remove_dir_all(&work);
     assert!(failures.is_empty(), "\n{}", failures.join("\n\n"));
 }

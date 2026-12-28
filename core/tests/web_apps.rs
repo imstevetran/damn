@@ -3,6 +3,8 @@
 //! in headless Chrome, through `tests/web/drive.mjs` (clicks, typing, time travel, and the shop's core
 //! module as `.wasm`). Skipped (with a note) where Chrome isn't installed.
 
+mod common;
+use common::at_once;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -73,7 +75,9 @@ fn example_apps_work_in_the_browser() {
     }
     // Each page twice: the debug build a developer sees, and the --release one that ships.
     let builds: Vec<(&str, &str, bool)> = apps.iter().flat_map(|&(a, s)| [(a, s, false), (a, s, true)]).collect();
-    for (app, source, release) in builds {
+    // Each build and its Chrome is a process of its own, with its own folder,
+    // port and profile, so several run at once.
+    let failed = at_once(&builds, 6, |&(app, source, release)| -> Option<String> {
         let app_name = if release { format!("{} (--release)", app) } else { app.to_string() };
         let dir = work.join(if release { format!("{}-release", app) } else { app.to_string() });
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_elysium"));
@@ -88,8 +92,7 @@ fn example_apps_work_in_the_browser() {
             .output()
             .unwrap();
         if !build.status.success() {
-            failures.push(format!("{}: build failed\n{}", app_name, String::from_utf8_lossy(&build.stderr)));
-            continue;
+            return Some(format!("{}: build failed\n{}", app_name, String::from_utf8_lossy(&build.stderr)));
         }
         std::fs::copy(root.join("tests/web/harness.html"), dir.join("test.html")).unwrap();
         std::fs::copy(root.join(format!("tests/web/{}.test.js", app)), dir.join("app.test.js")).unwrap();
@@ -103,10 +106,9 @@ fn example_apps_work_in_the_browser() {
             .output()
             .unwrap();
         let title = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if title != "PASS" {
-            failures.push(format!("{}: {}", app_name, title));
-        }
-    }
+        (title != "PASS").then(|| format!("{}: {}", app_name, title))
+    });
+    failures.extend(failed.into_iter().flatten());
     remove_soon(&work);
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }

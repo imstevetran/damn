@@ -1,0 +1,5 @@
+[env]
+# The test suite builds many native programs: up to three at once, each in a
+# build folder of its own (see `native_target` in src/driver/compile.rs).
+# Unset, a program builds in the one shared folder, as before.
+ELYSIUM_NATIVE_BUILDS = "3"

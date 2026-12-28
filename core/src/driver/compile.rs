@@ -545,8 +545,42 @@ pub(crate) fn native_root() -> PathBuf {
 
 /// The Cargo target folder all of them share, so the libraries the runtime
 /// uses are compiled once (Cargo locks it while it builds).
+///
+/// With `ELYSIUM_NATIVE_BUILDS=n` (the test suite sets 3), up to n programs
+/// build at once: each `elysium` takes the first of n folders no other one
+/// is using (by a lock it keeps while it runs), and waits for one when all
+/// are taken. Each folder compiles the runtime's libraries once.
 pub(crate) fn native_target() -> PathBuf {
-    native_root().join("target")
+    static CHOSEN: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    static HELD: std::sync::OnceLock<fs::File> = std::sync::OnceLock::new();
+    CHOSEN
+        .get_or_init(|| {
+            let first = native_root().join("target");
+            let n = std::env::var("ELYSIUM_NATIVE_BUILDS").ok().and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(1).clamp(1, 8);
+            if n == 1 {
+                return first;
+            }
+            let folder = |k: usize| if k == 0 { first.clone() } else { native_root().join(format!("target-{}", k)) };
+            let _ = fs::create_dir_all(native_root());
+            let open = |k: usize| fs::OpenOptions::new().create(true).truncate(false).write(true).open(native_root().join(format!("target-{}.lock", k))).ok();
+            for k in 0..n {
+                if let Some(f) = open(k) {
+                    if f.try_lock().is_ok() {
+                        let _ = HELD.set(f);
+                        return folder(k);
+                    }
+                }
+            }
+            // All taken: wait for one (a different one for each program).
+            let k = std::process::id() as usize % n;
+            if let Some(f) = open(k) {
+                if f.lock().is_ok() {
+                    let _ = HELD.set(f);
+                }
+            }
+            folder(k)
+        })
+        .clone()
 }
 
 /// Where Elysium keeps what it builds and downloads to go faster next time.

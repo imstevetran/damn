@@ -3,6 +3,8 @@
 //! (tapping, typing, and time travel). Skipped (with a note) where Flutter
 //! isn't installed.
 
+mod common;
+use common::at_once;
 use std::path::Path;
 use std::process::Command;
 
@@ -47,7 +49,10 @@ fn example_apps_pass_analyze_and_widget_tests() {
     std::fs::create_dir_all(&work).unwrap();
     let mut failures = Vec::new();
     // `shop` has a core module (decision 24): its build hook compiles Rust.
-    for (app, source) in [("todo_app", "todo_app.elyx"), ("counter", "counter.elyx"), ("shop", "shop/app.elyx"), ("paddle", "game/paddle.ely"), ("rocket", "game/rocket.ely"), ("fingers", "game/fingers.ely"), ("menu", "game/menu.elyx"), ("cubes", "game3d/cubes.ely"), ("arm", "game3d/arm.ely"), ("lights", "game3d/lights.ely"), ("lamp", "game3d/lamp.ely"), ("morph", "game3d/morph.ely"), ("roof", "game3d/roof.ely"), ("movie", "game/movie.ely"), ("starminer", "starminer/starminer.ely"), ("sprites", "sprites/sprites.ely"), ("lazy_panel", "../tests/screens/lazy_panel.elyx"), ("long_list", "../tests/screens/long_list.elyx"), ("kept_note", "kept_note.elyx"), ("children", "../tests/screens/children.elyx"), ("theme", "theme.elyx"), ("themed_menu", "game/themed_menu.elyx"), ("game_view", "game_view.elyx"), ("layout", "layout.elyx"), ("name_entry", "game/name_entry.elyx")] {
+    let apps = [("todo_app", "todo_app.elyx"), ("counter", "counter.elyx"), ("shop", "shop/app.elyx"), ("paddle", "game/paddle.ely"), ("rocket", "game/rocket.ely"), ("fingers", "game/fingers.ely"), ("menu", "game/menu.elyx"), ("cubes", "game3d/cubes.ely"), ("arm", "game3d/arm.ely"), ("lights", "game3d/lights.ely"), ("lamp", "game3d/lamp.ely"), ("morph", "game3d/morph.ely"), ("roof", "game3d/roof.ely"), ("movie", "game/movie.ely"), ("starminer", "starminer/starminer.ely"), ("sprites", "sprites/sprites.ely"), ("lazy_panel", "../tests/screens/lazy_panel.elyx"), ("long_list", "../tests/screens/long_list.elyx"), ("kept_note", "kept_note.elyx"), ("children", "../tests/screens/children.elyx"), ("theme", "theme.elyx"), ("themed_menu", "game/themed_menu.elyx"), ("game_view", "game_view.elyx"), ("layout", "layout.elyx"), ("name_entry", "game/name_entry.elyx")];
+    // Each app is a project of its own, built and tested by its own processes, so several go at once.
+    let failed = at_once(&apps, 4, |&(app, source)| -> Vec<String> {
+        let mut failed_here: Vec<String> = Vec::new();
         let dir = work.join(app);
         let build = Command::new(env!("CARGO_BIN_EXE_elysium"))
             .args(["build", "--target", "flutter"])
@@ -57,8 +62,8 @@ fn example_apps_pass_analyze_and_widget_tests() {
             .output()
             .unwrap();
         if !build.status.success() {
-            failures.push(format!("{}: build failed\n{}", app, String::from_utf8_lossy(&build.stderr)));
-            continue;
+            failed_here.push(format!("{}: build failed\n{}", app, String::from_utf8_lossy(&build.stderr)));
+            return failed_here;
         }
         std::fs::create_dir_all(dir.join("test")).unwrap();
         for entry in std::fs::read_dir(root.join("tests/flutter")).unwrap() {
@@ -72,24 +77,26 @@ fn example_apps_pass_analyze_and_widget_tests() {
         if !ok {
             let (ok2, text2) = flutter(&dir, &["pub", "get"]);
             if !ok2 {
-                failures.push(format!("{}: pub get failed\n{}\n{}", app, text, text2));
-                continue;
+                failed_here.push(format!("{}: pub get failed\n{}\n{}", app, text, text2));
+                return failed_here;
             }
         }
         let (_, text) = flutter(&dir, &["analyze"]);
         if !text.contains("No issues found") {
-            failures.push(format!("{}: flutter analyze\n{}", app, text));
+            failed_here.push(format!("{}: flutter analyze\n{}", app, text));
         }
         let (ok, text) = flutter(&dir, &["test"]);
         if !ok {
-            failures.push(format!("{}: flutter test\n{}", app, text));
+            failed_here.push(format!("{}: flutter test\n{}", app, text));
         }
         if app == "todo_app" {
             if let Err(e) = record_and_replay(&dir) {
-                failures.push(format!("todo_app: --record\n{}", e));
+                failed_here.push(format!("todo_app: --record\n{}", e));
             }
         }
-    }
+            failed_here
+    });
+    failures.extend(failed.into_iter().flatten());
     let _ = std::fs::remove_dir_all(&work);
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
