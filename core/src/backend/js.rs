@@ -86,6 +86,8 @@ pub struct JsEmitter<'a> {
     variants: HashMap<String, (String, Vec<String>)>,
     /// class name → field names
     classes: HashMap<String, Vec<String>>,
+    /// class name → its methods' names (not `init`)
+    class_methods: HashMap<String, HashSet<String>>,
     /// Fields of the class whose methods are being emitted.
     class_fields: Option<HashSet<String>>,
     /// Local names in scope (to tell `name` the field from `name` the local),
@@ -192,6 +194,7 @@ fn new_emitter(tc: Option<&TypeChecker>) -> JsEmitter<'_> {
         indent: 0,
         variants: HashMap::new(),
         classes: HashMap::new(),
+        class_methods: HashMap::new(),
         class_fields: None,
         locals: vec![HashMap::new()],
         in_async: false,
@@ -263,6 +266,11 @@ fn task_only(program: &Program) -> std::collections::HashSet<String> {
 }
 
 /// A property or method name: JavaScript allows keywords there (`box.delete()`).
+/// A whole number written out that isn't zero.
+fn nonzero_literal(e: &Expr) -> bool {
+    matches!(e, Expr::Literal(l) if matches!(&l.value, Literal::Int(n) if *n != 0))
+}
+
 fn prop(name: &str) -> String {
     name.replace(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'), "_")
 }
@@ -509,6 +517,7 @@ impl<'a> JsEmitter<'a> {
                 }
                 Item::Class(c) => {
                     self.classes.insert(c.name.clone(), c.fields.iter().map(|f| f.name.clone()).collect());
+                    self.class_methods.insert(c.name.clone(), c.methods.iter().filter(|m| m.name != "init").map(|m| m.name.clone()).collect());
                 }
                 Item::Component(c) => {
                     self.components.insert(c.name.clone(), c.params.iter().map(|p| p.name.clone()).collect());
@@ -1199,9 +1208,10 @@ impl<'a> JsEmitter<'a> {
                 let v = self.expr(&a.value.value);
                 match &a.target.value {
                     Expr::Index { target, index } => {
+                        let list = matches!(self.type_of(&target.value), Type::Array(_));
                         let t = self.expr(&target.value);
                         let i = self.expr(&index.value);
-                        self.line(&format!("__ely.setAt({}, {}, {});", t, i, v));
+                        self.line(&format!("__ely.{}({}, {}, {});", if list { "setAti" } else { "setAt" }, t, i, v));
                     }
                     // `t.done = v` writes the field (reading it goes through `__ely.member`).
                     Expr::MemberAccess { target, field } if !matches!(&target.value, Expr::Identifier(m) if self.is_module(m)) => {
@@ -1577,6 +1587,24 @@ impl<'a> JsEmitter<'a> {
                         return format!("__ely.show({}, {})", self.expr(&object.value), shape(&t));
                     }
                 }
+                // Where the checker knows the kind: lists' length and push,
+                // and a whole number's Float (JavaScript has one kind of number).
+                match (self.type_of(&object.value), method.as_str(), args.len()) {
+                    (Type::Array(_), "length", 0) => return format!("{}.length", self.expr(&object.value)),
+                    (Type::Array(_), "push", 1) => {
+                        let o = self.expr(&object.value);
+                        return format!("({}.push({}), null)", o, self.args(args));
+                    }
+                    (Type::Int, "toFloat", 0) => return format!("({})", self.expr(&object.value)),
+                    _ => {}
+                }
+                // A method of a class's object: called as is (what it gives
+                // back, or nil for nothing, as __ely.method does).
+                if self.class_method(&object.value, method) {
+                    let o = self.expr(&object.value);
+                    let a = self.args(args);
+                    return format!("({}.{}({}) ?? null)", o, prop(method), a);
+                }
                 let o = self.expr(&object.value);
                 let a = self.args(args);
                 let sep = if a.is_empty() { "" } else { ", " };
@@ -1627,6 +1655,11 @@ impl<'a> JsEmitter<'a> {
             // (No copies: the checker's types are found by each expression's
             // address, so a copy would lose them, and `a / b` on Floats
             // would divide as Ints.)
+            // A block of one expression (an `if`'s branch, usually): just it.
+            Expr::Block(b) if matches!(b.statements.as_slice(), [one] if matches!(&one.value, Stmt::Expr(_))) => {
+                let Stmt::Expr(e) = &b.statements[0].value else { unreachable!() };
+                format!("({})", self.expr(&e.value))
+            }
             Expr::Block(b) => self.iife(|s| s.emit_block(b, true)),
             Expr::Array(items) => format!("[{}]", self.args(items)),
             Expr::Tuple(items) => format!("[{}]", self.args(items)),
@@ -1641,9 +1674,11 @@ impl<'a> JsEmitter<'a> {
                 format!("{{ {} }}", parts.join(", "))
             }
             Expr::Index { target, index } => {
+                // A list (the checker says so): the quick read.
+                let list = matches!(self.type_of(&target.value), Type::Array(_));
                 let t = self.expr(&target.value);
                 let i = self.expr(&index.value);
-                format!("__ely.at({}, {})", t, i)
+                format!("__ely.{}({}, {})", if list { "ati" } else { "at" }, t, i)
             }
             Expr::MemberAccess { target, field } => {
                 if let Expr::Identifier(m) = &target.value {
@@ -1653,6 +1688,16 @@ impl<'a> JsEmitter<'a> {
                     if m == "this" {
                         return format!("this.{}", prop(field));
                     }
+                }
+                if field == "length" && matches!(self.type_of(&target.value), Type::Array(_)) {
+                    let t = self.expr(&target.value);
+                    return format!("{}.length", t);
+                }
+                // A field of a class's object (not a record's, which has only
+                // its own fields, nor a method, which is bound): read as is.
+                if self.class_field(&target.value, field) {
+                    let t = self.expr(&target.value);
+                    return format!("{}.{}", t, prop(field));
                 }
                 let t = self.expr(&target.value);
                 format!("__ely.member({}, {})", t, js_string(field))
@@ -1696,6 +1741,30 @@ impl<'a> JsEmitter<'a> {
         mangle(name)
     }
 
+    /// Whether `e` is an object of a class that has the method `name` (and no field of that name).
+    fn class_method(&self, e: &Expr, name: &str) -> bool {
+        match self.type_of(e) {
+            Type::Named(n, _) => {
+                let short = n.rsplit('.').next().unwrap_or(&n).to_string();
+                [n.as_str(), short.as_str()].iter().any(|k| {
+                    self.class_methods.get(*k).is_some_and(|ms| ms.contains(name)) && !self.classes.get(*k).is_some_and(|fs| fs.iter().any(|f| f == name))
+                })
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `e` is an object of a class that has the field `field`.
+    fn class_field(&self, e: &Expr, field: &str) -> bool {
+        match self.type_of(e) {
+            Type::Named(n, _) => {
+                let short = n.rsplit('.').next().unwrap_or(&n).to_string();
+                [n.as_str(), short.as_str()].iter().any(|k| self.classes.get(*k).is_some_and(|fs| fs.iter().any(|f| f == field)))
+            }
+            _ => false,
+        }
+    }
+
     fn binary(&mut self, op: BinaryOpKind, l: &Expr, r: &Expr) -> String {
         use BinaryOpKind::*;
         let lt = self.type_of(l);
@@ -1720,6 +1789,9 @@ impl<'a> JsEmitter<'a> {
             }
             Sub if both_int => format!("__ely.isub({}, {})", a, b),
             Mul if both_int => format!("__ely.imul({}, {})", a, b),
+            // A divisor written as a number that isn't zero can't divide by zero.
+            Div if both_int && nonzero_literal(r) => format!("Math.trunc({} / {})", a, b),
+            Mod if both_int && nonzero_literal(r) => format!("({} % {})", a, b),
             Div if both_int => format!("__ely.idiv({}, {})", a, b),
             Mod if both_int => format!("__ely.imod({}, {})", a, b),
             Sub => format!("({} - {})", a, b),

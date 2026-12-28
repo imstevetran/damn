@@ -917,9 +917,10 @@ impl<'a> DartEmitter<'a> {
                 let v = self.expr(&a.value.value);
                 match &a.target.value {
                     Expr::Index { target, index } => {
+                        let list = matches!(self.type_of(&target.value), Type::Array(_));
                         let t = self.expr(&target.value);
                         let i = self.expr(&index.value);
-                        self.line(&format!("$ely.setAt({}, {}, {});", t, i, v));
+                        self.line(&format!("$ely.{}({}, {}, {});", if list { "setAti" } else { "setAt" }, t, i, v));
                     }
                     Expr::MemberAccess { target, field } => {
                         let known = self.class_of(&target.value);
@@ -1335,6 +1336,15 @@ impl<'a> DartEmitter<'a> {
                         return format!("{}.{}({})", mangle(m), member_name(method), a);
                     }
                 }
+                // Where the checker knows the kind: a list's length and push.
+                match (self.type_of(&object.value), method.as_str(), args.len()) {
+                    (Type::Array(_), "length", 0) => return format!("$ely.listLength({})", self.expr(&object.value)),
+                    (Type::Array(_), "push", 1) if !Self::has_spread(args) => {
+                        let o = self.expr(&object.value);
+                        return format!("$ely.push1({}, {})", o, self.list_items(args));
+                    }
+                    _ => {}
+                }
                 if self.class_of(&object.value).is_some() && !Self::has_spread(args) {
                     let o = self.expr(&object.value);
                     let a = self.call_args(None, args);
@@ -1400,9 +1410,11 @@ impl<'a> DartEmitter<'a> {
                 format!("<String, dynamic>{{{}}}", parts.join(", "))
             }
             Expr::Index { target, index } => {
+                // A list (the checker says so): the quick read.
+                let list = matches!(self.type_of(&target.value), Type::Array(_));
                 let t = self.expr(&target.value);
                 let i = self.expr(&index.value);
-                format!("$ely.at({}, {})", t, i)
+                format!("$ely.{}({}, {})", if list { "ati" } else { "at" }, t, i)
             }
             Expr::MemberAccess { target, field } => {
                 if let Expr::Identifier(m) = &target.value {
@@ -1416,6 +1428,9 @@ impl<'a> DartEmitter<'a> {
                 if self.class_of(&target.value).is_some() {
                     let t = self.expr(&target.value);
                     return format!("{}.{}", t, member_name(field));
+                }
+                if field == "length" && matches!(self.type_of(&target.value), Type::Array(_)) {
+                    return format!("$ely.listLength({})", self.expr(&target.value));
                 }
                 let t = self.expr(&target.value);
                 format!("$ely.member({}, {}, (dynamic o) => o.{})", t, dart_string(field), member_name(field))

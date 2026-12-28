@@ -323,6 +323,33 @@ dynamic at(dynamic t, dynamic i) {
   panic("can't read [${show(i, true)}] of a ${typeName(t)}");
 }
 
+// A list's item where the checker knows it's a list: the full checks (and
+// their messages) only when the position is outside it.
+dynamic ati(dynamic t, dynamic i) {
+  if (t is List && i is int && i >= 0 && i < t.length) return t[i];
+  return at(t, i);
+}
+
+dynamic setAti(dynamic t, dynamic i, dynamic v) {
+  if (t is List && i is int && i >= 0 && i < t.length) {
+    _checkNotSealed(t);
+    t[i] = v;
+    return v;
+  }
+  return setAt(t, i, v);
+}
+
+// A list's length where the checker knows it's a list.
+dynamic listLength(dynamic l) => l is List ? l.length : length(l);
+
+// A list's push where the checker knows it's a list.
+dynamic push1(dynamic l, dynamic v) {
+  if (l is! List) return method(l, 'push', <dynamic>[v], (dynamic o, List a) => o.push(a[0]));
+  _checkNotSealed(l);
+  l.add(v);
+  return null;
+}
+
 final Expando<bool> _sealed = Expando<bool>();
 
 dynamic seal(dynamic v) {

@@ -174,6 +174,20 @@ const __ely = (() => {
     const v = t[i];
     return v === undefined ? null : v;
   }
+  // A list's item where the checker knows it's a list: small enough for
+  // the engine to inline, and the full checks (and their messages) only
+  // when the position is outside it (no item of a list is undefined).
+  function ati(t, i) {
+    const v = t[i];
+    return v === undefined ? at(t, i) : v;
+  }
+  function setAti(t, i, v) {
+    if (i >= 0 && i < t.length && Number.isInteger(i)) {
+      t[i] = v;
+      return v;
+    }
+    return setAt(t, i, v);
+  }
   function setAt(t, i, v) {
     if (t === null || t === undefined) panic("can't set [" + show(i, undefined, true) + "] of nil");
     if (Array.isArray(t)) {
@@ -5527,7 +5541,7 @@ const __ely = (() => {
 
   return {
     Panic, Propagate, print, show, write, iadd, isub, imul, idiv, imod, div, mod, add, eq, is, typeName,
-    length, at, setAt, member, range, iter, enumerate, destruct, method, ok, err, isOk, isErr, propagate,
+    length, at, ati, setAt, setAti, member, range, iter, enumerate, destruct, method, ok, err, isOk, isErr, propagate,
     toThrow, caught, isPanic, checkFailed, noMatch, panic, expect, todo, question, runSpecs, sleep, sleepAsync, resumed, httpAsync,
     benchStart, benchEnd, schedule, toInt, toFloat, str, runMain, keep, restoreKept, globals, seal, spawn, tasks, asTask,
     floor: Math.floor, ceil: Math.ceil, round: Math.round,
