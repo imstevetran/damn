@@ -109,3 +109,16 @@ fn the_dart_runtime_has_what_the_page_promises() {
     // The page names this limit on Flutter.
     check(&runtime, "flutter", &levels(), &["string.match", "server.page"]);
 }
+
+/// A program with an npm import (a React package) runs only in pages, and
+/// `elysium compat` names the import on every other platform.
+#[test]
+fn an_npm_import_is_for_pages_only() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let said = elysium(&["compat", root.join("tests/npm/rate.elyx").to_str().unwrap()]);
+    let line = |name: &str| said.lines().find(|l| l.starts_with(name)).unwrap_or("").to_string();
+    assert!(line("Web page").ends_with("yes"), "{}", said);
+    for p in ["Node", "iOS app", "Flutter"] {
+        assert!(line(p).contains("no: ") && line(p).contains("npm:elysium-test-stars (a React package: pages only)"), "{}", said);
+    }
+}

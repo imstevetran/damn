@@ -439,8 +439,18 @@ pub fn program_support(path: &Path) -> crate::error::Result<Vec<(&'static str, L
         return Err(crate::error::CompileError::new(format!("{} isn't a file", entry.display())));
     }
     let mut calls = BTreeSet::new();
+    // npm packages used as they are (React components): the web only.
+    let mut npm = BTreeSet::new();
     for f in files_of(&entry) {
         let text = std::fs::read_to_string(&f).unwrap_or_default();
+        for l in text.lines() {
+            if let Some(rest) = l.trim_start().strip_prefix("import ") {
+                let path = rest.trim_start().split('"').nth(1).unwrap_or("");
+                if super::npm::is_npm(path) {
+                    npm.insert(super::npm::package_of(path));
+                }
+            }
+        }
         // An app made of components needs a screen to show them on.
         if text.lines().any(|l| l.trim_start().starts_with("component ")) {
             calls.insert(("ui".to_string(), "component".to_string()));
@@ -463,6 +473,12 @@ pub fn program_support(path: &Path) -> crate::error::Result<Vec<(&'static str, L
             // unless none of the module is.
             let key = if *p == "esp32" && board(m).0 != Level::No { format!("{}.{}", m, f) } else { m.clone() };
             why.entry(key).or_insert(note);
+        }
+        if *p != "web" {
+            for n in &npm {
+                level = Level::No;
+                why.insert(format!("npm:{}", n), "a React package: pages only".into());
+            }
         }
         out.push((*p, level, why.into_iter().map(|(k, v)| if v.is_empty() { k } else { format!("{} ({})", k, v) }).collect()));
     }

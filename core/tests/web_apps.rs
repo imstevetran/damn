@@ -474,7 +474,8 @@ fn remove_soon(dir: &Path) {
 /// esbuild; tests/npm/rate.test.js checks props, callbacks, React's own
 /// state, the package's style sheet and Elysium views inside, debug and
 /// release. The package is tests/npm/stars, a local one; React and esbuild
-/// come from npm's cache when it has them. Other targets refuse the import.
+/// come from npm's cache when it has them. `elysium add` adds the package
+/// unported, and other targets refuse the import.
 /// Skipped without Chrome, Node or npm.
 #[test]
 fn react_components_from_npm_draw_in_the_page() {
@@ -492,7 +493,11 @@ fn react_components_from_npm_draw_in_the_page() {
         std::fs::copy(root.join("tests/npm/stars").join(f), proj.join("stars").join(f)).unwrap();
     }
     std::fs::copy(root.join("tests/npm/rate.elyx"), proj.join("rate.elyx")).unwrap();
-    std::fs::write(proj.join("package.json"), "{\n  \"name\": \"rate\",\n  \"private\": true,\n  \"dependencies\": {\n    \"elysium-test-stars\": \"file:./stars\"\n  }\n}\n").unwrap();
+    // `elysium add` of a React package adds it to package.json, unported.
+    let add = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["add", "./stars"]).current_dir(&proj).env("npm_config_prefer_offline", "true").output().unwrap();
+    let said = String::from_utf8_lossy(&add.stdout).to_string();
+    assert!(add.status.success() && said.contains("is a React package") && said.contains("import \"npm:elysium-test-stars\""), "{}{}", said, String::from_utf8_lossy(&add.stderr));
+    assert!(!proj.join("elysium_modules").exists(), "not ported");
     let harness = std::fs::read_to_string(root.join("tests/web/harness.html")).unwrap().replacen("<div id=\"app\"></div>", "<link rel=\"stylesheet\" href=\"./npm.css\">\n<div id=\"app\"></div>\n<script src=\"./npm.js\"></script>", 1);
     for release in [false, true] {
         let dir = work.join(if release { "release" } else { "debug" });

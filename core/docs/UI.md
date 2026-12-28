@@ -438,6 +438,7 @@ component Booking {
 - **Each draw** renders the component again with the newest props, and React keeps its own state between draws. It's unmounted when it leaves the page.
 - **Inside its tags**, text and Elysium's own views go to it as its children: Elysium draws them into an element that React holds, so a React dialog can hold an Elysium form.
 - **The build** (`elysium build --target web`, `elysium dev`) lists the packages, React 19 and ReactDOM in the project's `package.json` (made if there's none; a project that lists its own `react` keeps that version), installs them with npm, and bundles what the page imports with esbuild into `npm.js` (and `npm.css`, for `import "npm:<package>/x.css"`). A release build minifies it. Their licenses are listed in `licenses.txt` beside the page. It needs Node and npm; a program without `npm:` imports builds as before.
+- **`elysium add`** of a package built on React (it needs `react` or `react-dom`) doesn't port it: it adds it to `package.json` and shows the import.
 - **Other targets** have no DOM for React, so they refuse an `npm:` import with a message that says so. Keep the React part behind `expect`/`actual(js)` in a program meant for several. Specs run on Node, where a React tag draws nothing.
 - The page's first draw in `index.html` leaves a React component's place empty until the code has loaded.
 

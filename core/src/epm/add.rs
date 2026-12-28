@@ -324,6 +324,32 @@ pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .ok_or_else(|| CompileError::new(format!("`{}` has no readable package.json", npm)))?;
+    // A React component library isn't ported: it needs React's own runtime.
+    // It's added as an npm dependency, for `import "npm:..."` in a web app.
+    if is_react_package(&manifest) {
+        let _ = fs::remove_dir_all(&work);
+        let what = match (&local, &version) {
+            (Some(dir), _) => dir.to_string_lossy().to_string(),
+            (None, Some(v)) => format!("{}@{}", npm, v),
+            (None, None) => npm.clone(),
+        };
+        let npm_cmd = if cfg!(windows) { "npm.cmd" } else { "npm" };
+        if !root.join("package.json").exists() {
+            let name: String = root.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default().chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect();
+            let text = serde_json::to_string_pretty(&serde_json::json!({"name": if name.is_empty() { "app".to_string() } else { name }, "private": true})).unwrap_or_default() + "\n";
+            fs::write(root.join("package.json"), text).map_err(|e| CompileError::new(format!("couldn't write {}: {}", root.join("package.json").display(), e)))?;
+        }
+        let ran = std::process::Command::new(npm_cmd).current_dir(&root).args(["install", "--no-audit", "--no-fund", "--loglevel=error", &what]).output();
+        match ran {
+            Ok(o) if o.status.success() => {}
+            Ok(o) => return Err(CompileError::new(format!("npm couldn't add `{}`:\n{}", npm, String::from_utf8_lossy(&o.stderr).trim()))),
+            Err(_) => return Err(CompileError::new(format!("`{}` is a React package: it's used as it is, from npm, so adding it needs npm. Install Node.js (it comes with npm), from https://nodejs.org", npm))),
+        }
+        let name = manifest["name"].as_str().unwrap_or(&npm).to_string();
+        let alias = ident(&module_name(&name));
+        println!("`{}` is a React package, so it's used as it is (not ported): added to package.json. It runs in web apps (--target web). Use it with:\n  import \"npm:{}\" as {}\nand its components as tags: <{}.Component ...>", name, name, alias, alias);
+        return Ok(());
+    }
     // npm packages often leave their tests out: they come from the
     // package's repository, at the tag of this version, when it has one.
     let tests_from = match local.is_none() && crate::epm::port_exact::test_files(&pkg, &manifest).is_empty() {
@@ -719,4 +745,10 @@ fn add_python(spec: &str, local: Option<PathBuf>, from: &Path, opts: &AddOptions
         }
     }
     Ok(())
+}
+
+/// A package built on React (`react` or `react-dom` among what it needs):
+/// used as it is in web apps, not ported.
+fn is_react_package(manifest: &serde_json::Value) -> bool {
+    ["peerDependencies", "dependencies"].iter().any(|k| ["react", "react-dom"].iter().any(|r| manifest[k].get(*r).is_some()))
 }
