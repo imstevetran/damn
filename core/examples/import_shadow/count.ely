@@ -1,0 +1,8 @@
+/// Summary: The longest of some words (the first, when two are as long).
+func longest(words: [String]) -> String {
+    var best = ""
+    for w in words {
+        if w.length > best.length { best = w }
+    }
+    return best + " of " + words.length
+}

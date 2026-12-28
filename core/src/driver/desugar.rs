@@ -304,13 +304,30 @@ fn desugar_destruct_in_expr(expr: &mut ast::Expr) {
 }
 
 pub fn desugar_module_calls(program: &mut ast::Program, aliases: &std::collections::HashSet<String>) {
+    // A function's own parameters and variables hide a module of the same
+    // name (`range.length` of a parameter `range`, though another file
+    // imports something `as range`).
+    let own = |params: &[ast::Param], body: &ast::Block| -> std::collections::HashSet<String> {
+        let mut names = std::collections::HashSet::new();
+        names.extend(params.iter().map(|p| p.name.clone()));
+        ast::declared_names(body, &mut names);
+        if names.iter().any(|n| aliases.contains(n)) {
+            aliases.difference(&names).cloned().collect()
+        } else {
+            aliases.clone()
+        }
+    };
     for item in &mut program.items {
         match &mut item.value {
-            ast::Item::Function(f) => desugar_module_calls_in_block(&mut f.body, aliases),
+            ast::Item::Function(f) => {
+                let visible = own(&f.params, &f.body);
+                desugar_module_calls_in_block(&mut f.body, &visible)
+            }
             // A class's methods call modules too (`ease.quadIn(t)` in a method).
             ast::Item::Class(c) => {
                 for m in &mut c.methods {
-                    desugar_module_calls_in_block(&mut m.body, aliases);
+                    let visible = own(&m.params, &m.body);
+                    desugar_module_calls_in_block(&mut m.body, &visible);
                 }
             }
             ast::Item::Worker(w) => desugar_module_calls_in_block(&mut w.body, aliases),

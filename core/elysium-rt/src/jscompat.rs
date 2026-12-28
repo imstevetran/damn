@@ -699,6 +699,11 @@ fn utf16(v: &V) -> std::rc::Rc<Vec<u16>> {
     let V::Str(t) = v else {
         return std::rc::Rc::new(to_str(v).encode_utf16().collect());
     };
+    // A short text (a character read from the long one) is quick to
+    // convert, and mustn't push the long one out.
+    if t.len() < 64 {
+        return std::rc::Rc::new(t.encode_utf16().collect());
+    }
     UTF16.with(|c| {
         if let Some((s, units)) = &*c.borrow() {
             if std::rc::Rc::ptr_eq(s, t) {

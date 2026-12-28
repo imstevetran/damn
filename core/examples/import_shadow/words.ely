@@ -1,0 +1,2 @@
+/// Summary: A greeting.
+let greeting = "hello"

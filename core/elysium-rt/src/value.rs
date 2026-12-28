@@ -685,10 +685,35 @@ fn char_count(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
+thread_local! {
+    /// The last long text whose length was asked: a loop over a text
+    /// (`while i < text.length`) asks again and again, and counting it each
+    /// time would make the loop quadratic. The text is kept, so its memory
+    /// (and so its address) can't be reused while it's here.
+    static LENGTH: std::cell::RefCell<Option<(Str, usize)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The length of a text, counted once while the same text is asked about.
+fn text_length(t: &Str) -> usize {
+    if t.len() < 64 {
+        return char_count(t);
+    }
+    LENGTH.with(|c| {
+        if let Some((s, n)) = &*c.borrow() {
+            if Rc::ptr_eq(s, t) {
+                return *n;
+            }
+        }
+        let n = char_count(t);
+        *c.borrow_mut() = Some((t.clone(), n));
+        n
+    })
+}
+
 pub fn length(x: &V) -> Result<i64, Ctl> {
     Ok(match x {
         V::Nil => return panic("can't take the length of nil"),
-        V::Str(t) => char_count(t) as i64,
+        V::Str(t) => text_length(t) as i64,
         V::List(l) | V::Set(l) => l.borrow().len() as i64,
         V::Rec(r) => r.borrow().len() as i64,
         V::Obj(o) => o.fields.borrow().len() as i64,
