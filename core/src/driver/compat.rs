@@ -152,15 +152,15 @@ const MODULES: &[(&str, &str, &[(&str, Level, &str)])] = {
             ("node", Yes, "worker threads"),
             ("flutter", Yes, "isolates"),
         ]),
-        ("screen", "The screen's size and shape: turning, safe area, keyboard, folds", &[
-            ("web", Yes, "Device Posture and Viewport Segments for folds; no hinge angle"),
-            ("webgpu", Partly, "not in game windows yet"),
+        ("screen", "The screen's size and shape: turning, safe area, keyboard, folds; its picture (capture)", &[
+            ("web", Yes, "Device Posture and Viewport Segments for folds, no hinge angle; capture, and captureDisplay through getDisplayMedia"),
+            ("webgpu", Partly, "not in game windows yet; no capture (game.snapshot)"),
             ("node", No, "no screen"),
-            ("desktop", Partly, "a window's size; no folds"),
+            ("desktop", Partly, "a window's size; no folds; capture in a UI app (Flutter)"),
             ("pi", Partly, "a window's size; no folds"),
-            ("ios", Yes, "the hinge on iPhone Duo with iOS 27.1"),
-            ("android", Yes, "Jetpack WindowManager and the hinge sensor"),
-            ("flutter", Partly, "folds without the hinge angle or closed"),
+            ("ios", Partly, "the hinge on iPhone Duo with iOS 27.1; no capture in SwiftUI yet"),
+            ("android", Partly, "Jetpack WindowManager and the hinge sensor; no capture in Compose yet"),
+            ("flutter", Partly, "folds without the hinge angle or closed; capture, no captureDisplay"),
         ]),
         ("game", "2D and 3D games", &[
             ("web", Yes, "a canvas, WebGL2 for 3D"),

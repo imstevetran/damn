@@ -2199,6 +2199,71 @@ const __ely = (() => {
     const v = globalThis.__elyV && globalThis.__elyV[key];
     return v ? key + "?v=" + v : p;
   };
+  // screen.capture: the page's elements copied with their computed styles
+  // into an SVG <foreignObject>, drawn on a canvas at the screen's pixel
+  // ratio (canvases and pictures as data URLs), and read back as a PNG.
+  const pngBytes = (canvas) => new Promise((ok, no) => canvas.toBlob((b) => (b ? b.arrayBuffer().then((a) => ok(Array.from(new Uint8Array(a))), no) : no(new Error("no picture"))), "image/png"));
+  async function screenShot() {
+    if (typeof document === "undefined") throw new Error("there's no page");
+    const root = document.body, w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
+    const copy = root.cloneNode(true);
+    const from = [root, ...root.querySelectorAll("*")], to = [copy, ...copy.querySelectorAll("*")];
+    for (let i = 0; i < from.length; i++) {
+      const a = from[i], b = to[i];
+      if (a.matches && a.matches(".ely-dock, .ely-inspector, .ely-timebar, script, noscript")) { b.remove(); continue; }
+      if (!(a instanceof Element)) continue;
+      const style = getComputedStyle(a);
+      let css = "";
+      for (let k = 0; k < style.length; k++) css += style[k] + ":" + style.getPropertyValue(style[k]) + ";";
+      b.setAttribute("style", css);
+      if (a instanceof HTMLCanvasElement) {
+        try { const img = document.createElement("img"); img.src = a.toDataURL(); img.setAttribute("style", css); b.replaceWith(img); } catch (_) {}
+      } else if (a instanceof HTMLImageElement && a.complete && a.naturalWidth) {
+        try { const c = document.createElement("canvas"); c.width = a.naturalWidth; c.height = a.naturalHeight; c.getContext("2d").drawImage(a, 0, 0); b.setAttribute("src", c.toDataURL()); } catch (_) {}
+      } else if (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement) {
+        b.setAttribute("value", a.value);
+        if (a instanceof HTMLTextAreaElement) b.textContent = a.value;
+      }
+    }
+    copy.style.margin = "0";
+    const box = "<div xmlns=\"http://www.w3.org/1999/xhtml\" style=\"width:" + w + "px;height:" + h + "px;overflow:hidden\"><div style=\"transform:translate(" + -scrollX + "px," + -scrollY + "px)\">" + new XMLSerializer().serializeToString(copy) + "</div></div>";
+    const svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + w + "\" height=\"" + h + "\"><foreignObject width=\"100%\" height=\"100%\">" + box + "</foreignObject></svg>";
+    const img = new Image();
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    await img.decode();
+    const ratio = window.devicePixelRatio || 1;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(w * ratio);
+    canvas.height = Math.round(h * ratio);
+    const g = canvas.getContext("2d");
+    g.scale(ratio, ratio);
+    const back = getComputedStyle(root).backgroundColor, page = getComputedStyle(document.documentElement).backgroundColor;
+    g.fillStyle = back && back !== "rgba(0, 0, 0, 0)" ? back : page && page !== "rgba(0, 0, 0, 0)" ? page : "#ffffff";
+    g.fillRect(0, 0, w, h);
+    g.drawImage(img, 0, 0, w, h);
+    return pngBytes(canvas);
+  }
+  // screen.captureDisplay: getDisplayMedia, one frame of it, then the
+  // capture stops (the browser's sharing bar goes away).
+  async function displayShot() {
+    if (typeof navigator === "undefined" || !navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) throw new Error("this browser can't capture a display");
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    try {
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = stream;
+      await video.play();
+      if (!video.videoWidth) await new Promise((ok) => video.addEventListener("resize", ok, { once: true }));
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d").drawImage(video, 0, 0);
+      return await pngBytes(canvas);
+    } finally {
+      for (const t of stream.getTracks()) t.stop();
+    }
+  }
   const timer = {
     after: (ms, f) => {
       const id = timerNext++;
@@ -5610,6 +5675,19 @@ const __ely = (() => {
       return true;
     },
     simulateWindows: (on) => { windowsSim = on === true; return null; },
+    // The page as the user sees it, as a PNG: f gets its bytes (nil if the
+    // browser won't draw it). Drawn from the page's own elements, so the
+    // dev tools aren't in it; a web font it can't reach draws in a fallback.
+    capture: (f) => {
+      screenShot().then((bytes) => f(bytes), (e) => { writeErr("the screen could not be captured: " + (e && e.message ? e.message : String(e)) + "\n"); f(null); }).finally(resumed);
+      return null;
+    },
+    // A screen, window or tab the user picks in the browser's dialog, as a
+    // PNG of one frame (nil if they cancel). Call it from a click.
+    captureDisplay: (f) => {
+      displayShot().then((bytes) => f(bytes), (e) => { if (!(e && e.name === "NotAllowedError")) writeErr("the display could not be captured: " + (e && e.message ? e.message : String(e)) + "\n"); f(null); }).finally(resumed);
+      return null;
+    },
     // The browser's print dialog, for what the page shows (printed={false}
     // and printOnly={true} choose what goes on paper).
     print: () => {

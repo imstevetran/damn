@@ -401,6 +401,7 @@ pub fn load_checked(file: &PathBuf, env: &str, target: &str) -> error::Result<(a
         filter_stubs_raw(program, env)
     };
     super::platform::select_platform(&mut program, Some(target))?;
+    refuse_screen_capture(&mut program, target)?;
     // A server's own page: built now, its files written into the program.
     if matches!(target, "js" | "native" | "dart") {
         embed_pages(&mut program, file, env)?;
@@ -430,6 +431,94 @@ pub fn load_checked(file: &PathBuf, env: &str, target: &str) -> error::Result<(a
         type_checker = again;
     }
     Ok((program, type_checker))
+}
+
+/// `screen.capture` takes a picture of an app's screen, and `screen.captureDisplay`
+/// asks the browser for one: a target with no screen of the app's (a program
+/// on Node, natively, in Dart, on a board) refuses them when it's built.
+fn refuse_screen_capture(program: &mut ast::Program, target: &str) -> error::Result<()> {
+    use ast::Expr;
+    let mut found: Option<String> = None;
+    let mut visit = |e: &mut Expr| {
+        if let Expr::MethodCall { object, method, .. } = e {
+            if matches!(&object.value, Expr::Identifier(m) if m == "screen") && (method == "capture" || method == "captureDisplay") {
+                let ok = match method.as_str() {
+                    "capture" => matches!(target, "web" | "flutter"),
+                    _ => target == "web",
+                };
+                if !ok && found.is_none() {
+                    found = Some(method.clone());
+                }
+            }
+        }
+    };
+    fn view(v: &mut ast::ViewNode, f: &mut dyn FnMut(&mut ast::Expr)) {
+        for a in &mut v.args {
+            ast::walk_expr_mut(&mut a.value, f);
+        }
+        for h in &mut v.handlers {
+            ast::walk_block_exprs_mut(&mut h.body, f);
+        }
+        children(&mut v.children, f);
+    }
+    fn children(cs: &mut [ast::ViewChild], f: &mut dyn FnMut(&mut ast::Expr)) {
+        for c in cs {
+            match c {
+                ast::ViewChild::View(v) => view(v, f),
+                ast::ViewChild::If { cond, then, els, .. } => {
+                    ast::walk_expr_mut(cond, f);
+                    children(then, f);
+                    children(els, f);
+                }
+                ast::ViewChild::For { iter, body, .. } => {
+                    ast::walk_expr_mut(iter, f);
+                    children(body, f);
+                }
+                ast::ViewChild::Splice { expr, .. } => ast::walk_expr_mut(expr, f),
+            }
+        }
+    }
+    for item in &mut program.items {
+        match &mut item.value {
+            ast::Item::Function(f) => ast::walk_block_exprs_mut(&mut f.body, &mut visit),
+            ast::Item::Class(c) => {
+                for m in &mut c.methods {
+                    ast::walk_block_exprs_mut(&mut m.body, &mut visit);
+                }
+            }
+            ast::Item::Component(c) => {
+                ast::walk_block_exprs_mut(&mut c.body, &mut visit);
+                for s in &mut c.state_vars {
+                    if let Some(e) = &mut s.initial_value {
+                        ast::walk_expr_mut(e, &mut visit);
+                    }
+                }
+                if let Some(v) = &mut c.view {
+                    view(v, &mut visit);
+                }
+            }
+            _ => {}
+        }
+    }
+    let shown = match target {
+        "js" => "Node",
+        "native" => "a native program",
+        "dart" => "a Dart program",
+        "arduino" => "a board",
+        "flutter" => "a Flutter app",
+        t => t,
+    };
+    match found.as_deref() {
+        Some("capture") => Err(error::CompileError::new(format!(
+            "`screen.capture` takes a picture of an app's screen: it's in pages (--target web) and Flutter apps (--target flutter), and {} has no screen of its own. For a game's picture, use `game.snapshot`",
+            shown
+        ))),
+        Some(_) => Err(error::CompileError::new(format!(
+            "`screen.captureDisplay` asks the browser for a screen, window or tab (getDisplayMedia): it's in pages only (--target web), not in {}",
+            shown
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// `server.page("app.elyx", req)`: the page is built for the web now, and the

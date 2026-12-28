@@ -648,6 +648,10 @@ impl<'a> DartEmitter<'a> {
                     "void elysiumReplay(String session) => $ui.replay(session, <String, $ely.Obj Function()>{{{}}});",
                     classes.join(", ")
                 ));
+                // A widget test pumps a component without `main`: this gives the
+                // program's top-level values (and its packages') first.
+                self.line("/// The program's top-level values, set as `main` sets them (for widget tests).");
+                self.line(&format!("void elysiumInit() {{ {}}}", init_calls));
                 self.line("void main() {");
                 self.line("  $ely.places($placeFiles, $placeRuns);");
                 let (light, dark) = super::themes(program);

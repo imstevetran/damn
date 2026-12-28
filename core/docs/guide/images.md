@@ -1,7 +1,7 @@
 ---
 title: Pictures
 description: the image module: read PNG and JPEG, fit, crop, rotate, blur, write text, save PNG and JPEG
-modules: image
+modules: image, screen.capture, screen.captureDisplay
 ---
 
 # Pictures
@@ -34,4 +34,8 @@ func main() {
 
 - Pictures from `files.pick` arrive as bytes: `image.decode(file.bytes)`.
 - A game view's picture comes from `game.snapshot((png) -> ...)`.
+- `screen.capture((png) -> ...)` gives the app's own screen as PNG bytes (`[Int]?`, nil if it couldn't), in pages and Flutter apps, without the dev tools. Send it with `share.file("screen.png", png ?? [])`, or decode it with `image.decode`.
+  - On the web it's drawn from the page's elements: a web font the page can't reach draws in a fallback.
+- `screen.captureDisplay((png) -> ...)` asks the user for a screen, window or tab (the browser's getDisplayMedia, from a click), and gives one frame as a PNG, or nil if they cancel. Pages only.
+- Elsewhere (Node, natively, a Dart program, a board) the build refuses them with a message.
 - Decoding a large photo takes a few seconds. Fit it to the size you need before changing it.

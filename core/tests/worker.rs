@@ -62,3 +62,17 @@ fn a_request_that_waits_is_refused() {
     assert!(!built.status.success());
     assert!(said.contains("`http.get` in `handle`") && said.contains("async func"), "{}", said);
 }
+
+#[test]
+fn a_screen_capture_is_refused_where_there_is_no_screen() {
+    // (Here with the other builds that refuse what their target can't do.)
+    let dir = std::env::temp_dir().join(format!("ely-capture-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("cli.ely");
+    std::fs::write(&file, "func main() {\n    screen.capture((png) -> { print(png) })\n}\n").unwrap();
+    let ran = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", "js"]).arg(&file).output().unwrap();
+    let said = String::from_utf8_lossy(&ran.stderr).to_string();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(!ran.status.success());
+    assert!(said.contains("`screen.capture` takes a picture of an app's screen") && said.contains("Node"), "{}", said);
+}

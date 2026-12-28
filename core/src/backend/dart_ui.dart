@@ -8,7 +8,7 @@ library;
 import 'package:flutter/foundation.dart' show kDebugMode, listEquals, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/scheduler.dart' show Ticker;
-import 'package:flutter/rendering.dart' show RenderProxyBox;
+import 'package:flutter/rendering.dart' show RenderProxyBox, RenderRepaintBoundary;
 import 'dart:convert' as cv;
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -1356,6 +1356,34 @@ class _TimeBar extends StatelessWidget {
   }
 }
 
+/// The app's picture, for screen.capture: once the frame being drawn is
+/// done, at the screen's pixel ratio.
+final GlobalKey _screenShot = GlobalKey();
+void _captureScreen(dynamic f) {
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    List<dynamic>? bytes;
+    try {
+      final box = _screenShot.currentContext?.findRenderObject();
+      if (box is RenderRepaintBoundary) {
+        final views = WidgetsBinding.instance.platformDispatcher.views;
+        final ratio = views.isEmpty ? 1.0 : views.first.devicePixelRatio;
+        final img = await box.toImage(pixelRatio: ratio);
+        final data = await img.toByteData(format: ui.ImageByteFormat.png);
+        if (data != null) bytes = List<dynamic>.of(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+      }
+    } catch (e) {
+      debugPrint('the screen could not be captured: $e');
+    }
+    try {
+      (f as Function)(bytes);
+    } catch (e, st) {
+      ely.report(e, st);
+    }
+    ely.uiRedraw?.call();
+  });
+  WidgetsBinding.instance.scheduleFrame();
+}
+
 class ElysiumApp extends StatefulWidget {
   final Widget home;
   const ElysiumApp({super.key, required this.home});
@@ -1371,6 +1399,7 @@ class _ElysiumAppState extends State<ElysiumApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ely.screenCapture = _captureScreen;
     // A timer's function may change state: every component builds again.
     ely.uiRedraw = () {
       for (final s in _mounted.toList()) {
@@ -1411,12 +1440,13 @@ class _ElysiumAppState extends State<ElysiumApp> with WidgetsBindingObserver {
     final home = widget.home;
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      // What screen.capture takes: the app, without the step bar.
       builder: (context, child) => !history.enabled
-          ? child!
+          ? RepaintBoundary(key: _screenShot, child: child!)
           : Overlay(initialEntries: [
               OverlayEntry(
                 builder: (_) => Stack(children: [
-                  child!,
+                  RepaintBoundary(key: _screenShot, child: child!),
                   const Positioned(left: 0, right: 0, bottom: 24, child: SafeArea(child: Center(child: _TimeBar()))),
                 ]),
               ),

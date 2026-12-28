@@ -1999,6 +1999,21 @@ final Map<String, Map<String, Fn>> modules = {
     // Printing needs the system's print sheet, which a Flutter app reaches
     // through a plugin: not yet, so it says it didn't print.
     'print': (a) => false,
+    // The app's screen as a PNG (a Flutter app sets screenCapture); the
+    // build refuses it in a Dart program, which has none.
+    'capture': (a) {
+      final take = screenCapture;
+      if (take == null) {
+        (a[0] as Function)(null);
+      } else {
+        take(a[0]);
+      }
+      return null;
+    },
+    'captureDisplay': (a) {
+      (a[0] as Function)(null);
+      return null;
+    },
     'orientation': (a) {
       final (w, h) = screenSize();
       return w <= 0 ? 'none' : w > h ? 'landscape' : 'portrait';
@@ -5981,6 +5996,10 @@ T _mqttWith<T>(String broker, T Function(io.RawSynchronousSocket) f) {
     }
   }
 }
+
+/// screen.capture in a Flutter app: takes the app's picture, then calls the
+/// function with its PNG bytes (or nil).
+void Function(dynamic f)? screenCapture;
 
 // timer: a function later (after) or again and again (every), on Dart's
 // timers. In a Flutter app the app draws again after each run, as after an

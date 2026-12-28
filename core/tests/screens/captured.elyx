@@ -1,0 +1,18 @@
+// screen.capture: the app's own screen as a PNG. A red square is pinned at
+// the top left; the capture is decoded, and its colour there is shown.
+component Captured {
+    state said = "not yet"
+
+    render {
+        <Stack>
+            <Column padding="120 16 16 16">
+                <Button label="Capture" onClick={screen.capture((png) -> {
+                    let img = if png != nil { image.decode(png ?? []) } else { nil }
+                    said = if img != nil { image.get(img, 5, 5) + " " + (img.width > 99) } else { "nothing" }
+                })} />
+                <Text>"Captured: " + said</Text>
+            </Column>
+            <Column top={0} left={0} width={100} height={100} background="#ff0000" />
+        </Stack>
+    }
+}

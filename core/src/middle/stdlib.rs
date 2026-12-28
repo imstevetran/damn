@@ -221,6 +221,11 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("screen", "height", "() -> Float"),
     ("screen", "size", "() -> String"),
     ("screen", "print", "() -> Bool"),
+    // The app's own screen as a PNG, then given to the function ([Int]?: nil
+    // if it couldn't be taken); captureDisplay asks the user for a screen,
+    // window or tab (on the web), nil if they cancel.
+    ("screen", "capture", "(Any) -> Nil"),
+    ("screen", "captureDisplay", "(Any) -> Nil"),
     ("screen", "orientation", "() -> String"),
     ("screen", "safeArea", "() -> {top: Float, bottom: Float, left: Float, right: Float}"),
     ("screen", "keyboardHeight", "() -> Float"),

@@ -30,7 +30,7 @@ One source runs on every platform, and the standard modules work on each as far 
 | `server` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
 | `worker` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | `parent` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| `screen` | ✅ | 🟡 | — | 🟡 | 🟡 | ✅ | ✅ | 🟡 | — |
+| `screen` | ✅ | 🟡 | — | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | — |
 | `game` | ✅ | ✅ | — | ✅ | ✅ | — | — | ✅ | — |
 | `gpio` | — | — | 🟡 | 🟡 | ✅ | — | — | 🟡 | ✅ |
 | `i2c` | — | — | 🟡 | 🟡 | ✅ | — | — | 🟡 | ✅ |
@@ -207,15 +207,15 @@ The platforms are built with:
 - ✅ Flutter: isolates
 - — ESP32: not on a board yet
 
-**`screen`**: The screen's size and shape: turning, safe area, keyboard, folds.
-- ✅ Web page: Device Posture and Viewport Segments for folds; no hinge angle
-- 🟡 WebGPU page: not in game windows yet
+**`screen`**: The screen's size and shape: turning, safe area, keyboard, folds; its picture (capture).
+- ✅ Web page: Device Posture and Viewport Segments for folds, no hinge angle; capture, and captureDisplay through getDisplayMedia
+- 🟡 WebGPU page: not in game windows yet; no capture (game.snapshot)
 - — Node: no screen
-- 🟡 Desktop: a window's size; no folds
+- 🟡 Desktop: a window's size; no folds; capture in a UI app (Flutter)
 - 🟡 Raspberry Pi: a window's size; no folds
-- ✅ iOS app: the hinge on iPhone Duo with iOS 27.1
-- ✅ Android app: Jetpack WindowManager and the hinge sensor
-- 🟡 Flutter: folds without the hinge angle or closed
+- 🟡 iOS app: the hinge on iPhone Duo with iOS 27.1; no capture in SwiftUI yet
+- 🟡 Android app: Jetpack WindowManager and the hinge sensor; no capture in Compose yet
+- 🟡 Flutter: folds without the hinge angle or closed; capture, no captureDisplay
 - — ESP32: not on a board yet
 
 **`game`**: 2D and 3D games.
