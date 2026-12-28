@@ -5133,7 +5133,37 @@ const __ely = (() => {
     }
     return { state: posture === "folded" ? "half" : "flat", angle: null, panels: Math.max(1, segs.length), hinges };
   };
+  // Specs: true makes openWindow open nothing and say it did, false makes it
+  // act as where one window shows (it goes there in this one).
+  let windowsSim = null;
   const screen = {
+    // Another window of the app at `path` (RFC 0004): a popup of the given
+    // size, or a new tab. Where none opens (blocked, or no browser), it goes
+    // to `path` in this one and gives false.
+    openWindow: (path, opts) => {
+      const p = String(path).startsWith("/") ? String(path) : "/" + path;
+      const here = () => { nav.go(p); return false; };
+      if (windowsSim !== null) return windowsSim ? true : here();
+      if (!navPage || typeof window.open !== "function") return here();
+      const o = opts && typeof opts === "object" ? opts : {};
+      const features = [];
+      if (typeof o.width === "number") features.push("width=" + Math.round(o.width));
+      if (typeof o.height === "number") features.push("height=" + Math.round(o.height));
+      if (features.length) features.unshift("popup");
+      const address = location.origin + (navPaths ? navBase + urlSafe(p) : location.pathname + "#" + urlSafe(p));
+      const w = window.open(address, "_blank", features.join(","));
+      if (!w) return here();
+      try { w.opener = null; } catch (_) {}
+      return true;
+    },
+    windows: () => tabs.count(),
+    // A window the app opened can close itself; the browser keeps the others.
+    closeWindow: () => {
+      if (!navPage || typeof window.close !== "function") return false;
+      window.close();
+      return true;
+    },
+    simulateWindows: (on) => { windowsSim = on === true; return null; },
     // The browser's print dialog, for what the page shows (printed={false}
     // and printOnly={true} choose what goes on paper).
     print: () => {

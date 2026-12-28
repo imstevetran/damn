@@ -36,6 +36,8 @@ thread_local! {
     /// points, the safe area, the keyboard and the fold. Nothing without a
     /// window (a program on the command line).
     static SHAPE: RefCell<V> = const { RefCell::new(V::Nil) };
+    /// Specs: screen.simulateWindows(true) makes openWindow say it opened one.
+    static WINDOWS_SIM: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     /// Handlers that wait (an `async func` at an `await`): turns, carried on
     /// when the host wakes the core (`$wake`) or answers it (`$answer`).
     static WAITING: RefCell<Vec<crate::fiber::Turn>> = const { RefCell::new(Vec::new()) };
@@ -305,6 +307,28 @@ pub fn module(name: &str, a: &[V]) -> Option<R> {
             _ => !cfg!(target_arch = "wasm32"),
         })),
         "fold" => Ok(fold()),
+        // More windows (RFC 0004): not natively yet, so it goes to the path
+        // in this one, as where one window shows. Specs: simulateWindows.
+        "openWindow" => {
+            let p = match a.first() {
+                Some(V::Str(t)) => t.to_string(),
+                _ => "/".into(),
+            };
+            let p = if p.starts_with('/') { p } else { format!("/{}", p) };
+            if WINDOWS_SIM.with(|w| w.get()) == Some(true) {
+                return Some(Ok(V::Bool(true)));
+            }
+            match crate::nav::call("go", &[V::Str(p.as_str().into())]) {
+                Ok(_) => Ok(V::Bool(false)),
+                Err(e) => Err(e),
+            }
+        }
+        "windows" => Ok(V::Int(1)),
+        "closeWindow" => Ok(V::Bool(false)),
+        "simulateWindows" => {
+            WINDOWS_SIM.with(|w| w.set(Some(matches!(a.first(), Some(V::Bool(true))))));
+            Ok(V::Nil)
+        }
         "flat" => {
             let mut out = Vec::new();
             for x in iter(arg(a, 0)).ok()? {

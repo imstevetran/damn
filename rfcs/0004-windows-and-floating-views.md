@@ -1,7 +1,7 @@
 # RFC: more windows, and views that float over other apps
 
 - Start date: 2026-12-27
-- Status: proposed (the maintainer asked for it; to be built after popups and tabs, RFC 0003)
+- Status: accepted; step 1 built: `screen.openWindow`, `windows`, `closeWindow` and `simulateWindows` on every target, opening windows on the web (elsewhere it goes to the path in the one window, for now). Still to build: native and Flutter windows (each needs its own copy of the app's state), and `<Float>`.
 
 ## What it adds or changes
 

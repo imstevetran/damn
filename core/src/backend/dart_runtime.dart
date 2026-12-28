@@ -1895,6 +1895,20 @@ final Map<String, Map<String, Fn>> modules = {
     'keyboardHeight': (a) => (screenShape()['keyboard'] as num?)?.toDouble() ?? 0.0,
     // A Flutter app is an installed app.
     'installed': (a) => true,
+    // More windows (RFC 0004) aren't in Flutter yet: it goes to the path in
+    // this one, as where one window shows.
+    'openWindow': (a) {
+      final p = '${a[0]}'.startsWith('/') ? '${a[0]}' : '/${a[0]}';
+      if (_windowsSim == true) return true;
+      _nav['go']!([p]);
+      return false;
+    },
+    'windows': (a) => 1,
+    'closeWindow': (a) => false,
+    'simulateWindows': (a) {
+      _windowsSim = a[0] == true;
+      return null;
+    },
     'fold': (a) {
       final f = screenShape()['fold'] as Map? ?? const {};
       final hinges = [
@@ -5692,6 +5706,9 @@ String _navDecode(String p) {
     return p;
   }
 }
+
+/// Specs: screen.simulateWindows(true) makes openWindow say it opened one.
+bool? _windowsSim;
 
 final Map<String, dynamic Function(List<dynamic>)> _nav = {
   'path': (a) => _navDecode(_navNoQuery(navStack.last)),

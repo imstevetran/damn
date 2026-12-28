@@ -1,0 +1,17 @@
+// Another window of the app (RFC 0004). Where no window opens (here, on
+// the command line), openWindow goes to the path in this one and says so.
+
+func main() {
+    print("windows: " + screen.windows())
+    print("opened: " + screen.openWindow("/map", {"width": 800, "height": 600}))
+    print("now at " + nav.path())
+    // Specs: as if the platform opened one.
+    screen.simulateWindows(true)
+    print("opened: " + screen.openWindow("notes"))
+    print("still at " + nav.path())
+    // As where one window shows (an iPhone).
+    screen.simulateWindows(false)
+    print("opened: " + screen.openWindow("notes"))
+    print("now at " + nav.path())
+    print("closed: " + screen.closeWindow())
+}

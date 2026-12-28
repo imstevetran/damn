@@ -1,0 +1,16 @@
+// Another window of the app on the web (RFC 0004): a popup of the given
+// size at the app's own address for the path, or a new tab without a size.
+// A blocked one goes there in this window.
+
+component Windows {
+    state said = "none yet"
+
+    render {
+        <Column>
+            <Text>{"path " + nav.path()}</Text>
+            <Text>{said}</Text>
+            <Button label="Map" onClick={said = "map " + screen.openWindow("/map", {"width": 640, "height": 480})} />
+            <Button label="Notes" onClick={said = "notes " + screen.openWindow("notes")} />
+        </Column>
+    }
+}
