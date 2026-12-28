@@ -407,6 +407,18 @@ impl TypeChecker {
     }
 
     fn check_view(&mut self, v: &ViewNode) {
+        // A React component from npm: its props go to it as they are, and
+        // what its callbacks are given is `Any`.
+        if v.name.split_once('.').is_some_and(|(m, _)| self.npm_modules.contains(m)) {
+            for a in &v.args {
+                self.check_expr(&a.value);
+            }
+            for h in &v.handlers {
+                self.check_handler(&h.body, h.param.as_ref().map(|p| (p.clone(), Type::Unknown)));
+            }
+            self.check_view_children(&v.children);
+            return;
+        }
         if let Some(sig) = self.components.get(&v.name).cloned() {
             self.check_component_use(v, &sig);
             return;

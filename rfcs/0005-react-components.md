@@ -1,7 +1,7 @@
 # RFC: React components in web apps
 
 - Start date: 2026-12-28
-- Status: accepted (2026-12-28); not built yet. Asked for by the maintainer: "if a user wants to use React as a component library, we shouldn't prevent them".
+- Status: accepted (2026-12-28); steps 1 to 3 built (2026-12-29). Asked for by the maintainer: "if a user wants to use React as a component library, we shouldn't prevent them".
 
 ## What it adds or changes
 

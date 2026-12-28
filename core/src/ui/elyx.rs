@@ -783,7 +783,8 @@ impl<'a> XmlParser<'a> {
         let start = self.pos;
         while self.pos < self.source.len() {
             let c = self.source.as_bytes()[self.pos] as char;
-            if c.is_alphanumeric() || c == '_' || c == '-' || c == ':' {
+            // (A dot: a component of an imported module, `<days.DayPicker>`.)
+            if c.is_alphanumeric() || c == '_' || c == '-' || c == ':' || (c == '.' && self.pos > start) {
                 self.pos += 1;
             } else {
                 break;

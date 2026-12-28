@@ -140,6 +140,9 @@ pub struct TypeChecker {
     /// The call about to be checked is awaited, or a statement of its own,
     /// so an `async func`'s result needn't be awaited (it's taken at once).
     call_may_run_on: bool,
+    /// `import "npm:react-day-picker" as days`: its components are tags
+    /// (`<days.DayPicker>`) whose props aren't known here.
+    pub(crate) npm_modules: std::collections::HashSet<String>,
     errors: Vec<CompileError>,
     in_async: bool,
     loop_depth: u32,
@@ -291,6 +294,7 @@ impl TypeChecker {
             block_assigned: Vec::new(),
             functions: HashMap::new(),
             call_may_run_on: false,
+            npm_modules: std::collections::HashSet::new(),
             errors: Vec::new(),
             in_async: false,
             loop_depth: 0,
@@ -1191,6 +1195,10 @@ impl TypeChecker {
             .collect();
         self.module_aliases = program.items.iter().filter_map(|i| match &i.value {
             Item::Import(_, Some(a)) => Some(a.clone()),
+            _ => None,
+        }).collect();
+        self.npm_modules = program.items.iter().filter_map(|i| match &i.value {
+            Item::Import(p, Some(a)) if crate::driver::npm::is_npm(p) => Some(a.clone()),
             _ => None,
         }).collect();
         // Contracts on parameters, including ones from type aliases.

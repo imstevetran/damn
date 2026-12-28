@@ -1,0 +1,24 @@
+// React components from an npm package, as tags (RFC 0005): props,
+// callbacks that change the component's state, a component inside an
+// object (Parts.Badge), the package's style sheet, and Elysium's own views
+// inside a React component.
+import "npm:elysium-test-stars" as stars
+import "npm:elysium-test-stars/style.css"
+
+component App {
+    state rated = 0
+    state shown = true
+
+    render {
+        <Column spacing={8}>
+            <Text>{"Rated: " + rated}</Text>
+            if shown {
+                <stars.Stars count={rated + 2} label="Rate it" onRate={(n) -> { rated = math.round(js.number(n)) }}>
+                    <Text>{"Inside: " + rated}</Text>
+                </stars.Stars>
+            }
+            <stars.Parts.Badge text={"Badge " + rated} />
+            <Button label="Hide" onClick={shown = false} />
+        </Column>
+    }
+}

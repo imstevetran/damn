@@ -41,6 +41,7 @@ fn serve(dir: PathBuf) -> u16 {
                 Some("html") => "text/html",
                 Some("js") => "text/javascript",
                 Some("wasm") => "application/wasm",
+                Some("css") => "text/css",
                 _ => "application/octet-stream",
             };
             let head = format!("HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", status, kind, body.len());
@@ -466,4 +467,52 @@ fn remove_soon(dir: &Path) {
         }
         std::thread::sleep(std::time::Duration::from_millis(250));
     }
+}
+
+/// React components from an npm package as tags (RFC 0005): the build adds
+/// React to the project's package.json, installs with npm and bundles with
+/// esbuild; tests/npm/rate.test.js checks props, callbacks, React's own
+/// state, the package's style sheet and Elysium views inside, debug and
+/// release. The package is tests/npm/stars, a local one; React and esbuild
+/// come from npm's cache when it has them. Other targets refuse the import.
+/// Skipped without Chrome, Node or npm.
+#[test]
+fn react_components_from_npm_draw_in_the_page() {
+    let Some(chrome) = chrome() else { return };
+    let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
+    if Command::new("node").arg("--version").output().is_err() || Command::new(npm).arg("--version").output().is_err() {
+        eprintln!("no node or npm here; skipping the React test");
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let work = std::env::temp_dir().join(format!("ely-react-{}", std::process::id()));
+    let proj = work.join("proj");
+    std::fs::create_dir_all(proj.join("stars")).unwrap();
+    for f in ["package.json", "index.js", "style.css"] {
+        std::fs::copy(root.join("tests/npm/stars").join(f), proj.join("stars").join(f)).unwrap();
+    }
+    std::fs::copy(root.join("tests/npm/rate.elyx"), proj.join("rate.elyx")).unwrap();
+    std::fs::write(proj.join("package.json"), "{\n  \"name\": \"rate\",\n  \"private\": true,\n  \"dependencies\": {\n    \"elysium-test-stars\": \"file:./stars\"\n  }\n}\n").unwrap();
+    let harness = std::fs::read_to_string(root.join("tests/web/harness.html")).unwrap().replacen("<div id=\"app\"></div>", "<link rel=\"stylesheet\" href=\"./npm.css\">\n<div id=\"app\"></div>\n<script src=\"./npm.js\"></script>", 1);
+    for release in [false, true] {
+        let dir = work.join(if release { "release" } else { "debug" });
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_elysium"));
+        cmd.args(["build", "--target", "web"]).env("npm_config_prefer_offline", "true");
+        if release {
+            cmd.arg("--release");
+        }
+        let build = cmd.arg(proj.join("rate.elyx")).arg("-o").arg(&dir).output().unwrap();
+        assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+        let pkg = std::fs::read_to_string(proj.join("package.json")).unwrap();
+        assert!(pkg.contains("\"react\": \"^19") && pkg.contains("\"esbuild\""), "React and esbuild are added: {}", pkg);
+        assert!(std::fs::read_to_string(dir.join("licenses.txt")).unwrap().contains("react "), "the licenses are listed");
+        std::fs::write(dir.join("test.html"), &harness).unwrap();
+        std::fs::copy(root.join("tests/npm/rate.test.js"), dir.join("app.test.js")).unwrap();
+        let port = serve(dir.clone());
+        let out = Command::new("node").arg(root.join("tests/web/drive.mjs")).arg(&chrome).arg(format!("http://127.0.0.1:{}/test.html", port)).arg(work.join(format!("profile-{}", release))).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "PASS", "release: {}", release);
+    }
+    let other = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "flutter"]).arg(proj.join("rate.elyx")).arg("-o").arg(work.join("flutter")).output().unwrap();
+    assert!(!other.status.success() && String::from_utf8_lossy(&other.stderr).contains("it runs on the web (--target web)"), "{}", String::from_utf8_lossy(&other.stderr));
+    remove_soon(&work);
 }

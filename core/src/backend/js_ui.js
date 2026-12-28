@@ -153,6 +153,14 @@ const __ui = (() => {
       rec.dom = rec.kid.dom;
       return rec;
     }
+    // A React component (an npm import): an element React draws into.
+    if (v.name === "React") {
+      const dom = document.createElement("div");
+      dom.className = "ely-react";
+      const rec = { v, dom, kids: [] };
+      reactDraw(rec);
+      return rec;
+    }
     // heading={1..6}: an <h1>..<h6>, for screen readers and the page's outline.
     const level = headingOf(v);
     // A Button or Card that's a heading is the button, in a heading of its own.
@@ -429,6 +437,7 @@ const __ui = (() => {
 
   function update(rec, v) {
     rec.v = v;
+    if (v.name === "React") return reactDraw(rec);
     watchLayout(rec);
     watchFiles(rec);
     const d = rec.el || rec.dom, a = v.a;
@@ -693,7 +702,63 @@ const __ui = (() => {
   // A web address ("https://...", "mailto:..."), not a screen of the app.
   function external(to) { return typeof to === "string" && /^[a-z][a-z0-9+.-]*:/i.test(to); }
   function same(a, b) {
-    return a.t === b.t && (a.t === "comp" ? a.cls === b.cls : a.name === b.name && headingOf(a) === headingOf(b));
+    return a.t === b.t && (a.t === "comp" ? a.cls === b.cls : a.name === b.name && headingOf(a) === headingOf(b) && (a.name !== "React" || (a.a.$m === b.a.$m && a.a.$c === b.a.$c)));
+  }
+
+  // ---------- React components (npm imports, RFC 0005) ----------
+  // npm.js (the page's bundle of the npm imports) sets __elyNpm: React,
+  // createRoot and each import by its name. A React tag's element gets its
+  // own root, rendered again with the newest props on each draw (React
+  // keeps its state between them) and unmounted once it's gone from the page.
+  const reactRoots = new Set();
+  function reactDraw(rec) {
+    const npm = globalThis.__elyNpm, v = rec.v;
+    // Node (specs, the first draw in index.html): the element stays empty.
+    if (!npm) return;
+    const React = npm.React;
+    let C = npm.modules[v.a.$m];
+    for (const part of String(v.a.$c).split(".")) C = C == null ? undefined : C[part];
+    if (C == null && v.a.$c === "default") C = npm.modules[v.a.$m];
+    if (C == null) {
+      if (!rec.warned) console.warn("`" + v.a.$m + "` has no component `" + v.a.$c + "`");
+      rec.warned = true;
+      return;
+    }
+    const props = {};
+    for (const k in v.a) if (k !== "$m" && k !== "$c" && k !== "key") props[k] = v.a[k] == null ? undefined : v.a[k];
+    // A callback calls the newest handler, so the app draws again after it.
+    for (const k in v.on) if (k !== "$bind") props[k] = (...xs) => { const f = rec.v.on[k]; return f ? f(xs.length > 0 ? xs[0] : null) : undefined; };
+    const kids = v.values.map((x) => __ely.show(x));
+    // Elysium's own views inside it: drawn by Elysium into an element that
+    // React holds as a child.
+    const views = v.children.flat();
+    if (views.length) {
+      if (!rec.slot) {
+        rec.slot = document.createElement("div");
+        rec.slot.className = "ely-react-views";
+        rec.slot.style.display = "contents";
+      }
+      children(rec, rec.slot, views);
+      if (!npm.Slot) {
+        npm.Slot = ({ el }) => React.createElement("div", { style: { display: "contents" }, ref: (d) => { if (d && el.parentNode !== d) d.appendChild(el); } });
+      }
+      kids.push(React.createElement(npm.Slot, { el: rec.slot, key: "$ely" }));
+    }
+    if (!rec.root) {
+      rec.root = npm.createRoot(rec.dom);
+      reactRoots.add(rec);
+    }
+    rec.root.render(React.createElement(C, props, ...kids));
+  }
+  // Unmount the React roots whose element has left the page.
+  function reactSweep() {
+    for (const r of reactRoots) {
+      if (!r.dom.isConnected) {
+        reactRoots.delete(r);
+        const root = r.root;
+        queueMicrotask(() => root.unmount());
+      }
+    }
   }
   const SVG = "http://www.w3.org/2000/svg";
   // An Svg: its path, line and fill, in the room its viewBox (or the path's
@@ -980,6 +1045,7 @@ const __ui = (() => {
     bar.update();
     inspector.draw();
     seekSection();
+    if (reactRoots.size) reactSweep();
   }
 
   // After nav.go("/pricing#plans"), nav.scrollTo("plans") or an address

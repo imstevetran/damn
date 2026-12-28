@@ -112,7 +112,7 @@ pub fn load_with_imports(file: &PathBuf) -> error::Result<(String, ast::Program,
             ast::Item::Import(import_path, alias) => {
                 import_into(file, import_path, alias, &mut state).map_err(|e| at_import(e, &item.span))?;
                 // Kept (the backends skip it), so errors can say `lib.Box`.
-                if alias.is_some() {
+                if alias.is_some() && !super::npm::is_npm(import_path) {
                     state.items.push(item.clone());
                 }
             }
@@ -152,6 +152,17 @@ struct Loading {
 
 /// Load `import_path` (imported by `file`) and, first, what it imports.
 fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &mut Loading) -> error::Result<()> {
+    // An npm package used as it is (a React component library): the web
+    // build installs and bundles it, from the import kept in the program.
+    if super::npm::is_npm(import_path) {
+        super::npm::check_spec(import_path, alias).map_err(error::CompileError::new)?;
+        let span = crate::error::SourceSpan::new(0, 0);
+        let item = ast::Item::Import(import_path.trim().trim_matches('"').to_string(), alias.clone());
+        if !state.items.iter().any(|i| matches!((&i.value, &item), (ast::Item::Import(a, x), ast::Item::Import(b, y)) if a == b && x == y)) {
+            state.items.push(ast::Node::new(item, span));
+        }
+        return Ok(());
+    }
     if super::stylesheet::is_style_sheet(import_path) {
         let from_dir = file.parent().unwrap_or(Path::new("."));
         let resolved = find_import_file(from_dir, import_path).map_err(error::CompileError::new)?;

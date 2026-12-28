@@ -402,6 +402,7 @@ pub fn load_checked(file: &PathBuf, env: &str, target: &str) -> error::Result<(a
     };
     super::platform::select_platform(&mut program, Some(target))?;
     refuse_screen_capture(&mut program, target)?;
+    super::npm::refuse(&program, target)?;
     // A server's own page: built now, its files written into the program.
     if matches!(target, "js" | "native" | "dart") {
         embed_pages(&mut program, file, env)?;
@@ -2401,6 +2402,20 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     let app_version = content_hash(code.as_bytes());
     write_file(&dir.join("app.js"), &code)?;
     copy_assets(file, dir)?;
+    // npm packages used as they are (React components): bundled into
+    // npm.js (and npm.css), loaded before app.js.
+    let (npm_head, npm_script) = if super::npm::imports(&program).is_empty() {
+        let _ = fs::remove_file(dir.join("npm.js"));
+        let _ = fs::remove_file(dir.join("npm.css"));
+        (String::new(), String::new())
+    } else {
+        let css = super::npm::bundle(file, &program, dir, super::options::get().release)?;
+        let v = |name: &str| fs::read(dir.join(name)).map(|b| content_hash(&b)).unwrap_or_default();
+        (
+            if css { format!("\n<link rel=\"stylesheet\" href=\"./npm.css?v={}\">", v("npm.css")) } else { String::new() },
+            format!("<script src=\"./npm.js?v={}\"></script>\n", v("npm.js")),
+        )
+    };
     // The project's name (for its entry and any other page of it); a file
     // outside a project, its own name. A `Screen`'s title then names the tab.
     let title = project
@@ -2461,13 +2476,15 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
         None => (String::new(), "<div id=\"app\"></div>".to_string(), launch, title),
     };
     let html = format!(
-        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{}\n<title>{}</title>\n<style>{}</style>{}\n</head>\n<body>\n{}\n{}\n<script type=\"module\" src=\"./app.js?v={}\"></script>\n<script type=\"module\">{}</script>\n</body>\n</html>\n",
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{}\n<title>{}</title>\n<style>{}</style>{}{}\n</head>\n<body>\n{}\n{}\n{}<script type=\"module\" src=\"./app.js?v={}\"></script>\n<script type=\"module\">{}</script>\n</body>\n</html>\n",
         if paths { format!("\n<base href=\"{}\">\n<meta name=\"ely-paths\" content=\"{}\">", base, base) } else { String::new() },
         escape_html(&title),
         launch_style,
         head_extra,
+        npm_head,
         launch,
         app_div,
+        npm_script,
         app_version,
         // After app.js (modules run in order): the app has drawn, so the launch screen fades out.
         "const l=document.getElementById(\"ely-launch\");if(l){l.style.opacity=\"0\";setTimeout(()=>l.remove(),260)}"

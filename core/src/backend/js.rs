@@ -914,6 +914,36 @@ impl<'a> JsEmitter<'a> {
             }
             return format!("__ui.comp({}, {{{}}}{})", mangle(&v.name), args.join(", "), key);
         }
+        // A React component from an npm import (`<days.DayPicker>`): its
+        // props as they are, its callbacks the handlers.
+        if let Some((m, c)) = v.name.split_once('.') {
+            let mut named = vec![format!("\"$m\": {}", js_string(m)), format!("\"$c\": {}", js_string(c))];
+            let mut values = Vec::new();
+            for a in &own {
+                match &a.name {
+                    Some(n) => {
+                        // A function that changes state draws the app again after it runs.
+                        let value = match &a.value {
+                            Expr::Lambda { params, body, .. } => {
+                                let label = format!("{}: {} {}", self.component, v.name, n);
+                                self.callback(&label, params, &body.value)
+                            }
+                            other => self.expr(other),
+                        };
+                        named.push(format!("{}: {}", js_string(n), value));
+                    }
+                    None => values.push(self.shown(&a.value)),
+                }
+            }
+            let mut handlers = Vec::new();
+            for h in &v.handlers {
+                let label = format!("{}: {} {}", self.component, v.name, h.event);
+                let f = self.handler(&label, h.param.as_deref(), &h.body);
+                handlers.push(format!("{}: {}", js_string(&h.event), f));
+            }
+            let children = self.view_children(&v.children);
+            return format!("__ui.view(\"React\", {{{}}}, [{}], [{}], {{{}}}{})", named.join(", "), values.join(", "), children, handlers.join(", "), key);
+        }
         let mut named = Vec::new();
         let mut values = Vec::new();
         let mut handlers = Vec::new();
