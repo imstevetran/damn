@@ -934,6 +934,18 @@ fn an_added_light_casts_shadows_on_a_wall() {
     assert!(shade + 150 < lit, "the ball's shadow on the wall: {} against {}", shade, lit);
 }
 
+/// A light given {"shadows": false} casts none: where the warm light's
+/// shadow of the ball fell on the wall (light_shadows.ely), the wall is lit
+/// as it is beside it.
+#[test]
+fn a_fill_light_casts_no_shadow() {
+    let Some(px) = capture("game3d/fill_light", 2, 640, 400) else { return };
+    let l = |c: (u8, u8, u8)| c.0 as i32 + c.1 as i32 + c.2 as i32;
+    let behind = l(px(370, 195));
+    let beside = l(px(450, 195));
+    assert!((behind - beside).abs() < 60, "the wall behind the ball and beside it: {} against {}", behind, beside);
+}
+
 /// Glass with transmission shows what's behind it, bent: the stripes show
 /// through the ball (dark and light inside it), but not where they are on
 /// the wall straight behind (more than a quarter of a row differs).

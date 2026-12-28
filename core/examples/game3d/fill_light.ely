@@ -1,0 +1,18 @@
+// A fill light that casts no shadows: {"shadows": false} after its colour.
+// The sun overhead casts the ball's shadow on the ground; the warm light from
+// the front only brightens what it faces, so the wall behind the ball stays
+// lit (with shadows from it, as in light_shadows.ely, the ball would shade
+// the wall). A light that casts none costs nothing to shadow, on every target.
+
+func main() {
+    game.shadows(true)
+    game.run("Fill light", 640, 400, (dt) -> {
+        game.clear("#101218")
+        game.camera(1.5, 1.8, 5.0, 0.0, 1.0, 0.0)
+        game.light(0.0, 1.0, 0.1, 0.15)
+        game.addLight(-0.4, 0.2, 1.0, 0.8, "#ffd8a0", {"shadows": false})
+        game.plane(0.0, 0.0, 0.0, 8.0, 8.0, "#bdb6a8")
+        game.box(0.0, 1.5, -1.5, 5.0, 3.0, 0.3, "#d8d2c4")
+        game.sphere(0.0, 1.2, -0.2, 0.45, "#c05040")
+    })
+}

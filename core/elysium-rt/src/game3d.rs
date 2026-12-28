@@ -79,6 +79,14 @@ struct Scene {
     /// Lamps and spots: place, reach, colour, and where a spot points
     /// (its aim, then the cosine of half its cone; a lamp's is below -1).
     lamps: Vec<(V3, f32, [f32; 3], [f32; 4])>,
+    /// Which lights and lamps cast no shadows (`{"shadows": false}`); those
+    /// that do come first, so the GPU's shadow maps go to them.
+    lights_quiet: Vec<bool>,
+    lamps_quiet: Vec<bool>,
+    /// The soft shadows last worked out on the CPU (each plane's), and a
+    /// number for what they came from: kept while it's the same.
+    vis_key: u64,
+    vis_kept: Vec<Option<Vis>>,
     /// Models loaded so far: at rest, in parts (an OBJ file is one), and a
     /// glTF model as read, to pose.
     models: HashMap<String, Option<Loaded>>,
@@ -638,8 +646,10 @@ pub fn light_views() -> Vec<([f32; 16], f32)> {
         }
         s.lights
             .iter()
+            .zip(&s.lights_quiet)
             .take(LIGHT_SHADOWS)
-            .filter_map(|(d, _, _)| sun_view(&s.sun_casters, *d, None))
+            .filter(|(_, quiet)| !**quiet)
+            .filter_map(|((d, _, _), _)| sun_view(&s.sun_casters, *d, None))
             .map(|(m, bias)| {
                 let mut o = [0.0f32; 16];
                 for (col, row) in (0..4).flat_map(|c| (0..4).map(move |r| (c, r))) {
@@ -667,7 +677,7 @@ pub fn lamp_views() -> Vec<[f32; 16]> {
             return Vec::new();
         }
         let mut out = Vec::new();
-        for &(at, reach, _, _) in s.lamps.iter().take(LAMP_SHADOWS) {
+        for (&(at, reach, _, _), _) in s.lamps.iter().zip(&s.lamps_quiet).take(LAMP_SHADOWS).filter(|(_, quiet)| !**quiet) {
             out.extend(cube_views(at, 0.1, reach.max(0.2)));
         }
         out
@@ -763,6 +773,10 @@ thread_local! {
         lights: Vec::new(),
         tint: [1.0; 3],
         lamps: Vec::new(),
+        lights_quiet: Vec::new(),
+        lamps_quiet: Vec::new(),
+        vis_key: 0,
+        vis_kept: Vec::new(),
         models: HashMap::new(),
         poses: HashMap::new(),
         shadows: false,
@@ -803,12 +817,44 @@ fn cross(a: V3, b: V3) -> V3 {
 fn dot(a: V3, b: V3) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
+/// Whether a light's options (after its colour, at `i`, or in its place)
+/// say it casts no shadows: `{"shadows": false}`.
+fn quiet_light(a: &[V], i: usize) -> bool {
+    a.iter().skip(i).take(2).any(|o| match o {
+        V::Rec(r) => r.borrow().iter().any(|(n, v)| n.as_ref() as &str == "shadows" && matches!(v, V::Bool(false))),
+        _ => false,
+    })
+}
+
+/// A lamp or a spot, after the ones that cast shadows if it casts none
+/// (eight at most).
+fn add_lamp(s: &mut Scene, lamp: (V3, f32, [f32; 3], [f32; 4]), quiet: bool) {
+    if s.lamps.len() >= 8 {
+        return;
+    }
+    let k = if quiet { s.lamps.len() } else { s.lamps_quiet.iter().position(|q| *q).unwrap_or(s.lamps.len()) };
+    s.lamps.insert(k, lamp);
+    s.lamps_quiet.insert(k, quiet);
+}
+
+/// Whether some other light or lamp casts shadows: those fall on the
+/// planes, worked out on the CPU (the planes take lamps' light at their
+/// corners), so the shapes are kept to block it.
+fn cpu_shadows(s: &Scene) -> bool {
+    s.lights_quiet.iter().any(|q| !q) || s.lamps_quiet.iter().any(|q| !q)
+}
+
 /// A light's colour: white unless one is given.
 fn tint(c: Option<&V>) -> [f32; 3] {
     match c {
         Some(v @ V::Str(_)) => {
             let [r, g, b, _] = crate::game::color(v);
             [r, g, b]
+        }
+        // Options in the colour's place: {"color": ..., "shadows": false}.
+        Some(V::Rec(r)) => {
+            let c = r.borrow().iter().find(|(n, _)| n.as_ref() as &str == "color").map(|(_, v)| v.clone());
+            tint(c.as_ref())
         }
         _ => [1.0; 3],
     }
@@ -1147,7 +1193,7 @@ fn draw_kept(part: &KeptPart) {
     if shadows {
         SCENE.with(|s| {
             let mut s = s.borrow_mut();
-            if others || lamps {
+            if cpu_shadows(&s) {
                 s.blockers.push(part.blocker.clone());
             }
             // Every side casts: the lamps' shadows go all round.
@@ -1221,7 +1267,7 @@ fn cast(tris: &[Tri]) {
         }
         // Other lights and lamps shade the ground through any face, so
         // with them every triangle blocks them.
-        if (!s.lights.is_empty() || !s.lamps.is_empty()) && !tris.is_empty() {
+        if cpu_shadows(&s) && !tris.is_empty() {
             s.blockers.push(Blocker::new(tris.iter().map(|t| t.p).collect()));
         }
         // Every side casts: the lamps' shadows go all round.
@@ -1287,6 +1333,12 @@ fn finish_planes() {
         s.sun_casters = casters;
         (std::mem::take(&mut s.planes), std::mem::take(&mut s.blockers), s.lights.clone(), s.lamps.clone())
     });
+    // Those that cast no shadows reach everywhere (with none that cast,
+    // there are no blockers and nothing to work out here).
+    let (lights_quiet, lamps_quiet) = SCENE.with(|s| {
+        let s = s.borrow();
+        (s.lights_quiet.clone(), s.lamps_quiet.clone())
+    });
     if planes.is_empty() || blockers.is_empty() {
         return;
     }
@@ -1294,7 +1346,14 @@ fn finish_planes() {
     // corner of a plane's pieces; each piece with a corner one of them
     // can't reach is drawn again, just above, lit at each corner by the
     // ones that do.
-    let vis: Vec<Option<Vis>> = planes
+    // Kept from frame to frame while the blockers, the lights and the
+    // planes are the same (a still scene, the camera moving round it).
+    let key = shadow_key(&blockers, &lights, &lamps, &lights_quiet, &lamps_quiet, &planes);
+    let kept = SCENE.with(|s| {
+        let s = s.borrow();
+        (s.vis_key == key && s.vis_kept.len() == planes.len()).then(|| s.vis_kept.clone())
+    });
+    let vis: Vec<Option<Vis>> = kept.unwrap_or_else(|| planes
         .iter()
         .map(|pl| {
             if blockers.is_empty() {
@@ -1305,9 +1364,15 @@ fn finish_planes() {
             let (left, near) = (pl.at[0] - pl.half[0], pl.at[2] + pl.half[1]);
             let h = pl.at[1] + LIFT / 2.0;
             let mut seen = Vec::with_capacity((lights.len() + lamps.len()) * (g + 1) * (g + 1));
-            for to in lights.iter().map(|l| Err(l.0)).chain(lamps.iter().map(|l| Ok(l.0))) {
+            let quiet: Vec<bool> = lights_quiet.iter().chain(&lamps_quiet).copied().collect();
+            for (k, to) in lights.iter().map(|l| Err(l.0)).chain(lamps.iter().map(|l| Ok(l.0))).enumerate() {
                 for i in 0..=g {
                     for j in 0..=g {
+                        // One that casts no shadows reaches every corner.
+                        if quiet.get(k).copied().unwrap_or(false) {
+                            seen.push(1.0);
+                            continue;
+                        }
                         let at = [left + w * i as f32 / g as f32, h, near - d * j as f32 / g as f32];
                         // A light's direction goes on and on; the way to a lamp stops at it.
                         let (way, upto) = match to {
@@ -1320,7 +1385,12 @@ fn finish_planes() {
             }
             Some(Vis { left, near, w, d, g, seen })
         })
-        .collect();
+        .collect());
+    SCENE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.vis_key = key;
+        s.vis_kept = vis.clone();
+    });
     let others = lights.len() + lamps.len();
     for (pl, v) in planes.iter().zip(&vis) {
         let Some(v) = v else { continue };
@@ -1363,6 +1433,7 @@ struct Ground<'a> {
 
 /// Which of the other lights, then the lamps, reach each corner of a
 /// plane's pieces (1 or 0), corner (i, j) at `i * (g + 1) + j`.
+#[derive(Clone)]
 struct Vis {
     left: f32,
     near: f32,
@@ -1386,6 +1457,45 @@ impl Vis {
         let c = |a: usize, b: usize| s[a * (g + 1) + b];
         c(i, j) * (1.0 - fu) * (1.0 - fv) + c(i + 1, j) * fu * (1.0 - fv) + c(i + 1, j + 1) * fu * fv + c(i, j + 1) * (1.0 - fu) * fv
     }
+}
+
+/// A number for the blockers, the lights and the planes: the same while
+/// none of them changes.
+fn shadow_key(blockers: &[Blocker], lights: &[(V3, f32, [f32; 3])], lamps: &[(V3, f32, [f32; 3], [f32; 4])], lights_quiet: &[bool], lamps_quiet: &[bool], planes: &[Plane]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let mut f = |x: f32| x.to_bits().hash(&mut h);
+    for b in blockers {
+        for t in &b.tris {
+            for p in t {
+                f(p[0]);
+                f(p[1]);
+                f(p[2]);
+            }
+        }
+        f(f32::NAN);
+    }
+    for l in lights {
+        f(l.0[0]);
+        f(l.0[1]);
+        f(l.0[2]);
+    }
+    for l in lamps {
+        f(l.0[0]);
+        f(l.0[1]);
+        f(l.0[2]);
+        f(l.1);
+    }
+    for pl in planes {
+        f(pl.at[0]);
+        f(pl.at[1]);
+        f(pl.at[2]);
+        f(pl.half[0]);
+        f(pl.half[1]);
+        f(pl.g as f32);
+    }
+    (lights_quiet, lamps_quiet, blockers.len(), planes.len()).hash(&mut h);
+    h.finish().max(1)
 }
 
 /// One shape's triangles, and a ball around them: a ray that misses the
@@ -1926,6 +2036,8 @@ fn shape(name: &str, a: &[V]) -> Option<R> {
                 s.tint = tint(a.get(4));
                 s.lights.clear();
                 s.lamps.clear();
+                s.lights_quiet.clear();
+                s.lamps_quiet.clear();
             });
             Ok(V::Nil)
         }
@@ -1941,9 +2053,8 @@ fn shape(name: &str, a: &[V]) -> Option<R> {
                 let d = if dot(d, d) < 1e-8 { [0.0, -1.0, 0.0] } else { norm(d) };
                 let angle = n(a, 6, 45.0).clamp(1.0, 179.0);
                 let reach = n(a, 7, 8.0).max(0.01);
-                if s.lamps.len() < 8 {
-                    s.lamps.push((at, reach, tint(a.get(8)), [d[0], d[1], d[2], (angle.to_radians() / 2.0).cos()]));
-                }
+                let quiet = quiet_light(a, 8);
+                add_lamp(&mut s, (at, reach, tint(a.get(8)), [d[0], d[1], d[2], (angle.to_radians() / 2.0).cos()]), quiet);
             });
             Ok(V::Nil)
         }
@@ -1952,9 +2063,7 @@ fn shape(name: &str, a: &[V]) -> Option<R> {
                 let mut s = s.borrow_mut();
                 let at = [n(a, 0, 0.0), n(a, 1, 1.0), n(a, 2, 0.0)];
                 let reach = n(a, 3, 5.0).max(0.01);
-                if s.lamps.len() < 8 {
-                    s.lamps.push((at, reach, tint(a.get(4)), ALL_ROUND));
-                }
+                add_lamp(&mut s, (at, reach, tint(a.get(4)), ALL_ROUND), quiet_light(a, 4));
             });
             Ok(V::Nil)
         }
@@ -1965,7 +2074,10 @@ fn shape(name: &str, a: &[V]) -> Option<R> {
                 let strength = n(a, 3, 0.5).clamp(0.0, 1.0);
                 // Eight are plenty; more are left out, so a frame that adds one each time can't grow without end.
                 if s.lights.len() < 8 {
-                    s.lights.push((d, strength, tint(a.get(4))));
+                    let quiet = quiet_light(a, 4);
+                    let k = if quiet { s.lights.len() } else { s.lights_quiet.iter().position(|q| *q).unwrap_or(s.lights.len()) };
+                    s.lights.insert(k, (d, strength, tint(a.get(4))));
+                    s.lights_quiet.insert(k, quiet);
                 }
             });
             Ok(V::Nil)
