@@ -165,13 +165,31 @@ pub enum Commands {
         #[arg(long)]
         root: Option<PathBuf>,
     },
-    /// Type-check an Elysium source file without compiling
+    /// Elysium in a few kilobytes: with no topic, the language on one
+    /// screen, the mistakes models make most and the topics; with a topic
+    /// (sql, components, game, ...), its short guide and its functions;
+    /// with any other word, what the reference says about it
+    Guide {
+        /// A topic, or a module, function, view or keyword to look up
+        topic: Vec<String>,
+        /// List the topics
+        #[arg(long)]
+        list: bool,
+    },
+    /// Type-check without compiling: files or folders (every .ely and
+    /// .elyx in them), each problem with its place and a fix where there is
+    /// one. `--format short` gives one line per problem and `--format json`
+    /// a record, for a coding agent to read
     Check {
-        /// Path to the .ely or .elyx source file
-        file: PathBuf,
+        /// The .ely or .elyx files, or folders of them
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
         /// Target environment for stub resolution (default: local)
         #[arg(long, default_value = "local")]
         env: String,
+        /// How problems are written: human (with the line shown), short (`file:line:column: message`) or json
+        #[arg(long, default_value = "human")]
+        format: String,
     },
     /// Lay out Elysium files the one way (indentation and blank lines;
     /// only whitespace changes). Files or folders; the current folder by default

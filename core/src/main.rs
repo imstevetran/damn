@@ -44,9 +44,14 @@ fn main() {
         cli::Commands::Lsp => driver::serve_lsp(),
         cli::Commands::Mcp { root } => driver::serve_mcp(root.clone()),
         cli::Commands::Fmt { paths, check } => driver::format_paths(paths, *check),
-        cli::Commands::Check { file, env } => {
-            let env = driver::resolve_env_alias(file, env);
-            driver::check_file(file, &env)
+        cli::Commands::Guide { topic, list } => driver::guide::command(topic, *list),
+        cli::Commands::Check { paths, env, format } => {
+            if paths.len() == 1 && paths[0].is_file() && format == "human" {
+                let env = driver::resolve_env_alias(&paths[0], env);
+                driver::check_file(&paths[0], &env)
+            } else {
+                driver::check_paths(paths, env, format)
+            }
         }
         cli::Commands::Highlight { file, format, output } => {
             driver::highlight_file(file, format, output)

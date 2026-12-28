@@ -102,7 +102,10 @@ impl Server {
             "elysium_test" => self.run(&args, true),
             "elysium_build" => self.build(&args),
             "elysium_add" => self.add(&args),
-            "elysium_docs" => Ok(docs(args.get("query").and_then(Value::as_str).unwrap_or(""))),
+            "elysium_docs" => {
+                let words: Vec<String> = args.get("query").and_then(Value::as_str).unwrap_or("").split_whitespace().map(String::from).collect();
+                Ok(cut(&super::guide::guide(&words)))
+            }
             "elysium_diagram" => self.diagram(&args),
             "elysium_template" => self.template(&args),
             other => Err(format!("there's no tool `{}`", other)),
@@ -190,7 +193,8 @@ impl Server {
 
     fn check(&self, args: &Value) -> Result<String, String> {
         let file = self.source(args)?;
-        let r = self.elysium(&["check".into(), file.display().to_string()], 120, None)?;
+        // One line per problem, with its fix: what an agent acts on.
+        let r = self.elysium(&["check".into(), "--format".into(), "short".into(), file.display().to_string()], 120, None)?;
         if r.ok {
             Ok("No problems: it type-checks.".into())
         } else {
@@ -591,7 +595,7 @@ fn tools() -> Value {
         {
             "name": "elysium_docs",
             "title": "Look it up in the Elysium reference",
-            "description": "Search the language reference, the UI guide and the standard library: a module (fs, http, game), a function (string.split), a view (TextField) or syntax (match, async, component, spec). Use it rather than guessing.",
+            "description": "Elysium's short guides and its reference. An empty query gives the language on one screen, the common mistakes and the topics; a topic (types, errors, async, components, layout, style, navigation, storage, files, images, http, server, service, sql, numbers, text, game, 3d, input, hardware, specs, packages, platforms) gives its short guide and functions; anything else (a module, a function such as string.split, a view, a keyword) searches the whole reference. Use it rather than guessing.",
             "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
             "annotations": {"readOnlyHint": true, "openWorldHint": false}
         },

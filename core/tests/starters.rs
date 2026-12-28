@@ -130,9 +130,13 @@ fn the_guides_code_type_checks() {
     let mut n = 0;
     // (A block fenced ```elysium no-run, a sketch or a wrong way, isn't checked.)
     let mut guides = vec!["docs/ai.md".to_string(), "docs/build.md".to_string(), "docs/SYNTAX.md".to_string(), "docs/UI.md".to_string()];
-    for e in std::fs::read_dir(root.join("docs/make")).unwrap() {
-        guides.push(format!("docs/make/{}", e.unwrap().file_name().to_string_lossy()));
+    for dir in ["docs/make", "docs/guide"] {
+        let mut names: Vec<String> = std::fs::read_dir(root.join(dir)).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).filter(|n| n.ends_with(".md")).collect();
+        names.sort();
+        guides.extend(names.into_iter().map(|n| format!("{}/{}", dir, n)));
     }
+    // Every block is written out, then all are checked in one run.
+    let mut blocks: Vec<(String, String, std::path::PathBuf)> = Vec::new();
     for guide in &guides {
         // Windows checkouts may have CRLF line ends.
         let text = std::fs::read_to_string(root.join(guide.as_str())).unwrap().replace("\r\n", "\n");
@@ -145,12 +149,24 @@ fn the_guides_code_type_checks() {
             let ext = if code.contains("render {") { "elyx" } else { "ely" };
             let file = work.join(format!("block{}.{}", n, ext));
             std::fs::write(&file, code).unwrap();
-            let (ok, out) = elysium(&["check", file.to_str().unwrap()], &work);
-            assert!(ok, "a block in {} doesn't type-check:\n{}\n{}", guide, code, out);
+            blocks.push((guide.clone(), code.to_string(), file));
             n += 1;
         }
     }
     assert!(n >= 5, "found only {} blocks", n);
+    let mut args: Vec<&str> = vec!["check", "--format", "json"];
+    args.extend(blocks.iter().map(|(_, _, f)| f.to_str().unwrap()));
+    let (ok, out) = elysium(&args, &work);
+    if !ok {
+        let report: serde_json::Value = serde_json::from_str(out.lines().find(|l| l.starts_with('{')).unwrap_or("{}")).unwrap_or_default();
+        let mut said = Vec::new();
+        for p in report["problems"].as_array().cloned().unwrap_or_default() {
+            let file = p["file"].as_str().unwrap_or("");
+            let (guide, code) = blocks.iter().find(|(_, _, f)| f.ends_with(file) || file.ends_with(&*f.file_name().unwrap().to_string_lossy())).map(|(g, c, _)| (g.as_str(), c.as_str())).unwrap_or(("?", ""));
+            said.push(format!("a block in {} doesn't type-check: line {}: {}\n{}", guide, p["line"], p["message"], code));
+        }
+        panic!("{}\n{}", said.join("\n\n"), if said.is_empty() { out.as_str() } else { "" });
+    }
     std::fs::remove_dir_all(&work).unwrap();
 }
 

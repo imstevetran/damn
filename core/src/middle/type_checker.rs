@@ -2365,6 +2365,21 @@ impl TypeChecker {
             Stmt::Let(boxed_node) => {
                 let let_stmt = &boxed_node.value;
                 let annotated = let_stmt.type_ann.as_ref().map(|t| self.resolve_type_expr(t));
+                // `let big = big.of(2)`: on JavaScript the name on the right is
+                // already the new variable, which has no value yet, so it can't
+                // mean a module or another variable of that name. (A lambda may
+                // call itself later, so one isn't looked into.)
+                if let Some(val) = &let_stmt.value {
+                    let code = format!("{:?}", val);
+                    if let_stmt.name != "_" && code.contains(&format!("Identifier({:?})", let_stmt.name)) && !code.contains("Lambda") {
+                        let n = &let_stmt.name;
+                        let what = if self.is_module_name(n) || crate::driver::imports::STD_MODULES.iter().any(|(m, _)| m == n) { format!("the `{}` module", n) } else { format!("the other `{}`", n) };
+                        self.errors.push(CompileError::with_span(
+                            format!("`{n}` on the right of `let {n} = ...` is the new `{n}`, which has no value yet, so it can't mean {what}. Give the new variable another name"),
+                            boxed_node.span.clone(),
+                        ).with_help(format!("let {n}2 = ... (or, to change a variable there is, `{n} = ...` without let)")));
+                    }
+                }
 
                 let kind = if let_stmt.is_only {
                     BindKind::Only { loop_depth: self.loop_depth }

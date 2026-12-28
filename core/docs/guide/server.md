@@ -1,0 +1,44 @@
+---
+title: Web services
+description: server.listen, a handler or a route table, JSON, pages, files, streams of events and hosting
+modules: server
+---
+
+# Web services
+
+`server.listen(port, handle)` calls `handle(req)` for each request.
+- What `handle` returns is the reply:
+  - text;
+  - a record, sent as JSON;
+  - `server.html(...)`, `server.file(path)` or `server.response(status, body, headers)`;
+  - `nil`, which sends a 404.
+- `req` has `method`, `path`, `query`, `headers`, `body` and `bytes`.
+
+```elysium
+/// Summary: The reply to one request.
+func handle(req: Any) -> Any {
+    let path: String = req.path
+    let user = server.route("/users/:id", path)
+    if user != nil {
+        return {"id": user.id, "method": req.method}
+    }
+    if path == "/" {
+        return server.html("<h1>Hello</h1>")
+    }
+    if path == "/missing" {
+        return server.json({"error": "gone"}, 410)
+    }
+    nil
+}
+
+func main() {
+    server.listen(8080, handle)
+}
+```
+
+- Instead of a handler, give a route table: `server.listen(8080, {"GET /users/:id": showUser, "POST /users": addUser})`.
+  - Each function gets the path's parts as `req.params`.
+  - A path that only other methods take gets a 405.
+- `server.page("app.elyx", req)` serves a page built into the server, so one program carries its page and its API.
+- A server listens only on this computer. To serve other machines, use `server.listen({"port": 8080, "host": "0.0.0.0"}, handle)`, or set `HOST=0.0.0.0`.
+- `elysium new server my-api` starts a project. For jobs on a schedule, see `elysium guide service`.

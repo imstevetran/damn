@@ -1,0 +1,42 @@
+---
+title: Files
+description: files.pick, the camera, drop and paste, fs bytes, share.file and the clipboard
+modules: files, fs, share, clipboard, string.toBytes, string.fromBytes
+---
+
+# Files
+
+- `files.pick(options, done)` asks the user for files: the browser's chooser, the system's file dialog, or a phone's Photos or Files. With `"camera": "back"` it opens the camera instead.
+  - `done` gets each file as `{name, type, size, bytes}`.
+  - In a web page, any view takes `onDrop` and `onPaste`, which give files the same way.
+- Bytes are `[Int]`, each from 0 to 255. `fs.readBytes(path)` gives a `[Int]?` and `fs.writeBytes(path, bytes)` writes them. `fs.readFile` and `fs.writeFile` do the same for text.
+- `share.file(name, bytes)` gives the user a file:
+  - a download on a page;
+  - the share sheet on a phone;
+  - the Downloads folder on a computer, where it returns the path.
+- `clipboard.copy(text)` and `clipboard.copyPicture(png)` copy. A browser copies only from a click.
+
+```elysium
+component App {
+    state said = "Choose a photo"
+
+    render {
+        <Column padding={16} spacing={8} onDrop={(got) -> { said = got.length + " dropped" }}>
+            <Button label="Choose" onClick={
+                files.pick({"accept": ["image/*", ".pdf"], "multiple": true}, (got) -> {
+                    said = got.map((f) -> f.name + " (" + f.size + " bytes)").join(", ")
+                })
+            } />
+            <Button label="Take a photo" onClick={
+                files.pick({"camera": "back"}, (got) -> { said = "took " + got.length })
+            } />
+            <Button label="Save a note" onClick={
+                said = share.file("note.txt", string.toBytes("Hello")) ?? "shared"
+            } />
+            <Text>{said}</Text>
+        </Column>
+    }
+}
+```
+
+To send bytes over HTTP, see `elysium guide http`. To read and change pictures, see `elysium guide images`.

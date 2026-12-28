@@ -110,6 +110,145 @@ pub fn diagnose(file: &PathBuf, env: &str) -> Vec<error::CompileError> {
     }
 }
 
+/// One problem `check` found, placed: what a coding agent reads.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Problem {
+    pub file: String,
+    pub line: usize,
+    pub column: usize,
+    pub length: usize,
+    pub message: String,
+    pub help: Option<String>,
+    /// The line of source it's on.
+    pub source: String,
+}
+
+/// The .ely and .elyx files of `paths`: files as given, folders walked
+/// (leaving out hidden folders, installed packages and build output).
+pub fn source_files(paths: &[PathBuf]) -> Vec<PathBuf> {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(rd) = fs::read_dir(dir) else { return };
+        let mut entries: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
+        entries.sort();
+        for p in entries {
+            let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            if p.is_dir() {
+                let skip = name.starts_with('.') || ["elysium_modules", "node_modules", "target", "build", "dist", "out"].contains(&name.as_str()) || name.ends_with("_xcode");
+                if !skip {
+                    walk(&p, out);
+                }
+            } else if name.ends_with(".ely") || name.ends_with(".elyx") {
+                out.push(p);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for p in paths {
+        if p.is_dir() {
+            walk(p, &mut out);
+        } else {
+            out.push(p.clone());
+        }
+    }
+    out
+}
+
+/// Every problem in `files`, each once (a file another imports is checked
+/// with it, and its problems aren't said twice).
+pub fn problems_in(files: &[PathBuf], env: &str) -> Vec<Problem> {
+    let here = std::env::current_dir().ok().and_then(|d| d.canonicalize().ok());
+    let shown = |p: &Path| -> String {
+        let full = p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+        here.as_ref().and_then(|h| full.strip_prefix(h).ok().map(|r| r.display().to_string())).unwrap_or_else(|| p.display().to_string())
+    };
+    let mut out: Vec<Problem> = Vec::new();
+    for file in files {
+        let env = super::resolve_env_alias(file, env);
+        for e in diagnose(file, &env) {
+            let placed = e.span.as_ref().and_then(|s| error::sources::locate(s).map(|(path, line, col)| (s.file, s.length, path, line, col)));
+            let p = match placed {
+                Some((id, len, path, line, col)) => {
+                    let source = error::sources::file(id).and_then(|(_, t)| t.lines().nth(line - 1).map(String::from)).unwrap_or_default();
+                    Problem { file: shown(&path), line, column: col, length: len.max(1), message: e.message.clone(), help: e.help.clone(), source }
+                }
+                None => Problem { file: shown(file), line: 0, column: 0, length: 0, message: e.message.clone(), help: e.help.clone(), source: String::new() },
+            };
+            if !out.contains(&p) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+/// `elysium check` of files and folders, written `human`, `short` or `json`;
+/// fails (exit 1) when there's a problem.
+pub fn check_paths(paths: &[PathBuf], env: &str, format: &str) -> error::Result<()> {
+    if !matches!(format, "human" | "short" | "json") {
+        return Err(error::CompileError::new(format!("`{}` isn't a format check writes: use human, short or json", format)));
+    }
+    for p in paths {
+        if !p.exists() {
+            return Err(error::CompileError::new(format!("there's no file or folder `{}`", p.display())));
+        }
+    }
+    let files = source_files(paths);
+    let problems = problems_in(&files, env);
+    let n = files.len();
+    let files_said = format!("{} file{}", n, if n == 1 { "" } else { "s" });
+    match format {
+        "json" => {
+            let list: Vec<serde_json::Value> = problems
+                .iter()
+                .map(|p| {
+                    serde_json::json!({
+                        "file": p.file, "line": p.line, "column": p.column, "length": p.length,
+                        "message": p.message, "help": p.help, "source": p.source,
+                    })
+                })
+                .collect();
+            println!("{}", serde_json::json!({"ok": problems.is_empty(), "files": n, "problems": list}));
+        }
+        "short" => {
+            for p in &problems {
+                println!("{}:{}:{}: {}", p.file, p.line, p.column, p.message);
+                if let Some(h) = &p.help {
+                    println!("  fix: {}", h);
+                }
+            }
+            if problems.is_empty() {
+                println!("no problems in {}", files_said);
+            } else {
+                println!("{} problem{} in {}", problems.len(), if problems.len() == 1 { "" } else { "s" }, files_said);
+            }
+        }
+        _ => {
+            for p in &problems {
+                eprintln!("error: {}", p.message);
+                if p.line > 0 {
+                    let margin = " ".repeat(p.line.to_string().len());
+                    let lead: String = p.source.chars().take(p.column - 1).map(|c| if c == '\t' { '\t' } else { ' ' }).collect();
+                    let len = p.length.min(p.source.chars().count().saturating_sub(p.column - 1)).max(1);
+                    eprintln!("{m} --> {}:{}:{}\n{m} |\n{} | {}\n{m} | {}{}", p.file, p.line, p.column, p.line, p.source, lead, "^".repeat(len), m = margin);
+                }
+                if let Some(h) = &p.help {
+                    eprintln!("  help: {}", h);
+                }
+                eprintln!();
+            }
+            if problems.is_empty() {
+                println!("Type check passed: {}.", files_said);
+            } else {
+                eprintln!("{} problem{} in {}", problems.len(), if problems.len() == 1 { "" } else { "s" }, files_said);
+            }
+        }
+    }
+    if !problems.is_empty() {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
 // ==================== JavaScript target (Phase 6) ====================
 
 /// Load, desugar and check a program for the JavaScript backend, then write
