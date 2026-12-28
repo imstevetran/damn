@@ -749,7 +749,9 @@ const __ely = (() => {
           kinds[k] = kindOf(v);
         }
         const tables = [...dicts].map(([h, d]) => [h, [...d].map(([k, x]) => [k, encodeKept(x, named())])]);
-        sessionStorage.setItem(keepKey(), JSON.stringify({ values: out, kinds, dicts: tables }));
+        let setup = [];
+        try { setup = game._setup(); } catch {}
+        sessionStorage.setItem(keepKey(), JSON.stringify({ values: out, kinds, dicts: tables, setup }));
       } catch {
         try { sessionStorage.removeItem(keepKey()); } catch {}
       }
@@ -781,6 +783,7 @@ const __ely = (() => {
         back[k] = decodeKept(v, kept.named());
       }
       kept.set(back);
+      try { game._setupAgain(saved.setup); } catch {}
     } catch {}
     return null;
   }
@@ -3174,7 +3177,13 @@ const __ely = (() => {
     // it, with its class and style, so what comes after stays on top): its
     // game.* calls go there. Until it runs, and if it can't, the 2D canvas draws.
     let gpuView = null, gpuMod = null, gpuOn = false;
-    const gpuLocal = new Set(["_embed", "_draw", "inspect", "run", "sound", "tone", "snapshot", "ui", "uiLayout", "component", "theme"]);
+    // What the program set up in the renderer (game.material, game.preload),
+    // by name. A program that makes its materials once, behind a variable,
+    // finds them in the WebGPU renderer when it takes over from the canvas
+    // (a view's first frames), and again after a dev reload, which brings
+    // that variable back.
+    const setupMade = new Map();
+    const gpuLocal = new Set(["_setup", "_setupAgain", "_embed", "_draw", "inspect", "run", "sound", "tone", "snapshot", "ui", "uiLayout", "component", "theme"]);
     const gpuCall = (name, args) => JSON.parse(gpuMod.ely_game(name, JSON.stringify(args.map((x) => (x === undefined ? null : x)))) ?? "null");
     let gpuThemed = null;
     function gpuTry(st) {
@@ -3241,7 +3250,13 @@ const __ely = (() => {
           const themed = JSON.stringify(shown);
           if (themed !== gpuThemed && m.ely_theme) { gpuThemed = themed; m.ely_theme(themed); }
           gpuOn = true;
-          try { st.frame(dt); } finally { gpuOn = false; }
+          try {
+            // The renderer's setup the program made before WebGPU took over
+            // (its materials and preloads, on the canvas's first frames, or
+            // before a dev reload) goes to the GPU before its first frame.
+            if (!st.setupSent) { st.setupSent = true; for (const [k, a] of [...setupMade.values()]) api[k](...a); }
+            st.frame(dt);
+          } finally { gpuOn = false; }
         };
         if (!m.ely_view(c, step)) return back("");
         const watch = () => {
@@ -4749,6 +4764,11 @@ const __ely = (() => {
         return null;
       },
       theme: (light, dark) => { themeLight = light ?? null; themeDark = dark ?? null; return null; },
+      _setup: () => [...setupMade.values()],
+      _setupAgain: (list) => {
+        for (const [k, a] of Array.isArray(list) ? list : []) if (k === "material" || k === "preload") api[k](...a);
+        return null;
+      },
       _draw: () => ({ ctx, picture, shade, col, role, themeValue, wantCursor: (c) => { cursorUi = c; }, mouse: () => [mx, my, mpressed, mdown], used: () => { mpressed = false; }, typed: () => { const t = typed; typed = ""; return t; }, field: (x, y, w, h) => { fields.push([x, y, w, h]); }, typing: (on) => { typing = on; } }),
       ...three,
     };
@@ -4756,7 +4776,7 @@ const __ely = (() => {
     const queries = new Set(["run", "clear", "keyDown", "keyPressed", "keysDown", "keysPressed", "frame", "mouseButton", "mouseButtonPressed", "pads", "padName", "padButton", "padAxis", "padPressed", "mouseX", "mouseY", "mouseDown", "mousePressed", "wheel", "touches", "touchX", "touchY", "width", "height", "time", "videoTime", "videoDone", "uiLayout", "component", "sound", "tone", "_draw", "_embed",
       // What only asks or sets (no drawing) leaves the 3D so far undrawn, so
       // 3D after it still meets it by depth.
-      "gpu", "loaded", "preload", "textWidth", "minSize", "cursor", "theme", "midiStart", "midis", "midiName", "midiBytes", ...Object.keys(three)]);
+      "_setup", "_setupAgain", "gpu", "loaded", "preload", "textWidth", "minSize", "cursor", "theme", "midiStart", "midis", "midiName", "midiBytes", ...Object.keys(three)]);
     for (const k of Object.keys(api)) {
       if (queries.has(k)) continue;
       const f = api[k];
@@ -4768,6 +4788,14 @@ const __ely = (() => {
     for (const k of Object.keys(api)) {
       if (gpuLocal.has(k)) continue;
       const f = api[k];
+      if (k === "material" || k === "preload") {
+        api[k] = (...a) => {
+          const key = k === "material" ? k + ":" + String(a[0]) : k + ":" + JSON.stringify(a[0]);
+          try { setupMade.set(key, [k, JSON.parse(JSON.stringify(a))]); } catch {}
+          return gpuOn ? gpuCall(k, a) : f(...a);
+        };
+        continue;
+      }
       if (k === "font") {
         api[k] = (...a) => {
           if (!gpuOn) return f(...a);

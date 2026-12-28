@@ -1,0 +1,18 @@
+// A game that makes its material once, behind a top-level variable: on a
+// dev reload the variable comes back, and so does the material, made again
+// by the runtime.
+
+var made = false
+
+func main() {
+    game.run("Made once", 320, 200, (dt) -> {
+        if !made {
+            game.material("roofRed", {"color": "#d01010", "roughness": 0.8})
+            made = true
+        }
+        game.clear("#ffffff")
+        game.camera(0.0, 0.0, 5.0, 0.0, 0.0, 0.0)
+        game.light(0.0, 0.0, 1.0)
+        game.box(0.0, 0.0, 0.0, 2.0, 2.0, 2.0, "roofRed")
+    })
+}
