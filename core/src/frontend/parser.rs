@@ -14,7 +14,15 @@ pub struct Parser {
 
 impl Parser {
     pub fn new(input: &str) -> Self {
-        let tokens: Vec<_> = TokenStream::new(input).collect();
+        let mut tokens: Vec<_> = TokenStream::new(input).collect();
+        // `bench` and `bm` start a benchmark only before its `{`; anywhere
+        // else they're names (`let bench = 1`).
+        for i in 0..tokens.len() {
+            if matches!(tokens[i].1, Token::Bench | Token::Bm) && !matches!(tokens.get(i + 1).map(|t| &t.1), Some(Token::LBrace)) {
+                let word = input[tokens[i].0..tokens[i].2].to_string();
+                tokens[i].1 = Token::Identifier(word);
+            }
+        }
         Self {
             source: input.to_string(),
             tokens,
@@ -818,9 +826,14 @@ impl Parser {
         Ok(Node::new(Item::Interface(Interface { name, methods, doc_comment: None }), crate::error::SourceSpan::new(start, end - start)))
     }
 
-    /// Fields with a value start with it: the class's `init` sets them
-    /// first. A class without an `init` gets one that takes the other
-    /// fields, in order, so `Dev("lamp")` makes a `Dev` whose `on` is false.
+    /// Fields with a value start with it. A class without an `init` gets one
+    /// that takes the other fields, in order, and then the fields with a
+    /// value, which may be left out: `Dev("lamp")` makes a `Dev` whose `on`
+    /// is false, `Dev("lamp", true)` one that's on. (A use that leaves them
+    /// out gets the values filled in: `desugar::fill_class_defaults`.) A
+    /// value that reads the class's other fields or `this` isn't one to
+    /// give: its field is set in `init`, after the others. A class with its
+    /// own `init` sets them all first.
     fn give_fields_defaults(&self, fields: &[ClassField], defaults: &[(String, Node<Expr>)], methods: &mut Vec<Function>) -> Result<()> {
         let this_field = |name: &str, span: &crate::error::SourceSpan| -> Result<Node<Expr>> {
             Ok(Node::new(Parser::new(&format!("this.{}", name)).parse_expr()?, span.clone()))
@@ -829,20 +842,41 @@ impl Parser {
             let span = value.span.clone();
             Node::new(Stmt::Assign(Box::new(Node::new(Assign { target: Box::new(target), value: Box::new(value) }, span.clone()))), span)
         };
-        let mut start: Vec<Node<Stmt>> = Vec::new();
-        for (name, value) in defaults {
-            start.push(assign(this_field(name, &value.span)?, value.clone()));
-        }
         if let Some(init) = methods.iter_mut().find(|m| m.name == "init") {
+            let mut start: Vec<Node<Stmt>> = Vec::new();
+            for (name, value) in defaults {
+                start.push(assign(this_field(name, &value.span)?, value.clone()));
+            }
             start.extend(init.body.statements.drain(..));
             init.body.statements = start;
             return Ok(());
         }
+        // The values that read nothing of the instance can be given instead.
+        let reads_instance = |value: &Node<Expr>| {
+            let mut names = Vec::new();
+            let mut copy = value.value.clone();
+            crate::frontend::ast::walk_expr_mut(&mut copy, &mut |e| {
+                if let Expr::Identifier(n) = e {
+                    names.push(n.clone());
+                }
+            });
+            names.iter().any(|n| n == "this" || n == "self" || fields.iter().any(|f| &f.name == n))
+        };
+        let (given, inner): (Vec<_>, Vec<_>) = defaults.iter().partition(|(_, v)| !reads_instance(v));
+        let mut start: Vec<Node<Stmt>> = Vec::new();
         let mut params = Vec::new();
+        let span = crate::error::SourceSpan::new(0, 0);
         for f in fields.iter().filter(|f| !defaults.iter().any(|(n, _)| n == &f.name)) {
-            let span = crate::error::SourceSpan::new(0, 0);
-            start.push(assign(this_field(&f.name, &span)?, Node::new(Parser::new(&f.name).parse_expr()?, span)));
+            start.push(assign(this_field(&f.name, &span)?, Node::new(Parser::new(&f.name).parse_expr()?, span.clone())));
             params.push(Param { name: f.name.clone(), type_ann: f.type_ann.clone(), is_rest: false, refinement: None, default: None });
+        }
+        for f in fields.iter().filter(|f| given.iter().any(|(n, _)| n == &f.name)) {
+            let value = &given.iter().find(|(n, _)| n == &f.name).unwrap().1;
+            start.push(assign(this_field(&f.name, &span)?, Node::new(Parser::new(&f.name).parse_expr()?, span.clone())));
+            params.push(Param { name: f.name.clone(), type_ann: f.type_ann.clone(), is_rest: false, refinement: None, default: Some(value.value.clone()) });
+        }
+        for (name, value) in &inner {
+            start.push(assign(this_field(name, &value.span)?, value.clone()));
         }
         methods.push(Function {
             name: "init".to_string(),
@@ -3509,10 +3543,19 @@ impl Parser {
                     self.pos += 1;
                     Ok("throws".to_string())
                 }
-                other => Err(self.error(&format!("expected identifier, got {:?}", other))),
+                _ => {
+                    // A keyword where a name goes says so, as it's written.
+                    let (from, _, to) = &self.tokens[self.pos];
+                    let text = self.source.get(*from..*to).unwrap_or("").to_string();
+                    if !text.is_empty() && text.chars().all(|c| c.is_ascii_alphabetic()) {
+                        Err(self.error(&format!("`{}` is one of Elysium's own words, so it can't be a name here; pick another name (`{}_`, or a longer one)", text, text)))
+                    } else {
+                        Err(self.error(&format!("expected a name here, got `{}`", text)))
+                    }
+                }
             }
         } else {
-            Err(self.error("expected identifier, got end of input"))
+            Err(self.error("expected a name here, but the file ends"))
         }
     }
 
@@ -3606,6 +3649,17 @@ mod tests {
     fn parse(src: &str) -> Program {
         let mut p = Parser::new(src);
         p.parse_program().expect("parse failed")
+    }
+
+    /// `bench` and `bm` start a benchmark only before its `{`; anywhere
+    /// else they're names. Other keywords used as names say so plainly.
+    #[test]
+    fn bench_is_a_name_unless_a_block_follows() {
+        let p = parse("func main() {\n let bench = 1\n let bm = bench + 1\n print(bm)\n bench { print(1) }\n}");
+        let Item::Function(f) = &p.items[0].value else { panic!() };
+        assert!(matches!(f.body.statements[3].value, Stmt::Bench(_)));
+        let err = Parser::new("func main() { let match = 1 }").parse_program().unwrap_err().message;
+        assert!(err.contains("`match` is one of Elysium's own words, so it can't be a name here"), "{}", err);
     }
 
     /// `describe` and `it` start a spec and a test only before a quoted

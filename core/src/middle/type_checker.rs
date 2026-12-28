@@ -256,6 +256,8 @@ struct ClassInfo {
     methods: HashMap<String, (String, bool, bool)>,
     /// What constructing it takes: `init`'s parameters, or the fields in order.
     init: Vec<Type>,
+    /// How many of `init`'s last values may be left out (fields with a value).
+    optional: usize,
     /// An interface: only methods, and nothing is made from it.
     interface: bool,
     /// The interfaces a class says it meets.
@@ -1262,11 +1264,13 @@ impl TypeChecker {
                         .collect();
                     let mut methods = HashMap::new();
                     let mut init = None;
+                    let mut optional = 0;
                     for method in &c.methods {
                         let sig = self.infer_function_signature(method);
                         let key = format!("{}.{}", c.name, method.name);
                         if method.name == "init" {
                             init = Some(sig.param_types.clone());
+                            optional = method.params.iter().filter(|p| p.default.is_some()).count();
                         }
                         // Inside the class, its methods can be called by bare name.
                         if !program_functions.contains(&method.name) {
@@ -1280,7 +1284,7 @@ impl TypeChecker {
                         methods.insert(method.name.clone(), (key, method.is_private, method.is_getter));
                     }
                     let init = init.unwrap_or_else(|| fields.iter().map(|f| f.1.clone()).collect());
-                    self.class_infos.insert(c.name.clone(), ClassInfo { fields, methods, init, interface: false, implements: c.implements.clone() });
+                    self.class_infos.insert(c.name.clone(), ClassInfo { fields, methods, init, optional, interface: false, implements: c.implements.clone() });
                     self.types.insert(c.name.clone(), Type::Named(c.name.clone(), vec![]));
                 }
                 Item::Interface(i) => {
@@ -1294,7 +1298,7 @@ impl TypeChecker {
                         }
                         methods.insert(method.name.clone(), (key, false, false));
                     }
-                    self.class_infos.insert(i.name.clone(), ClassInfo { fields: vec![], methods, init: vec![], interface: true, implements: vec![] });
+                    self.class_infos.insert(i.name.clone(), ClassInfo { fields: vec![], methods, init: vec![], optional: 0, interface: true, implements: vec![] });
                     self.types.insert(i.name.clone(), Type::Named(i.name.clone(), vec![]));
                 }
                 Item::TypeAlias(ta) => {
@@ -2789,15 +2793,15 @@ impl TypeChecker {
             return Type::Named(class.to_string(), vec![]);
         }
         let want = self.class_infos[class].init.clone();
+        let optional = self.class_infos[class].optional;
         let arg_tys: Vec<Type> = args.iter().map(|a| self.check_expr(&a.value)).collect();
-        if arg_tys.len() != want.len() {
-            self.errors.push(CompileError::new(format!(
-                "making a `{}` takes {} value{}, but this gives {}",
-                class,
-                want.len(),
-                if want.len() == 1 { "" } else { "s" },
-                arg_tys.len()
-            )));
+        if arg_tys.len() > want.len() || arg_tys.len() + optional < want.len() {
+            let takes = if optional == 0 {
+                format!("{} value{}", want.len(), if want.len() == 1 { "" } else { "s" })
+            } else {
+                format!("{} to {} values (the last {} ha{} a value of {} own)", want.len() - optional, want.len(), optional, if optional == 1 { "s" } else { "ve" }, if optional == 1 { "its" } else { "their" })
+            };
+            self.errors.push(CompileError::new(format!("making a `{}` takes {}, but this gives {}", class, takes, arg_tys.len())));
         }
         for (i, (got, w)) in arg_tys.iter().zip(want.iter()).enumerate() {
             if let Err(msg) = self.check_type_equality(got, w) {
@@ -5274,6 +5278,12 @@ mod tests {
         err("func f() { Car(\"VW\", 0, \"x\").fly() }", "a `Car` has no method `fly`. It has: code, drive, secret");
         err("func f() { Car(\"VW\", 0, \"x\").colour }", "a `Car` has no `colour`");
         err("func f() { Car(\"VW\", 0, \"x\").drive(\"far\") }", "argument 0 of `Car.drive`");
+        // Fields with a value may be left out, or given in field order.
+        let piece = "class Piece {\n let kind: String\n var x: Float\n let facing: String = \"N\"\n var size: Float = x * 2.0\n}\n";
+        assert_ok(&format!("{}func f() -> Piece {{ Piece(\"bed\", 1.0) }}", piece));
+        assert_ok(&format!("{}func f() -> Piece {{ Piece(\"sofa\", 2.0, \"E\") }}", piece));
+        assert_err(&format!("{}func f() {{ Piece(\"sofa\", 2.0, 3) }}", piece), "argument 2 of `Piece`");
+        assert_err(&format!("{}func f() {{ Piece(\"sofa\", 2.0, \"E\", 4.0) }}", piece), "making a `Piece` takes 2 to 3 values (the last 1 has a value of its own), but this gives 4");
         err("func f() -> String { Car(\"VW\", 0, \"x\").vin }", "`vin` is private to `Car`");
         err("func f() -> String { Car(\"VW\", 0, \"x\").secret() }", "`secret` is private to `Car`");
         ok("func f() -> String { Car(\"VW\", 0, \"x\").code() }");

@@ -10,7 +10,7 @@ use crate::error;
 use crate::ownership;
 use crate::type_checker;
 
-use super::desugar::{desugar_contracts, desugar_destructuring, desugar_implicit_self, desugar_interface_is, fill_prop_defaults};
+use super::desugar::{desugar_contracts, desugar_destructuring, desugar_implicit_self, desugar_interface_is, fill_class_defaults, fill_prop_defaults};
 use super::imports::load_with_imports;
 use super::source::{has_imports, read_source};
 use super::stubs::{filter_stubs, filter_stubs_raw};
@@ -30,6 +30,7 @@ pub fn check_file(file: &PathBuf, env: &str) -> error::Result<()> {
     desugar_implicit_self(&mut program);
     desugar_contracts(&mut program);
     desugar_interface_is(&mut program);
+    fill_class_defaults(&mut program);
     crate::middle::hardware::lower(&mut program, Some(file.as_path()))?;
 
     // Check the program as written, before the native backend's rewrites.
@@ -89,6 +90,7 @@ pub fn diagnose(file: &PathBuf, env: &str) -> Vec<error::CompileError> {
         desugar_implicit_self(&mut program);
         desugar_contracts(&mut program);
         desugar_interface_is(&mut program);
+    fill_class_defaults(&mut program);
         crate::middle::hardware::lower(&mut program, Some(file.as_path()))?;
         Ok(program)
     })();
@@ -164,6 +166,7 @@ pub fn load_checked(file: &PathBuf, env: &str, target: &str) -> error::Result<(a
     desugar_implicit_self(&mut program);
     desugar_contracts(&mut program);
     desugar_interface_is(&mut program);
+    fill_class_defaults(&mut program);
     crate::middle::hardware::lower(&mut program, Some(file.as_path()))?;
     let mut type_checker = type_checker::TypeChecker::new();
     type_checker.check_program(&program)?;
@@ -319,6 +322,7 @@ pub fn js_of_source(source: &str, what: Playground) -> error::Result<String> {
     desugar_implicit_self(&mut program);
     desugar_contracts(&mut program);
     desugar_interface_is(&mut program);
+    fill_class_defaults(&mut program);
     crate::middle::hardware::lower(&mut program, None)?;
     let mut type_checker = type_checker::TypeChecker::new();
     type_checker.check_program(&program)?;

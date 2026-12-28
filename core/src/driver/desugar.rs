@@ -1311,3 +1311,102 @@ pub fn desugar_forms(program: &mut ast::Program) {
         }
     }
 }
+
+/// A class made with fewer values than its `init` takes gets the rest from
+/// its fields' values (`class P { let kind: String  var facing = "N" }`:
+/// `P("bed")` is `P("bed", "N")`), so every target sees each one given.
+pub fn fill_class_defaults(program: &mut ast::Program) {
+    use std::collections::HashMap;
+    let mut defaults: HashMap<String, (usize, Vec<ast::Expr>)> = HashMap::new();
+    for item in &program.items {
+        if let ast::Item::Class(c) = &item.value {
+            let Some(init) = c.methods.iter().find(|m| m.name == "init") else { continue };
+            let filled: Vec<ast::Expr> = init.params.iter().filter_map(|p| p.default.clone()).collect();
+            if !filled.is_empty() {
+                defaults.insert(c.name.clone(), (init.params.len() - filled.len(), filled));
+            }
+        }
+    }
+    if defaults.is_empty() {
+        return;
+    }
+    let mut fill = |e: &mut ast::Expr| {
+        let (name, args) = match e {
+            ast::Expr::Call { callee, args } => match &callee.value {
+                ast::Expr::Identifier(n) => (n.clone(), args),
+                _ => return,
+            },
+            ast::Expr::MethodCall { object, method, args } if method == "new" => match &object.value {
+                ast::Expr::Identifier(n) => (n.clone(), args),
+                _ => return,
+            },
+            _ => return,
+        };
+        let Some((needed, values)) = defaults.get(&name) else { return };
+        let total = needed + values.len();
+        if args.len() < *needed || args.len() >= total {
+            return;
+        }
+        for v in &values[args.len() - needed..] {
+            args.push(ast::Node::new(v.clone(), crate::error::SourceSpan::new(0, 0)));
+        }
+    };
+    fn in_children(children: &mut [ast::ViewChild], f: &mut dyn FnMut(&mut ast::Expr)) {
+        for c in children {
+            match c {
+                ast::ViewChild::View(v) => in_view(v, f),
+                ast::ViewChild::If { cond, then, els, .. } => {
+                    ast::walk_expr_mut(cond, f);
+                    in_children(then, f);
+                    in_children(els, f);
+                }
+                ast::ViewChild::For { iter, body, .. } => {
+                    ast::walk_expr_mut(iter, f);
+                    in_children(body, f);
+                }
+                ast::ViewChild::Splice { expr, .. } => ast::walk_expr_mut(expr, f),
+            }
+        }
+    }
+    fn in_view(v: &mut ast::ViewNode, f: &mut dyn FnMut(&mut ast::Expr)) {
+        for a in &mut v.args {
+            ast::walk_expr_mut(&mut a.value, f);
+        }
+        for h in &mut v.handlers {
+            ast::walk_block_exprs_mut(&mut h.body, f);
+        }
+        in_children(&mut v.children, f);
+    }
+    for item in &mut program.items {
+        match &mut item.value {
+            ast::Item::Function(func) => ast::walk_block_exprs_mut(&mut func.body, &mut fill),
+            ast::Item::Class(c) => {
+                for m in &mut c.methods {
+                    ast::walk_block_exprs_mut(&mut m.body, &mut fill);
+                }
+            }
+            ast::Item::Component(c) => {
+                for p in &mut c.params {
+                    if let Some(d) = &mut p.default {
+                        ast::walk_expr_mut(d, &mut fill);
+                    }
+                }
+                for s in &mut c.state_vars {
+                    if let Some(v) = &mut s.initial_value {
+                        ast::walk_expr_mut(v, &mut fill);
+                    }
+                }
+                ast::walk_block_exprs_mut(&mut c.body, &mut fill);
+                if let Some(v) = &mut c.view {
+                    in_view(v, &mut fill);
+                }
+            }
+            ast::Item::Spec(s) => {
+                for feat in &mut s.feats {
+                    ast::walk_block_exprs_mut(&mut feat.body, &mut fill);
+                }
+            }
+            _ => {}
+        }
+    }
+}

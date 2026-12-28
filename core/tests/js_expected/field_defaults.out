@@ -1,5 +1,7 @@
 fan false 3
 true
 HALL 60
+lamp true 3, heater true 5
+bed N 2.0, sofa E 4.0
 pending 7
 true

@@ -1,5 +1,5 @@
-// Class fields that start with a value, and an optional set back to nil
-// inside the `if` that checked it.
+// Class fields that start with a value (given or left out when making one),
+// and an optional set back to nil inside the `if` that checked it.
 
 class Device {
     let name: String
@@ -16,6 +16,13 @@ class Lamp {
     }
 }
 
+class Piece {
+    let kind: String
+    var x: Float
+    let facing: String = "N"
+    var size: Float = x * 2.0
+}
+
 class Pending {
     let id: Int
 }
@@ -29,6 +36,12 @@ func main() {
     print(d.on)
     let l = Lamp("hall")
     print(l.room + " " + l.watts)
+    let dim = Device("lamp", true)
+    let full = Device("heater", true, 5)
+    print(dim.name + " " + dim.on + " " + dim.level + ", " + full.name + " " + full.on + " " + full.level)
+    let bed = Piece("bed", 1.0)
+    let sofa = Piece("sofa", 2.0, "E")
+    print(bed.kind + " " + bed.facing + " " + bed.size + ", " + sofa.kind + " " + sofa.facing + " " + sofa.size)
     if pending != nil {
         print("pending " + pending.id)
         pending = nil

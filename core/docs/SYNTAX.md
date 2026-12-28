@@ -277,16 +277,24 @@ class Point {
 let p = Point(1, 2)        // or Point.new(1, 2)
 ```
 
-A field can start with a value. Making one then skips it (and an `init`
-sets it first, before its own body):
+A field can start with a value. Making one may then leave it out, or give
+it after the other fields, in the order the fields are written (a `let` one
+too):
 
 ```elysium
 class Device {
     let name: String
     var on: Bool = false
+    var level: Int = 3
 }
-let fan = Device("fan")    // fan.on is false
+let fan = Device("fan")              // fan.on is false, fan.level 3
+let heater = Device("heater", true)  // on, level 3
 ```
+
+A value that reads the class's other fields (`var area: Float = w * h`) is
+worked out from them, so it isn't given. A class with its own `init` takes
+what that `init` takes, and sets the fields with a value first, before its
+body.
 
 The compiler checks classes like everything else: the values given when
 making one, field and method names (`a Car has no method fly. It has:
