@@ -780,6 +780,21 @@ fn check_not_sealed(v: &V) -> Result<(), Ctl> {
     Ok(())
 }
 
+/// `t[i] = v` where the checker knows `t` is a list and `i` a whole
+/// number: the list changed where it is (set_at's checks and messages
+/// otherwise).
+#[inline]
+pub fn set_at_n(t: &V, i: i64, v: V) -> Result<(), Ctl> {
+    if let V::List(l) = t {
+        if i >= 0 && (i as usize) < l.borrow().len() {
+            check_not_sealed(t)?;
+            l.borrow_mut()[i as usize] = v;
+            return Ok(());
+        }
+    }
+    set_at(t.clone(), V::Int(i), v).map(|_| ())
+}
+
 pub fn set_at(t: V, i: V, v: V) -> R {
     check_not_sealed(&t)?;
     match &t {
@@ -854,6 +869,39 @@ pub fn get_slot_i(t: &V, i: usize, f: &str) -> Result<i64, Ctl> {
         V::Int(n) => Ok(n),
         V::Float(x) if x.fract() == 0.0 && x.abs() < 9.0e15 => Ok(x as i64),
         other => Err(Ctl::Panic(format!("`{}` must be an Int, not {}", f, show_in(&other, true)))),
+    }
+}
+
+/// An item of a list of whole numbers, as a plain number (the list read
+/// where it is; the usual checks and messages when the position is outside it).
+#[inline]
+pub fn at_i(t: &V, i: i64) -> Result<i64, Ctl> {
+    if let V::List(l) = t {
+        if let Some(V::Int(n)) = l.borrow().get(i as usize).filter(|_| i >= 0) {
+            return Ok(*n);
+        }
+    }
+    match at_r(t, &V::Int(i))? {
+        V::Int(n) => Ok(n),
+        V::Float(x) if x.fract() == 0.0 && x.abs() < 9.0e15 => Ok(x as i64),
+        other => Err(Ctl::Panic(format!("an item must be an Int, not {}", show_in(&other, true)))),
+    }
+}
+
+/// An item of a list of Floats, as a plain number (a whole number there widens).
+#[inline]
+pub fn at_f(t: &V, i: i64) -> Result<f64, Ctl> {
+    if let V::List(l) = t {
+        match l.borrow().get(i as usize).filter(|_| i >= 0) {
+            Some(V::Float(x)) => return Ok(*x),
+            Some(V::Int(n)) => return Ok(*n as f64),
+            _ => {}
+        }
+    }
+    match at_r(t, &V::Int(i))? {
+        V::Float(x) => Ok(x),
+        V::Int(n) => Ok(n as f64),
+        other => Err(Ctl::Panic(format!("an item must be a Float, not {}", show_in(&other, true)))),
     }
 }
 

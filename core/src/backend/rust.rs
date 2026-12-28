@@ -962,7 +962,10 @@ impl<'a> RustEmitter<'a> {
         }
         if let Some(fields) = &self.class_fields {
             if fields.contains(name) {
-                self.line(&format!("set_field(l_this.clone(), {}, {})?;", rust_str(name), v));
+                match self.own_slot(name) {
+                    Some(i) => self.line(&format!("{{ let __v = {}; set_slot_r(&l_this, {}, {}, __v)?; }}", v, i, rust_str(name))),
+                    None => self.line(&format!("set_field(l_this.clone(), {}, {})?;", rust_str(name), v)),
+                }
                 return;
             }
         }
@@ -1074,9 +1077,17 @@ impl<'a> RustEmitter<'a> {
                 let v = self.expr(&a.value.value);
                 match &a.target.value {
                     Expr::Index { target, index } => {
-                        let t = self.expr(&target.value);
-                        let i = self.expr(&index.value);
-                        self.line(&format!("{{ let __v = {}; set_at({}, {}, __v)?; }}", v, t, i));
+                        // A list at a whole number: changed where it is.
+                        let list = matches!(self.type_of(&target.value), Type::Array(_));
+                        let typed_i = if list && self.plain_number(&index.value) { self.sexpr(&index.value).filter(|(t, _)| *t == S::Int) } else { None };
+                        if let Some((_, i)) = typed_i {
+                            let t = self.by_ref(&target.value);
+                            self.line(&format!("{{ let __v = {}; let __i = {}; set_at_n({}, __i, __v)?; }}", v, i, t));
+                        } else {
+                            let t = self.expr(&target.value);
+                            let i = self.expr(&index.value);
+                            self.line(&format!("{{ let __v = {}; set_at({}, {}, __v)?; }}", v, t, i));
+                        }
                     }
                     Expr::MemberAccess { target, field } => {
                         let slot = self.slot_of(&target.value, field);
@@ -1125,8 +1136,13 @@ impl<'a> RustEmitter<'a> {
                             "for {i} in range_ints({s}, {e}, {inc})? {{",
                             inc = inclusive
                         ));
-                        let v = self.declare(&f.variables[0], false);
-                        self.line(&format!("    let {}: V = V::Int({});", v, i));
+                        if self.typed.get(&f.variables[0]) == Some(&S::Int) {
+                            let v = self.declare_typed(&f.variables[0], S::Int);
+                            self.line(&format!("    let {}: i64 = {};", v, i));
+                        } else {
+                            let v = self.declare(&f.variables[0], false);
+                            self.line(&format!("    let {}: V = V::Int({});", v, i));
+                        }
                     }
                     (it, 1) => {
                         let it = self.expr(it);
@@ -1616,6 +1632,10 @@ impl<'a> RustEmitter<'a> {
         }
         if let Some(fields) = &self.class_fields {
             if fields.contains(name) {
+                // Its place in the object (a field's name looked up only if it isn't there).
+                if let Some(i) = self.own_slot(name) {
+                    return format!("get_slot_r(&l_this, {}, {})?", i, rust_str(name));
+                }
                 return format!("get_field(l_this.clone(), {})?", rust_str(name));
             }
         }
@@ -1716,6 +1736,23 @@ impl<'a> RustEmitter<'a> {
                 }
                 None
             }
+            // An item of a list of whole numbers or of Floats, at a whole number.
+            Expr::Index { target, index } => {
+                let t = self.number_list(&target.value)?;
+                (self.skind(&index.value, env)? == S::Int).then_some(t)
+            }
+            _ => None,
+        }
+    }
+
+    /// What a list's items are, when the checker knows it's a list of Ints or of Floats.
+    fn number_list(&self, e: &Expr) -> Option<S> {
+        match self.type_of(e) {
+            Type::Array(t) => match *t {
+                Type::Int => Some(S::Int),
+                Type::Float => Some(S::Float),
+                _ => None,
+            },
             _ => None,
         }
     }
@@ -1752,6 +1789,15 @@ impl<'a> RustEmitter<'a> {
                     S::Float => "get_slot_f",
                 };
                 (t, format!("{}({}, {}, {})?", f, r, i, rust_str(field)))
+            }
+            Expr::Index { target, index } => {
+                let t = self.number_list(&target.value)?;
+                let (it, i) = self.sexpr(&index.value)?;
+                if it != S::Int {
+                    return None;
+                }
+                let l = self.by_ref(&target.value);
+                (t, format!("{}({}, {})?", if t == S::Int { "at_i" } else { "at_f" }, l, i))
             }
             Expr::MethodCall { object, method, args } => match (&object.value, method.as_str(), args.as_slice()) {
                 (Expr::Identifier(m), "sqrt", [a]) if m == "math" && self.is_module("math") => {
@@ -1817,6 +1863,18 @@ impl<'a> RustEmitter<'a> {
         collect_lets(body, &mut lets, &mut sets);
         let debug = format!("{:?}", body);
         let mut env: HashMap<String, S> = HashMap::new();
+        // A loop over a range (`for k in 0..64`) counts in whole numbers: its
+        // variable is one, where the name is nothing else in the function
+        // (no let or assignment of it, no loop over a list with it, every
+        // such loop found, and no closure using it).
+        let mut fors: HashMap<String, Vec<bool>> = HashMap::new();
+        collect_fors(body, &mut fors);
+        for (name, ranges) in &fors {
+            let found = debug.matches(&format!("For(Node {{ value: For {{ variables: [{:?}],", name)).count();
+            if ranges.iter().all(|r| *r) && found == ranges.len() && !lets.contains_key(name) && !sets.contains_key(name) && !self.captured.contains(name) {
+                env.insert(name.clone(), S::Int);
+            }
+        }
         loop {
             let mut added = false;
             for (name, ls) in &lets {
@@ -1946,6 +2004,11 @@ impl<'a> RustEmitter<'a> {
     }
 
     /// Whether an expression is built from typed locals and the like (see `skind`).
+    /// Whether an expression is a plain number (a literal, a number local, arithmetic on them, ...).
+    fn plain_number(&self, e: &Expr) -> bool {
+        self.skind(e, &HashMap::new()).is_some() || self.has_typed_local(e)
+    }
+
     fn has_typed_local(&self, e: &Expr) -> bool {
         let env: HashMap<String, S> = self
             .locals
@@ -1959,6 +2022,12 @@ impl<'a> RustEmitter<'a> {
     }
 
     /// Where a field is in its object, when the expression's class is known.
+    /// A field's place in the objects of the class whose method this is.
+    fn own_slot(&self, field: &str) -> Option<usize> {
+        let c = self.current_class.as_ref()?;
+        self.classes.get(c)?.iter().position(|f| f == field)
+    }
+
     fn slot_of(&self, target: &Expr, field: &str) -> Option<usize> {
         let c = self.class_of(target)?;
         self.classes.get(&c)?.iter().position(|f| f == field)
@@ -2190,6 +2259,40 @@ fn collect_lets<'a>(block: &'a Block, lets: &mut HashMap<String, Vec<&'a Let>>, 
             Stmt::Expr(e) => {
                 if let Expr::Block(b) = &e.value {
                     collect_lets(b, lets, sets);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Each loop variable of a block (and the blocks in it), and for each loop
+/// that has it, whether that loop is over a range.
+fn collect_fors(block: &Block, out: &mut HashMap<String, Vec<bool>>) {
+    for st in &block.statements {
+        match &st.value {
+            Stmt::If(i) => {
+                collect_fors(&i.value.then_block, out);
+                if let Some(e) = &i.value.else_block {
+                    collect_fors(e, out);
+                }
+            }
+            Stmt::While(w) => collect_fors(&w.value.body, out),
+            Stmt::For(f) => {
+                let f = &f.value;
+                let range = f.variables.len() == 1 && matches!(f.iterable.value, Expr::Range { .. });
+                for v in &f.variables {
+                    out.entry(v.clone()).or_default().push(range);
+                }
+                collect_fors(&f.body, out);
+            }
+            Stmt::TryCatch(t) => {
+                collect_fors(&t.value.try_block, out);
+                collect_fors(&t.value.catch_block, out);
+            }
+            Stmt::Expr(e) => {
+                if let Expr::Block(b) = &e.value {
+                    collect_fors(b, out);
                 }
             }
             _ => {}
