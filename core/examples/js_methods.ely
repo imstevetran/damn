@@ -45,4 +45,15 @@ func main() {
     show(js.method(g, "test", ["banana"]))
     show(js.get(g, "lastIndex"))
     show(js.method("CamelCaseWord", "replace", [js.regex("([a-z])([A-Z])", "g"), (m: Any, a: Any, b: Any) -> { return js.str(a) + "_" + js.str(b) }]))
+    // Typed arrays: random bytes in place, and a length that can't be one.
+    let bytes: Any = js.fillRandom(js.typedArray(8), nil, nil)
+    show(js.get(bytes, "length"))
+    show(js.compare(js.get(bytes, 7), ">=", 0) && js.compare(js.get(bytes, 7), "<", 256))
+    show(js.clz32(1))
+    try {
+        js.typedArray(-1)
+        show("no error")
+    } catch e {
+        show(exception.message(e))
+    }
 }

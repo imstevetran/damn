@@ -157,9 +157,34 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             }
             _ => string(String::new()),
         },
+        "fillRandom" => {
+            let xs = v(0);
+            if let V::List(items) = &xs {
+                let n = items.borrow().len();
+                let at = |x: V, d: usize| match x {
+                    V::Nil => d,
+                    x => { let f = number(&x); if f.is_finite() && f > 0.0 { (f as usize).min(n) } else { 0 } }
+                };
+                let from = at(v(1), 0);
+                let to = at(v(2), n).max(from);
+                let bytes = crate::host::secure_bytes(to - from).unwrap_or_else(|_| vec![0; to - from]);
+                let mut list = items.borrow_mut();
+                for (i, b) in bytes.into_iter().enumerate() {
+                    list[from + i] = V::Float(b as f64);
+                }
+            }
+            xs
+        }
+        "clz32" => {
+            let f = number(&v(0));
+            let u = if f.is_finite() { (f.trunc() as i64) as u32 } else { 0 };
+            V::Float(u.leading_zeros() as f64)
+        }
         "typedArray" => match v(0) {
-            V::Float(f) => list(vec![V::Float(0.0); if f > 0.0 { f as usize } else { 0 }]),
-            V::Int(n) => list(vec![V::Float(0.0); n.max(0) as usize]),
+            V::Float(f) if !(f >= 0.0) || f > 4294967295.0 || f != f.trunc() => return Some(throw(exc(format!("Invalid typed array length: {}", to_str(&V::Float(f)))))),
+            V::Int(n) if !(0..=4294967295).contains(&n) => return Some(throw(exc(format!("Invalid typed array length: {}", n)))),
+            V::Float(f) => list(vec![V::Float(0.0); f as usize]),
+            V::Int(n) => list(vec![V::Float(0.0); n as usize]),
             V::List(xs) => list(xs.borrow().iter().map(|x| V::Float(number(x))).collect()),
             _ => list(vec![]),
         },

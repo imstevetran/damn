@@ -1585,6 +1585,13 @@ impl<'a> DartEmitter<'a> {
         if Self::has_spread(args) {
             return format!("Function.apply({}, {})", c, self.arg_list(args));
         }
+        // A function held as `Any` (one a ported package gives, `nanoid()`)
+        // is called as JavaScript and the other targets call it: missing
+        // arguments are nil, extra ones left out. Dart itself would refuse.
+        let declared = matches!(callee, Expr::Identifier(n) if !self.is_local(n) && !self.globals.contains(n));
+        if !declared && matches!(self.type_of(callee), Type::Unknown) {
+            return format!("$ely.callLoose({}, {})", c, self.arg_list(args));
+        }
         format!("{}({})", c, self.call_args(callee_name, args))
     }
 

@@ -1359,7 +1359,8 @@ const __ely = (() => {
   // `js`: JavaScript's own meaning, for code ported from JavaScript (the
   // native and Dart runtimes give the same results).
   // JavaScript's `null` is the record {"__js": "null"}; nil is `undefined`.
-  const isJsNull = (v) => v !== null && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === 1 && v.__js === "null";
+  // (`__js` first: counting a large record's keys on every read would be slow.)
+  const isJsNull = (v) => v !== null && typeof v === "object" && v.__js === "null" && !Array.isArray(v) && Object.keys(v).length === 1;
   const jsEmpty = (v) => v === null || v === undefined || isJsNull(v);
   const jsTruthy = (v) => !!v && !isJsNull(v);
   const jsNum = (v) => (isJsNull(v) ? 0 : v === null || v === undefined ? NaN : Number(v));
@@ -1616,8 +1617,20 @@ const __ely = (() => {
       return f === null || f === undefined ? items : items.map((v, i) => { const r = f(v, i); return r === undefined ? null : r; });
     },
     fromCharCode: (codes) => String.fromCharCode(...codes.map((c) => Number(c))),
+    fillRandom: (xs, from, to) => {
+      const n = xs.length, a = from == null ? 0 : Math.max(0, Math.min(n, Math.trunc(Number(from)))), b = to == null ? n : Math.max(a, Math.min(n, Math.trunc(Number(to))));
+      const bytes = new Uint8Array(b - a);
+      for (let at = 0; at < bytes.length; at += 65536) globalThis.crypto.getRandomValues(bytes.subarray(at, Math.min(bytes.length, at + 65536)));
+      for (let i = 0; i < bytes.length; i++) xs[a + i] = bytes[i];
+      return xs;
+    },
+    clz32: (x) => Math.clz32(Number(x)),
     // `new Uint8Array(n)` or of a list: a list of numbers (n zeros).
-    typedArray: (x) => (typeof x === "number" ? new Array(Math.max(0, Math.trunc(x))).fill(0) : x === null || x === undefined ? [] : Array.from(x, (v) => Number(v))),
+    typedArray: (x) => {
+      if (typeof x !== "number") return x === null || x === undefined ? [] : Array.from(x, (v) => Number(v));
+      if (!(x >= 0) || x > 4294967295 || x !== Math.trunc(x)) throw new RangeError("Invalid typed array length: " + x);
+      return new Array(x).fill(0);
+    },
     collection: (kind, items) => {
       const init = items === null || items === undefined ? undefined : items instanceof Set || items instanceof Map ? items : [...items];
       return kind === "set" ? new Set(init) : new Map(init);

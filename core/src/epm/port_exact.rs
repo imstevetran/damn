@@ -1130,6 +1130,14 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
         p.line("}");
         p.out.push('\n');
     }
+    // `export { urlAlphabet }` of a name it took from another of its
+    // modules: a value of this one too.
+    let mut passed: Vec<String> = public.iter().filter(|n| !funcs.iter().any(|(f, _)| f == *n) && p.picked_values.contains_key(n.as_str())).cloned().collect();
+    passed.sort();
+    for n in passed {
+        let from = p.picked_values[n.as_str()].clone();
+        p.line(&format!("let {}: Any = {}", n, from));
+    }
     if let Some(var) = &held {
         p.line(&format!("func {}(arguments_: Any) -> Any {{", name));
         p.line(&format!("    return js.invoke({}, arguments_)", var));
@@ -1613,6 +1621,9 @@ struct Porter {
     caught: Vec<String>,
     /// In the tests: names bound to `require('deep-equal')`.
     deep_equal: HashSet<String>,
+    /// Assertions imported by name (`import { equal } from 'node:assert'`):
+    /// the name here → assert's own name for it.
+    assert_names: HashMap<String, String>,
     /// `m = re.exec(text)` where re has `g` or `y`: re's state, for `m.index`.
     exec_states: HashMap<String, String>,
 }
@@ -1651,6 +1662,7 @@ impl Porter {
             arrays: HashMap::new(),
             exec_states: HashMap::new(),
             deep_equal: HashSet::new(),
+            assert_names: HashMap::new(),
             caught: Vec::new(),
             values: HashSet::new(),
             builtins: HashMap::new(),
@@ -2078,6 +2090,13 @@ impl Porter {
                     self.stmts(&h.body.stmts);
                     self.caught.pop();
                     self.depth -= 1;
+                } else {
+                    // `try { } finally { }`: Elysium's `try` has a `catch`, which
+                    // passes the error on (after the `finally`).
+                    self.fresh += 1;
+                    let name = format!("caught{}", self.fresh);
+                    self.line(&format!("}} catch {} {{", name));
+                    self.line(&format!("    throw {}", name));
                 }
                 if let Some(f) = &t.finalizer {
                     self.line("} finally {");
@@ -2289,7 +2308,8 @@ impl Porter {
     fn expr_stmt(&mut self, e: &Expr) {
         // In the tests, an assertion anywhere (in a loop, an `if`): an `expect`.
         if self.lib.is_some() {
-            if let Some(check) = expectation(e).or_else(|| assertion(e)) {
+            let named = self.named_assertion(e);
+            if let Some(check) = expectation(e).or_else(|| assertion(named.as_ref().unwrap_or(e))) {
                 self.expectation(check);
                 return;
             }
@@ -2828,6 +2848,10 @@ impl Porter {
                 if self.deep_equal.contains(n) && args.len() == 2 {
                     return (format!("({} == {})", args[0], args[1]), Kind::Bool);
                 }
+                // A value of the library that holds a function (`export const nanoid = ...`).
+                if let Some(v) = self.picked_values.get(n).filter(|_| !self.scopes.iter().chain(&self.params).any(|s| s.contains(n))).cloned() {
+                    return (format!("js.invoke({}, [{}])", v, args.join(", ")), Kind::Any);
+                }
                 // A variable or parameter that holds a function: called as JavaScript calls it.
                 if self.scopes.iter().chain(&self.params).any(|s| s.contains(n)) || self.values.contains(&escape_name(n)) {
                     return (format!("js.invoke({}, [{}])", escape_name(n), args.join(", ")), Kind::Any);
@@ -2930,8 +2954,10 @@ impl Porter {
                     Some(imp) => (format!("{}.{}", imp.alias, imp.lib.name), imp.lib.arity.get(&imp.lib.name).copied().unwrap_or(0)),
                     None => (escape_name(&i.sym), self.arity[&escape_name(&i.sym)]),
                 };
-                if self.throwing.contains(&escape_name(&i.sym)) || self.class_of(&i.sym).is_some() {
-                    self.unsupported(i.span, "passing a function that can throw, or a constructor, as a value");
+                // (One that can throw is a lambda that calls it: what it throws
+                // goes up through whoever calls the lambda.)
+                if self.class_of(&i.sym).is_some() {
+                    self.unsupported(i.span, "passing a constructor as a value");
                 }
                 let names: Vec<String> = (0..n.max(at_least)).map(|k| format!("a{}", k)).collect();
                 let typed: Vec<String> = names.iter().map(|n| format!("{}: Any", n)).collect();
@@ -3189,6 +3215,33 @@ impl Porter {
             let a = self.pad_with(n, a, span);
             return (format!("{}({})", f, a.join(", ")), Kind::Any);
         }
+        // `crypto.getRandomValues(xs)`, or of `xs.subarray(from, to)`: the
+        // list filled in place with random bytes.
+        if matches!(m.obj.as_ident().map(|o| &*o.sym), Some("crypto")) && method == "getRandomValues" && args.len() == 1 {
+            if let Expr::Call(sub) = args[0].expr.unwrap_parens() {
+                if let Callee::Expr(c) = &sub.callee {
+                    if let Expr::Member(sm) = c.unwrap_parens() {
+                        if matches!(&sm.prop, MemberProp::Ident(p) if &*p.sym == "subarray") && (1..=2).contains(&sub.args.len()) {
+                            let list = self.expr(&sm.obj).0;
+                            let a = self.args(&sub.args);
+                            return (format!("js.fillRandom({}, {}, {})", list, a[0], a.get(1).cloned().unwrap_or_else(|| "nil".into())), Kind::Any);
+                        }
+                    }
+                }
+            }
+            let a = self.args(args);
+            return (format!("js.fillRandom({}, nil, nil)", a[0]), Kind::Any);
+        }
+        // `Buffer.alloc(n)` and `Buffer.allocUnsafe(n)`: n bytes, here n zeros.
+        if matches!(m.obj.as_ident().map(|o| &*o.sym), Some("Buffer")) && matches!(method, "alloc" | "allocUnsafe" | "allocUnsafeSlow") && args.len() == 1 {
+            let a = self.args(args);
+            return (format!("js.typedArray({})", a[0]), Kind::Any);
+        }
+        // `Uint8Array.from(x, f)`: a list of numbers, as `Array.from` gives.
+        if m.obj.as_ident().is_some_and(|o| TYPED_ARRAYS.contains(&&*o.sym)) && method == "from" && (1..=2).contains(&args.len()) {
+            let a = self.args(args);
+            return (format!("js.typedArray(js.arrayFrom({}, {}))", a[0], a.get(1).cloned().unwrap_or_else(|| "nil".into())), Kind::Any);
+        }
         if let Some(o) = m.obj.as_ident().filter(|o| matches!(&*o.sym, "Math" | "JSON" | "Object" | "Array" | "Number" | "String")) {
             let a = self.args(args);
             let math = |f: &str| format!("math.{}({})", f, a.join(", "));
@@ -3213,6 +3266,7 @@ impl Porter {
                     return (format!("math.{}({})", f, a.join(", ")), Kind::Num);
                 }
                 ("Math", "trunc") if a.len() == 1 => return (format!("js.trunc({})", a[0]), Kind::Num),
+                ("Math", "clz32") if a.len() == 1 => return (format!("js.clz32({})", a[0]), Kind::Num),
                 ("Math", "sign") if a.len() == 1 => return (format!("js.sign({})", a[0]), Kind::Num),
                 ("Object", "keys") if a.len() == 1 => return (format!("js.keys({})", a[0]), Kind::Any),
                 // `Object.assign(target, a, b)`: their own fields copied onto target, which it gives back.
@@ -3290,6 +3344,13 @@ impl Porter {
             ("startsWith", 1) => (string("startsWith", &a), Kind::Bool),
             ("endsWith", 1) => (string("endsWith", &a), Kind::Bool),
             ("toString", 0) => (format!("js.toString({})", target), Kind::Any),
+            // A buffer's bytes as text: one character a byte (latin1), or UTF-8.
+            ("toString", 1) if matches!(args[0].expr.unwrap_parens(), Expr::Lit(Lit::Str(s)) if matches!(&*s.value.to_string_lossy(), "latin1" | "binary" | "ascii")) => {
+                (format!("js.fromCharCode({})", target), Kind::Str)
+            }
+            ("toString", 1) if matches!(args[0].expr.unwrap_parens(), Expr::Lit(Lit::Str(s)) if matches!(&*s.value.to_string_lossy(), "utf8" | "utf-8")) => {
+                (format!("string.fromBytes({})", target), Kind::Str)
+            }
             ("toFixed", 0) => (format!("js.toFixed({}, 0)", target), Kind::Str),
             ("toFixed", 1) => (format!("js.toFixed({}, {})", target, a[0]), Kind::Str),
             ("split", 1) => (format!("js.split({}, {})", target, a[0]), Kind::Any),
@@ -3610,7 +3671,7 @@ const JS_GLOBALS: &[&str] = &[
     "WeakSet", "Date", "Intl", "Math", "JSON", "globalThis", "window", "global", "self", "document", "process", "Buffer", "BigInt",
     "Uint8Array", "Uint16Array", "Uint32Array", "Int8Array", "Int16Array", "Int32Array", "Float32Array", "Float64Array", "ArrayBuffer",
     "DataView", "TextEncoder", "TextDecoder", "URL", "URLSearchParams", "console", "require", "module", "exports", "Error", "TypeError",
-    "RangeError", "SyntaxError",
+    "RangeError", "SyntaxError", "crypto",
 ];
 
 /// JavaScript's classes whose `instanceof` the targets answer.
@@ -3698,7 +3759,7 @@ const FRAMEWORKS: &[&str] = &[
 ];
 
 /// Which mocha call a statement is: `describe`, `it`, `skip` (a pending
-/// test) or `before`.
+/// test), `before` or `after`.
 fn suite_kind(s: &Stmt) -> Option<&'static str> {
     let Stmt::Expr(ExprStmt { expr, .. }) = s else { return None };
     let Expr::Call(c) = &**expr else { return None };
@@ -3708,6 +3769,7 @@ fn suite_kind(s: &Stmt) -> Option<&'static str> {
             "describe" | "context" => Some("describe"),
             "it" | "specify" | "test" => Some("it"),
             "before" | "beforeEach" => Some("before"),
+            "after" | "afterEach" => Some("after"),
             _ => None,
         },
         Expr::Member(m) => match (&*m.obj, &m.prop) {
@@ -3780,6 +3842,11 @@ impl Porter {
                                     },
                                     _ => continue,
                                 };
+                                // `const { equal, throws } = require('node:assert')`: assert's own.
+                                if FRAMEWORKS.contains(&what.as_str()) && what.contains("assert") {
+                                    self.assert_names.insert(local, member);
+                                    continue;
+                                }
                                 let lib = self.lib.clone().filter(|_| what.starts_with('.'));
                                 match lib {
                                     Some(lib) if lib.arity.contains_key(&escape_name(&member)) => {
@@ -3829,6 +3896,17 @@ impl Porter {
                 v?
             }
             Expr::Paren(p) => self.known(&p.expr)?,
+            // `` `generates ${n} IDs` ``, of values known while porting.
+            Expr::Tpl(t) => {
+                let mut out = String::new();
+                for (k, q) in t.quasis.iter().enumerate() {
+                    out.push_str(&q.cooked.as_ref().map(|c| c.to_atom_lossy().to_string()).unwrap_or_else(|| q.raw.to_string()));
+                    if let Some(x) = t.exprs.get(k) {
+                        out.push_str(&self.known(x)?.text());
+                    }
+                }
+                Known::Str(out)
+            }
             // `JSON.stringify(x)` of a string, number, boolean or null.
             Expr::Call(CallExpr { callee: Callee::Expr(f), args, .. })
                 if args.len() == 1
@@ -3900,7 +3978,9 @@ impl Porter {
     /// The statements of a `describe` (each with how far down it sees):
     /// its own tests become one `spec`, inner `describe`s their own; a
     /// helper that writes `describe`s is expanded with its arguments.
-    fn suite(&mut self, items: &[(Stmt, Scope)], names: &[String], setups: &[(Vec<Stmt>, Scope)]) {
+    /// (A setup is `before`'s statements, run at the start of each test, or
+    /// `after`'s, at its end: the bool says which.)
+    fn suite(&mut self, items: &[(Stmt, Scope)], names: &[String], setups: &[(Vec<Stmt>, Scope, bool)]) {
         // `func()`, a function a helper was given: its statements, here.
         let mut flat: Vec<(Stmt, Scope)> = Vec::new();
         let mut queue: Vec<(Stmt, Scope)> = items.iter().rev().cloned().collect();
@@ -3944,14 +4024,41 @@ impl Porter {
         for (s, vis) in flat {
             self.visible = vis;
             match suite_kind(&s) {
-                Some("before") => match call_args(&s).first().and_then(|a| body_of(&a.expr)) {
-                    Some(body) => setups.push((body, vis)),
-                    None => self.unsupported(s.span(), "a `before` that isn't a function written there"),
+                Some(kind @ ("before" | "after")) => match call_args(&s).first().and_then(|a| body_of(&a.expr)) {
+                    Some(body) => setups.push((body, vis, kind == "after")),
+                    None => self.unsupported(s.span(), &format!("a `{}` that isn't a function written there", kind)),
                 },
                 Some("it") => tests.push((s, vis)),
                 Some("skip") => {}
                 Some(_) => inner.push((s, vis)),
                 None => match &s {
+                    // `let { nanoid, urlAlphabet } = type === 'node' ? node : browser`:
+                    // the library's functions and values, by name.
+                    Stmt::Decl(Decl::Var(v)) if v.decls.iter().all(|d| matches!(d.name, Pat::Object(_)) && d.init.is_some()) && v.decls.iter().all(|d| self.namespace_of(d.init.as_deref().unwrap()).is_some()) => {
+                        for d in &v.decls {
+                            let Pat::Object(o) = &d.name else { continue };
+                            let ns = self.namespace_of(d.init.as_deref().unwrap()).unwrap_or_default();
+                            let Some(imp) = self.imports.get(&ns).map(|i| (i.alias.clone(), i.lib.clone())) else { continue };
+                            for prop in &o.props {
+                                let (local, member) = match prop {
+                                    ObjectPatProp::Assign(a) if a.value.is_none() => (a.key.sym.to_string(), a.key.sym.to_string()),
+                                    ObjectPatProp::KeyValue(kv) => match (&kv.key, &*kv.value) {
+                                        (PropName::Ident(k), Pat::Ident(v)) => (v.id.sym.to_string(), k.sym.to_string()),
+                                        _ => continue,
+                                    },
+                                    _ => continue,
+                                };
+                                let m = escape_name(&member);
+                                if imp.1.arity.contains_key(&m) {
+                                    self.picked.insert(local, (imp.0.clone(), imp.1.clone(), m));
+                                } else if imp.1.values.contains(&m) {
+                                    self.picked_values.insert(local, format!("{}.{}", imp.0, m));
+                                } else {
+                                    self.unavailable.insert(local);
+                                }
+                            }
+                        }
+                    }
                     // Values it shares with its tests go to the top of the file.
                     Stmt::Decl(Decl::Var(v)) => {
                         for d in &v.decls {
@@ -4171,7 +4278,7 @@ impl Porter {
 
     /// `it(title, function () { ... })` (or a helper that returns the
     /// function): a `feat`, its `before`s first; mocha's `this` is `this_`.
-    fn feat(&mut self, s: &Stmt, vis: Scope, setups: &[(Vec<Stmt>, Scope)]) {
+    fn feat(&mut self, s: &Stmt, vis: Scope, setups: &[(Vec<Stmt>, Scope, bool)]) {
         self.visible = vis;
         let args = call_args(s);
         let Some(title) = args.first().and_then(|a| self.known(&a.expr)) else {
@@ -4198,7 +4305,7 @@ impl Porter {
         self.depth += 1;
         let saved_this = std::mem::replace(&mut self.this_scope, true);
         let start = self.out.len();
-        for (stmts, v) in setups {
+        for (stmts, v, _) in setups.iter().filter(|s| !s.2) {
             self.visible = *v;
             for st in stmts {
                 self.test_stmt(st);
@@ -4207,6 +4314,12 @@ impl Porter {
         self.visible = at;
         for st in &body {
             self.test_stmt(st);
+        }
+        for (stmts, v, _) in setups.iter().filter(|s| s.2) {
+            self.visible = *v;
+            for st in stmts {
+                self.test_stmt(st);
+            }
         }
         if self.out[start..].contains("this_") {
             let indent = "    ".repeat(self.depth);
@@ -4227,12 +4340,41 @@ impl Porter {
             }
         }
         if let Stmt::Expr(ExprStmt { expr, .. }) = s {
-            if let Some(check) = expectation(expr).or_else(|| assertion(expr)) {
+            let named = self.named_assertion(expr);
+            if let Some(check) = expectation(expr).or_else(|| assertion(named.as_ref().unwrap_or(expr))) {
                 self.expectation(check);
                 return;
             }
         }
         self.stmt(s);
+    }
+
+    /// The namespace import an expression stands for while porting: `node`,
+    /// or `type === 'node' ? node : browser` with `type` known.
+    fn namespace_of(&mut self, e: &Expr) -> Option<String> {
+        match e.unwrap_parens() {
+            Expr::Ident(i) if self.imports.contains_key(&*i.sym) => Some(i.sym.to_string()),
+            Expr::Cond(c) => {
+                let pick = if self.known(&c.test)?.truthy() { c.cons.clone() } else { c.alt.clone() };
+                self.namespace_of(&pick)
+            }
+            _ => None,
+        }
+    }
+
+    /// `equal(a, b)`, imported from assert by name: `assert.equal(a, b)`.
+    fn named_assertion(&self, e: &Expr) -> Option<Expr> {
+        let Expr::Call(c) = e else { return None };
+        let Callee::Expr(f) = &c.callee else { return None };
+        let Expr::Ident(i) = &**f else { return None };
+        let member = self.assert_names.get(&*i.sym)?;
+        let mut call = c.clone();
+        call.callee = Callee::Expr(Box::new(Expr::Member(MemberExpr {
+            span: Default::default(),
+            obj: Box::new(Expr::Ident(Ident::new_no_ctxt("assert".into(), Default::default()))),
+            prop: MemberProp::Ident(IdentName::new(member.as_str().into(), Default::default())),
+        })));
+        Some(Expr::Call(call))
     }
 
     fn expectation(&mut self, x: Expectation) {
@@ -4432,6 +4574,8 @@ fn assertion(e: &Expr) -> Option<Expectation<'_>> {
         "ok" => ("ok", false, 1),
         "throws" => ("throws", false, 1),
         "doesNotThrow" => ("throws", true, 1),
+        "match" => ("match", false, 2),
+        "doesNotMatch" => ("match", true, 2),
         _ => return None,
     };
     if args.len() < values || args.len() > values + 1 {
@@ -4841,5 +4985,25 @@ mod tests {
         assert!(tests.contains("spec \"f when x\" {"), "{}", tests);
         assert!(tests.contains("this_[\"r\"] = {\"a\": \"x\"}"), "{}", tests);
         assert!(tests.contains("expect f.f(js.get(this_, \"r\")) == \"x\""), "{}", tests);
+    }
+
+    #[test]
+    fn names_taken_from_the_library_in_its_tests() {
+        let (lib, _) = port_source(
+            "function make (n) { return function () { return 'xy'.slice(0, n) } }\nmodule.exports.short = make(1)\nmodule.exports.alphabet = 'xy'\n",
+            "v",
+        )
+        .unwrap();
+        let tests = port_tests(
+            "var assert = require('assert')\nvar lib = require('..')\ndescribe('v', function () {\n  var { short, alphabet: letters } = 'node' === 'node' ? lib : lib\n  it('calls a value', function () { assert.equal(short(), 'x'); assert.equal(letters.length, 2) })\n  it('finally', function () { var n = 0; try { short() } finally { n = 1 } assert.equal(n, 1) })\n})\n",
+            "test.js",
+            &lib,
+        )
+        .unwrap();
+        assert!(tests.contains("js.invoke(v.short, [])"), "{}", tests);
+        assert!(tests.contains("v.alphabet.length"), "{}", tests);
+        // `try { } finally { }`: a catch that passes the error on.
+        assert!(tests.contains("} catch caught"), "{}", tests);
+        assert!(tests.contains("throw caught"), "{}", tests);
     }
 }

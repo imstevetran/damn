@@ -268,6 +268,11 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("js", "collection", "(String, Any) -> Any"),
     ("js", "arrayFrom", "(Any, Any) -> [Any]"),
     ("js", "typedArray", "(Any) -> [Any]"),
+    // `crypto.getRandomValues(list)` (or of `list.subarray(from, to)`): the
+    // places from..to of the list, filled with random bytes; the list.
+    ("js", "fillRandom", "(Any, Any, Any) -> Any"),
+    // `Math.clz32(x)`: the zero bits in front of x as a 32-bit number.
+    ("js", "clz32", "(Any) -> Float"),
     ("js", "fromCharCode", "([Any]) -> String"),
     ("js", "hasKey", "(Any, Any) -> Bool"),
     ("js", "merge", "(Any) -> Any"),

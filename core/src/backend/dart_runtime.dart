@@ -1483,9 +1483,35 @@ final Map<String, Map<String, Fn>> modules = {
     },
     'collection': (a) => _jsCollection(_jsStr(_arg(a, 0)), _arg(a, 1)),
     'fromCharCode': (a) => String.fromCharCodes([for (final c in (_arg(a, 0) as List)) _jsNum(c).isFinite ? _jsNum(c).toInt() & 0xFFFF : 0]),
+    'fillRandom': (a) {
+      final xs = _arg(a, 0) as List;
+      final n = xs.length;
+      final f = _arg(a, 1), t = _arg(a, 2);
+      final from = f == null ? 0 : _jsNum(f).toInt().clamp(0, n);
+      final to = t == null ? n : _jsNum(t).toInt().clamp(from, n);
+      final r = math_.Random.secure();
+      for (var i = from; i < to; i++) {
+        xs[i] = r.nextInt(256).toDouble();
+      }
+      return xs;
+    },
+    'clz32': (a) {
+      final x = _jsNum(_arg(a, 0));
+      var u = x.isFinite ? x.truncate().toUnsigned(32) : 0;
+      if (u == 0) return 32.0;
+      var n = 0;
+      while (u & 0x80000000 == 0) {
+        u <<= 1;
+        n++;
+      }
+      return n.toDouble();
+    },
     'typedArray': (a) {
       final x = _arg(a, 0);
-      if (x is num) return List<dynamic>.filled(x < 0 ? 0 : x.toInt(), 0.0, growable: true);
+      if (x is num) {
+        if (!(x >= 0) || x > 4294967295 || x != x.truncate()) throw createException('Invalid typed array length: ${_jsStr(x)}');
+        return List<dynamic>.filled(x.toInt(), 0.0, growable: true);
+      }
       if (x is List) return <dynamic>[for (final v in x) _jsNum(v)];
       return <dynamic>[];
     },
@@ -5394,6 +5420,9 @@ double _jsIndexOf(dynamic t, dynamic x, dynamic from) {
   final s = _jsStr(t);
   return s.indexOf(_jsStr(x), f.clamp(0, s.length)).toDouble();
 }
+
+/// A call of a function held as `Any`: as JavaScript calls it.
+dynamic callLoose(dynamic f, List<dynamic> args) => _jsInvoke(f, args);
 
 /// `f(args)` with JavaScript's leniency: missing arguments are null,
 /// extra ones left out.
