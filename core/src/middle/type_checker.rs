@@ -137,6 +137,9 @@ pub struct TypeChecker {
     /// Deferred `let`s given a value in each open block.
     block_assigned: Vec<std::collections::HashSet<String>>,
     functions: HashMap<String, FunctionSignature>,
+    /// The call about to be checked is awaited, or a statement of its own,
+    /// so an `async func`'s result needn't be awaited (it's taken at once).
+    call_may_run_on: bool,
     errors: Vec<CompileError>,
     in_async: bool,
     loop_depth: u32,
@@ -287,6 +290,7 @@ impl TypeChecker {
             kinds: vec![HashMap::new()],
             block_assigned: Vec::new(),
             functions: HashMap::new(),
+            call_may_run_on: false,
             errors: Vec::new(),
             in_async: false,
             loop_depth: 0,
@@ -2430,6 +2434,10 @@ impl TypeChecker {
             }
             Stmt::Expr(boxed) => {
                 self.expr_want = want;
+                // `save()` on its own line: it runs, and nothing waits for it.
+                if !want && matches!(boxed.value, Expr::Call { .. }) {
+                    self.call_may_run_on = true;
+                }
                 let t = self.check_expr(&boxed.value);
                 if want {
                     return t;
@@ -4120,6 +4128,25 @@ impl TypeChecker {
                 }
             }
             Expr::Call { callee, args } => {
+                // `let w = word()` with `async func word() -> String?`: on the
+                // web `w` would be a promise, natively the string. Its value
+                // is used, so it's awaited, the same on every target.
+                let may_run_on = std::mem::take(&mut self.call_may_run_on);
+                if let Expr::Identifier(name) = &callee.value {
+                    if !may_run_on && self.lookup(name).is_none() {
+                        if let Some(sig) = self.functions.get(name) {
+                            let gives = self.shallow(&sig.return_type);
+                            if sig.is_async && !matches!(gives, Type::Nil | Type::Unknown | Type::Error) {
+                                self.errors.push(
+                                    CompileError::new(format!(
+                                        "`{name}` is an `async func`, so what it gives is used only once it's ready: write `await {name}(...)` (in an `async func`). A call on a line of its own runs it without waiting"
+                                    ))
+                                    .with_help(format!("await {name}(...)")),
+                                );
+                            }
+                        }
+                    }
+                }
                 if let Expr::Identifier(name) = &callee.value {
                     if name == "__spawn" && !args.is_empty() {
                         return self.check_spawn(args);
@@ -4498,6 +4525,9 @@ impl TypeChecker {
                         "`await` used outside of async function".to_string(),
                     ));
                 }
+                if matches!(inner.value, Expr::Call { .. }) {
+                    self.call_may_run_on = true;
+                }
                 let ty = self.check_expr(&inner.value);
                 match self.shallow(&ty) {
                     Type::Future(inner_ty) => *inner_ty,
@@ -4655,6 +4685,16 @@ mod tests {
         assert!(e.message.contains("it has no `shout`") && e.help.is_none(), "{:?}", e);
         // A class or enum of that name is the program's own.
         assert_ok("class Json {\n    func make() -> Int { 1 }\n}\nfunc main() {\n    print(Json.new().make())\n}\n");
+    }
+
+    #[test]
+    fn an_async_result_that_is_used_is_awaited() {
+        let src = "async func word() -> String? {\n    \"hello\"\n}\nasync func main() {\n    let w = word()\n    let s: String = w ?? \"nothing\"\n    print(s.length)\n}\n";
+        let e = check_src(src).unwrap_err();
+        assert!(e.message.contains("`word` is an `async func`") && e.message.contains("await word"), "{}", e.message);
+        assert_ok(&src.replace("let w = word()", "let w = await word()"));
+        // On a line of its own it runs without waiting; one that gives nothing needn't be awaited.
+        assert_ok("async func word() -> String? {\n    \"hello\"\n}\nasync func save() {\n    print(1)\n}\nasync func main() {\n    word()\n    save()\n    let x = save()\n}\n");
     }
 
     // ----- Spec items are ignored -----

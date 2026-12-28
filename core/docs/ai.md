@@ -352,6 +352,7 @@ func main() {
 - A function that throws is marked `throws`, and its callers handle the error.
 - Strings join with `+`, and numbers join in too: `"Count: " + n`.
 - Modules are lowercase: `string.fromBytes(bytes)`, `json.parse(text)`, `math.sqrt(x)`, not `String.fromBytes`.
+- What an `async func` gives is taken with `await`: `let w = await word()`. A call on a line of its own runs it without waiting.
 - In markup, a value goes in braces: `<Text>{label}</Text>`, `<Text>{money(o.cents)}</Text>`. Bare words are text as written; text that starts with a quote is an expression (`<Text>"Count: " + count</Text>`). Bare text that reads as code naming something in scope (`<Text>label</Text>`) is an error that says so.
 - An interface lists methods without bodies (`interface Shape { func area() -> Float }`); a class says it meets one: `class Square: Shape { ... }`.
 - Every public function has a `/// Summary:` doc comment.
