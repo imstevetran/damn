@@ -1,0 +1,13 @@
+// app.onError in an app: a button whose handler reads past the end of a
+// list; the error is shown on the screen, and the app goes on.
+component ToldErrors {
+    state told = "nothing yet"
+    state items = [1, 2, 3]
+
+    render {
+        <Column spacing={8} onAppear={app.onError((e) -> { told = e.type + ": " + e.message })}>
+            <Button label="Break" onClick={print(items[5])} />
+            <Text>"Told: " + told</Text>
+        </Column>
+    }
+}

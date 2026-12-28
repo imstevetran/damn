@@ -1,0 +1,17 @@
+// app.onError hears of each error that nothing caught: here an index past
+// the end of a list, in a function a timer runs later.
+
+func main() {
+    app.onError((e) -> {
+        print("told: " + e.type + ": " + e.message)
+    })
+    let xs = [1, 2, 3]
+    timer.after(10, () -> {
+        print("before")
+        print(xs[5])
+        print("never")
+    })
+    timer.after(30, () -> {
+        print("the program goes on")
+    })
+}

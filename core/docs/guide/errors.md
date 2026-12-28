@@ -2,6 +2,7 @@
 title: Errors
 description: Result with ok and err, the ? operator, throws, and try / catch
 modules:
+  - app
 ---
 
 # Errors
@@ -56,3 +57,26 @@ func main() {
 
 - `http.*` and `fs.*` give `nil` when they fail instead of throwing, so check with `?? default` or `!= nil`.
 - A library ported with `elysium add` lists the functions that throw. Call those inside `try`.
+
+## Errors nothing caught
+
+`app.onError(f)` tells `f` of each error that nothing caught: a panic (an
+index past the end of a list, a failed `assert`) or a `throw` with no
+`catch`, in `main`, a click, a timer or an `async` function. It gets a
+record `{type, message, file, line}`: `type` is `"panic"` or `"thrown"`,
+and `file` and `line` are nil where they aren't known (in a browser). The
+error is still printed, and an app goes on, so a handler can show it or
+send it to an error-reporting service.
+
+```elysium
+func main() {
+    app.onError((e) -> {
+        print("told: " + e.type + ": " + e.message)
+    })
+    let xs = [1, 2, 3]
+    timer.after(10, () -> { print(xs[5]) })
+}
+```
+
+It works on the web (the window's `error` and `unhandledrejection`), on
+Node, natively and in Flutter apps (Flutter's own error handlers too).

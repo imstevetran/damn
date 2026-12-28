@@ -121,6 +121,14 @@ void start(dynamic Function() setup, Widget Function()? root) {
     shown?.call(details);
     final at = ely.where(details.stack);
     if (at.isNotEmpty) debugPrint('In the Elysium source:\n${at.trimRight()}');
+    ely.tellError(details.exception, details.stack);
+  };
+  // One that no handler and no frame caught (in a Future): app.onError hears
+  // of it, and Flutter goes on to print it as before.
+  final before = ui.PlatformDispatcher.instance.onError;
+  ui.PlatformDispatcher.instance.onError = (error, stack) {
+    ely.tellError(error, stack);
+    return before?.call(error, stack) ?? false;
   };
   // Each call goes to the game drawing now: the app's, or a <Game> view's.
   ely.modules['game'] = {
@@ -1279,6 +1287,17 @@ final history = History();
 
 /// Run an event handler's changes, recording them for time travel.
 void change(Recorded owner, String label, void Function() fn, {bool typing = false}) {
+  // An error in a handler: app.onError hears of it here (a handler may
+  // change what the app shows), and Flutter reports it as always.
+  final run = fn;
+  fn = () {
+    try {
+      run();
+    } catch (e, st) {
+      ely.tellError(e, st);
+      rethrow;
+    }
+  };
   if (!history.enabled || history._restoring) {
     owner.$apply(fn);
     return;

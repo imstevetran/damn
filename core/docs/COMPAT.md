@@ -37,6 +37,7 @@ One source runs on every platform, and the standard modules work on each as far 
 | `spi` | — | — | 🟡 | 🟡 | ✅ | — | — | 🟡 | ✅ |
 | `mqtt` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | ✅ |
 | `nav` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
+| `app` | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅ | — |
 | `timer` | ✅ | ✅ | ✅ | ✅ | ✅ | — | — | ✅ | — |
 | `tcp` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
 | `crypto` | 🟡 | 🟡 | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 |
@@ -266,6 +267,11 @@ The platforms are built with:
 - 🟡 Flutter: on a computer only
 
 **`nav`**: Screens with an address (nav.go, nav.back, Link).
+- — ESP32: not on a board yet
+
+**`app`**: Errors nothing caught (app.onError).
+- — iOS app: not in native iOS UI yet
+- — Android app: not in native Android UI yet
 - — ESP32: not on a board yet
 
 **`timer`**: Timers (after, every).

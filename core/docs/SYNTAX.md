@@ -450,6 +450,22 @@ func main() {
 }
 ```
 
+### 7.3.1 Errors nothing caught: `app.onError`
+
+`app.onError((e) -> { ... })` is told of each error that nothing caught (a
+panic, or a `throw` with no `catch`), wherever it happened: `main`, an
+event handler, a timer, an `async` function. `e` is `{type, message, file,
+line}`, with `type` `"panic"` or `"thrown"` and `file`/`line` nil where
+they aren't known. The error is still printed and the program's exit code
+is still 1; an app keeps running.
+
+```elysium
+func main() {
+    app.onError((e) -> { print("told: " + e.type + ": " + e.message) })
+    timer.after(10, () -> { print([1, 2, 3][5]) })
+}
+```
+
 ### 7.4 Result Type & `?` Propagation
 
 ```elysium

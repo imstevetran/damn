@@ -957,7 +957,53 @@ void report(Object e, [StackTrace? st]) {
   }
   writeErr(where(st));
   _failed = true;
+  tellError(e, st);
 }
+
+// app.onError: the functions told of each error nothing caught, as
+// {type, message, file, line} (file and line nil where they aren't known).
+final List<dynamic> _errorHandlers = [];
+final Expando<bool> _toldErrors = Expando<bool>();
+var _inErrorHandler = false;
+void tellError(Object e, [StackTrace? st]) {
+  if (_errorHandlers.isEmpty || _inErrorHandler) return;
+  try {
+    if (_toldErrors[e] == true) return;
+    _toldErrors[e] = true;
+  } catch (_) {
+    // A number or a string can't hold the mark: told each time.
+  }
+  final type = e is Thrown ? 'thrown' : 'panic';
+  final message = e is Thrown ? messageOf(e.value) : e is Panic ? e.message : e is ExpectFailed ? e.message : messageOf(e);
+  dynamic file, line;
+  final m = RegExp(r'\(([^():]+):(\d+)\)').firstMatch(where(st));
+  if (m != null) {
+    file = m.group(1)!.split(RegExp(r'[\\/]')).last;
+    line = int.parse(m.group(2)!);
+  }
+  final record = <String, dynamic>{'type': type, 'message': message, 'file': file, 'line': line};
+  _inErrorHandler = true;
+  try {
+    for (final f in List<dynamic>.of(_errorHandlers)) {
+      try {
+        (f as Function)(record);
+      } catch (err) {
+        writeErr('error in app.onError: ${err is Panic ? err.message : messageOf(err)}\n');
+      }
+    }
+  } finally {
+    _inErrorHandler = false;
+  }
+  // A handler may change what an app shows (a message, an error screen).
+  uiRedraw?.call();
+}
+
+final Map<String, dynamic Function(List<dynamic>)> _app = {
+  'onError': (a) {
+    _errorHandlers.add(a[0]);
+    return null;
+  },
+};
 
 // ---------- background tasks (decision 29) ----------
 // `spawn work(a, b)` runs `work` in an isolate: it sets up its own top-level
@@ -1919,6 +1965,7 @@ final Map<String, Map<String, Fn>> modules = {
     'ports': (a) => <dynamic>[],
   },
   'tabs': _tabs,
+  'app': _app,
   // RSA keys and certificates: natively only for now.
   'crypto': <String, dynamic Function(List<dynamic>)>{
     'randomBytes': (a) {

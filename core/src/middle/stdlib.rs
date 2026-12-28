@@ -37,7 +37,7 @@ pub const COMPLETE_MODULES: &[&str] = &[
     "console", "fs", "string", "regex", "datetime", "math", "json", "set", "dict", "env", "exception",
     "worker", "game", "js", "parent", "process", "http", "transport", "server", "gpio", "i2c", "spi",
     "mqtt", "wifi", "bits", "auth", "screen", "storage", "tcp", "sqlite", "timer", "nav",
-    "share", "clipboard", "files", "crypto", "tabs",
+    "share", "clipboard", "files", "crypto", "tabs", "app",
 ];
 
 const TABLE: &[(&str, &str, &str)] = &[
@@ -472,6 +472,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("tabs", "send", "(Any) -> Nil"),
     ("tabs", "onMessage", "(Any) -> Nil"),
     ("tabs", "count", "() -> Int"),
+    // app: the program as a whole. onError hears of each error nothing caught.
+    ("app", "onError", "(Any) -> Nil"),
     ("tabs", "simulate", "(Any) -> Nil"),
     ("tabs", "sent", "() -> [Any]"),
     ("nav", "replace", "(String, Any=) -> Nil"),

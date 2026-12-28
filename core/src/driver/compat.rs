@@ -210,6 +210,10 @@ const MODULES: &[(&str, &str, &[(&str, Level, &str)])] = {
             ("flutter", Partly, "on a computer only"),
         ]),
         ("nav", "Screens with an address (nav.go, nav.back, Link)", &[]),
+        ("app", "Errors nothing caught (app.onError)", &[
+            ("ios", No, "not in native iOS UI yet"),
+            ("android", No, "not in native Android UI yet"),
+        ]),
         ("timer", "Timers (after, every)", &[
             ("ios", No, "not in native iOS UI yet"),
             ("android", No, "not in native Android UI yet"),

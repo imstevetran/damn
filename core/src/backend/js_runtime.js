@@ -517,6 +517,39 @@ const __ely = (() => {
   const str = (v) => show(v);
 
   // ---------- running ----------
+  // app.onError: the functions told of each error nothing caught, as
+  // {type, message, file, line} (file and line nil where they aren't known).
+  const errorHandlers = [];
+  const toldErrors = new WeakSet();
+  let inErrorHandler = false;
+  function tellError(e) {
+    if (!errorHandlers.length || inErrorHandler) return;
+    if (e && typeof e === "object") { if (toldErrors.has(e)) return; toldErrors.add(e); }
+    const type = e instanceof Thrown ? "thrown" : "panic";
+    const message = e instanceof Thrown ? messageOf(e.value) : e instanceof Panic ? e.message : e && e.message ? e.message : String(e);
+    let file = null, line = null;
+    const at = where(e);
+    const m = at && /\(([^():]+):(\d+)\)/.exec(at);
+    if (m) { file = m[1].split(/[\\/]/).pop(); line = Number(m[2]); }
+    const record = { type, message, file, line };
+    inErrorHandler = true;
+    try {
+      for (const f of errorHandlers) {
+        try { f(record); } catch (err) { writeErr("error in app.onError: " + (err && err.message ? err.message : String(err)) + "\n"); }
+      }
+    } finally { inErrorHandler = false; }
+    // A handler may change what an app shows (a message, an error screen).
+    resumed();
+  }
+  // On a page, an error nothing in the program caught (in a click, a timer, a
+  // promise) reaches the window: it's told too, once.
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("error", (ev) => tellError(ev.error || new Error(ev.message)));
+    window.addEventListener("unhandledrejection", (ev) => tellError(ev.reason instanceof Error ? ev.reason : new Error(String(ev.reason))));
+  }
+  const app = {
+    onError: (f) => { errorHandlers.push(f); return null; },
+  };
   function report(e) {
     flush();
     if (e instanceof Panic) writeErr("error: " + e.message + "\n");
@@ -528,6 +561,7 @@ const __ely = (() => {
     // A browser maps its own console's stack (not e.stack): show it there.
     else if (!isNode && e && e.stack) console.error(e);
     if (isNode) process.exitCode = 1;
+    tellError(e);
   }
   // The Elysium lines an error went through, from its stack once a source
   // map has put the .ely lines in it (Node with --enable-source-maps).
@@ -5548,7 +5582,7 @@ const __ely = (() => {
     sum: (...xs) => (xs.length === 1 && Array.isArray(xs[0]) ? xs[0] : xs).reduce((a, b) => a + b, 0),
     assert: (c, m) => { if (c !== true) panic("assertion failed" + (m ? ": " + m : "")); return null; },
     console: console_, process: processMod, fs, string, regex, datetime, math, json, js: jsm, set, dict, env, exception, unique, jsobject, jsreflect, auth, screen, storage, share, clipboard, files, filesOfList,
-    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, sqlite, timer, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
+    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, app, sqlite, timer, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
     langchain: notYet("langchain"), langgraph: notYet("langgraph"),
   };
 })();
