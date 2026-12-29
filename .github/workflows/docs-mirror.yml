@@ -11,7 +11,7 @@ on:
       # The playground's compiler is built from these, so it always
       # matches the compiler on main.
       - 'core/src/**'
-      - 'core/elysium-web/**'
+      - 'core/damn-web/**'
       - 'core/Cargo.toml'
       - '.github/workflows/docs-mirror.yml'
   workflow_dispatch:

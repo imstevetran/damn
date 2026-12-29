@@ -1,6 +1,6 @@
 /**
  * Reactive UI engine for Damn.
- * Mirrors elysium-rt/src/ui.rs.
+ * Mirrors damn-rt/src/ui.rs.
  *
  * View            — Immutable UI description (virtual DOM node).
  * Style           — Optional style properties.
@@ -224,7 +224,7 @@ const Patch = Object.freeze({
 
 /**
  * Compute the difference between two View arrays and return a list of patches.
- * Mirrors diff() from elysium-rt/src/ui.rs.
+ * Mirrors diff() from damn-rt/src/ui.rs.
  */
 function diff(oldViews, newViews) {
   const patches = [];

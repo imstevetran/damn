@@ -11,7 +11,7 @@ fn the_repositorys_agent_files_are_the_ones_elysium_agents_writes() {
     // `.claude/` is each person's own here, and stays out of git.
     let skip = [".claude/"];
     if std::env::var("ELY_UPDATE_AGENTS").is_ok() {
-        elysium::driver::new_project::write_agent_files_except(repo, None, &skip).unwrap();
+        damn::driver::new_project::write_agent_files_except(repo, None, &skip).unwrap();
         return;
     }
     let work = std::env::temp_dir().join(format!("ely-agent-files-{}", std::process::id()));
@@ -24,7 +24,7 @@ fn the_repositorys_agent_files_are_the_ones_elysium_agents_writes() {
             std::fs::write(to, text.replace("\r\n", "\n")).unwrap();
         }
     }
-    let changed = elysium::driver::new_project::write_agent_files_except(&work, None, &skip).unwrap();
+    let changed = damn::driver::new_project::write_agent_files_except(&work, None, &skip).unwrap();
     let mut drifted = Vec::new();
     for path in changed {
         let rel = path.strip_prefix(&work).unwrap();

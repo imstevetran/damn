@@ -83,7 +83,7 @@ const patches = diff(oldViews, newViews);
 
 ## Runtime API
 
-The runtime provides four modules mirroring the Rust `elysium-rt` crate:
+The runtime provides four modules mirroring the Rust `damn-rt` crate:
 
 - **arc** — Reference counting (`Ref`, `Weak`, `Unowned`)
 - **task** — Async scheduler (`Scheduler`, `Task`)

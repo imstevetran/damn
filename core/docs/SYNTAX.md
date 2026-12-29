@@ -1342,7 +1342,7 @@ damn run --target rust shapes.dn                # build it and run main
 
 The crate holds `src/lib.rs` (the program as Rust), `src/main.rs` when the
 program has a `main` (`cargo run` runs it, with its arguments), and
-`elysium-rt/`, the runtime, beside it, so it builds on its own. Change the
+`damn-rt/`, the runtime, beside it, so it builds on its own. Change the
 Damn source and build again rather than editing the crate.
 
 Each public function becomes a typed Rust function. Numbers, text, `Bool`,

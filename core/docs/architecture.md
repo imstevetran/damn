@@ -31,11 +31,11 @@ source for the platform's own tools:
 
 | Target | Backend | Runtime it ships with | Then |
 | --- | --- | --- | --- |
-| Native (default), `lib`, `wasm32` | `backend/rust.rs` | `core/elysium-rt` (Rust: values, modules, games, servers, screens) | A Cargo crate in the build cache, built by `cargo` (LLVM) |
+| Native (default), `lib`, `wasm32` | `backend/rust.rs` | `core/damn-rt` (Rust: values, modules, games, servers, screens) | A Cargo crate in the build cache, built by `cargo` (LLVM) |
 | `js`, `web` | `backend/js.rs` | `backend/js_runtime.js`, `backend/js_ui.js` for pages | Written as one file; `--release` shakes out what isn't used (`shake.rs`), splits lazy parts (`lazy.rs`) and minifies (`minify.rs`), with a source map (`sourcemap.rs`) |
-| `webgpu` | `backend/rust.rs` for wasm32 | `elysium-rt` with WebGPU | `cargo` for wasm32, then `wasm-bindgen` |
+| `webgpu` | `backend/rust.rs` for wasm32 | `damn-rt` with WebGPU | `cargo` for wasm32, then `wasm-bindgen` |
 | `dart`, `flutter` | `backend/dart.rs` | `backend/dart_runtime.dart`, `backend/dart_ui.dart`; `flutter_game/` for games | `dart` or `flutter` |
-| `swiftui`, `compose`, `xcode` | `backend/rust.rs` as a library, with `backend/native_ui.rs` | `elysium-rt`'s `screen`, plus `backend/swiftui/ElysiumScreen.swift` or `backend/compose/ElysiumScreen.kt` | The program runs natively and gives its view tree to a small host that draws it with SwiftUI's or Compose's own widgets |
+| `swiftui`, `compose`, `xcode` | `backend/rust.rs` as a library, with `backend/native_ui.rs` | `damn-rt`'s `screen`, plus `backend/swiftui/ElysiumScreen.swift` or `backend/compose/ElysiumScreen.kt` | The program runs natively and gives its view tree to a small host that draws it with SwiftUI's or Compose's own widgets |
 | `arduino` | `backend/arduino.rs` | `backend/arduino_runtime.h` (C++) | `arduino-cli` |
 
 Components (`component`, in `.dnx`) are views on the web and in Flutter.
@@ -53,7 +53,7 @@ function in the standard library is therefore four things in one change:
 
 1. its signature in `middle/stdlib.rs` (the checker refuses names that
    aren't there);
-2. the function in `js_runtime.js`, `dart_runtime.dart` and `elysium-rt`
+2. the function in `js_runtime.js`, `dart_runtime.dart` and `damn-rt`
    (and `arduino_runtime.h` when it makes sense on a board);
 3. an example whose output is saved in `core/tests/js_expected`;
 4. a line in the reference (`core/docs/SYNTAX.md` or `UI.md`).

@@ -1,6 +1,6 @@
 //! Native backend (decision 23): Damn → Rust source.
 //!
-//! The generated program uses `elysium_rt::prelude::*`. Every value is a `V`
+//! The generated program uses `damn_rt::prelude::*`. Every value is a `V`
 //! and every fallible operation returns `R`, so expressions end in `?`. Each
 //! function body runs in a closure whose result goes through `finish`, which
 //! turns `Ctl::Ret` (a `return` from inside a `try`, or `x?`) into the
@@ -20,45 +20,45 @@ pub const MODULES: &[&str] = &[
 
 /// The runtime crate, written next to each generated program.
 pub const RUNTIME_FILES: &[(&str, &str)] = &[
-    ("Cargo.toml", include_str!("../../elysium-rt/Cargo.toml")),
-    ("src/lib.rs", include_str!("../../elysium-rt/src/lib.rs")),
-    ("src/value.rs", include_str!("../../elysium-rt/src/value.rs")),
-    ("src/fast.rs", include_str!("../../elysium-rt/src/fast.rs")),
-    ("src/ffi.rs", include_str!("../../elysium-rt/src/ffi.rs")),
-    ("src/fiber.rs", include_str!("../../elysium-rt/src/fiber.rs")),
-    ("src/game.rs", include_str!("../../elysium-rt/src/game.rs")),
-    ("src/game_ui.rs", include_str!("../../elysium-rt/src/game_ui.rs")),
-    ("src/game3d.rs", include_str!("../../elysium-rt/src/game3d.rs")),
-    ("src/gltf.rs", include_str!("../../elysium-rt/src/gltf.rs")),
-    ("src/gpio.rs", include_str!("../../elysium-rt/src/gpio.rs")),
-    ("src/i2c.rs", include_str!("../../elysium-rt/src/i2c.rs")),
-    ("src/mqtt.rs", include_str!("../../elysium-rt/src/mqtt.rs")),
-    ("src/tcp.rs", include_str!("../../elysium-rt/src/tcp.rs")),
-    ("src/serial.rs", include_str!("../../elysium-rt/src/serial.rs")),
-    ("src/crypto.rs", include_str!("../../elysium-rt/src/crypto.rs")),
-    ("src/timer.rs", include_str!("../../elysium-rt/src/timer.rs")),
-    ("src/nav.rs", include_str!("../../elysium-rt/src/nav.rs")),
-    ("src/sqlite.rs", include_str!("../../elysium-rt/src/sqlite.rs")),
-    ("src/spi.rs", include_str!("../../elysium-rt/src/spi.rs")),
-    ("src/game_window.rs", include_str!("../../elysium-rt/src/game_window.rs")),
-    ("src/pads.rs", include_str!("../../elysium-rt/src/pads.rs")),
-    ("src/spawn.rs", include_str!("../../elysium-rt/src/spawn.rs")),
-    ("src/jscompat.rs", include_str!("../../elysium-rt/src/jscompat.rs")),
-    ("src/jsdate.rs", include_str!("../../elysium-rt/src/jsdate.rs")),
-    ("src/video.rs", include_str!("../../elysium-rt/src/video.rs")),
-    ("src/host.rs", include_str!("../../elysium-rt/src/host.rs")),
-    ("src/modules.rs", include_str!("../../elysium-rt/src/modules.rs")),
-    ("src/arc.rs", include_str!("../../elysium-rt/src/arc.rs")),
-    ("src/task.rs", include_str!("../../elysium-rt/src/task.rs")),
-    ("src/theme.rs", include_str!("../../elysium-rt/src/theme.rs")),
-    ("src/interop.rs", include_str!("../../elysium-rt/src/interop.rs")),
-    ("src/channel.rs", include_str!("../../elysium-rt/src/channel.rs")),
-    ("src/ui.rs", include_str!("../../elysium-rt/src/ui.rs")),
-    ("src/screen.rs", include_str!("../../elysium-rt/src/screen.rs")),
-    ("src/storage.rs", include_str!("../../elysium-rt/src/storage.rs")),
-    ("src/share.rs", include_str!("../../elysium-rt/src/share.rs")),
-    ("src/files.rs", include_str!("../../elysium-rt/src/files.rs")),
-    ("src/server.rs", include_str!("../../elysium-rt/src/server.rs")),
+    ("Cargo.toml", include_str!("../../damn-rt/Cargo.toml")),
+    ("src/lib.rs", include_str!("../../damn-rt/src/lib.rs")),
+    ("src/value.rs", include_str!("../../damn-rt/src/value.rs")),
+    ("src/fast.rs", include_str!("../../damn-rt/src/fast.rs")),
+    ("src/ffi.rs", include_str!("../../damn-rt/src/ffi.rs")),
+    ("src/fiber.rs", include_str!("../../damn-rt/src/fiber.rs")),
+    ("src/game.rs", include_str!("../../damn-rt/src/game.rs")),
+    ("src/game_ui.rs", include_str!("../../damn-rt/src/game_ui.rs")),
+    ("src/game3d.rs", include_str!("../../damn-rt/src/game3d.rs")),
+    ("src/gltf.rs", include_str!("../../damn-rt/src/gltf.rs")),
+    ("src/gpio.rs", include_str!("../../damn-rt/src/gpio.rs")),
+    ("src/i2c.rs", include_str!("../../damn-rt/src/i2c.rs")),
+    ("src/mqtt.rs", include_str!("../../damn-rt/src/mqtt.rs")),
+    ("src/tcp.rs", include_str!("../../damn-rt/src/tcp.rs")),
+    ("src/serial.rs", include_str!("../../damn-rt/src/serial.rs")),
+    ("src/crypto.rs", include_str!("../../damn-rt/src/crypto.rs")),
+    ("src/timer.rs", include_str!("../../damn-rt/src/timer.rs")),
+    ("src/nav.rs", include_str!("../../damn-rt/src/nav.rs")),
+    ("src/sqlite.rs", include_str!("../../damn-rt/src/sqlite.rs")),
+    ("src/spi.rs", include_str!("../../damn-rt/src/spi.rs")),
+    ("src/game_window.rs", include_str!("../../damn-rt/src/game_window.rs")),
+    ("src/pads.rs", include_str!("../../damn-rt/src/pads.rs")),
+    ("src/spawn.rs", include_str!("../../damn-rt/src/spawn.rs")),
+    ("src/jscompat.rs", include_str!("../../damn-rt/src/jscompat.rs")),
+    ("src/jsdate.rs", include_str!("../../damn-rt/src/jsdate.rs")),
+    ("src/video.rs", include_str!("../../damn-rt/src/video.rs")),
+    ("src/host.rs", include_str!("../../damn-rt/src/host.rs")),
+    ("src/modules.rs", include_str!("../../damn-rt/src/modules.rs")),
+    ("src/arc.rs", include_str!("../../damn-rt/src/arc.rs")),
+    ("src/task.rs", include_str!("../../damn-rt/src/task.rs")),
+    ("src/theme.rs", include_str!("../../damn-rt/src/theme.rs")),
+    ("src/interop.rs", include_str!("../../damn-rt/src/interop.rs")),
+    ("src/channel.rs", include_str!("../../damn-rt/src/channel.rs")),
+    ("src/ui.rs", include_str!("../../damn-rt/src/ui.rs")),
+    ("src/screen.rs", include_str!("../../damn-rt/src/screen.rs")),
+    ("src/storage.rs", include_str!("../../damn-rt/src/storage.rs")),
+    ("src/share.rs", include_str!("../../damn-rt/src/share.rs")),
+    ("src/files.rs", include_str!("../../damn-rt/src/files.rs")),
+    ("src/server.rs", include_str!("../../damn-rt/src/server.rs")),
 ];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -166,7 +166,7 @@ pub fn emit_screen(program: &Program, tc: Option<&TypeChecker>, root: &str, time
     let (light, dark) = super::themes(program);
     let call = |has: bool, n: &str| if has { format!("f_{}()?", n) } else { "V::Nil".into() };
     code.push_str(&format!(
-        "\nfn __init_ui() -> R {{\n    let r = __init()?;\n    elysium_rt::screen::set_theme({}, {});\n    Ok(r)\n}}\n",
+        "\nfn __init_ui() -> R {{\n    let r = __init()?;\n    damn_rt::screen::set_theme({}, {});\n    Ok(r)\n}}\n",
         call(light, "theme_light"),
         call(dark, "theme_dark")
     ));
@@ -174,23 +174,23 @@ pub fn emit_screen(program: &Program, tc: Option<&TypeChecker>, root: &str, time
         r#"
 #[no_mangle]
 pub extern "C" fn ely_ui_start() -> *mut std::os::raw::c_char {{
-    elysium_rt::screen::to_c(elysium_rt::screen::start(__init_ui, {root}, {time_travel}))
+    damn_rt::screen::to_c(damn_rt::screen::start(__init_ui, {root}, {time_travel}))
 }}
 
 #[no_mangle]
 pub unsafe extern "C" fn ely_ui_event(id: u32, event: *const std::os::raw::c_char, value: *const std::os::raw::c_char) -> *mut std::os::raw::c_char {{
-    let (event, value) = (elysium_rt::screen::from_c(event), elysium_rt::screen::from_c(value));
-    elysium_rt::screen::to_c(elysium_rt::screen::event(id as usize, &event, &value))
+    let (event, value) = (damn_rt::screen::from_c(event), damn_rt::screen::from_c(value));
+    damn_rt::screen::to_c(damn_rt::screen::event(id as usize, &event, &value))
 }}
 
 #[no_mangle]
 pub unsafe extern "C" fn ely_ui_free(text: *mut std::os::raw::c_char) {{
-    elysium_rt::screen::free_c(text)
+    damn_rt::screen::free_c(text)
 }}
 
 #[allow(dead_code)]
 pub fn __drive() {{
-    elysium_rt::screen::drive(__init_ui, {root})
+    damn_rt::screen::drive(__init_ui, {root})
 }}
 
 // The Compose host's calls (dev.elysium.screen.Core), through JNI.
@@ -206,7 +206,7 @@ mod __android {{
 
     #[no_mangle]
     pub extern "system" fn Java_dev_elysium_screen_Core_start(mut env: JNIEnv, _: JClass) -> jstring {{
-        let tree = elysium_rt::screen::start(super::__init_ui, {root}, {time_travel});
+        let tree = damn_rt::screen::start(super::__init_ui, {root}, {time_travel});
         give(&mut env, tree)
     }}
 
@@ -214,7 +214,7 @@ mod __android {{
     pub extern "system" fn Java_dev_elysium_screen_Core_event(mut env: JNIEnv, _: JClass, id: jint, event: JString, value: JString) -> jstring {{
         let event: String = env.get_string(&event).map(|s| s.into()).unwrap_or_default();
         let value: String = env.get_string(&value).map(|s| s.into()).unwrap_or_default();
-        let tree = elysium_rt::screen::event(id as usize, &event, &value);
+        let tree = damn_rt::screen::event(id as usize, &event, &value);
         give(&mut env, tree)
     }}
 }}
@@ -231,23 +231,23 @@ pub fn emit_library(program: &Program, tc: Option<&TypeChecker>, name: &str) -> 
         r#"
 #[no_mangle]
 pub unsafe extern "C" fn ely_{n}_call(name: *const u8, name_len: usize, args: *const u8, args_len: usize) -> *mut u8 {{
-    elysium_rt::ffi::c_call(__init, __dispatch, name, name_len, args, args_len)
+    damn_rt::ffi::c_call(__init, __dispatch, name, name_len, args, args_len)
 }}
 
 #[no_mangle]
 pub extern "C" fn ely_{n}_alloc(len: usize) -> *mut u8 {{
-    elysium_rt::ffi::alloc(len)
+    damn_rt::ffi::alloc(len)
 }}
 
 #[no_mangle]
 pub unsafe extern "C" fn ely_{n}_free(ptr: *mut u8, len: usize) {{
-    elysium_rt::ffi::free(ptr, len)
+    damn_rt::ffi::free(ptr, len)
 }}
 
 /// A native host's entry point for callbacks (the web's is a wasm import).
 #[no_mangle]
-pub extern "C" fn ely_{n}_set_host(f: elysium_rt::ffi::HostFn) {{
-    elysium_rt::ffi::set_host(f)
+pub extern "C" fn ely_{n}_set_host(f: damn_rt::ffi::HostFn) {{
+    damn_rt::ffi::set_host(f)
 }}
 "#
     ));
@@ -426,7 +426,7 @@ impl<'a> RustEmitter<'a> {
 
     fn emit(&mut self, program: &Program, mode: RustMode) {
         self.out.push_str("// Generated by the Damn compiler (native backend, decision 23).\n");
-        self.out.push_str("#![allow(warnings)]\n#![recursion_limit = \"1024\"]\nuse elysium_rt::prelude::*;\nuse elysium_rt::fast as fx;\n\n");
+        self.out.push_str("#![allow(warnings)]\n#![recursion_limit = \"1024\"]\nuse damn_rt::prelude::*;\nuse damn_rt::fast as fx;\n\n");
 
         for item in &program.items {
             match &item.value {
@@ -519,7 +519,7 @@ impl<'a> RustEmitter<'a> {
                     }
                     self.emit_function(f, None);
                     if let Some(spec) = &f.schedule_expr {
-                        registrations.push(format!("elysium_rt::modules::schedule({}, f_{});", rust_str(spec), ident(&f.name)));
+                        registrations.push(format!("damn_rt::modules::schedule({}, f_{});", rust_str(spec), ident(&f.name)));
                     }
                 }
                 Item::Enum(en) => self.emit_enum(en),
@@ -527,7 +527,7 @@ impl<'a> RustEmitter<'a> {
                     registrations.extend(self.emit_class(c));
                     if c.doc_comment.as_deref() == Some(crate::backend::native_ui::MARK) {
                         registrations.push(format!(
-                            "elysium_rt::screen::register_component({}, |p| new_{}(p));",
+                            "damn_rt::screen::register_component({}, |p| new_{}(p));",
                             rust_str(&c.name),
                             ident(&c.name)
                         ));
@@ -576,7 +576,7 @@ impl<'a> RustEmitter<'a> {
         let (light, dark) = super::themes(program);
         if matches!(mode, RustMode::Run) && (light || dark) {
             let call = |has: bool, n: &str| if has { format!("f_{}()?", n) } else { "V::Nil".into() };
-            init_calls.push_str(&format!(" elysium_rt::theme::set({}, {});", call(light, "theme_light"), call(dark, "theme_dark")));
+            init_calls.push_str(&format!(" damn_rt::theme::set({}, {});", call(light, "theme_light"), call(dark, "theme_dark")));
         }
         match mode {
             RustMode::Run => {
@@ -621,7 +621,7 @@ impl<'a> RustEmitter<'a> {
                         .map(|(i, p)| {
                             let v = if p.is_rest { format!("rest(&a, {})", i) } else { format!("arg(&a, {})", i) };
                             match p.type_ann.as_ref().map(type_text) {
-                                Some(t) if t.contains("Float") => format!("elysium_rt::ffi::coerce({}, {})", v, rust_str(&t)),
+                                Some(t) if t.contains("Float") => format!("damn_rt::ffi::coerce({}, {})", v, rust_str(&t)),
                                 _ => v,
                             }
                         })
@@ -1236,7 +1236,7 @@ impl<'a> RustEmitter<'a> {
                 }
             }
             Stmt::Wait(w) => {
-                let f = if self.in_async { "elysium_rt::fiber::sleep_async_ms" } else { "sleep_ms" };
+                let f = if self.in_async { "damn_rt::fiber::sleep_async_ms" } else { "sleep_ms" };
                 let ms = self.expr(&w.value.millis.value);
                 self.line(&format!("{}({})?;", f, ms))
             }
@@ -2091,7 +2091,7 @@ impl<'a> RustEmitter<'a> {
                 let a = self.vec_of(args);
                 // In an async func a request lets other turns go on.
                 if m == "http" && self.in_async {
-                    return format!("elysium_rt::modules::http_async({}, &{})?", rust_str(method), a);
+                    return format!("damn_rt::modules::http_async({}, &{})?", rust_str(method), a);
                 }
                 let code = format!("call_mod({}, {}, {})?", rust_str(m), rust_str(method), a);
                 return self.float_result(whole, code);
@@ -2190,7 +2190,7 @@ impl<'a> RustEmitter<'a> {
                 if let Some(rest) = name.strip_prefix("__") {
                     if let Some((m, f)) = rest.split_once('_') {
                         if m == "http" && self.in_async {
-                            return format!("elysium_rt::modules::http_async({}, &{})?", rust_str(f), self.vec_of(args));
+                            return format!("damn_rt::modules::http_async({}, &{})?", rust_str(f), self.vec_of(args));
                         }
                         if MODULES.contains(&m) {
                             return format!("call_mod({}, {}, {})?", rust_str(m), rust_str(f), self.vec_of(args));
@@ -2358,13 +2358,13 @@ pub fn emit_rust_crate(program: &Program, tc: Option<&TypeChecker>, has_main: bo
     code.push_str(
         "\n// ---------- the crate's public Rust API ----------\n\n\
 /// A Damn value: what a function takes or gives when its type has no Rust counterpart (a record, an enum, a class).\n\
-pub use elysium_rt::value::V as Value;\n\
+pub use damn_rt::value::V as Value;\n\
 /// Why a call failed: an error the Damn code threw, or a bug it found while running.\n\
-pub use elysium_rt::interop::Error;\n\
-pub use elysium_rt::interop::{case_of, field_of, record, show_value, FromValue, IntoValue};\n\n\
+pub use damn_rt::interop::Error;\n\
+pub use damn_rt::interop::{case_of, field_of, record, show_value, FromValue, IntoValue};\n\n\
 thread_local! {\n    static __STARTED: std::cell::Cell<bool> = std::cell::Cell::new(false);\n}\n\n\
 /// The program's top level, run once before the first call.\n\
-fn __start() -> Result<(), Error> {\n    if !__STARTED.with(|s| s.replace(true)) {\n        elysium_rt::interop::finish_call(__init())?;\n    }\n    Ok(())\n}\n",
+fn __start() -> Result<(), Error> {\n    if !__STARTED.with(|s| s.replace(true)) {\n        damn_rt::interop::finish_call(__init())?;\n    }\n    Ok(())\n}\n",
     );
     for f in exported_functions(program) {
         // An async function gives a task, which a Rust caller can't await.
@@ -2395,7 +2395,7 @@ fn __start() -> Result<(), Error> {\n    if !__STARTED.with(|s| s.replace(true))
             code.push('\n');
         }
         code.push_str(&format!(
-            "\npub fn {}({}) -> Result<{}, Error> {{\n    __start()?;\n    let v = elysium_rt::interop::finish_call(f_{}({}))?;\n    <{}>::from_value(v)\n}}\n",
+            "\npub fn {}({}) -> Result<{}, Error> {{\n    __start()?;\n    let v = damn_rt::interop::finish_call(f_{}({}))?;\n    <{}>::from_value(v)\n}}\n",
             rust_ident(&snake(&f.name)),
             params.join(", "),
             ret,
@@ -2425,7 +2425,7 @@ fn __start() -> Result<(), Error> {\n    if !__STARTED.with(|s| s.replace(true))
     if has_main {
         code.push_str(
             "\n/// Runs the program as its own binary does: the top level, then `main`; reports an error and exits.\n\
-pub fn run() -> ! {\n    elysium_rt::value::run_main(|| {\n        __STARTED.with(|s| s.set(true));\n        __init()?;\n        f_main()\n    })\n}\n",
+pub fn run() -> ! {\n    damn_rt::value::run_main(|| {\n        __STARTED.with(|s| s.set(true));\n        __init()?;\n        f_main()\n    })\n}\n",
         );
     }
     code

@@ -1,9 +1,9 @@
 use clap::Parser;
 use std::path::PathBuf;
 
-use elysium::driver;
-use elysium::driver::cli;
-use elysium::epm::{init, install, migrate, publish, update};
+use damn::driver;
+use damn::driver::cli;
+use damn::epm::{init, install, migrate, publish, update};
 
 fn main() {
     // DAMN_GPIO and the other DAMN_ settings are ELYSIUM_'s new names:
@@ -57,7 +57,7 @@ fn main() {
         cli::Commands::Guide { topic, list } => driver::guide::command(topic, *list),
         cli::Commands::Impact { paths, since, format } => {
             let paths = if paths.is_empty() { vec![std::path::PathBuf::from(".")] } else { paths.clone() };
-            elysium::tools::impact::command(&paths, since, format)
+            damn::tools::impact::command(&paths, since, format)
         }
         cli::Commands::Check { paths, env, format } => {
             if paths.len() == 1 && paths[0].is_file() && format == "human" {
@@ -78,11 +78,11 @@ fn main() {
             Ok(())
         }
         cli::Commands::HighlightCss => {
-            println!("{}", elysium::highlighter::css());
+            println!("{}", damn::highlighter::css());
             Ok(())
         }
         cli::Commands::Repl => {
-            let mut repl = elysium::debug::Repl::new();
+            let mut repl = damn::debug::Repl::new();
             repl.run()
         }
         cli::Commands::Doc { file, output } => driver::doc_file(file, output),
@@ -118,23 +118,23 @@ fn main() {
         ),
         cli::Commands::Add { package, private, force } => {
             let here = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-            elysium::epm::add::add(package, &here, &elysium::epm::add::AddOptions { private: *private, force: *force })
+            damn::epm::add::add(package, &here, &damn::epm::add::AddOptions { private: *private, force: *force })
         }
         cli::Commands::Share { name } => {
             let here = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-            let root = elysium::epm::manifest::find_project_root(&here).unwrap_or(here);
-            elysium::epm::share::share(&elysium::epm::manifest::modules_dir(&root).join(name))
+            let root = damn::epm::manifest::find_project_root(&here).unwrap_or(here);
+            damn::epm::share::share(&damn::epm::manifest::modules_dir(&root).join(name))
                 .map(|link| println!("Shared for review: {}", link))
-                .map_err(|why| elysium::error::CompileError::new(format!("couldn't share `{}`: {}", name, why)))
+                .map_err(|why| damn::error::CompileError::new(format!("couldn't share `{}`: {}", name, why)))
         }
         cli::Commands::New { kind, name, project, list, dir } => {
-            use elysium::driver::{new_project, templates};
+            use damn::driver::{new_project, templates};
             let category = kind.as_deref().and_then(templates::category);
             match (kind.as_deref(), name.as_deref(), project.as_deref()) {
                 // `damn new --list`, `damn new games --list`, or a category alone.
                 (k, None, None) if *list || category.is_some() || k.is_none() => {
                     if k.is_some() && category.is_none() {
-                        Err(elysium::error::CompileError::new(format!("there's no category of templates `{}`.\n{}", k.unwrap_or(""), templates::listing(None))))
+                        Err(damn::error::CompileError::new(format!("there's no category of templates `{}`.\n{}", k.unwrap_or(""), templates::listing(None))))
                     } else {
                         print!("{}", templates::listing(category));
                         Ok(())
@@ -143,20 +143,20 @@ fn main() {
                 (Some(c), Some(t), Some(n)) => new_project::new_from_template(c, t, n, dir.as_deref()).map(|d| {
                     println!("Made {} (from the {}/{} template). Next:\n  cd {}\n  cat README.md", d.display(), category.unwrap_or(c), t, d.display());
                 }),
-                (Some(k), Some(t), None) if category.is_some_and(|c| templates::find(c, t).is_some()) => Err(elysium::error::CompileError::new(format!(
+                (Some(k), Some(t), None) if category.is_some_and(|c| templates::find(c, t).is_some()) => Err(damn::error::CompileError::new(format!(
                     "the project needs a name too: `damn new {} {} my-{}`",
                     k, t, t
                 ))),
                 (Some(k), Some(n), None) => new_project::new_project(k, n, dir.as_deref()).map(|d| {
                     println!("Made {} ({}). Next:\n  cd {}\n  cat README.md", d.display(), k, d.display());
                 }),
-                _ => Err(elysium::error::CompileError::new("write `damn new <kind> <name>` (app, web, game, cli, server or service), or `damn new <category> <template> <name>` (`damn new --list` shows the templates)".to_string())),
+                _ => Err(damn::error::CompileError::new("write `damn new <kind> <name>` (app, web, game, cli, server or service), or `damn new <category> <template> <name>` (`damn new --list` shows the templates)".to_string())),
             }
         }
         cli::Commands::Agents { dir } => {
             let dir = dir.clone().unwrap_or_else(|| PathBuf::from("."));
-            let project = elysium::driver::new_project::project_of(&dir);
-            elysium::driver::new_project::write_agent_files(&dir, project.as_ref().map(|(k, e)| (k.as_str(), e.as_str()))).map(|files| {
+            let project = damn::driver::new_project::project_of(&dir);
+            damn::driver::new_project::write_agent_files(&dir, project.as_ref().map(|(k, e)| (k.as_str(), e.as_str()))).map(|files| {
                 if files.is_empty() {
                     println!("The agent files are up to date.");
                 }
@@ -165,13 +165,13 @@ fn main() {
                 }
             })
         }
-        cli::Commands::Clean => elysium::driver::clean_cache().map(|(dir, bytes)| {
+        cli::Commands::Clean => damn::driver::clean_cache().map(|(dir, bytes)| {
             println!("Emptied {}: {:.1} MB freed. The next build of each program takes longer while it fills again.", dir.display(), bytes as f64 / 1_000_000.0);
         }),
         cli::Commands::Install { package } => install::cmd_install(package.as_deref()),
         cli::Commands::Publish { path } => publish::cmd_publish(path.as_deref()),
         cli::Commands::Registry(cli::RegistryCommand::Review { dir, base, author, run_tests, json, markdown }) => {
-            let review = elysium::epm::review::review(&elysium::epm::review::ReviewOptions { registry: dir, base, author, run_tests: *run_tests, ask_npm: true });
+            let review = damn::epm::review::review(&damn::epm::review::ReviewOptions { registry: dir, base, author, run_tests: *run_tests, ask_npm: true });
             let md = review.markdown();
             print!("{}", md);
             let written = json
@@ -180,23 +180,23 @@ fn main() {
                 .unwrap_or(Ok(()))
                 .and(markdown.as_ref().map(|p| std::fs::write(p, &md)).unwrap_or(Ok(())));
             match (written, review.verdict()) {
-                (Err(e), _) => Err(elysium::error::CompileError::new(format!("couldn't write the review: {}", e))),
-                (_, "change") => Err(elysium::error::CompileError::new("the pull request can't be merged as it is")),
+                (Err(e), _) => Err(damn::error::CompileError::new(format!("couldn't write the review: {}", e))),
+                (_, "change") => Err(damn::error::CompileError::new("the pull request can't be merged as it is")),
                 _ => Ok(()),
             }
         }
         cli::Commands::Registry(cli::RegistryCommand::MergeIndex { base, ours, theirs }) => {
-            elysium::epm::review::merge_index(base, ours, theirs).map_err(elysium::error::CompileError::new)
+            damn::epm::review::merge_index(base, ours, theirs).map_err(damn::error::CompileError::new)
         }
         cli::Commands::PortJs { file, output, lang } => driver::port_js_file(file, output, lang),
-        cli::Commands::PortPy { file, output } => elysium::epm::port_py::port_py_file(file, output.as_deref()),
+        cli::Commands::PortPy { file, output } => damn::epm::port_py::port_py_file(file, output.as_deref()),
         cli::Commands::Port { dir, output } => {
             let out = output.clone().unwrap_or_else(|| {
                 let name = dir.canonicalize().ok().and_then(|d| d.file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_else(|| "lib".into());
                 dir.with_file_name(format!("{}_ely", name))
             });
             let python = !dir.join("package.json").is_file() && ["pyproject.toml", "setup.py", "setup.cfg"].iter().any(|f| dir.join(f).is_file());
-            let ported = if python { elysium::epm::port_py::port_package(dir, &out) } else { elysium::epm::port_exact::port_package(dir, &out) };
+            let ported = if python { damn::epm::port_py::port_package(dir, &out) } else { damn::epm::port_exact::port_package(dir, &out) };
             ported.map(|files| {
                 for f in files {
                     println!("Wrote {}", f.display());
@@ -219,7 +219,7 @@ mod integration_tests {
 
     /// Returns the project root directory (where the workspace Cargo.toml lives).
     fn project_root() -> PathBuf {
-        // The test binary runs from the package directory, which is core/ for -p elysium.
+        // The test binary runs from the package directory, which is core/ for -p damn.
         // Walk up to find the workspace Cargo.toml with [workspace] header.
         let mut dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         loop {

@@ -2,7 +2,7 @@
 //!
 //! ```
 //! // Verify the crate compiles and can be used
-//! use elysium::frontend::ast::Program;
+//! use damn::frontend::ast::Program;
 //! let p = Program { items: vec![] };
 //! assert!(p.items.is_empty());
 //! ```

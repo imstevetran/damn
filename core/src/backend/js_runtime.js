@@ -2143,7 +2143,7 @@ const __ely = (() => {
   // A computer is on its own network already; an ESP32 joins one (--target arduino).
   const wifi = { connect: () => true, connected: () => true };
 
-  // mqtt (elysium-rt/src/mqtt.rs): MQTT 3.1.1 at QoS 0, made synchronous by
+  // mqtt (damn-rt/src/mqtt.rs): MQTT 3.1.1 at QoS 0, made synchronous by
   // running each call in a child Node process (so each call connects).
   // `mqttChild` runs there on its own: it reads its job from argv and
   // writes the result as JSON.
@@ -2937,7 +2937,7 @@ const __ely = (() => {
 
   // i2c: a sensor's bus. Real buses are the native target's (a Raspberry Pi)
   // or the Arduino target's; here ELYSIUM_GPIO=sim writes each transfer as
-  // the other targets do (elysium-rt/src/i2c.rs) and reads give zeros.
+  // the other targets do (damn-rt/src/i2c.rs) and reads give zeros.
   const i2cAddress = (a) => {
     if (!Number.isInteger(a) || a < 0 || a > 0x7f) panic("an I2C address is a number from 0 to 127 (0x00 to 0x7f), not " + show(a));
     return "0x" + a.toString(16).padStart(2, "0");
@@ -3002,7 +3002,7 @@ const __ely = (() => {
     },
   };
 
-  // spi (elysium-rt/src/spi.rs): real buses are the native target's or the
+  // spi (damn-rt/src/spi.rs): real buses are the native target's or the
   // Arduino target's; here ELYSIUM_GPIO=sim writes each transfer and zeros come back.
   const spiInt = (v, low, high, what) => {
     if (!Number.isInteger(v) || v < low || v > high) panic(what + " is a number from " + low + " to " + high + ", not " + (v === undefined ? "nothing" : show(v)));
@@ -3024,7 +3024,7 @@ const __ely = (() => {
   // gpio: a board's pins. Real pins are the native target's (a Raspberry
   // Pi) or the Arduino target's; here ELYSIUM_GPIO=sim runs a program
   // without a board, writing each change as the other targets do
-  // (elysium-rt/src/gpio.rs).
+  // (damn-rt/src/gpio.rs).
   const gpioPins = new Map();
   // gpio.simulate(pin, value) turns simulation on, and gives a pin what it reads.
   const gpioGiven = new Map();
@@ -3091,7 +3091,7 @@ const __ely = (() => {
   };
 
   // server: answer HTTP requests with node:http. The rules match the native
-  // runtime (elysium-rt/src/server.rs): the handler gets {method, path,
+  // runtime (damn-rt/src/server.rs): the handler gets {method, path,
   // query, headers, body} and gives text, a reply record, nil (404) or a
   // value sent as JSON; an error it throws is a 500 and the server goes on.
   const serverTypes = { html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", json: "application/json", txt: "text/plain; charset=utf-8", md: "text/plain; charset=utf-8", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", ico: "image/x-icon", wasm: "application/wasm", mp4: "video/mp4", wav: "audio/wav", mp3: "audio/mpeg", woff2: "font/woff2" };
@@ -3432,7 +3432,7 @@ const __ely = (() => {
     // smallest size (`game.minSize`), and CSS pixels per game pixel.
     let fill = false, minW = 0, minH = 0, scale = 1;
     // A filling game's size for a page w × h: a game pixel a CSS pixel, or
-    // smaller to be at least the smallest size (as elysium-rt's fill_size).
+    // smaller to be at least the smallest size (as damn-rt's fill_size).
     const fillSize = (w, h) => {
       let k = 1;
       if (minW > 0 && w > 0) k = Math.min(k, w / minW);
@@ -4012,7 +4012,7 @@ const __ely = (() => {
       if (embeds.size) requestAnimationFrame(embedTick); else embedLoop = false;
     }
     // ---------- 3D (decision 35) ----------
-    // The same sums as the native runtime (elysium-rt/src/game3d.rs): each
+    // The same sums as the native runtime (damn-rt/src/game3d.rs): each
     // shape is lit flat and put through the camera here. A canvas has no
     // depth buffer, so a frame's triangles are drawn far to near.
     // How much of a lamp's light goes towards `l` (the way to it): all for
@@ -4944,7 +4944,7 @@ const __ely = (() => {
       }
       return out;
     }
-    // glTF (.gltf, .glb): the same reading as elysium-rt/src/gltf.rs.
+    // glTF (.gltf, .glb): the same reading as damn-rt/src/gltf.rs.
     function loadGltf(name, bytes, beside) {
       const u8 = new Uint8Array(bytes);
       let json, glbBin = null;
@@ -5551,7 +5551,7 @@ const __ely = (() => {
   })();
 
   // ---------- a game's components (game.ui) ----------
-  // The same rules as the native runtime (elysium-rt/src/game_ui.rs, laid
+  // The same rules as the native runtime (damn-rt/src/game_ui.rs, laid
   // out there by Taffy): Column stacks and stretches, Row lines up and
   // centres, spacing is the gap; padding, width and height (outer) on any
   // view; Text is `size` tall and 0.6 of it wide per letter; a Button is its

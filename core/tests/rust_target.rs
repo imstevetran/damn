@@ -47,7 +47,7 @@ fn a_program_becomes_a_crate_rust_calls() {
     ] {
         assert!(lib.contains(sig), "lib.rs has no `{}`", sig);
     }
-    assert!(krate.join("elysium-rt/Cargo.toml").is_file(), "the runtime goes beside the crate");
+    assert!(krate.join("damn-rt/Cargo.toml").is_file(), "the runtime goes beside the crate");
 
     // One target folder for both, kept between runs: the runtime compiles once.
     let target = std::env::temp_dir().join("ely-rust-target-build");

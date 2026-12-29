@@ -1,5 +1,5 @@
 [package]
-name = "elysium-rt"
+name = "damn-rt"
 version = "0.1.0"
 edition = "2021"
 description = "Runtime library for Damn: ARC, async scheduler, channels, UI engine"

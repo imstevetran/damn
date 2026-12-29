@@ -241,7 +241,7 @@ class _Game {
   String cursorName = 'default', cursorUi = '';
 
   /// Take a screen of w × h points: a game pixel a point, or smaller to be
-  /// at least the smallest size (as elysium-rt's fill_size).
+  /// at least the smallest size (as damn-rt's fill_size).
   void fitTo(double w, double h) {
     var k = 1.0;
     if (minW > 0 && w > 0) k = k < w / minW ? k : w / minW;

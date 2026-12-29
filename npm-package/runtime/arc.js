@@ -1,6 +1,6 @@
 /**
  * Automatic Reference Counting (ARC) runtime for Damn.
- * Mirrors elysium-rt/src/arc.rs.
+ * Mirrors damn-rt/src/arc.rs.
  *
  * Ref<T>      — Reference-counted pointer with retain/release semantics.
  * Weak<T>     — Weak reference that does not keep the object alive.

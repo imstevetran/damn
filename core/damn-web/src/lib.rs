@@ -2,7 +2,7 @@
 //! code block to JavaScript here, as WebAssembly, and runs it in a sandboxed
 //! frame. Nothing is sent anywhere. Built by `core/docs/play/build-wasm.sh`.
 
-use elysium::driver::{js_of_source, Playground};
+use damn::driver::{js_of_source, Playground};
 use wasm_bindgen::prelude::*;
 
 /// Compile one file's source. `what` is "program" (what it prints),

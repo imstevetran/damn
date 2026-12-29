@@ -1,4 +1,4 @@
-In this repository the compiler and runtimes (core/src, core/elysium-rt, core/epm) are Rust by design: change them in Rust. Programs, apps, games, examples and packages are Damn. See AGENTS.md.
+In this repository the compiler and runtimes (core/src, core/damn-rt, core/epm) are Rust by design: change them in Rust. Programs, apps, games, examples and packages are Damn. See AGENTS.md.
 
 <!-- elysium:start (written by `damn agents`; it replaces this part) -->
 @AGENTS.md

@@ -62,7 +62,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           rustup target add wasm32-unknown-unknown
-          cargo check -p elysium-rt --features webgpu --target wasm32-unknown-unknown
+          cargo check -p damn-rt --features webgpu --target wasm32-unknown-unknown
 
   validate-npm:
     name: Validate npm package
@@ -103,10 +103,10 @@ jobs:
       - name: Main's numbers
         run: |
           git worktree add ../base origin/main
-          (cd ../base && cargo build --release -p elysium)
+          (cd ../base && cargo build --release -p damn)
           DAMN=$PWD/../base/target/release/elysium ../base/target/release/elysium run benchmarks/run.dn -- --save base.json
 
       - name: This pull request's numbers, against main's
         run: |
-          cargo build --release -p elysium
+          cargo build --release -p damn
           DAMN=$PWD/target/release/elysium target/release/elysium run benchmarks/run.dn -- --compare base.json

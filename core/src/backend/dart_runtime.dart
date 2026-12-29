@@ -2207,7 +2207,7 @@ final Map<String, dynamic Function(List<dynamic>)> _headlessGame = {
 };
 
 // ---------- 3D (decision 35) ----------
-// The same sums as the native runtime (elysium-rt/src/game3d.rs): each shape
+// The same sums as the native runtime (damn-rt/src/game3d.rs): each shape
 // is lit flat and put through the camera here. Flutter's canvas has no depth
 // buffer, so a frame's triangles are drawn far to near.
 
@@ -3258,7 +3258,7 @@ class Scene3D {
   }
 
   /// A glTF model (.gltf or .glb) in parts: the same reading as
-  /// elysium-rt/src/gltf.rs. `beside` gives a file next to it (null while it
+  /// damn-rt/src/gltf.rs. `beside` gives a file next to it (null while it
   /// loads).
   static GltfModel loadGltf(String name, Uint8List bytes, Uint8List? Function(String) beside) {
     String json;
@@ -3689,7 +3689,7 @@ class Scene3D {
 List<dynamic> _list(dynamic v) => v is List ? v : v is Iterable ? v.toList() : (v is Map ? v.keys.toList() : [v]);
 
 // ---------- a game's components (game.ui) ----------
-// The same rules as the native runtime (elysium-rt/src/game_ui.rs, laid out
+// The same rules as the native runtime (damn-rt/src/game_ui.rs, laid out
 // there by Taffy) and the JavaScript one: Column stacks and stretches, Row
 // lines up and centres, spacing is the gap; padding, width and height
 // (outer) on any view; Text is `size` tall and 0.6 of it wide per letter; a
@@ -5680,7 +5680,7 @@ int _compareUnits(String a, String b) {
 
 // ---------- server ----------
 // Answer HTTP requests with dart:io's HttpServer. The rules match the native
-// runtime (elysium-rt/src/server.rs): the handler gets {method, path, query,
+// runtime (damn-rt/src/server.rs): the handler gets {method, path, query,
 // headers, body} and gives text, a reply record, nil (404) or a value sent
 // as JSON; an error it throws is a 500 and the server goes on.
 
@@ -5994,7 +5994,7 @@ Map<String, dynamic> envFlags(List<String> args, List<String> switches) {
 
 // gpio: a board's pins. Real pins are the native target's (a Raspberry Pi)
 // or the Arduino target's; here ELYSIUM_GPIO=sim runs a program without a
-// board, writing each change as the other targets do (elysium-rt/src/gpio.rs).
+// board, writing each change as the other targets do (damn-rt/src/gpio.rs).
 final Map<int, (String, bool)> _gpioPins = {};
 // gpio.simulate(pin, value) turns simulation on, and gives a pin what it reads.
 final Map<int, Object> _gpioGiven = {};
@@ -6009,7 +6009,7 @@ int _gpioPin(dynamic p) {
 
 Never _gpioReal() => panic('real pins need the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; ELYSIUM_GPIO=sim runs the program without them');
 
-// i2c: a sensor's bus, simulated as the other targets do (elysium-rt/src/i2c.rs).
+// i2c: a sensor's bus, simulated as the other targets do (damn-rt/src/i2c.rs).
 String _i2cAddress(dynamic a) {
   if (a is! int || a < 0 || a > 0x7f) panic('an I2C address is a number from 0 to 127 (0x00 to 0x7f), not ${show(a)}');
   return '0x${a.toRadixString(16).padLeft(2, '0')}';
@@ -6029,7 +6029,7 @@ Never _i2cReal() => panic('real I2C needs the native target on a Raspberry Pi, o
 
 void _i2cNote(String line) => writeErr('i2c: $line\n');
 
-// ---------- mqtt (the same protocol as elysium-rt/src/mqtt.rs) ----------
+// ---------- mqtt (the same protocol as damn-rt/src/mqtt.rs) ----------
 
 class _MqttError {
   final String why;
@@ -7101,7 +7101,7 @@ final Map<String, dynamic Function(List<dynamic>)> _bits = {
   },
 };
 
-// spi (elysium-rt/src/spi.rs): real buses are the native target's or the
+// spi (damn-rt/src/spi.rs): real buses are the native target's or the
 // Arduino target's; here ELYSIUM_GPIO=sim writes each transfer and zeros come back.
 int _spiInt(dynamic v, int low, int high, String what) {
   if (v is! int || v < low || v > high) panic('$what is a number from $low to $high, not ${v == null ? 'nothing' : show(v)}');

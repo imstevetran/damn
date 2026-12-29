@@ -641,7 +641,7 @@ pub enum Playground {
 }
 
 /// The source of one file as JavaScript, with no files read or written: the
-/// compiler in a browser (the website's playground, `elysium-web`). Imports
+/// compiler in a browser (the website's playground, `damn-web`). Imports
 /// of other files aren't there to follow; the standard library is.
 pub fn js_of_source(source: &str, what: Playground) -> error::Result<String> {
     let page = what == Playground::Page;
@@ -1071,13 +1071,13 @@ fn build_view_gpu(file: &Path, dir: &Path) -> Result<(), String> {
     let tool = wasm_bindgen_tool()?;
     let name = "ely_view_webgpu";
     let app = native_cache().join("apps").join(name);
-    let rt = native_cache().join("elysium-rt");
+    let rt = native_cache().join("damn-rt");
     write_runtime(&rt).map_err(|e| e.message)?;
     let manifest = format!(
-        "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\nelysium-rt = {{ path = \"../../elysium-rt\", features = [\"webgpu\"] }}\nwasm-bindgen = \"={WASM_BINDGEN}\"\n\n[profile.dev]\nopt-level = 1\n\n[profile.dev.package.\"*\"]\ndebug = false\nopt-level = 2\n\n[profile.release]\nopt-level = \"s\"\nlto = true\ncodegen-units = 1\ndebug = false\nstrip = true\n\n[workspace]\n"
+        "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\ndamn-rt = {{ path = \"../../damn-rt\", features = [\"webgpu\"] }}\nwasm-bindgen = \"={WASM_BINDGEN}\"\n\n[profile.dev]\nopt-level = 1\n\n[profile.dev.package.\"*\"]\ndebug = false\nopt-level = 2\n\n[profile.release]\nopt-level = \"s\"\nlto = true\ncodegen-units = 1\ndebug = false\nstrip = true\n\n[workspace]\n"
     );
     // Only the runtime's exports: the page's own code stays JavaScript.
-    let code = "pub use elysium_rt;\n";
+    let code = "pub use damn_rt;\n";
     write_if_changed(&app.join("Cargo.toml"), &manifest).map_err(|e| e.message)?;
     write_if_changed(&app.join("src/lib.rs"), code).map_err(|e| e.message)?;
     let release = super::options::get().release;
@@ -1136,14 +1136,14 @@ pub fn build_webgpu(file: &PathBuf, dir: &Path, env: &str) -> error::Result<Path
     }
     let name = format!("ely_{}_webgpu", cache_name(file));
     let app = native_cache().join("apps").join(&name);
-    let rt = native_cache().join("elysium-rt");
+    let rt = native_cache().join("damn-rt");
     write_runtime(&rt)?;
     // The page starts the program once its assets are in (`ely_start`).
     let code = format!(
         "{code}\n#[wasm_bindgen::prelude::wasm_bindgen]\npub fn ely_start() {{\n    main()\n}}\n"
     );
     let manifest = format!(
-        "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\nelysium-rt = {{ path = \"../../elysium-rt\", features = [\"webgpu\"] }}\nwasm-bindgen = \"={WASM_BINDGEN}\"\n\n[profile.dev]\nopt-level = 1\n\n[profile.dev.package.\"*\"]\ndebug = false\nopt-level = 2\n\n[profile.release]\nopt-level = \"s\"\nlto = true\ncodegen-units = 1\ndebug = false\nstrip = true\n\n[workspace]\n"
+        "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\ndamn-rt = {{ path = \"../../damn-rt\", features = [\"webgpu\"] }}\nwasm-bindgen = \"={WASM_BINDGEN}\"\n\n[profile.dev]\nopt-level = 1\n\n[profile.dev.package.\"*\"]\ndebug = false\nopt-level = 2\n\n[profile.release]\nopt-level = \"s\"\nlto = true\ncodegen-units = 1\ndebug = false\nstrip = true\n\n[workspace]\n"
     );
     write_if_changed(&app.join("Cargo.toml"), &manifest)?;
     write_if_changed(&app.join("src/lib.rs"), &code)?;
@@ -1432,12 +1432,12 @@ fn write_runtime(dir: &std::path::Path) -> error::Result<()> {
     Ok(())
 }
 
-/// A generated crate in `dir`, using the runtime at `../elysium-rt`.
+/// A generated crate in `dir`, using the runtime at `../damn-rt`.
 pub(crate) fn write_crate(dir: &std::path::Path, name: &str, code: &str, kind: CrateKind) -> error::Result<()> {
     let parent = dir.parent().expect("a crate folder has a parent");
-    let rt = if parent.ends_with("apps") { parent.parent().unwrap().join("elysium-rt") } else { parent.join("elysium-rt") };
+    let rt = if parent.ends_with("apps") { parent.parent().unwrap().join("damn-rt") } else { parent.join("damn-rt") };
     write_runtime(&rt)?;
-    let rel = if parent.ends_with("apps") { "../../elysium-rt" } else { "../elysium-rt" };
+    let rel = if parent.ends_with("apps") { "../../damn-rt" } else { "../damn-rt" };
     let (lib, main) = match kind {
         CrateKind::Bin => ("", "src/main.rs"),
         CrateKind::Lib => ("[lib]\ncrate-type = [\"cdylib\", \"staticlib\"]\n\n", "src/lib.rs"),
@@ -1472,7 +1472,7 @@ pub(crate) fn write_crate(dir: &std::path::Path, name: &str, code: &str, kind: C
     let opt = if matches!(kind, CrateKind::Lib) { "\"s\"" } else { "3" };
     // Libraries are built without debug info: smaller and faster to build.
     let manifest = format!(
-        "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n{lib}[dependencies]\nelysium-rt = {{ path = \"{rel}\"{features} }}\n{android}\n[profile.dev]\nopt-level = 1\n\n[profile.dev.package.\"*\"]\ndebug = false\n\n[profile.release]\nopt-level = {opt}\nlto = true\ncodegen-units = 1\ndebug = false\nstrip = true\n\n[workspace]\n"
+        "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n{lib}[dependencies]\ndamn-rt = {{ path = \"{rel}\"{features} }}\n{android}\n[profile.dev]\nopt-level = 1\n\n[profile.dev.package.\"*\"]\ndebug = false\n\n[profile.release]\nopt-level = {opt}\nlto = true\ncodegen-units = 1\ndebug = false\nstrip = true\n\n[workspace]\n"
     );
     write_if_changed(&dir.join("Cargo.toml"), &manifest)?;
     write_if_changed(&dir.join(main), code)
@@ -3033,7 +3033,7 @@ mod node_tests {
 /// `--target rust`: the program as a Cargo crate in `dir` that Rust code
 /// depends on or runs. `src/lib.rs` is the program with a typed public
 /// function for each public Damn function; `src/main.rs`, when there's a
-/// `main`, runs it; `elysium-rt/` is the runtime it needs, beside it, so the
+/// `main`, runs it; `damn-rt/` is the runtime it needs, beside it, so the
 /// crate builds on its own (`cargo build`, `cargo run`). Returns the crate's
 /// package name.
 pub fn build_rust(file: &PathBuf, dir: &Path, env: &str) -> error::Result<String> {
@@ -3049,7 +3049,7 @@ pub fn build_rust(file: &PathBuf, dir: &Path, env: &str) -> error::Result<String
     }
     // The runtime as its own crate beside the program's; its warnings are
     // the compiler's business, not the crate user's.
-    let rt = dir.join("elysium-rt");
+    let rt = dir.join("damn-rt");
     write_runtime(&rt)?;
     let lib = rt.join("src/lib.rs");
     if let Ok(text) = fs::read_to_string(&lib) {
@@ -3074,7 +3074,7 @@ pub fn build_rust(file: &PathBuf, dir: &Path, env: &str) -> error::Result<String
     let features = if wanted.is_empty() { String::new() } else { format!(", features = [{}]", wanted.join(", ")) };
     let bin = if has_main { format!("\n[[bin]]\nname = \"{name}\"\npath = \"src/main.rs\"\n") } else { String::new() };
     let manifest = format!(
-        "# Written by `damn build --target rust` from {source}: change the\n# Damn source and build again rather than editing this crate.\n[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\npath = \"src/lib.rs\"\n{bin}\n[dependencies]\nelysium-rt = {{ path = \"elysium-rt\"{features} }}\n\n[profile.release]\nopt-level = 3\nlto = true\ncodegen-units = 1\n\n[workspace]\n",
+        "# Written by `damn build --target rust` from {source}: change the\n# Damn source and build again rather than editing this crate.\n[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\npath = \"src/lib.rs\"\n{bin}\n[dependencies]\ndamn-rt = {{ path = \"damn-rt\"{features} }}\n\n[profile.release]\nopt-level = 3\nlto = true\ncodegen-units = 1\n\n[workspace]\n",
         source = file.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
     );
     write_if_changed(&dir.join("Cargo.toml"), &manifest)?;

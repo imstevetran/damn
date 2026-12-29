@@ -3,7 +3,7 @@
 //! standard library. arduino-cli builds and uploads it.
 //!
 //! The sketch is a thin layer over `arduino_runtime.h`, as the native
-//! target's Rust is over elysium-rt: values are `ely::V`, operators and
+//! target's Rust is over damn-rt: values are `ely::V`, operators and
 //! methods are runtime calls, and errors are C++ exceptions (a `throw` is
 //! `ely::Thrown`, a bug `ely::Panic`), which the boards' C++ has.
 //!

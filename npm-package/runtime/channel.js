@@ -1,6 +1,6 @@
 /**
  * Channel implementation for Damn concurrency.
- * Mirrors elysium-rt/src/channel.rs.
+ * Mirrors damn-rt/src/channel.rs.
  *
  * Channel<T> — Bounded or unbounded channel for communicating between tasks.
  */

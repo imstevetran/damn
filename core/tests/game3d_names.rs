@@ -2,7 +2,7 @@
 //! too: in the JavaScript runtime's game object and in the Dart runtime's
 //! list of 3D calls (a missing one fails only when a program calls it).
 
-const NATIVE: &str = include_str!("../elysium-rt/src/game.rs");
+const NATIVE: &str = include_str!("../damn-rt/src/game.rs");
 const JS: &str = include_str!("../src/backend/js_runtime.js");
 const DART: &str = include_str!("../src/backend/dart_runtime.dart");
 

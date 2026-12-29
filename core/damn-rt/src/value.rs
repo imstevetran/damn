@@ -1,6 +1,6 @@
 //! Damn values for the native target (decision 23).
 //!
-//! Generated Rust programs use `elysium_rt::prelude::*`. Every value is a
+//! Generated Rust programs use `damn_rt::prelude::*`. Every value is a
 //! [`V`]; every operation that can fail returns [`R`], so generated code
 //! uses `?` everywhere. The meaning of each operation matches the JavaScript
 //! reference runtime (decision 7: same output on every target).

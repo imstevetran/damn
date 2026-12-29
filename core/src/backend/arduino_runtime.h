@@ -3,7 +3,7 @@
 // standard library. The compiler writes a sketch that includes this file.
 //
 // Values, printing, numbers and errors follow the native runtime
-// (core/elysium-rt/src/value.rs) so a program prints the same thing on a
+// (core/damn-rt/src/value.rs) so a program prints the same thing on a
 // board as on a computer. `print` goes to Serial; `gpio` is the board's
 // digitalWrite and friends; `wait` is delay().
 //
@@ -1830,7 +1830,7 @@ inline V http(const std::string& name, std::vector<V> a) {
     panic("http." + name + " isn't available");
 }
 
-// ---------- mqtt (the same protocol as elysium-rt/src/mqtt.rs) ----------
+// ---------- mqtt (the same protocol as damn-rt/src/mqtt.rs) ----------
 
 #ifdef ELYSIUM_HOST
 }  // namespace ely

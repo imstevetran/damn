@@ -11,7 +11,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 core="$root/core"
 play="$core/docs/play"
 
-cargo build -q -p elysium --manifest-path "$root/Cargo.toml"
+cargo build -q -p damn --manifest-path "$root/Cargo.toml"
 elysium="$root/target/debug/elysium"
 
 # name|source (from core/examples)|title

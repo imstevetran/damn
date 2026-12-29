@@ -1,7 +1,7 @@
 // The playground: every Elysium code block on the site gets a Run button.
 // Clicking it turns the block into an editor and runs it right here. The
 // compiler runs in the page as WebAssembly (play/compiler/, built from
-// core/elysium-web): nothing is sent anywhere.
+// core/damn-web): nothing is sent anywhere.
 //
 // A program runs in a Web Worker (what it prints is shown; one that runs
 // too long is stopped). A page of components, or a game, runs in a

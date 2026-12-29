@@ -116,8 +116,8 @@ fn wrap(code: &str) -> String {
     }
 }
 
-fn kind_of(code: &str) -> elysium::driver::Playground {
-    use elysium::driver::Playground;
+fn kind_of(code: &str) -> damn::driver::Playground {
+    use damn::driver::Playground;
     let has = |w: &str| code.contains(w);
     if is_markup(code) || code.lines().any(|l| l.trim_start().starts_with("component ")) || has("game.run(") {
         Playground::Page
@@ -144,7 +144,7 @@ fn every_runnable_example_on_the_website_compiles() {
                 continue;
             }
             count += 1;
-            if let Err(e) = elysium::driver::js_of_source(&wrap(&code), kind_of(&code)) {
+            if let Err(e) = damn::driver::js_of_source(&wrap(&code), kind_of(&code)) {
                 failed.push(format!("{}:{}: {}", f.strip_prefix(&docs).unwrap().display(), line, e.message.lines().next().unwrap_or("")));
             }
         }
@@ -158,7 +158,7 @@ fn every_runnable_example_on_the_website_compiles() {
 #[test]
 fn a_playground_program_runs() {
     let source = "func main() {\n    let a: Int? = nil\n    let b: Int? = 2\n    print(a ?? b)\n    input.bind(\"jump\", [\"Space\"])\n    print(input.bindings())\n}\n";
-    let js = elysium::driver::js_of_source(source, elysium::driver::Playground::Program).expect("compiles");
+    let js = damn::driver::js_of_source(source, damn::driver::Playground::Program).expect("compiles");
     let dir = std::env::temp_dir().join(format!("ely_playground_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("main.js");

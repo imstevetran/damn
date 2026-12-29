@@ -21,7 +21,7 @@ fn record_and_replay(dir: &Path) -> Result<(), String> {
     if !ok {
         return Err(text);
     }
-    let mut session = elysium::driver::record::Session::default();
+    let mut session = damn::driver::record::Session::default();
     for line in text.lines() {
         session.line(line);
     }

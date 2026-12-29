@@ -85,7 +85,7 @@ Damn is built by one developer, in the open and free to use. If it saves you tim
 | --- | --- |
 | `core/src` | The compiler, in Rust: parser, type checker, and a backend per target (Rust, JavaScript, Dart, Swift, Kotlin, Arduino C++) |
 | `core/src/std` | Standard modules written in Damn (`input`) |
-| `core/elysium-rt` | The runtime native programs link with (games, servers, boards) |
+| `core/damn-rt` | The runtime native programs link with (games, servers, boards) |
 | `core/examples` | Example programs; `core/tests/js_expected` holds what each must print, the same on every target |
 | `core/docs` | The website, mirrored to [damnlang.org](https://damnlang.org) |
 | `packages/@elysium` | Official packages (sensors, BLE, Zigbee, auth) |

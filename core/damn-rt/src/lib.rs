@@ -5,7 +5,7 @@
 //! `task`, `channel`, `ui`) are kept for later typed code; [`fast`] has the typed fast paths.
 //!
 //! ```
-//! use elysium_rt::prelude::*;
+//! use damn_rt::prelude::*;
 //! assert_eq!(show(&add(V::Int(2), V::Int(3)).ok().unwrap()), "5");
 //! ```
 

@@ -167,20 +167,20 @@ fn emit(f: &Function, sigs: &Sigs) -> Option<String> {
         let r = e.declare(&p.name, *s);
         params.push(format!("mut {}: {}", r, s.rust()));
     }
-    e.line("use elysium_rt::fast::*;");
+    e.line("use damn_rt::fast::*;");
     // An error leaving it notes the line it was on, as in other functions.
     let file = f.body.statements.first().and_then(|s| crate::error::sources::locate(&s.span)).map(|(p, _, _)| super::rust::shown_path(&p));
     e.lines = file.is_some();
     if e.lines {
         e.line("let mut __at: u32 = 0;");
-        e.line(&format!("let __r = (|| -> elysium_rt::fast::F<{}> {{", ret.rust()));
+        e.line(&format!("let __r = (|| -> damn_rt::fast::F<{}> {{", ret.rust()));
         e.indent += 1;
     }
     e.tail_block(&f.body)?;
     if let Some(file) = &file {
         e.indent -= 1;
         e.line("})();");
-        e.line(&format!("elysium_rt::value::traced(__r, {}, {}, __at)", rust_str(&f.name), rust_str(file)));
+        e.line(&format!("damn_rt::value::traced(__r, {}, {}, __at)", rust_str(&f.name), rust_str(file)));
     }
     let n = ident(&f.name);
     let wrapper_params: Vec<String> = f.params.iter().map(|p| format!("l_{}: V", ident(&p.name))).collect();
@@ -191,7 +191,7 @@ fn emit(f: &Function, sigs: &Sigs) -> Option<String> {
         .map(|(p, s)| format!("{}(l_{}, {}, {})?", s.arg(), ident(&p.name), rust_str(&f.name), rust_str(&p.name)))
         .collect();
     Some(format!(
-        "/// `{name}` on plain {ret} values (a typed fast path).\n#[allow(unused_mut, unused_parens)]\nfn x_{n}({params}) -> elysium_rt::fast::F<{ret}> {{\n{body}}}\n\nfn f_{n}({wparams}) -> R {{\n    use elysium_rt::fast::*;\n    Ok({wrap}(x_{n}({wargs})?))\n}}\n\n",
+        "/// `{name}` on plain {ret} values (a typed fast path).\n#[allow(unused_mut, unused_parens)]\nfn x_{n}({params}) -> damn_rt::fast::F<{ret}> {{\n{body}}}\n\nfn f_{n}({wparams}) -> R {{\n    use damn_rt::fast::*;\n    Ok({wrap}(x_{n}({wargs})?))\n}}\n\n",
         name = f.name,
         n = n,
         params = params.join(", "),

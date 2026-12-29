@@ -50,7 +50,7 @@ fn every_template_checks_passes_its_specs_and_builds() {
     let (ok, list) = elysium(&["new", "--list"], &work);
     assert!(ok && list.contains("games:") && list.contains("platformer"), "{}", list);
     let mut carried = vec![];
-    for t in elysium::driver::templates::TEMPLATES {
+    for t in damn::driver::templates::TEMPLATES {
         for (path, _) in t.files {
             carried.push(format!("{}/{}/{}", t.category, t.name, path));
         }
@@ -322,7 +322,7 @@ fn run_without_rust_uses_node() {
 /// docs/templates/demo/. `ELY_UPDATE_TEMPLATES=1` writes both.
 #[test]
 fn the_gallery_page_shows_every_template() {
-    use elysium::driver::templates::{CATEGORIES, TEMPLATES};
+    use damn::driver::templates::{CATEGORIES, TEMPLATES};
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let title = |name: &str| name.split(['-', '_']).map(|w| w[..1].to_uppercase() + &w[1..]).collect::<Vec<_>>().join(" ");
     let mut cats = vec![];

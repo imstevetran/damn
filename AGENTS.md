@@ -1,12 +1,12 @@
 # Working in the Damn repository
 
 This repository is the Damn language: its compiler (`core/src`, Rust),
-its runtime (`core/elysium-rt`, Rust), the package manager (`core/epm`), and
+its runtime (`core/damn-rt`, Rust), the package manager (`core/epm`), and
 programs written in Damn (`core/examples`, `packages`, `extensions`).
 
 - **The compiler and runtimes are Rust (and the JS/Dart runtimes they ship) by design.** Change them in their own language.
 - **Everything that is a program, app, game, example, package or test program is Damn** (`.dn`, `.dnx` for UI). Don't add Rust, JavaScript, Dart, Swift or Kotlin examples or apps. If Damn can't express something yet, improve the compiler instead.
-- Build and test: `cargo build -p elysium`, then `cargo test` (the full suite takes about 27 minutes; `scripts/test-fast.sh` runs its test programs side by side in about 13). Cross-target outputs live in `core/tests/js_expected` (and `dart_expected`, `native_expected`): one example must print the same thing on every target.
+- Build and test: `cargo build -p damn`, then `cargo test` (the full suite takes about 27 minutes; `scripts/test-fast.sh` runs its test programs side by side in about 13). Cross-target outputs live in `core/tests/js_expected` (and `dart_expected`, `native_expected`): one example must print the same thing on every target.
 - The website is `core/docs` (mirrored to damnlang.org). `core/docs/ai.md` is the guide for AI assistants. `damn new` and `damn agents` copy it into users' projects, so keep it true; its code blocks are type-checked by the tests.
 
 <!-- elysium:start (written by `damn agents`; it replaces this part) -->

@@ -24,7 +24,7 @@ themselves when the tool isn't installed.
 
 ```sh
 git clone https://github.com/imstevetran/elysium && cd elysium/core
-cargo build -p elysium                     # the compiler: target/debug/elysium
+cargo build -p damn                     # the compiler: target/debug/elysium
 ../target/debug/elysium run examples/hello.dn
 cargo test --test js_backend              # one suite
 cargo test                                 # everything (about 27 minutes)
@@ -43,7 +43,7 @@ The porter's tests skip a package that already passed with the same `damn` binar
 | `core/src/frontend` | Lexer and parser (`.dn`), and `.dnx` markup |
 | `core/src/middle` | Type checker, ownership checks, the standard library's signatures (`stdlib.rs`) |
 | `core/src/backend` | One file or folder per target: `rust.rs` (native), `js.rs`, `dart.rs`, `swiftui`, `compose`, `arduino.rs`, and their runtimes (`js_runtime.js`, `dart_runtime.dart`, `arduino_runtime.h`) |
-| `core/elysium-rt` | The native runtime (games, UI, servers) |
+| `core/damn-rt` | The native runtime (games, UI, servers) |
 | `core/src/driver` | The `damn` command: build, run, dev, lsp, fmt |
 | `core/src/epm` | Packages: `add`, `port`, `share`, `publish` |
 | `core/tests` | Suites; `js_expected`, `dart_expected`, `native_expected` hold what each example prints |
