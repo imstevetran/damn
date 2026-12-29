@@ -1,4 +1,4 @@
-//! `damn lsp`: a language server, so an editor shows Elysium's problems
+//! `damn lsp`: a language server, so an editor shows Damn's problems
 //! as you type. It speaks the Language Server Protocol over its input and
 //! output (as VS Code, Neovim, Helix, Zed and others do): each open file is
 //! checked as it is in the editor, saved or not, with the files it imports,
@@ -377,7 +377,7 @@ impl Server {
             let env = super::resolve_env_alias(path, "local");
             // A bug in the compiler must not stop the server.
             let problems = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| super::diagnose(path, &env)))
-                .unwrap_or_else(|_| vec![CompileError::new("the checker stopped on this file (a bug in Elysium)")]);
+                .unwrap_or_else(|_| vec![CompileError::new("the checker stopped on this file (a bug in Damn)")]);
             for e in problems {
                 let (at_uri, range) = self.place(&e, path, uri);
                 let mut message = e.message.clone();

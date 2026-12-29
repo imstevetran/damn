@@ -1,7 +1,7 @@
 {
   "name": "elysium",
   "version": "0.1.0",
-  "description": "Elysium programming language project",
+  "description": "Damn programming language project",
   "extensions": ["extensions/json", "extensions/set", "extensions/unique", "extensions/exception", "extensions/jsobject"],
   "environments": {
     "local": "local",

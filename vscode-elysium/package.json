@@ -1,7 +1,7 @@
 {
   "name": "elysium-lang",
-  "displayName": "Elysium Language",
-  "description": "Problems marked as you type, syntax highlighting, CLI commands, and snippets for Elysium — a human-friendly, AI-compatible programming language",
+  "displayName": "Damn Language",
+  "description": "Problems marked as you type, syntax highlighting, CLI commands, and snippets for Damn — a human-friendly, AI-compatible programming language",
   "version": "0.6.0",
   "publisher": "SteveTran",
   "license": "MIT",
@@ -38,59 +38,59 @@
   ],
   "contributes": {
     "configuration": {
-      "title": "Elysium",
+      "title": "Damn",
       "properties": {
         "elysium.languageServer": {
           "type": "boolean",
           "default": true,
-          "description": "Mark problems as you type, with the Elysium language server (`elysium lsp`)."
+          "description": "Mark problems as you type, with the Damn language server (`elysium lsp`)."
         }
       }
     },
     "commands": [
       {
         "command": "elysium.run",
-        "title": "Elysium: Run active file"
+        "title": "Damn: Run active file"
       },
       {
         "command": "elysium.build",
-        "title": "Elysium: Build active file"
+        "title": "Damn: Build active file"
       },
       {
         "command": "elysium.check",
-        "title": "Elysium: Check (type-check) active file"
+        "title": "Damn: Check (type-check) active file"
       },
       {
         "command": "elysium.test",
-        "title": "Elysium: Run tests"
+        "title": "Damn: Run tests"
       },
       {
         "command": "elysium.init",
-        "title": "Elysium: Initialize a new package"
+        "title": "Damn: Initialize a new package"
       },
       {
         "command": "elysium.install",
-        "title": "Elysium: Install a package from registry"
+        "title": "Damn: Install a package from registry"
       },
       {
         "command": "elysium.publish",
-        "title": "Elysium: Publish current package"
+        "title": "Damn: Publish current package"
       },
       {
         "command": "elysium.update",
-        "title": "Elysium: Update all packages"
+        "title": "Damn: Update all packages"
       }
     ],
     "languages": [
       {
         "id": "elysium",
         "aliases": [
-          "Elysium",
+          "Damn",
           "elysium"
         ],
         "extensions": [
-          ".ely",
-          ".elyx"
+          ".dn",
+          ".dnx"
         ],
         "configuration": "./language-configuration.json"
       }

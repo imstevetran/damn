@@ -32,8 +32,8 @@ function getTarget() {
   else if (os === 'win32') osName = 'pc-windows-msvc';
   else throw new Error(`Unsupported platform: ${os}`);
 
-  // Macs: Apple silicon only (Elysium follows Apple's last five chips).
-  if (os === 'darwin' && arch === 'x64') throw new Error('Elysium needs a Mac with Apple silicon (M1 or later); Intel Macs are not supported');
+  // Macs: Apple silicon only (Damn follows Apple's last five chips).
+  if (os === 'darwin' && arch === 'x64') throw new Error('Damn needs a Mac with Apple silicon (M1 or later); Intel Macs are not supported');
   if (arch === 'x64') archName = 'x86_64';
   else if (arch === 'arm64') archName = 'aarch64';
   else throw new Error(`Unsupported architecture: ${arch}`);

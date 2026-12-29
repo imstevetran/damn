@@ -1,5 +1,5 @@
 /**
- * Elysium Dict — mutable key-value dictionary (string handles).
+ * Damn Dict — mutable key-value dictionary (string handles).
  *
  * Backend (compiled binary): emits a stub — dict requires JS runtime.
  * Client-side / Node: manages dictionaries in memory using string handles.
@@ -89,7 +89,7 @@ function keys(handle) {
 
 /**
  * Return the number of key-value pairs.
- * dict.length(handle) → String (number as string for Elysium)
+ * dict.length(handle) → String (number as string for Damn)
  */
 function length(handle) {
   const store = stores[handle];

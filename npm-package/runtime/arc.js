@@ -1,5 +1,5 @@
 /**
- * Automatic Reference Counting (ARC) runtime for Elysium.
+ * Automatic Reference Counting (ARC) runtime for Damn.
  * Mirrors elysium-rt/src/arc.rs.
  *
  * Ref<T>      — Reference-counted pointer with retain/release semantics.
@@ -23,7 +23,7 @@ class RefInner {
 }
 
 /**
- * A reference-counted pointer for Elysium objects.
+ * A reference-counted pointer for Damn objects.
  */
 class Ref {
   constructor(value) {

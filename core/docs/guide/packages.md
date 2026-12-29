@@ -1,21 +1,21 @@
 ---
 title: Libraries
-description: elysium add for npm and PyPI packages, imports, porting files, publishing your own
+description: damn add for npm and PyPI packages, imports, porting files, publishing your own
 modules:
 ---
 
 # Libraries
 
-When Elysium doesn't have something, run `damn add <package>` and keep
+When Damn doesn't have something, run `damn add <package>` and keep
 going. Don't switch to another language.
 
 ```sh
-elysium add date-fns          # an npm package, or name@version
-elysium add pypi:inflection   # a Python package from PyPI
+damn add date-fns          # an npm package, or name@version
+damn add pypi:inflection   # a Python package from PyPI
 ```
 
-- `damn add` takes the package from the Elysium registry when someone already made or ported it.
-- Otherwise it fetches the package, checks that its license allows porting, and ports it to Elysium on the spot.
+- `damn add` takes the package from the Damn registry when someone already made or ported it.
+- Otherwise it fetches the package, checks that its license allows porting, and ports it to Damn on the spot.
   - The package's own tests are ported and run.
   - The output shows how to import the package and which of its functions throw.
 - The package is installed in `elysium_modules/` and recorded in `damn.json`.

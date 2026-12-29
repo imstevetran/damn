@@ -1,6 +1,6 @@
 # What do you want to make?
 
-Elysium is one language for apps, games, web pages and tools. Pick what you
+Damn is one language for apps, games, web pages and tools. Pick what you
 want to make, run one command, and you have a project that already works.
 The same code then builds for the other platforms when you want them.
 
@@ -21,10 +21,10 @@ a README that says where to change what.
 In depth, with a comparison: [Make an app for iPhone and Android](make/mobile-app.html).
 
 ```sh
-elysium new app my-app
+damn new app my-app
 cd my-app
-elysium dev src/app.dnx                    # try it in the browser; it reloads when you save
-elysium run --target swiftui src/app.dnx   # see it as a native iOS app (needs Xcode)
+damn dev src/app.dnx                    # try it in the browser; it reloads when you save
+damn run --target swiftui src/app.dnx   # see it as a native iOS app (needs Xcode)
 ```
 
 You write screens as components with tags, and the state they keep:
@@ -54,10 +54,10 @@ Your logic is written once and runs the same on both.
 In depth, with a comparison: [Make a web app](make/web-app.html).
 
 ```sh
-elysium new web my-site
+damn new web my-site
 cd my-site
-elysium dev src/app.dnx                                        # live reload while you work
-elysium build --target web --release src/app.dnx -o build/site # the page to upload
+damn dev src/app.dnx                                        # live reload while you work
+damn build --target web --release src/app.dnx -o build/site # the page to upload
 ```
 
 The build is plain HTML and JavaScript, so it works on any static host
@@ -69,10 +69,10 @@ left out, it's minified, and parts can load later.
 In depth, with a comparison: [Make a game for every platform](make/game.html).
 
 ```sh
-elysium new game my-game
+damn new game my-game
 cd my-game
-elysium run src/game.dnx   # in a window
-elysium dev src/game.dnx   # in the browser
+damn run src/game.dnx   # in a window
+damn dev src/game.dnx   # in the browser
 ```
 
 ```elysium
@@ -108,10 +108,10 @@ browser. [Play some](https://elysiumlang.github.io/play/), including
 In depth, with a comparison: [Make a web service or a JSON API](make/web-service.html).
 
 ```sh
-elysium new server my-api
+damn new server my-api
 cd my-api
-elysium run src/main.dn              # http://localhost:8080
-elysium run --target js src/main.dn  # the same on Node
+damn run src/main.dn              # http://localhost:8080
+damn run --target js src/main.dn  # the same on Node
 ```
 
 A handler is a plain function from a request to a reply, so its specs run
@@ -123,10 +123,10 @@ screens are in the same language.
 In depth: [Make a desktop app or a command-line tool](make/desktop-and-cli.html).
 
 ```sh
-elysium new cli my-tool
+damn new cli my-tool
 cd my-tool
-elysium run src/main.dn
-elysium build --release src/main.dn   # one fast native program to share
+damn run src/main.dn
+damn build --release src/main.dn   # one fast native program to share
 ```
 
 It's compiled to native code through Rust and LLVM, so it starts at once and
@@ -139,22 +139,22 @@ math and environment variables.
 In depth: [Program a Raspberry Pi, an ESP32 or an Arduino](make/boards.html).
 
 ```sh
-ELYSIUM_GPIO=sim elysium run blink.dn                     # no board: each pin change is printed
-elysium run blink.dn                                      # on a Raspberry Pi: its pins
-elysium run --target arduino --port /dev/ttyUSB0 blink.dn # an ESP32: built, uploaded, its output shown
+DAMN_GPIO=sim damn run blink.dn                     # no board: each pin change is printed
+damn run blink.dn                                      # on a Raspberry Pi: its pins
+damn run --target arduino --port /dev/ttyUSB0 blink.dn # an ESP32: built, uploaded, its output shown
 ```
 
 The `gpio` module is the same on both. A Pi runs the program natively; an
 ESP32 runs it as an Arduino sketch (C++) that arduino-cli builds.
 
-## Need a library Elysium doesn't have?
+## Need a library Damn doesn't have?
 
 ```sh
-elysium add date-fns    # any npm package
+damn add date-fns    # any npm package
 ```
 
-If the Elysium registry has it, it comes from there. If not, the npm package
-is ported to Elysium on the spot, when its license allows (any open-source
+If the Damn registry has it, it comes from there. If not, the npm package
+is ported to Damn on the spot, when its license allows (any open-source
 license does). Its license is kept, its tests are ported and run, and it
 works on every target, not only in JavaScript. Your coding agent does this
 by itself when it needs something.
@@ -200,18 +200,18 @@ Run them with `damn test src/app.dnx`. Add `--target js` or
 ## Working with an AI assistant
 
 Every project made with `damn new` has an `AGENTS.md` with the whole
-guide (the syntax and the mistakes models often make), an Elysium skill
+guide (the syntax and the mistakes models often make), a Damn skill
 for agents that load skills, and each agent's own rules file pointing to
-it. Together they tell Codex, Cursor, Claude Code, Copilot, Gemini, Windsurf, Cline, Kiro, Amazon Q, Continue, JetBrains Junie, Zed, Amp and Aider to write Elysium. All of them come
+it. Together they tell Codex, Cursor, Claude Code, Copilot, Gemini, Windsurf, Cline, Kiro, Amazon Q, Continue, JetBrains Junie, Zed, Amp and Aider to write Damn. All of them come
 from one guide, so they say the same thing. For a project you already
 have, run `damn agents` in it; run it again after an upgrade to bring
 them up to date (what you wrote in them yourself stays).
 
-## When Elysium isn't the right choice (yet)
+## When Damn isn't the right choice (yet)
 
 - **A busy production API.** The `server` module runs on one thread (with `async func` handlers taking turns while they wait), so work that keeps the processor busy holds up the rest, and there's no HTTP/2.
 - **A board project with many different parts.** `--target arduino` and a Pi have the pins, I2C, SPI, Wi-Fi, `http`, MQTT (with TLS), `json` and the language, but drivers only for a few parts (BME280, SHT31, BH1750, MCP3008, the SSD1306 display): for other parts a program sends the bytes itself.
 - **Rich 3D games.** The game module's 3D is simple: shapes and glTF or OBJ models (with pictures on them), a few lights and lamps (coloured if you like), shadows on the ground and animated glTF models (bones and morph targets), but no scene editor, physics or particle systems.
 - **A terminal tool with nested subcommands, generated help and shell completion.** `env.flags()` reads options, but there's nothing like cobra or clap built in yet.
 
-For anything else on this page, one Elysium project covers every platform. The full list of what's missing is [Known limitations](limitations.md).
+For anything else on this page, one Damn project covers every platform. The full list of what's missing is [Known limitations](limitations.md).

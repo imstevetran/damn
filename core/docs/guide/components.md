@@ -1,12 +1,12 @@
 ---
 title: Components
-description: .elyx UI files, state, props, children, events, timers and onAppear
+description: .dnx UI files, state, props, children, events, timers and onAppear
 modules: timer
 ---
 
 # Components
 
-UI goes in `.elyx` files. A `component` takes props in parentheses, which its users pass in as
+UI goes in `.dnx` files. A `component` takes props in parentheses, which its users pass in as
 attributes, and has `state`, which draws the view again when it changes. It draws its views in
 `render`.
 

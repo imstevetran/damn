@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Build Elysium binaries for npm release.
+ * Build Damn binaries for npm release.
  *
  * Cross-compiles the elysium and epm binaries for multiple targets and gzips
  * them individually for GitHub Releases.
@@ -106,7 +106,7 @@ async function main() {
   }
 
   const binaries = ['elysium', 'epm'];
-  console.log(`Building Elysium v${PKG_VERSION} for ${targets.length} target(s), ${binaries.length} binary(ies)\n`);
+  console.log(`Building Damn v${PKG_VERSION} for ${targets.length} target(s), ${binaries.length} binary(ies)\n`);
 
   for (const target of targets) {
     for (const binName of binaries) {

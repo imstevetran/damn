@@ -1,4 +1,4 @@
-// Code-generation tools that operate on .ely source files without any LLM.
+// Code-generation tools that operate on .dn source files without any LLM.
 //
 // 1. **doc**   — extracts doc comments + signatures → Markdown docs
 // 2. **dep-graph** — parses imports and calls → DOT / JSON

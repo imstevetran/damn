@@ -1,5 +1,5 @@
 /**
- * Elysium Runtime — Parallel Blocks support module.
+ * Damn Runtime — Parallel Blocks support module.
  *
  * Provides __parallel helper for executing statements in parallel.
  * Uses a WorkerPool with real Web Workers (browser: Worker, Node.js: worker_threads)

@@ -1,4 +1,4 @@
-/// Summary: LangGraph-style stateful graph-based agent orchestration in pure Elysium.
+/// Summary: LangGraph-style stateful graph-based agent orchestration in pure Damn.
 /// Imports the langgraph package from the EPM registry.
 import "#/@elysium/langgraph" as langgraph
 

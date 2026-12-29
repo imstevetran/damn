@@ -1,9 +1,9 @@
 #!/bin/bash
-# Bulk-port all React JS files to Elysium .ely
+# Bulk-port all React JS files to Damn .ely
 
 set -e
 
-ELYSIUM="./target/debug/elysium"
+DAMN="./target/debug/elysium"
 SRC_DIR="/tmp/react-src-tmp/packages/react"
 OUT_DIR="/Users/stevetran/ellysium-pl/packages/react"
 SHARED_SRC_DIR="/tmp/react-src-tmp/packages/shared"
@@ -27,7 +27,7 @@ for jsfile in $(find "$SRC_DIR" -name "*.js" ! -path "*/__tests__/*" ! -name "*.
 
     mkdir -p "$(dirname "$outpath")"
 
-    if $ELYSIUM port-js "$jsfile" -o "$outpath" 2>/dev/null; then
+    if $DAMN port-js "$jsfile" -o "$outpath" 2>/dev/null; then
         echo "✓ $rel → $elyfile"
         pass=$((pass + 1))
     else
@@ -46,7 +46,7 @@ for jsfile in $(find "$SHARED_SRC_DIR" -name "*.js" ! -path "*/__tests__/*" ! -p
 
     mkdir -p "$(dirname "$outpath")"
 
-    if $ELYSIUM port-js "$jsfile" -o "$outpath" 2>/dev/null; then
+    if $DAMN port-js "$jsfile" -o "$outpath" 2>/dev/null; then
         echo "✓ shared/$rel → shared/$elyfile"
         pass=$((pass + 1))
     else

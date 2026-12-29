@@ -1,4 +1,4 @@
-//! The Elysium compiler in a browser: the website's playground compiles a
+//! The Damn compiler in a browser: the website's playground compiles a
 //! code block to JavaScript here, as WebAssembly, and runs it in a sandboxed
 //! frame. Nothing is sent anywhere. Built by `core/docs/play/build-wasm.sh`.
 
@@ -32,7 +32,7 @@ pub fn compile(source: &str, what: &str) -> String {
             }
             serde_json::json!({ "error": message, "place": place, "line": line, "column": column })
         }
-        Err(_) => serde_json::json!({ "error": "the compiler stopped on this code (a bug in Elysium: please report it)" }),
+        Err(_) => serde_json::json!({ "error": "the compiler stopped on this code (a bug in Damn: please report it)" }),
     };
     answer.to_string()
 }

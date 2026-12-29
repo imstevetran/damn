@@ -1,7 +1,7 @@
 // Game controllers for game.pad* and `input` (issue 22): each platform's own
 // API (Android's input devices, GameController on iOS and macOS, the
 // browser's Gamepad API, XInput on Windows, evdev on Linux) through the
-// gamepads plugin (MIT), normalised to the standard layout. Elysium adds
+// gamepads plugin (MIT), normalised to the standard layout. Damn adds
 // this file, and the plugin, only to apps that read controllers.
 import 'package:gamepads/gamepads.dart';
 import 'elysium_ui.dart' as ui;
@@ -63,7 +63,7 @@ class AppPads implements ui.GamePads {
       buttons[e.gamepadId]![axis == GamepadAxis.leftTrigger ? 6 : 7] = e.value.clamp(0.0, 1.0);
     } else if (axis != null) {
       final i = _axisAt[axis]!;
-      // The plugin's sticks are up-positive; Elysium's (as the web's) are down-positive.
+      // The plugin's sticks are up-positive; Damn's (as the web's) are down-positive.
       final v = e.value.clamp(-1.0, 1.0);
       axes[e.gamepadId]![i] = i == 1 || i == 3 ? -v : v;
     } else if (e.button != null) {

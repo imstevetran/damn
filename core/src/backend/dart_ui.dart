@@ -1,6 +1,6 @@
-// ==== Elysium views for Flutter ====
-// Every Elysium view is `view(name, named values, values, children, events)`.
-// The Elysium checker has already checked each one, so this file only has to
+// ==== Damn views for Flutter ====
+// Every Damn view is `view(name, named values, values, children, events)`.
+// The Damn checker has already checked each one, so this file only has to
 // draw it.
 // ignore_for_file: non_constant_identifier_names
 library;
@@ -119,12 +119,12 @@ void start(dynamic Function() setup, Widget Function()? root) {
     };
   }
   // An error in a handler or a frame: Flutter shows it as always, then
-  // where it was in the Elysium source.
+  // where it was in the Damn source.
   final shown = FlutterError.onError;
   FlutterError.onError = (details) {
     shown?.call(details);
     final at = ely.where(details.stack);
-    if (at.isNotEmpty) debugPrint('In the Elysium source:\n${at.trimRight()}');
+    if (at.isNotEmpty) debugPrint('In the Damn source:\n${at.trimRight()}');
     ely.tellError(details.exception, details.stack);
   };
   // One that no handler and no frame caught (in a Future): app.onError hears
@@ -1863,7 +1863,7 @@ Color? _role(String name) {
   return v is String ? _color(v) : null;
 }
 
-/// Material's theme from an Elysium one: its roles over a scheme from its
+/// Material's theme from a Damn one: its roles over a scheme from its
 /// primary colour.
 ThemeData _themeData(Map<String, dynamic>? t, Brightness b) {
   if (t == null) return ThemeData(colorSchemeSeed: const Color(0xFF3366FF), useMaterial3: true, brightness: b);

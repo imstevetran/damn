@@ -1,5 +1,5 @@
 /**
- * Elysium Exception — runtime Exception type with stackTrace.
+ * Damn Exception — runtime Exception type with stackTrace.
  *
  * Provides:
  *   createException(message) — create an Exception with stack trace

@@ -1,5 +1,5 @@
 /**
- * Async task scheduler for Elysium.
+ * Async task scheduler for Damn.
  * Mirrors elysium-rt/src/task.rs.
  *
  * Task       — Represents an async computation.

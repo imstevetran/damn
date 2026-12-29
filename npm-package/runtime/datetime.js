@@ -1,5 +1,5 @@
 /**
- * Elysium DateTime — unified date/time between backend and frontend.
+ * Damn DateTime — unified date/time between backend and frontend.
  *
  * Backend (compiled binary): uses C time.h (time, ctime, localtime, mktime).
  * Client-side / Node: wraps native JavaScript Date.

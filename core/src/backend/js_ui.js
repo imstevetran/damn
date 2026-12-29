@@ -1,4 +1,4 @@
-// ==== Elysium UI runtime for the browser (Phase 9) ====
+// ==== Damn UI runtime for the browser (Phase 9) ====
 // Components draw into the real DOM. Each change re-renders from the root
 // and patches what differs, keeping a component's state, and an input's
 // focus and caret, across renders. Time travel works as in the Flutter
@@ -729,7 +729,7 @@ const __ui = (() => {
     // A callback calls the newest handler, so the app draws again after it.
     for (const k in v.on) if (k !== "$bind") props[k] = (...xs) => { const f = rec.v.on[k]; return f ? f(xs.length > 0 ? xs[0] : null) : undefined; };
     const kids = v.values.map((x) => __ely.show(x));
-    // Elysium's own views inside it: drawn by Elysium into an element that
+    // Damn's own views inside it: drawn by Damn into an element that
     // React holds as a child.
     const views = v.children.flat();
     if (views.length) {
@@ -1025,7 +1025,7 @@ const __ui = (() => {
         if (!this.loading) {
           this.loading = load().then(
             (m) => { this.cls = m.default(shared()); render(); },
-            (e) => { this.loading = null; console.error("Elysium: couldn't load a part of the page", e); },
+            (e) => { this.loading = null; console.error("Damn: couldn't load a part of the page", e); },
           );
         }
         return this.loading;
@@ -1148,7 +1148,7 @@ const __ui = (() => {
     bar.update();
   }
 
-  // Elysium's dev tools sit in one dock in the page's corner: the steps
+  // Damn's dev tools sit in one dock in the page's corner: the steps
   // through the changes, and (in a debug build) the inspector's button. Its
   // mark folds it down to a dot, out of the page's way, and opens it again.
   const svgOf = (box, paths) => {
@@ -1168,15 +1168,15 @@ const __ui = (() => {
       const el = document.createElement("div");
       el.className = "ely-dock";
       el.setAttribute("role", "toolbar");
-      el.setAttribute("aria-label", "Elysium's dev tools");
+      el.setAttribute("aria-label", "Damn's dev tools");
       const mark = document.createElement("button");
       mark.className = "ely-dock-mark";
-      mark.title = "Fold Elysium's dev tools away";
+      mark.title = "Fold Damn's dev tools away";
       mark.setAttribute("aria-label", mark.title);
       mark.setAttribute("aria-expanded", "true");
       mark.onclick = () => {
         const folded = el.classList.toggle("ely-dock-folded");
-        mark.title = folded ? "Open Elysium's dev tools" : "Fold Elysium's dev tools away";
+        mark.title = folded ? "Open Damn's dev tools" : "Fold Damn's dev tools away";
         mark.setAttribute("aria-label", mark.title);
         mark.setAttribute("aria-expanded", String(!folded));
       };
@@ -1229,8 +1229,8 @@ const __ui = (() => {
   // <debug> (a release build has a stub in place of this part: see js.rs)
   // ---------- the inspector (debug builds) ----------
   // A panel over the page: frames a second, the components with their
-  // state, the program's top-level values, and errors at their Elysium
-  // line. Opened by its "Inspect · Elysium" button or Alt+Shift+D; a release build has none.
+  // state, the program's top-level values, and errors at their Damn
+  // line. Opened by its "Inspect · Damn" button or Alt+Shift+D; a release build has none.
   const inspector = {
     el: null,
     open: false,
@@ -1247,7 +1247,7 @@ const __ui = (() => {
       const words = document.createElement("span");
       words.textContent = "Inspect";
       button.append(svgOf("0 0 24 24", ["M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z", "M20 20l-4-4"]), words);
-      button.title = "Elysium's inspector, in development builds only (Alt+Shift+D)";
+      button.title = "Damn's inspector, in development builds only (Alt+Shift+D)";
       button.setAttribute("aria-label", "Open the inspector");
       button.setAttribute("aria-expanded", "false");
       button.onclick = () => this.toggle();
@@ -1347,9 +1347,9 @@ const __ui = (() => {
       });
       if (this.open) this.draw();
     },
-    // The Elysium file and line of the first frame of a stack in the page's
+    // The Damn file and line of the first frame of a stack in the page's
     // own script, read from its source map.
-    // (The runtime's own frames have no Elysium line: the first that has one.)
+    // (The runtime's own frames have no Damn line: the first that has one.)
     async place(stack) {
       const frames = [...stack.matchAll(/([^\s()@]+\.js):(\d+):(\d+)/g)];
       if (!frames.length) return "";
@@ -1539,7 +1539,7 @@ const __ui = (() => {
     /* A Game pinned to two opposite edges fills between them (a canvas
        otherwise keeps its own size). */
     .ely-grid { display: grid; width: 100%; box-sizing: border-box; align-items: start; }
-    /* Elysium's dev tools (the dock, its steps, the inspector) share one
+    /* Damn's dev tools (the dock, its steps, the inspector) share one
        quiet look, apart from any app's: dark, the system's own type, values
        in monospace. */
     .ely-dock, .ely-inspector { --ely-dt-bg: #18181b; --ely-dt-line: rgba(255,255,255,.09); --ely-dt-text: #f4f4f5; --ely-dt-dim: #a1a1aa; --ely-dt-hover: rgba(255,255,255,.08);
@@ -1660,4 +1660,4 @@ const __ui = (() => {
 
   return { Component, view, comp, change, mount, history, copy, lazy, theme };
 })();
-// ==== end of Elysium UI runtime ====
+// ==== end of Damn UI runtime ====

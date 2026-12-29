@@ -1,7 +1,7 @@
 // Run another program and use what it printed (`process.run`).
 
 func main() {
-    let up = process.run("node", ["-e", "process.stdin.on('data', d => process.stdout.write(String(d).toUpperCase()))"], "hello from elysium")
+    let up = process.run("node", ["-e", "process.stdin.on('data', d => process.stdout.write(String(d).toUpperCase()))"], "hello from damn")
     print(up.code)
     print(up.out)
     let failed = process.run("node", ["-e", "console.error('nope'); process.exit(3)"])

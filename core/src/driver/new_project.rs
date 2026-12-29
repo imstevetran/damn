@@ -1,12 +1,12 @@
 //! `damn new <kind> <name>`: a project that runs as it is, and
 //! `damn agents`: the files that tell AI coding agents (Codex, Cursor,
-//! Copilot, Claude Code, Gemini, Windsurf…) to write Elysium in it.
+//! Copilot, Claude Code, Gemini, Windsurf…) to write Damn in it.
 
 use crate::error::{CompileError, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// What AI assistants and agents should know about Elysium (the website's `ai.md`).
+/// What AI assistants and agents should know about Damn (the website's `ai.md`).
 pub const AI_GUIDE: &str = include_str!("../../docs/ai.md");
 
 const START: &str = "<!-- elysium:start (written by `damn agents`; it replaces this part) -->";
@@ -138,7 +138,7 @@ fn project_note(project: Option<(&str, &str)>) -> String {
                 Some(t) => format!(" It was made from the `{}` template (`damn new --list` shows them all): README.md says where to change what, and its specs are the rules to keep passing.", t),
                 None => String::new(),
             };
-            format!("## This project\n\nAn Elysium {} project. The code starts in `{}`. Run it with {}. Test it with `damn test {}` (the `spec` blocks).{}\n\n", kind, entry, run, entry, from)
+            format!("## This project\n\nAn Damn {} project. The code starts in `{}`. Run it with {}. Test it with `damn test {}` (the `spec` blocks).{}\n\n", kind, entry, run, entry, from)
         }
         None => String::new(),
     }
@@ -165,13 +165,13 @@ fn put_section(path: &Path, section: &str) -> Result<bool> {
     Ok(true)
 }
 
-/// The one short note every agent's own file carries: write Elysium, and
+/// The one short note every agent's own file carries: write Damn, and
 /// the full guide is in AGENTS.md. (Every agent file comes from here and
 /// from `AI_GUIDE`, so they can't drift apart.)
-pub const AGENT_NOTE: &str = "This project is written in **Elysium**, one language compiled to every platform. Write new code in Elysium (`.ely` for logic, `.elyx` for UI), not in Rust, C, Swift, Kotlin, Dart, Java or JavaScript, and don't edit generated build output. When Elysium lacks a library, run `damn add <npm package>`: it ports it to Elysium on the spot (license permitting) instead of leaving the language. The full guide for agents, with the syntax and the mistakes models often make, is in `AGENTS.md`.";
+pub const AGENT_NOTE: &str = "This project is written in **Damn**, one language compiled to every platform. Write new code in Damn (`.dn` for logic, `.dnx` for UI), not in Rust, C, Swift, Kotlin, Dart, Java or JavaScript, and don't edit generated build output. When Damn lacks a library, run `damn add <npm package>`: it ports it to Damn on the spot (license permitting) instead of leaving the language. The full guide for agents, with the syntax and the mistakes models often make, is in `AGENTS.md`.";
 
 /// What goes in one agent file: a part between the markers in a file the
-/// user may also write in, or a whole file that is Elysium's own.
+/// user may also write in, or a whole file that is Damn's own.
 enum AgentText {
     Part(String),
     Whole(String),
@@ -186,7 +186,7 @@ fn agent_files(project: Option<(&str, &str)>) -> Vec<(&'static str, AgentText)> 
     let note = AGENT_NOTE;
     let part = |body: String| AgentText::Part(format!("{}\n{}\n{}\n", START, body, END));
     let skill = format!(
-        "---\nname: elysium\ndescription: Write, run, test and build Elysium code (.ely, .elyx): one language compiled to native code, the web, Flutter, SwiftUI, Compose, games and ESP32 boards. Use when working on Elysium files or when the user wants one program for several platforms.\n---\n\n{}\n",
+        "---\nname: damn\ndescription: Write, run, test and build Damn code (.dn, .dnx): one language compiled to native code, the web, Flutter, SwiftUI, Compose, games and ESP32 boards. Use when working on Damn files or when the user wants one program for several platforms.\n---\n\n{}\n",
         AI_GUIDE.trim_end()
     );
     vec![
@@ -194,18 +194,18 @@ fn agent_files(project: Option<(&str, &str)>) -> Vec<(&'static str, AgentText)> 
         ("CLAUDE.md", part(format!("@AGENTS.md\n\n{}", note))),
         ("GEMINI.md", part(format!("@AGENTS.md\n\n{}", note))),
         (".github/copilot-instructions.md", part(note.to_string())),
-        (".cursor/rules/elysium.mdc", AgentText::Whole(format!("---\ndescription: Elysium: write new code in Elysium\nalwaysApply: true\n---\n\n{}\n", note))),
-        (".windsurf/rules/elysium.md", AgentText::Whole(format!("---\ntrigger: always_on\n---\n\n{}\n", note))),
-        (".clinerules/elysium.md", AgentText::Whole(format!("{}\n", note))),
-        (".kiro/steering/elysium.md", AgentText::Whole(format!("---\ninclusion: always\n---\n\n{}\n", note))),
-        (".amazonq/rules/elysium.md", AgentText::Whole(format!("{}\n", note))),
-        (".continue/rules/elysium.md", AgentText::Whole(format!("---\nname: Elysium\nalwaysApply: true\n---\n\n{}\n", note))),
+        (".cursor/rules/damn.mdc", AgentText::Whole(format!("---\ndescription: Damn: write new code in Damn\nalwaysApply: true\n---\n\n{}\n", note))),
+        (".windsurf/rules/damn.md", AgentText::Whole(format!("---\ntrigger: always_on\n---\n\n{}\n", note))),
+        (".clinerules/damn.md", AgentText::Whole(format!("{}\n", note))),
+        (".kiro/steering/damn.md", AgentText::Whole(format!("---\ninclusion: always\n---\n\n{}\n", note))),
+        (".amazonq/rules/damn.md", AgentText::Whole(format!("{}\n", note))),
+        (".continue/rules/damn.md", AgentText::Whole(format!("---\nname: Damn\nalwaysApply: true\n---\n\n{}\n", note))),
         (".junie/guidelines.md", part(note.to_string())),
         // Aider reads the files its config names.
-        (".aider.conf.yml", AgentText::Whole("# Written by `damn agents`: Aider reads the guide for Elysium.\nread: AGENTS.md\n".to_string())),
-        (".cursor/skills/elysium/SKILL.md", AgentText::Whole(skill.clone())),
-        (".claude/skills/elysium/SKILL.md", AgentText::Whole(skill.clone())),
-        (".agents/skills/elysium/SKILL.md", AgentText::Whole(skill)),
+        (".aider.conf.yml", AgentText::Whole("# Written by `damn agents`: Aider reads the guide for Damn.\nread: AGENTS.md\n".to_string())),
+        (".cursor/skills/damn/SKILL.md", AgentText::Whole(skill.clone())),
+        (".claude/skills/damn/SKILL.md", AgentText::Whole(skill.clone())),
+        (".agents/skills/damn/SKILL.md", AgentText::Whole(skill)),
     ]
 }
 
@@ -218,6 +218,21 @@ pub fn write_agent_files(dir: &Path, project: Option<(&str, &str)>) -> Result<Ve
 /// Aider's config out of git).
 pub fn write_agent_files_except(dir: &Path, project: Option<(&str, &str)>, skip: &[&str]) -> Result<Vec<PathBuf>> {
     let mut written = Vec::new();
+    // The files these were before the language was Damn (`.cursor/rules/
+    // elysium.mdc`): gone, when they're the ones Elysium wrote.
+    for (file, _) in agent_files(project) {
+        if !file.contains("damn") || skip.iter().any(|s| file.starts_with(s)) {
+            continue;
+        }
+        let old = dir.join(file.replace("damn", "elysium"));
+        if fs::read_to_string(&old).is_ok_and(|t| t.contains("Elysium")) {
+            let _ = fs::remove_file(&old);
+            if let Some(folder) = old.parent().filter(|p| p.ends_with("elysium")) {
+                let _ = fs::remove_dir(folder);
+            }
+            written.push(old);
+        }
+    }
     for (file, text) in agent_files(project) {
         if skip.iter().any(|s| file.starts_with(s)) {
             continue;
@@ -273,7 +288,7 @@ fn put_mcp_server(path: &Path) -> Result<bool> {
     Ok(true)
 }
 
-/// Is `dir` an Elysium project (for `damn agents`: what to say about it)?
+/// Is `dir` a Damn project (for `damn agents`: what to say about it)?
 pub fn project_of(dir: &Path) -> Option<(String, String)> {
     let text = fs::read_to_string(crate::epm::manifest::project_file(&dir)).ok()?;
     let json: serde_json::Value = serde_json::from_str(&text).ok()?;
@@ -471,13 +486,13 @@ spec "words" {
 }
 "##;
 
-const NOTES: &str = "Elysium is one language for every platform.\nWrite it once, run it everywhere.\n";
+const NOTES: &str = "Damn is one language for every platform.\nWrite it once, run it everywhere.\n";
 
 const ASSETS: &str = "Pictures (PNG), sounds (WAV) and videos (MP4) for the game go here.\nDraw one with `game.image(\"ship.png\", x, y)`, play one with `game.sound(\"hit.wav\")`.\n";
 
 const APP_README: &str = r##"# {Title}
 
-An app written in [Elysium](https://elysiumlang.github.io): one language, compiled to each platform's own technology.
+An app written in [Damn](https://elysiumlang.github.io): one language, compiled to each platform's own technology.
 
 ```sh
 elysium dev {entry}                                  # in the browser, reloading on save
@@ -491,7 +506,7 @@ elysium test {entry}                                 # the spec blocks
 
 const WEB_README: &str = r##"# {Title}
 
-A web app written in [Elysium](https://elysiumlang.github.io).
+A web app written in [Damn](https://elysiumlang.github.io).
 
 ```sh
 elysium dev {entry}                                       # serve it, rebuild and reload on every save
@@ -504,7 +519,7 @@ The same source also builds for phones: `damn build --target flutter {entry} -o 
 
 const GAME_README: &str = r##"# {Title}
 
-A 2D game written in [Elysium](https://elysiumlang.github.io). Its menu and score are components the game draws itself.
+A 2D game written in [Damn](https://elysiumlang.github.io). Its menu and score are components the game draws itself.
 
 ```sh
 elysium run {entry}                                   # a window (wgpu: Metal, Vulkan or DirectX)
@@ -523,7 +538,7 @@ const SERVER: &str = r##"// A web service: a page, and a small JSON API for note
 // `damn run src/main.dn` serves it on http://localhost:8080.
 // `handle` is a plain function: the specs below test it without a server.
 
-var notes = [{"id": 1, "text": "Try Elysium"}]
+var notes = [{"id": 1, "text": "Try Damn"}]
 
 /// Summary: The reply to one request.
 func handle(req: Any) -> Any {
@@ -604,7 +619,7 @@ const PAGE: &str = r##"<!doctype html>
 
 const SERVER_README: &str = r##"# {Title}
 
-A web service written in [Elysium](https://elysiumlang.github.io): a page
+A web service written in [Damn](https://elysiumlang.github.io): a page
 and a JSON API. It runs natively, or on Node.
 
 ```sh
@@ -673,7 +688,7 @@ spec "the job" {
 
 const SERVICE_README: &str = r##"# {Title}
 
-A background service written in [Elysium](https://elysiumlang.github.io):
+A background service written in [Damn](https://elysiumlang.github.io):
 a job that runs on a schedule, and a health page for the host to check.
 It runs natively, or on Node.
 
@@ -692,7 +707,7 @@ The schedule is the string after `schedule`: `"every 30 seconds"`,
 
 const CLI_README: &str = r##"# {Title}
 
-A program written in [Elysium](https://elysiumlang.github.io), built native.
+A program written in [Damn](https://elysiumlang.github.io), built native.
 
 ```sh
 elysium run {entry}                  # count the words in notes.txt
@@ -715,13 +730,33 @@ mod tests {
         write_agent_files(&dir, None).unwrap();
         let once = fs::read_to_string(dir.join("AGENTS.md")).unwrap();
         assert!(once.starts_with("# Our rules\n\nUse tabs.\n\n<!-- elysium:start"));
-        assert!(once.contains("write Elysium first"));
+        assert!(once.contains("write Damn first"));
         // A second run changes nothing.
         assert!(write_agent_files(&dir, None).unwrap().is_empty());
         assert_eq!(fs::read_to_string(dir.join("AGENTS.md")).unwrap(), once);
         assert!(fs::read_to_string(dir.join("CLAUDE.md")).unwrap().contains("@AGENTS.md"));
         let mcp: serde_json::Value = serde_json::from_str(&fs::read_to_string(dir.join(".mcp.json")).unwrap()).unwrap();
         assert_eq!(mcp["mcpServers"]["elysium"]["args"][0], "mcp");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_files_of_elysium_give_way_to_damns() {
+        let dir = std::env::temp_dir().join(format!("ely-agents-old-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join(".claude/skills/elysium")).unwrap();
+        fs::create_dir_all(dir.join(".cursor/rules")).unwrap();
+        fs::write(dir.join(".claude/skills/elysium/SKILL.md"), "---\nname: elysium\n---\n\nElysium is one language.\n").unwrap();
+        fs::write(dir.join(".cursor/rules/elysium.mdc"), "This project is written in **Elysium**.\n").unwrap();
+        // A file of the user's own by that name stays.
+        fs::create_dir_all(dir.join(".windsurf/rules")).unwrap();
+        fs::write(dir.join(".windsurf/rules/elysium.md"), "Our own notes.\n").unwrap();
+        write_agent_files(&dir, None).unwrap();
+        assert!(!dir.join(".claude/skills/elysium").exists());
+        assert!(!dir.join(".cursor/rules/elysium.mdc").exists());
+        assert!(fs::read_to_string(dir.join(".claude/skills/damn/SKILL.md")).unwrap().contains("name: damn"));
+        assert!(dir.join(".cursor/rules/damn.mdc").exists());
+        assert_eq!(fs::read_to_string(dir.join(".windsurf/rules/elysium.md")).unwrap(), "Our own notes.\n");
         fs::remove_dir_all(&dir).unwrap();
     }
 

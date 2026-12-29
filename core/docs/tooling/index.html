@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tooling — Elysium programming language</title>
-  <meta name="description" content="Elysium tooling — CLI compiler, EPM package manager, npm package, syntax highlighting, linting, and documentation generation." />
+  <title>Tooling — Damn programming language</title>
+  <meta name="description" content="Damn tooling — CLI compiler, EPM package manager, npm package, syntax highlighting, linting, and documentation generation." />
   <link rel="canonical" href="https://elysiumlang.github.io/tooling/" />
   <meta property="og:type" content="article" />
-  <meta property="og:site_name" content="Elysium" />
-  <meta property="og:title" content="Tooling — Elysium programming language" />
-  <meta property="og:description" content="Elysium tooling — CLI compiler, EPM package manager, npm package, syntax highlighting, linting, and documentation generation." />
+  <meta property="og:site_name" content="Damn" />
+  <meta property="og:title" content="Tooling — Damn programming language" />
+  <meta property="og:description" content="Damn tooling — CLI compiler, EPM package manager, npm package, syntax highlighting, linting, and documentation generation." />
   <meta property="og:url" content="https://elysiumlang.github.io/tooling/" />
   <meta property="og:image" content="https://elysiumlang.github.io/assets/brand/elysium-logo.png" />
   <meta name="twitter:card" content="summary" />
@@ -23,7 +23,7 @@
 <body>
   <header class="navbar">
     <a href="../" class="logo">
-      <img src="../assets/brand/elysium-logo.png" alt="Elysium" class="elysium-logo" width="120" height="40" />
+      <img src="../assets/brand/elysium-logo.png" alt="Damn" class="elysium-logo" width="120" height="40" />
     </a>
     <button class="menu-toggle" aria-label="Toggle menu">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
@@ -47,7 +47,7 @@
 
     <div class="page-header">
       <h1>Tooling</h1>
-      <p>Everything you need to develop, build, test, and ship Elysium applications.</p>
+      <p>Everything you need to develop, build, test, and ship Damn applications.</p>
     </div>
 
     <div class="toc">
@@ -70,12 +70,12 @@
 
     <section id="cli" class="content-section animate-on-scroll">
       <h2>CLI Compiler</h2>
-      <p>The <code>elysium</code> (or <code>ely</code>) CLI is the primary interface for compiling and running Elysium programs. It's a Rust compiler with an LLVM backend.</p>
+      <p>The <code>elysium</code> (or <code>ely</code>) CLI is the primary interface for compiling and running Damn programs. It's a Rust compiler with an LLVM backend.</p>
 
       <h3>Commands</h3>
       <table>
         <tr><th>Command</th><th>Description</th></tr>
-        <tr><td><code>elysium build &lt;file&gt;</code></td><td>Compile an <code>.ely</code> (plain) or <code>.elyx</code> (UI component / XML-syntax) file to a native binary</td></tr>
+        <tr><td><code>elysium build &lt;file&gt;</code></td><td>Compile an <code>.dn</code> (plain) or <code>.dnx</code> (UI component / XML-syntax) file to a native binary</td></tr>
         <tr><td><code>elysium run &lt;file&gt;</code></td><td>Compile and run immediately</td></tr>
         <tr><td><code>elysium dev &lt;file&gt;</code></td><td>Rebuild on every save: a web page reloads itself (errors shown in place); an app on Flutter (<code>--target ios</code>, <code>android</code>, <code>macos</code>…) hot-reloads and keeps its state; a native game or tool (<code>--target native</code>) restarts</td></tr>
         <tr><td><code>elysium check &lt;files or folders&gt;</code></td><td>Type-check without code generation; <code>--format short</code> gives one line per problem with its fix, <code>--format json</code> a record, for coding agents</td></tr>
@@ -88,14 +88,14 @@
         <tr><td><code>elysium deps &lt;file&gt;</code></td><td>Show the dependency graph of a program</td></tr>
         <tr><td><code>elysium env &lt;name&gt;</code></td><td>Set the active environment (local/dev/test/prod)</td></tr>
         <tr><td><code>elysium highlight &lt;file&gt; --format &lt;ansi|html&gt;</code></td><td>Output syntax-highlighted source</td></tr>
-        <tr><td><code>elysium port &lt;file.js&gt;</code></td><td>Port JavaScript/TypeScript to Elysium</td></tr>
+        <tr><td><code>elysium port &lt;file.js&gt;</code></td><td>Port JavaScript/TypeScript to Damn</td></tr>
       </table>
 
       <h3>Targets</h3>
       <p><code>build</code>, <code>run</code> and <code>test</code> take <code>--target</code>. Every target gives the same output for the same program; platform code goes in <code>actual(target)</code> functions.</p>
       <table>
         <tr><th>Target</th><th>What it makes</th></tr>
-        <tr><td><code>native</code> (default)</td><td>A native binary: Elysium becomes Rust, built with <code>cargo</code> (and so LLVM)</td></tr>
+        <tr><td><code>native</code> (default)</td><td>A native binary: Damn becomes Rust, built with <code>cargo</code> (and so LLVM)</td></tr>
         <tr><td><code>js</code></td><td>JavaScript for Node, Deno or Bun</td></tr>
         <tr><td><code>dart</code></td><td>A Dart program (run with <code>dart</code>)</td></tr>
         <tr><td><code>flutter</code></td><td>A Flutter project for iOS and Android, from a program with a <code>component</code> (named by <code>ui.mobile</code> in <code>damn.json</code>)</td></tr>
@@ -107,16 +107,16 @@
         <tr><td><code>web</code></td><td>A web page (<code>index.html</code> + <code>app.js</code>) from a program with a <code>component</code>; core modules come along as <code>.wasm</code>. <code>run</code> serves it on this computer, with time travel</td></tr>
       </table>
 <pre><code>elysium run todo_app.dnx --target ios
-elysium test --target dart examples/
-elysium build --target wasm32 pricing.dn
-elysium run --target web shop/app.dnx</code></pre>
+damn test --target dart examples/
+damn build --target wasm32 pricing.dn
+damn run --target web shop/app.dnx</code></pre>
       <p>The native and <code>wasm32</code> targets need Rust (<code>rustup</code>). Each other platform is added once with <code>rustup target add</code>: <code>aarch64-apple-ios-sim</code> and <code>x86_64-apple-ios</code> for the iOS Simulator, <code>aarch64-apple-ios</code> for iPhones, <code>aarch64-linux-android</code> for Android, <code>wasm32-unknown-unknown</code> for the browser. A build that needs a missing one says which.</p>
 
       <h3>Environment Flag</h3>
       <p>Use <code>--env</code> (or <code>--env-file</code>) to control which environment-specific stubs are included:</p>
 <pre><code>elysium build app.dn <span class="hl-op">--</span>-env test
-elysium run app.dn <span class="hl-op">--</span>-env dev
-elysium check app.dn <span class="hl-op">--</span>-env prod</code></pre>
+damn run app.dn <span class="hl-op">--</span>-env dev
+damn check app.dn <span class="hl-op">--</span>-env prod</code></pre>
 
       <h3>Test Options</h3><p><code>--dry-run</code> lists specs and feats without type-checking. Default env for tests is <code>test</code>.
       </p>
@@ -159,13 +159,13 @@ elysium check app.dn <span class="hl-op">--</span>-env prod</code></pre>
 <pre><code>npm install -g elysium-lang
 
 <span class="hl-comment"># Now you can use the CLI</span>
-elysium run hello.dn
+damn run hello.dn
 ely --version</code></pre>
 
       <h3>JavaScript Runtime</h3>
-      <p>Use Elysium's standard library from JavaScript:</p>
+      <p>Use Damn's standard library from JavaScript:</p>
 <pre><code><span class="hl-kw">const</span> elysium = require(<span class="hl-str">'elysium-lang'</span>)
-elysium.console.log(<span class="hl-str">'Hello from Elysium runtime!'</span>)
+elysium.console.log(<span class="hl-str">'Hello from Damn runtime!'</span>)
 elysium.string.sha256(<span class="hl-str">'hello'</span>)
 elysium.datetime.now()</code></pre>
 
@@ -195,8 +195,8 @@ elysium.datetime.now()</code></pre>
     </section>
 
     <section id="epm" class="content-section animate-on-scroll">
-      <h2>EPM — Elysium Package Manager</h2>
-      <p>EPM manages dependencies for Elysium projects using flat dependency resolution. It ships as a Rust crate.</p>
+      <h2>EPM — Damn Package Manager</h2>
+      <p>EPM manages dependencies for Damn projects using flat dependency resolution. It ships as a Rust crate.</p>
 
       <h3>Commands</h3>
       <table>
@@ -240,7 +240,7 @@ epm publish</code></pre>
 <pre><code>{
     <span class="hl-str">"name"</span>: <span class="hl-str">"my-app"</span>,
     <span class="hl-str">"version"</span>: <span class="hl-str">"1.0.0"</span>,
-    <span class="hl-str">"description"</span>: <span class="hl-str">"My Elysium app"</span>,
+    <span class="hl-str">"description"</span>: <span class="hl-str">"My Damn app"</span>,
     <span class="hl-str">"entry"</span>: <span class="hl-str">"main.dn"</span>,
     <span class="hl-str">"license"</span>: <span class="hl-str">"MIT"</span>,
     <span class="hl-str">"dependencies"</span>: {
@@ -270,7 +270,7 @@ epm publish</code></pre>
 
     <section id="agents" class="content-section animate-on-scroll">
       <h2>Coding Agents (MCP)</h2>
-      <p><code>elysium mcp</code> is a <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server: Claude Code, Cursor and other coding agents use Elysium through it with no shell needed. Its tools:</p>
+      <p><code>elysium mcp</code> is a <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server: Claude Code, Cursor and other coding agents use Damn through it with no shell needed. Its tools:</p>
       <ul>
         <li><code>elysium_check</code> — type-check a file or a snippet; each problem with its line</li>
         <li><code>elysium_run</code> — run a program (js, native or dart) with arguments and input, and give what it printed</li>
@@ -282,7 +282,7 @@ epm publish</code></pre>
         <li><code>elysium_template</code> — the template gallery: the list, or a project made from one, to change into what was asked for</li>
       </ul>
       <p>It uses only the files of the project it was started in, and stops a program that runs past its time limit (60 seconds unless the agent asks for more). <code>elysium new</code> and <code>elysium agents</code> list it in <code>.mcp.json</code> and <code>.cursor/mcp.json</code>; the agent asks you before it starts a project's server. To add it by hand:</p>
-<pre class="no-run"><code>claude mcp add elysium -- elysium mcp</code></pre>
+<pre class="no-run"><code>claude mcp add elysium -- damn mcp</code></pre>
     </section>
 
     <section id="linter" class="content-section animate-on-scroll">
@@ -301,26 +301,26 @@ epm publish</code></pre>
       <h2>Syntax Highlighting</h2>
       <p>The compiler can output syntax-highlighted source in ANSI (terminal) or HTML format.</p>
 <pre><code><span class="hl-comment"># Highlight for terminal</span>
-elysium highlight app.dn --format ansi
+damn highlight app.dn --format ansi
 
 <span class="hl-comment"># Highlight as HTML (embed in docs)</span>
-elysium highlight app.dn --format html &gt; app.html</code></pre>
+damn highlight app.dn --format html &gt; app.html</code></pre>
     </section>
 
     <section id="codegen" class="content-section animate-on-scroll">
       <h2>Documentation Generation</h2>
       <p>Generate documentation from enforced <code>/// Summary:</code> doc comments.</p>
 <pre><code>elysium doc app.dn    <span class="hl-comment"># Generate documentation</span>
-elysium deps app.dn   <span class="hl-comment"># Show dependency graph</span></code></pre>
+damn deps app.dn   <span class="hl-comment"># Show dependency graph</span></code></pre>
       <p><strong>Diagrams</strong>, drawn from the source as Mermaid (GitHub, GitLab and VS Code show them where they're written):</p>
 <pre><code>elysium diagram flow app.dn --func checkout   <span class="hl-comment"># a function's flow chart</span>
-elysium diagram calls app.dn                  <span class="hl-comment"># which function calls which, by file</span>
-elysium diagram modules app.dn                <span class="hl-comment"># which file imports which</span>
-elysium diagram data app.dn                   <span class="hl-comment"># a UML class diagram of its types and components</span>
-elysium diagram infra app.dn                  <span class="hl-comment"># servers, jobs, hosts, files and devices it uses</span>
-elysium diagram data app.dn -o types.html     <span class="hl-comment"># a page that draws it (.md: a Markdown block)</span></code></pre>
-      <p>Elysium also supports a <strong>TypeScript/JavaScript porting tool</strong>:</p>
-<pre><code>elysium port app.js    <span class="hl-comment"># Port JS/TS to Elysium</span></code></pre>
+damn diagram calls app.dn                  <span class="hl-comment"># which function calls which, by file</span>
+damn diagram modules app.dn                <span class="hl-comment"># which file imports which</span>
+damn diagram data app.dn                   <span class="hl-comment"># a UML class diagram of its types and components</span>
+damn diagram infra app.dn                  <span class="hl-comment"># servers, jobs, hosts, files and devices it uses</span>
+damn diagram data app.dn -o types.html     <span class="hl-comment"># a page that draws it (.md: a Markdown block)</span></code></pre>
+      <p>Damn also supports a <strong>TypeScript/JavaScript porting tool</strong>:</p>
+<pre><code>elysium port app.js    <span class="hl-comment"># Port JS/TS to Damn</span></code></pre>
     </section>
 
     <section id="stub-env" class="content-section animate-on-scroll">
@@ -338,7 +338,7 @@ elysium diagram data app.dn -o types.html     <span class="hl-comment"># a page 
   </main>
 
   <footer class="footer">
-    <p>Elysium &middot; <a href="https://github.com/imstevetran/elysium">GitHub</a></p>
+    <p>Damn &middot; <a href="https://github.com/imstevetran/elysium">GitHub</a></p>
   </footer>
   <script src="../assets/js/main.js"></script>
   <script src="../assets/js/playground.js" defer></script>

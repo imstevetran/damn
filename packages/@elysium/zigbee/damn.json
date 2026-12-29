@@ -4,7 +4,7 @@
   "description": "Zigbee Home Automation operations — device control, groups, scenes, network management",
   "entry": "zigbee.dn",
   "license": "MIT",
-  "author": "Elysium Team",
+  "author": "Damn Team",
   "repository": "https://github.com/imstevetran/elysium",
   "dependencies": {}
 }

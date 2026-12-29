@@ -18,7 +18,7 @@ typealias Calibration = {t1: Int, t2: Int, t3: Int, p1: Int, p2: Int, p3: Int, p
 /// Summary: Turn on measuring (each value oversampled once, every second); false if the chip there isn't a BME280 (a BMP280, id 0x58, has no humidity).
 func start(address: Int) -> Bool {
     let id = i2c.readRegister(address, 0xD0, 1)[0]
-    // A BME280 says 0x60; a simulated bus (ELYSIUM_GPIO=sim) reads 0.
+    // A BME280 says 0x60; a simulated bus (DAMN_GPIO=sim) reads 0.
     if id != 0x60 && id != 0 {
         return false
     }

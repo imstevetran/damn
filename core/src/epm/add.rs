@@ -1,15 +1,15 @@
 //! `damn add <package>`: get a library into the project, whatever it
 //! takes, without stopping to ask. Made for coding agents in the middle of
-//! a task: when Elysium has no package for something, this brings one.
+//! a task: when Damn has no package for something, this brings one.
 //!
 //! 1. Already in `elysium_modules/`? Nothing to do.
-//! 2. In the Elysium registry? It's unpacked from there.
+//! 2. In the Damn registry? It's unpacked from there.
 //! 3. Otherwise the npm package of that name is fetched, its license is
 //!    read, and, when the license lets anyone change and share the code (any
-//!    open-source license), it is ported to Elysium with `damn port`,
+//!    open-source license), it is ported to Damn with `damn port`,
 //!    its license kept beside it, and its own tests run on the port.
 //! 4. The port is shared for review: a pull request that adds only the
-//!    ported package to the Elysium registry, so the next project gets it
+//!    ported package to the Damn registry, so the next project gets it
 //!    ready-made. `--private` or `"share": false` in damn.json keeps it
 //!    in the project. When sharing can't happen now (no GitHub sign-in, no
 //!    network), the port still works and `damn share <name>` sends it
@@ -305,11 +305,11 @@ pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
         return Ok(());
     }
 
-    // The Elysium registry first: a package someone already made or ported.
+    // The Damn registry first: a package someone already made or ported.
     let registry = if local.is_none() { from_registry(&npm, &dest)? } else { None };
     if let Some(from_registry) = registry {
         record_dependency(&root, &module, &from_registry)?;
-        println!("Added `{}` {} from the Elysium registry. Use it with:\n  import \"#/{}\" as {}", module, from_registry, module, ident(&module));
+        println!("Added `{}` {} from the Damn registry. Use it with:\n  import \"#/{}\" as {}", module, from_registry, module, ident(&module));
         return Ok(());
     }
 
@@ -540,7 +540,7 @@ fn check_port(dest: &Path, files: &[PathBuf]) {
     }
 }
 
-/// Unpack `name` from the Elysium registry into `dest`; its version.
+/// Unpack `name` from the Damn registry into `dest`; its version.
 fn from_registry(npm: &str, dest: &Path) -> Result<Option<String>> {
     let Ok(index) = crate::epm::update::load_registry() else { return Ok(None) };
     let module = module_name(npm);

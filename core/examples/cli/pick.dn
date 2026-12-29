@@ -1,6 +1,6 @@
 // Choosing files from a program on a computer: files.pick opens the
 // system's own file dialog (osascript, PowerShell or zenity) and gives each
-// file's name, type, size and bytes. `ELYSIUM_PICK_FILES=a.png:b.pdf`
+// file's name, type, size and bytes. `DAMN_PICK_FILES=a.png:b.pdf`
 // answers it without the dialog.
 
 func main() {

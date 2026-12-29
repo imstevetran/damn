@@ -166,16 +166,16 @@ fn counter_counts() {
 #[test]
 fn todo_app_adds_ticks_and_removes() {
     let mut s = Screen::start("todo_app.dnx");
-    assert_eq!(s.words(), ["1 left", "[x] Try Elysium", "[ ] Build an app"]);
+    assert_eq!(s.words(), ["1 left", "[x] Try Damn", "[ ] Build an app"]);
     // Typing sets the draft (`value <- draft`); Add adds it and clears it.
     s.event("TextField", "", "onChange", "\"Ship it\"");
     assert_eq!(s.find("TextField", "")["args"]["value"], "Ship it");
     s.event("Button", "Add", "onClick", "null");
-    assert_eq!(s.words(), ["2 left", "[x] Try Elysium", "[ ] Build an app", "[ ] Ship it"]);
+    assert_eq!(s.words(), ["2 left", "[x] Try Damn", "[ ] Build an app", "[ ] Ship it"]);
     assert_eq!(s.find("TextField", "")["args"]["value"], "");
     // A row's checkbox calls back into the app, which changes the todo.
     s.event("Checkbox", "Build an app", "onChange", "true");
-    assert_eq!(s.words(), ["1 left", "[x] Try Elysium", "[x] Build an app", "[ ] Ship it"]);
+    assert_eq!(s.words(), ["1 left", "[x] Try Damn", "[x] Build an app", "[ ] Ship it"]);
     // The first row's Remove.
     s.event("Button", "Remove", "onClick", "null");
     assert_eq!(s.words(), ["1 left", "[x] Build an app", "[ ] Ship it"]);

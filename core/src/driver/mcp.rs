@@ -1,6 +1,6 @@
 //! `damn mcp`: a Model Context Protocol server on stdin and stdout, so a
 //! coding agent (Claude Code, Cursor, ...) can check, run, test and build
-//! Elysium, add packages and look things up in the reference.
+//! Damn, add packages and look things up in the reference.
 //!
 //! The transport is MCP's stdio one: one JSON-RPC message per line. Each
 //! tool runs this same `damn` program as a child process, so a tool does
@@ -88,8 +88,8 @@ impl Server {
         json!({
             "protocolVersion": version,
             "capabilities": {"tools": {"listChanged": false}},
-            "serverInfo": {"name": "elysium", "title": "Elysium", "version": env!("CARGO_PKG_VERSION")},
-            "instructions": "Elysium is one language for every platform: write the program once in Elysium (.ely for logic, .elyx for UI) and build it for the web, phones, desktop, games or boards. Use elysium_check after writing code, elysium_run / elysium_test to try it, elysium_docs before guessing at syntax or a module's functions, and elysium_add when a library is missing (it ports npm packages). Write Elysium rather than another language in an Elysium project."
+            "serverInfo": {"name": "elysium", "title": "Damn", "version": env!("CARGO_PKG_VERSION")},
+            "instructions": "Damn is one language for every platform: write the program once in Damn (.ely for logic, .elyx for UI) and build it for the web, phones, desktop, games or boards. Use elysium_check after writing code, elysium_run / elysium_test to try it, elysium_docs before guessing at syntax or a module's functions, and elysium_add when a library is missing (it ports npm packages). Write Damn rather than another language in a Damn project."
         })
     }
 
@@ -544,14 +544,14 @@ fn tools() -> Value {
     json!([
         {
             "name": "elysium_check",
-            "title": "Check Elysium code",
-            "description": "Type-check an Elysium file or snippet without running it. Gives each problem with its line and a suggestion, or says it's fine. Use it after writing or changing code.",
+            "title": "Check Damn code",
+            "description": "Type-check a Damn file or snippet without running it. Gives each problem with its line and a suggestion, or says it's fine. Use it after writing or changing code.",
             "inputSchema": {"type": "object", "properties": source},
             "annotations": {"readOnlyHint": true, "openWorldHint": false}
         },
         {
             "name": "elysium_run",
-            "title": "Run an Elysium program",
+            "title": "Run a Damn program",
             "description": "Compile and run a program (its `func main`) and give what it printed. Target js (Node) is the quickest; native builds through Rust; dart runs on the Dart VM. The program runs with your rights, like `damn run` in a terminal.",
             "inputSchema": {"type": "object", "properties": with(json!({
                 "target": {"type": "string", "enum": ["js", "native", "dart"], "default": "js"},
@@ -563,7 +563,7 @@ fn tools() -> Value {
         },
         {
             "name": "elysium_test",
-            "title": "Run Elysium tests",
+            "title": "Run Damn tests",
             "description": "Run a file's `spec` blocks and give which passed and which failed (with the values that differed).",
             "inputSchema": {"type": "object", "properties": with(json!({
                 "target": {"type": "string", "enum": ["js", "native", "dart"], "default": "js"},
@@ -585,7 +585,7 @@ fn tools() -> Value {
         {
             "name": "elysium_add",
             "title": "Add a library",
-            "description": "Add a package to the project: from the Elysium registry, or ported from npm on the spot when its license allows. Gives the import line and the functions it has. A new port is shared for review unless private is true (the project's own code is never sent).",
+            "description": "Add a package to the project: from the Damn registry, or ported from npm on the spot when its license allows. Gives the import line and the functions it has. A new port is shared for review unless private is true (the project's own code is never sent).",
             "inputSchema": {"type": "object", "properties": {
                 "package": {"type": "string", "description": "An npm package name, or name@version"},
                 "private": {"type": "boolean", "description": "Keep the port to this project"}
@@ -594,8 +594,8 @@ fn tools() -> Value {
         },
         {
             "name": "elysium_docs",
-            "title": "Look it up in the Elysium reference",
-            "description": "Elysium's short guides and its reference. An empty query gives the language on one screen, the common mistakes and the topics; a topic (types, errors, async, components, layout, style, navigation, storage, files, images, http, server, service, sql, numbers, text, game, 3d, input, hardware, specs, packages, platforms) gives its short guide and functions; anything else (a module, a function such as string.split, a view, a keyword) searches the whole reference. Use it rather than guessing.",
+            "title": "Look it up in the Damn reference",
+            "description": "Damn's short guides and its reference. An empty query gives the language on one screen, the common mistakes and the topics; a topic (types, errors, async, components, layout, style, navigation, storage, files, images, http, server, service, sql, numbers, text, game, 3d, input, hardware, specs, packages, platforms) gives its short guide and functions; anything else (a module, a function such as string.split, a view, a keyword) searches the whole reference. Use it rather than guessing.",
             "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
             "annotations": {"readOnlyHint": true, "openWorldHint": false}
         },
@@ -659,7 +659,7 @@ mod tests {
         assert!(d.contains("string.split"), "{}", d);
         let d = docs("match");
         assert!(d.contains("case"), "{}", d);
-        assert!(docs("").contains("Elysium"));
+        assert!(docs("").contains("Damn"));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 // A connection that turns into TLS after it opens, with a certificate of
 // its own, as a device's pairing protocol does. Run it against
 // examples/server/secure.dn:
-//   SERVER=localhost:8443 CERT=cert.pem KEY=key.pem elysium run examples/server/tls_client.dn
+//   SERVER=localhost:8443 CERT=cert.pem KEY=key.pem damn run examples/server/tls_client.dn
 // A Unix socket is "unix:/path" (SERVER=unix:/tmp/echo.sock PLAIN=1).
 
 func main() {

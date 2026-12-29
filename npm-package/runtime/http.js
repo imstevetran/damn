@@ -1,5 +1,5 @@
 /**
- * Elysium HTTP — HTTP client with custom headers.
+ * Damn HTTP — HTTP client with custom headers.
  *
  * Backend (compiled binary): emits a stub — HTTP requires JS runtime.
  * Client-side / Node: uses native fetch.

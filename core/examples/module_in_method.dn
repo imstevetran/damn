@@ -1,4 +1,4 @@
-// A class's methods call the standard modules written in Elysium (ease,
+// A class's methods call the standard modules written in Damn (ease,
 // big) as any function does.
 
 class Mover {

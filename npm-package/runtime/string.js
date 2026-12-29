@@ -1,5 +1,5 @@
 /**
- * Elysium String — string utilities that mirror the compiler's __string_* builtins.
+ * Damn String — string utilities that mirror the compiler's __string_* builtins.
  *
  * Backend (compiled binary): uses C strlen for length/isEmpty; stubs for the rest.
  * Client-side / Node: maps to native JavaScript String.prototype methods.

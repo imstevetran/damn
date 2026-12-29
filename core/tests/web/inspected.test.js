@@ -1,4 +1,4 @@
-// tests/screens/inspected.dnx: Elysium's dev tools sit in one dock (its
+// tests/screens/inspected.dnx: Damn's dev tools sit in one dock (its
 // steps through the changes and the inspector's button), which folds away.
 // The inspector closes with the mouse and Esc, long values are shortened and
 // open in full, and a filter picks rows by name. A release build has no

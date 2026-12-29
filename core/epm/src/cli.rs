@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(name = "epm", version, about = "Elysium Package Manager")]
+#[command(name = "epm", version, about = "Damn Package Manager")]
 pub struct Cli {
     /// Path to .env file (defaults to .env in current directory)
     #[arg(short = 'e', long = "env-file", default_value = ".env", global = true)]
@@ -13,7 +13,7 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Commands {
-    /// Initialize a new Elysium package in the current directory
+    /// Initialize a new Damn package in the current directory
     Init {
         /// Package name within the org (defaults to directory name)
         name: Option<String>,

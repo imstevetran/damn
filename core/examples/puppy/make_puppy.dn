@@ -3,7 +3,7 @@
 // (a 32 by 32 pixel puppy, each of its pixels 2 by 2): small enough to be a
 // mouse pointer on every platform.
 //
-//     elysium run make_puppy.dn
+//     damn run make_puppy.dn
 //
 // puppy.dn then shows them, a few times a second, as the game's cursor.
 

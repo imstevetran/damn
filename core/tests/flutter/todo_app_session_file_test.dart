@@ -14,7 +14,7 @@ void main() {
     elysiumReplay(File(file).readAsStringSync());
     await tester.pump();
     expect(ui.history.changes.map((c) => c.label).toList(), ['App: draft ← TextField', 'App: Button onClick', 'App: onRemove']);
-    expect(find.text('Try Elysium'), findsNothing);
+    expect(find.text('Try Damn'), findsNothing);
     expect(find.text('Ship it'), findsOneWidget);
     expect(find.text('2 left'), findsOneWidget);
   }, skip: file.isEmpty);

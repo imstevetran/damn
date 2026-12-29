@@ -1,5 +1,5 @@
 /**
- * Elysium Console — unified logging for backend and browser.
+ * Damn Console — unified logging for backend and browser.
  *
  * Backend (compiled binary): uses printf with [LEVEL] prefixes.
  * Client-side / Node: maps to native console.* API.

@@ -1,5 +1,5 @@
 /**
- * Elysium Runtime — Portable Worker module.
+ * Damn Runtime — Portable Worker module.
  *
  * Provides a unified worker API that works across:
  * - Browser: Web Worker API
@@ -8,7 +8,7 @@
  *
  * The API is the same regardless of target, enabling portable worker code.
  *
- * Usage (from Elysium):
+ * Usage (from Damn):
  *   let id = worker.create("onmessage = function(e) { postMessage('echo: ' + e.data); }")
  *   worker.post(id, "hello")
  *   let reply = worker.wait(id)

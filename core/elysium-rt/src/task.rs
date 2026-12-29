@@ -1,4 +1,4 @@
-// Async task scheduler for Elysium
+// Async task scheduler for Damn
 // Lightweight green thread runtime.
 
 use std::collections::VecDeque;

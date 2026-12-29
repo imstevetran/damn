@@ -1,6 +1,6 @@
 # Code of conduct
 
-Elysium is for everyone who wants to make things, whatever their background
+Damn is for everyone who wants to make things, whatever their background
 or experience. In the issues, pull requests, Discussions and anywhere else the
 project meets:
 

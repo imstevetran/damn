@@ -7,7 +7,7 @@ import FlutterMacOS
 import AppKit
 #endif
 
-/// Sound for Elysium games: `load` keeps a sound's samples under an id,
+/// Sound for Damn games: `load` keeps a sound's samples under an id,
 /// `play` plays it once. The Dart side makes the samples (tones and WAV
 /// files), so every platform plays the same ones. Also `share` {name,
 /// bytes}: the share sheet with that file (iOS), `copyPicture` {bytes}: a

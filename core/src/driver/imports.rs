@@ -10,7 +10,7 @@ use crate::manifest;
 
 use super::source::read_source;
 
-/// Elysium's own modules that are written in Elysium. A program has them
+/// Damn's own modules that are written in Damn. A program has them
 /// with no import: using `input.` loads `input` (unless the program has a
 /// name `input` of its own). `import "std/input" as input` works too.
 pub const STD_MODULES: &[(&str, &str)] = &[("input", include_str!("../std/input.dn")), ("ease", include_str!("../std/ease.dn")), ("image", include_str!("../std/image.dn")), ("py", include_str!("../std/py.dn")), ("big", include_str!("../std/big.dn")), ("compress", include_str!("../std/compress.dn")), ("memcache", include_str!("../std/memcache.dn")), ("sql", include_str!("../std/sql.dn")), ("hash", include_str!("../std/hash.dn")), ("postgres", include_str!("../std/postgres.dn")), ("form", include_str!("../std/form.dn")), ("url", include_str!("../std/url.dn")), ("plist", include_str!("../std/plist.dn")), ("rc", include_str!("../std/rc.dn")), ("multipart", include_str!("../std/multipart.dn")), ("upload", include_str!("../std/upload.dn")), ("locale", include_str!("../std/locale.dn"))];
@@ -785,7 +785,7 @@ pub fn find_import_file(from_dir: &std::path::Path, import_path: &str) -> std::r
             return Ok(pkg_dir_path);
         }
         return Err(format!(
-            "there's no package `{}` in this project. Run `damn add {}`: it brings it from the Elysium registry, or ports the npm package `{}` to Elysium if its license allows. (Looked in: {}, {}, {}, {}, {}, {})",
+            "there's no package `{}` in this project. Run `damn add {}`: it brings it from the Damn registry, or ports the npm package `{}` to Damn if its license allows. (Looked in: {}, {}, {}, {}, {}, {})",
             pkg_name,
             pkg_name,
             pkg_name,

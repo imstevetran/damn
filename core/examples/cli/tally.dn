@@ -1,6 +1,6 @@
 // A terminal program that reads its arguments and what's typed or piped in.
-//   elysium run examples/cli/tally.dn -- --title Groceries -v shop.txt
-//   printf "3 eggs\n2 milk\n" | elysium run examples/cli/tally.dn
+//   damn run examples/cli/tally.dn -- --title Groceries -v shop.txt
+//   printf "3 eggs\n2 milk\n" | damn run examples/cli/tally.dn
 // Each line is "<count> <thing>"; an empty line or the end of input stops.
 
 /// Summary: The count at the start of a line like "3 eggs" (0 if there's none).

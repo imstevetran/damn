@@ -1,5 +1,5 @@
 /**
- * Reactive UI engine for Elysium.
+ * Reactive UI engine for Damn.
  * Mirrors elysium-rt/src/ui.rs.
  *
  * View            — Immutable UI description (virtual DOM node).

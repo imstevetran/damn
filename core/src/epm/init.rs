@@ -4,7 +4,7 @@ use crate::error;
 
 const MIT_LICENSE: &str = "MIT License
 
-Copyright (c) 2026 Elysium Team
+Copyright (c) 2026 Damn Team
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the \"Software\"), to deal
@@ -27,7 +27,7 @@ SOFTWARE.
 
 fn default_manifest(name: &str, version: &str, description: Option<&str>, author: Option<&str>, repository: Option<&str>) -> String {
     let desc = description.map(|s| s.to_string()).unwrap_or_else(|| format!("{} package", name));
-    let author = author.map(|s| s.to_string()).unwrap_or_else(|| "Elysium Team".to_string());
+    let author = author.map(|s| s.to_string()).unwrap_or_else(|| "Damn Team".to_string());
     let mut fields = vec![
         format!("  \"name\": \"{}\"", name),
         format!("  \"version\": \"{}\"", version),

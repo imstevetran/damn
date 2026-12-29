@@ -1,7 +1,7 @@
 //! Every code block on the website that the playground runs
 //! (assets/js/playground.js) compiles: what a reader runs works. A block
 //! that isn't meant to run (a sketch of syntax, a wrong-way example) says
-//! so with `<pre class="no-run">`, or ```` ```damn no-run ```` in Markdown. The rules for which blocks are Elysium follow playground.js.
+//! so with `<pre class="no-run">`, or ```` ```damn no-run ```` in Markdown. The rules for which blocks are Damn follow playground.js.
 
 use std::path::{Path, PathBuf};
 
@@ -86,7 +86,7 @@ fn is_markup(text: &str) -> bool {
     c.next() == Some('<') && c.next().is_some_and(|c| c.is_ascii_uppercase()) && !t.contains("component ")
 }
 
-/// Is the block Elysium (as playground.js decides)?
+/// Is the block Damn (as playground.js decides)?
 fn is_elysium(code: &str, lang: &Option<String>) -> bool {
     if let Some(l) = lang {
         return matches!(l.as_str(), "damn" | "dn" | "dnx" | "elysium" | "ely" | "elyx");
@@ -153,7 +153,7 @@ fn every_runnable_example_on_the_website_compiles() {
     assert!(failed.is_empty(), "{} of {} examples on the website don't compile:\n{}", failed.len(), count, failed.join("\n"));
 }
 
-/// What the playground compiles runs, standard modules written in Elysium
+/// What the playground compiles runs, standard modules written in Damn
 /// included (their calls are linked as in a file, not left as `input.bind`).
 #[test]
 fn a_playground_program_runs() {

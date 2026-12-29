@@ -1,4 +1,4 @@
-// ==== Elysium runtime for Dart (the command line and Flutter) ====
+// ==== Damn runtime for Dart (the command line and Flutter) ====
 // Generated programs import this file as `$ely`. Values are plain Dart
 // values: int, double, String, bool, null, List, Map (records), Set,
 // functions, and the classes below.
@@ -39,7 +39,7 @@ class Panic implements Exception {
 /// `catch` catches, with the message the other targets give.
 Never _jsThrow(String message) => throw Thrown(createException(message));
 
-/// An Elysium `throw` of any value.
+/// A Damn `throw` of any value.
 class Thrown implements Exception {
   final dynamic value;
   Thrown(this.value);
@@ -73,8 +73,8 @@ String messageOf(dynamic v) {
   return show(v);
 }
 
-// ---------- Elysium values ----------
-/// An instance of an Elysium class.
+// ---------- Damn values ----------
+/// An instance of a Damn class.
 abstract class Obj {
   String get $type;
   Map<String, dynamic> $fields();
@@ -236,7 +236,7 @@ bool gt(dynamic a, dynamic b) => _cmp(a, b) > 0;
 bool le(dynamic a, dynamic b) => _cmp(a, b) <= 0;
 bool ge(dynamic a, dynamic b) => _cmp(a, b) >= 0;
 
-/// Values from Elysium's Float functions are doubles even when whole (`math.pow(2, 3)` is 8.0).
+/// Values from Damn's Float functions are doubles even when whole (`math.pow(2, 3)` is 8.0).
 dynamic toD(dynamic v) => v is int ? v.toDouble() : v;
 
 // ---------- equality and types ----------
@@ -4928,7 +4928,7 @@ final Map<String, Fn> _worker = {
     return null;
   },
 };
-// ==== end of Elysium runtime ====
+// ==== end of Damn runtime ====
 
 // ---------- `js`: JavaScript's meaning for ported code ----------
 

@@ -3,9 +3,9 @@
 // or to send on). A Raspberry Pi has no analog inputs: there, read a
 // digital sensor instead.
 // Wiring: the TMP36's output on pin 34, the relay's input on pin 26.
-//   elysium run --target arduino --port /dev/ttyUSB0 examples/iot/thermostat.dn
-//   elysium run --target arduino --board host examples/iot/thermostat.dn   (no board)
-//   elysium test examples/iot/thermostat.dn                                (the logic, anywhere)
+//   damn run --target arduino --port /dev/ttyUSB0 examples/iot/thermostat.dn
+//   damn run --target arduino --board host examples/iot/thermostat.dn   (no board)
+//   damn test examples/iot/thermostat.dn                                (the logic, anywhere)
 
 enum Heater { On, Off }
 

@@ -4312,7 +4312,7 @@ impl TypeChecker {
                     let plain = format!("`{}` isn't defined.", m);
                     if self.errors.len() == before + 1 && self.errors[before].message == plain {
                         self.errors[before] = CompileError::new(format!(
-                            "`{m}` isn't defined. If it's a library, add it with `damn add {m}` (it ports the npm package `{m}` to Elysium if its license allows), then `import \"#/{m}\" as {m}`."
+                            "`{m}` isn't defined. If it's a library, add it with `damn add {m}` (it ports the npm package `{m}` to Damn if its license allows), then `import \"#/{m}\" as {m}`."
                         ));
                     }
                 }

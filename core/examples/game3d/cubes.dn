@@ -37,7 +37,7 @@ func main() {
         game.model("pyramid.obj", 2.4, 0.0, -2.2, 1.4, 0.3, "#7e57c2")
         game.model("tree.glb", -3.4, 0.0, 1.2, 1.3)
         game.rect(0.0, 0.0, 640.0, 36.0, "#00000088")
-        game.text("3D in Elysium: arrow keys move the ball", 12.0, 9.0, 18.0, "white")
+        game.text("3D in Damn: arrow keys move the ball", 12.0, 9.0, 18.0, "white")
     })
 }
 

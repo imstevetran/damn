@@ -1,4 +1,4 @@
-/// Summary: A PostgreSQL client written in Elysium, over `tcp`: `postgres.connect("postgres://user:password@host:5432/db")` signs in (SCRAM-SHA-256, MD5 or a plain password) and sends queries with bound values ($1, $2, ...). `sql.open` uses it for a postgres:// address, so most programs use `sql` instead.
+/// Summary: A PostgreSQL client written in Damn, over `tcp`: `postgres.connect("postgres://user:password@host:5432/db")` signs in (SCRAM-SHA-256, MD5 or a plain password) and sends queries with bound values ($1, $2, ...). `sql.open` uses it for a postgres:// address, so most programs use `sql` instead.
 
 /// Summary: The parts of a postgres:// address: user, password, host, port and database (nil when it isn't one).
 func parseUrl(url: String) -> Any? {

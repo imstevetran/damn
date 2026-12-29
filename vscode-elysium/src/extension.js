@@ -1,8 +1,8 @@
 /**
- * Elysium Language — VS Code Extension
+ * Damn Language — VS Code Extension
  *
  * Provides CLI commands (run, build, check, test, init, install, publish, update),
- * syntax highlighting, and problems marked as you type (from `elysium lsp`).
+ * syntax highlighting, and problems marked as you type (from `damn lsp`).
  */
 const vscode = require('vscode');
 const path = require('path');
@@ -52,7 +52,7 @@ function findBinary() {
  */
 function runElysium(args) {
   const terminal = vscode.window.createTerminal({
-    name: `Elysium ${args[0] || ''}`,
+    name: `Damn ${args[0] || ''}`,
     cwd: vscode.workspace.rootPath,
   });
   terminal.show();
@@ -86,7 +86,7 @@ function activate(context) {
   const commands = [
     {
       id: 'elysium.run',
-      label: 'Elysium: Run',
+      label: 'Damn: Run',
       args: () => {
         const file = getActiveFile();
         if (file) runElysium(['run', file]);
@@ -94,7 +94,7 @@ function activate(context) {
     },
     {
       id: 'elysium.build',
-      label: 'Elysium: Build',
+      label: 'Damn: Build',
       args: () => {
         const file = getActiveFile();
         if (file) runElysium(['build', file]);
@@ -102,7 +102,7 @@ function activate(context) {
     },
     {
       id: 'elysium.check',
-      label: 'Elysium: Check',
+      label: 'Damn: Check',
       args: () => {
         const file = getActiveFile();
         if (file) runElysium(['check', file]);
@@ -110,12 +110,12 @@ function activate(context) {
     },
     {
       id: 'elysium.test',
-      label: 'Elysium: Test',
+      label: 'Damn: Test',
       args: () => runElysium(['test']),
     },
     {
       id: 'elysium.init',
-      label: 'Elysium: Init Package',
+      label: 'Damn: Init Package',
       args: async () => {
         const name = await promptInput('Package name (e.g. my-package)');
         if (name) runElysium(['init', name]);
@@ -123,7 +123,7 @@ function activate(context) {
     },
     {
       id: 'elysium.install',
-      label: 'Elysium: Install Package',
+      label: 'Damn: Install Package',
       args: async () => {
         const pkg = await promptInput('Package name (e.g. langchain)');
         if (pkg) runElysium(['install', pkg]);
@@ -131,12 +131,12 @@ function activate(context) {
     },
     {
       id: 'elysium.publish',
-      label: 'Elysium: Publish Package',
+      label: 'Damn: Publish Package',
       args: () => runElysium(['publish']),
     },
     {
       id: 'elysium.update',
-      label: 'Elysium: Update Packages',
+      label: 'Damn: Update Packages',
       args: () => runElysium(['update']),
     },
   ];
@@ -151,7 +151,7 @@ function activate(context) {
     context.subscriptions.push(require('./lsp-client').start(findBinary(), context));
   }
 
-  console.log('Elysium extension activated');
+  console.log('Damn extension activated');
 }
 
 function deactivate() {}

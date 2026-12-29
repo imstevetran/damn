@@ -1,4 +1,4 @@
-// Elysium's SwiftUI host (decision 33). The app's components run in its
+// Damn's SwiftUI host (decision 33). The app's components run in its
 // native core (Rust); this draws what they show with SwiftUI's own views
 // and sends what the user does back. The same file serves every app.
 

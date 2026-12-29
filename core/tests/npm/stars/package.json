@@ -1,7 +1,7 @@
 {
   "name": "elysium-test-stars",
   "version": "1.0.0",
-  "description": "A React component for Elysium's tests of npm imports (RFC 0005).",
+  "description": "A React component for Damn's tests of npm imports (RFC 0005).",
   "license": "MIT",
   "type": "module",
   "main": "index.js",

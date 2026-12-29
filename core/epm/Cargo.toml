@@ -2,7 +2,7 @@
 name = "epm"
 version = "0.6.0"
 edition = "2021"
-description = "Elysium Package Manager - npm-like package management for Elysium"
+description = "Damn Package Manager - npm-like package management for Damn"
 
 [[bin]]
 name = "epm"

@@ -1,5 +1,5 @@
 // Hashes of bytes, the same on every target: SHA-256, SHA-1, MD5, HMAC and
-// PBKDF2, written in Elysium (the hash module).
+// PBKDF2, written in Damn (the hash module).
 
 func main() {
     let text = string.toBytes("The quick brown fox jumps over the lazy dog")

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Elysium CLI alias (`ely`).
+ * Damn CLI alias (`ely`).
  *
  * Delegates to the same native binary as `damn`.
  * This script is identical to elysium.js but registered under the `ely` bin name.
@@ -20,7 +20,7 @@ const BIN_NAME = process.platform === 'win32' ? 'elysium.exe' : 'elysium';
 const BIN_PATH = path.join(BIN_DIR, BIN_NAME);
 
 if (!fs.existsSync(BIN_PATH)) {
-  console.error('Elysium binary not found. Try running `npm run postinstall` to rebuild.');
+  console.error('Damn binary not found. Try running `npm run postinstall` to rebuild.');
   console.error(`Expected at: ${BIN_PATH}`);
   process.exit(1);
 }
@@ -32,7 +32,7 @@ const result = spawnSync(BIN_PATH, args, {
 });
 
 if (result.error) {
-  console.error(`Failed to run Elysium: ${result.error.message}`);
+  console.error(`Failed to run Damn: ${result.error.message}`);
   process.exit(1);
 }
 

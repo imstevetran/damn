@@ -1,5 +1,5 @@
 /**
- * Elysium Set — runtime mutable set of strings backed by a hash table.
+ * Damn Set — runtime mutable set of strings backed by a hash table.
  *
  * Backend (compiled binary): uses C hash table from extensions/set/runtime/set.c
  * Client-side / Node: manages sets in memory using JavaScript objects.
@@ -88,7 +88,7 @@ function values(handle) {
 
 /**
  * Get the number of elements in the set.
- * set.length(handle) → String (number as string for Elysium)
+ * set.length(handle) → String (number as string for Damn)
  */
 function length(handle) {
   const store = stores[handle];

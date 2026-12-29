@@ -1,4 +1,4 @@
-//! Elysium values for the native target (decision 23).
+//! Damn values for the native target (decision 23).
 //!
 //! Generated Rust programs use `elysium_rt::prelude::*`. Every value is a
 //! [`V`]; every operation that can fail returns [`R`], so generated code
@@ -20,7 +20,7 @@ pub type Rec = Rc<RefCell<Vec<(Str, V)>>>;
 /// A function value: a lambda, a top-level function or a built-in.
 pub struct Fun(pub Box<dyn Fn(Vec<V>) -> R>);
 
-/// An instance of an Elysium class.
+/// An instance of a Damn class.
 pub struct Obj {
     pub ty: &'static str,
     pub fields: RefCell<Vec<(&'static str, V)>>,
@@ -74,7 +74,7 @@ pub enum Ctl {
     /// A bug found while running (a failed check, a position outside a list).
     /// `catch` doesn't catch it: the program stops.
     Panic(String),
-    /// An Elysium `throw` of any value.
+    /// A Damn `throw` of any value.
     Thrown(V),
     /// A failed `expect` in a spec.
     Expect(String),
@@ -521,7 +521,7 @@ pub fn not(a: V) -> V {
     V::Bool(!truthy(&a))
 }
 
-/// Values from Elysium's Float functions are floats even when whole.
+/// Values from Damn's Float functions are floats even when whole.
 pub fn to_d(v: V) -> V {
     match v {
         V::Int(n) => V::Float(n as f64),
@@ -1845,7 +1845,7 @@ pub fn run_main(main: fn() -> R) -> ! {
         std::process::exit(if FAILED.with(|f| f.get()) { 1 } else { 0 });
     }
     #[allow(unreachable_code)]
-    // Deep recursion is a stack overflow in Elysium too: give the program room.
+    // Deep recursion is a stack overflow in Damn too: give the program room.
     let code = std::thread::Builder::new()
         .stack_size(256 * 1024 * 1024)
         .spawn(move || {

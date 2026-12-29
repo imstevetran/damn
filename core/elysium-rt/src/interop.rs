@@ -1,18 +1,18 @@
-//! Rust code calling an Elysium program (`--target rust`): Rust values go in
-//! and come out as Elysium values, and a call that fails gives an `Error`
+//! Rust code calling a Damn program (`--target rust`): Rust values go in
+//! and come out as Damn values, and a call that fails gives an `Error`
 //! instead of stopping the program.
 //!
 //! The generated crate's public functions use these: `fn area(s: Value) ->
 //! Result<f64, Error>` turns its arguments into values with `IntoValue`,
-//! calls the Elysium function, and turns the result back with `FromValue`.
+//! calls the Damn function, and turns the result back with `FromValue`.
 
 use crate::value::*;
 use std::fmt;
 
-/// Why a call into Elysium failed.
+/// Why a call into Damn failed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
-    /// The Elysium code threw this message (a `throw`, or an error from a
+    /// The Damn code threw this message (a `throw`, or an error from a
     /// `throws` function that nothing caught).
     Thrown(String),
     /// A bug found while running: a failed check, a position outside a list.
@@ -43,12 +43,12 @@ pub fn finish_call(r: R) -> Result<V, Error> {
     }
 }
 
-/// A Rust value as an Elysium value.
+/// A Rust value as a Damn value.
 pub trait IntoValue {
     fn into_value(self) -> V;
 }
 
-/// An Elysium value as a Rust value, or why it isn't one.
+/// A Damn value as a Rust value, or why it isn't one.
 pub trait FromValue: Sized {
     fn from_value(v: V) -> Result<Self, Error>;
 }
@@ -184,7 +184,7 @@ impl<T: FromValue> FromValue for Option<T> {
     }
 }
 
-/// An Elysium `Result<T, E>`: `ok(v)` or `err(e)`.
+/// A Damn `Result<T, E>`: `ok(v)` or `err(e)`.
 impl<T: IntoValue, E: IntoValue> IntoValue for Result<T, E> {
     fn into_value(self) -> V {
         match self {
@@ -203,7 +203,7 @@ impl<T: FromValue, E: FromValue> FromValue for Result<T, E> {
     }
 }
 
-/// A Rust closure as an Elysium function: it takes the call's arguments.
+/// A Rust closure as a Damn function: it takes the call's arguments.
 pub fn function(f: impl Fn(Vec<V>) -> V + 'static) -> V {
     fun(move |args| Ok(f(args)))
 }
@@ -228,12 +228,12 @@ pub fn field_of(v: &V, name: &str) -> V {
     }
 }
 
-/// A record (`{"name": "Ann", "age": 3}` in Elysium) from Rust pairs.
+/// A record (`{"name": "Ann", "age": 3}` in Damn) from Rust pairs.
 pub fn record(fields: Vec<(&str, V)>) -> V {
     rec(fields)
 }
 
-/// How Elysium prints a value (`print(v)`).
+/// How Damn prints a value (`print(v)`).
 pub fn show_value(v: &V) -> String {
     show(v)
 }

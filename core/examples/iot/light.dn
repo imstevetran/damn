@@ -3,9 +3,9 @@
 // Wiring: the sensor's SDA and SCL to the board's (a Pi's pins 3 and 5; an
 // ESP32's 21 and 22), its ADDR pin to ground (address 0x23); a lamp's relay
 // on pin 17.
-//   ELYSIUM_GPIO=sim elysium run examples/iot/light.dn      (no board)
-//   elysium run examples/iot/light.dn                        (on a Raspberry Pi: turn I2C on in raspi-config)
-//   elysium run --target arduino --port /dev/ttyUSB0 examples/iot/light.dn
+//   DAMN_GPIO=sim damn run examples/iot/light.dn      (no board)
+//   damn run examples/iot/light.dn                        (on a Raspberry Pi: turn I2C on in raspi-config)
+//   damn run --target arduino --port /dev/ttyUSB0 examples/iot/light.dn
 
 let sensor = 0x23
 let lamp = 17

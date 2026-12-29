@@ -1,6 +1,6 @@
 /**
- * A small Language Server Protocol client for `elysium lsp`, with no
- * dependencies: it starts the server, sends it each Elysium document as it
+ * A small Language Server Protocol client for `damn lsp`, with no
+ * dependencies: it starts the server, sends it each Damn document as it
  * is in the editor (the whole text, a moment after typing stops), shows the
  * problems the server finds in the Problems panel and under the code, and
  * asks it for completions, definitions and hovers.
@@ -11,7 +11,7 @@ const cp = require('child_process');
 const WAIT_MS = 250;
 
 /**
- * Start the server for `binary` and keep the editor's Elysium documents in
+ * Start the server for `binary` and keep the editor's Damn documents in
  * step with it. Returns something to dispose of when the extension stops.
  */
 function start(binary, context) {
@@ -20,7 +20,7 @@ function start(binary, context) {
   try {
     child = cp.spawn(binary, ['lsp'], { stdio: ['pipe', 'pipe', 'ignore'] });
   } catch (e) {
-    vscode.window.showWarningMessage(`Elysium: couldn't start the language server (${e.message})`);
+    vscode.window.showWarningMessage(`Damn: couldn't start the language server (${e.message})`);
     return marks;
   }
   let nextId = 1;
@@ -88,7 +88,7 @@ function start(binary, context) {
 
   let stopped = false;
   child.on('error', (e) => {
-    if (!stopped) vscode.window.showWarningMessage(`Elysium: the language server isn't running (${e.message}). Install Elysium or put it on PATH.`);
+    if (!stopped) vscode.window.showWarningMessage(`Damn: the language server isn't running (${e.message}). Install Damn or put it on PATH.`);
     stopped = true;
   });
   child.on('exit', () => {

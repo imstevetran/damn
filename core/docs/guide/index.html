@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Language Guide — Elysium programming language</title>
-  <meta name="description" content="Complete Elysium syntax reference covering variables, functions, types, control flow, error handling, memory model, and concurrency." />
+  <title>Language Guide — Damn programming language</title>
+  <meta name="description" content="Complete Damn syntax reference covering variables, functions, types, control flow, error handling, memory model, and concurrency." />
   <link rel="canonical" href="https://elysiumlang.github.io/guide/" />
   <meta property="og:type" content="article" />
-  <meta property="og:site_name" content="Elysium" />
-  <meta property="og:title" content="Language Guide — Elysium programming language" />
-  <meta property="og:description" content="Complete Elysium syntax reference covering variables, functions, types, control flow, error handling, memory model, and concurrency." />
+  <meta property="og:site_name" content="Damn" />
+  <meta property="og:title" content="Language Guide — Damn programming language" />
+  <meta property="og:description" content="Complete Damn syntax reference covering variables, functions, types, control flow, error handling, memory model, and concurrency." />
   <meta property="og:url" content="https://elysiumlang.github.io/guide/" />
   <meta property="og:image" content="https://elysiumlang.github.io/assets/brand/elysium-logo.png" />
   <meta name="twitter:card" content="summary" />
@@ -23,7 +23,7 @@
 <body>
   <header class="navbar">
     <a href="../" class="logo">
-      <img src="../assets/brand/elysium-logo.png" alt="Elysium" class="elysium-logo" width="120" height="40" />
+      <img src="../assets/brand/elysium-logo.png" alt="Damn" class="elysium-logo" width="120" height="40" />
     </a>
     <button class="menu-toggle" aria-label="Toggle menu">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
@@ -47,7 +47,7 @@
 
     <div class="page-header">
       <h1>Language Guide</h1>
-      <p>Complete reference for the Elysium programming language.</p>
+      <p>Complete reference for the Damn programming language.</p>
     </div>
 
     <div class="toc">
@@ -135,7 +135,7 @@ count = count + <span class="hl-num">1</span>
       <p>Backtick-delimited strings support multi-line content and double quotes without escaping. Perfect for JSON, HTML, or any text with embedded <code>"</code> characters.</p>
 <pre><code><span class="hl-comment">// Multi-line with embedded quotes</span>
 <span class="hl-kw">let</span> json = <span class="hl-str">`{
-    "name": "Elysium",
+    "name": "Damn",
     "version": "2.0"
 }`</span>
 
@@ -436,7 +436,7 @@ count = count + <span class="hl-num">1</span>
     <!-- Memory Model -->
     <section id="memory" class="content-section animate-on-scroll">
       <h2>8. Memory Model</h2>
-      <p>Elysium uses <strong>Automatic Reference Counting (ARC)</strong> — no garbage collector pauses, deterministic deallocation.</p>
+      <p>Damn uses <strong>Automatic Reference Counting (ARC)</strong> — no garbage collector pauses, deterministic deallocation.</p>
       <ul>
         <li><strong>ARC</strong> — Automatic Reference Counting (like Swift / Val)</li>
         <li><strong>weak</strong> — Weak reference (does not increase retain count, auto-nilled)</li>
@@ -620,7 +620,7 @@ count = count + <span class="hl-num">1</span>
     <span class="hl-str">"name"</span>: <span class="hl-str">"my-project"</span>,
     <span class="hl-str">"extensions"</span>: [<span class="hl-str">"extensions/json"</span>]
 }</code></pre>
-        <p>Each extension directory contains an <code>.ely</code> file with an <code>extension</code> statement that declares the new keywords and their runtime implementations:</p>
+        <p>Each extension directory contains an <code>.dn</code> file with an <code>extension</code> statement that declares the new keywords and their runtime implementations:</p>
 <pre><code><span class="hl-comment">// extensions/json/json.dn</span>
 <span class="hl-kw">extension</span> <span class="hl-str">"json"</span> {
     <span class="hl-ident">keywords</span>: [
@@ -637,7 +637,7 @@ count = count + <span class="hl-num">1</span>
     <!-- Packages -->
     <section id="packages" class="content-section animate-on-scroll">
         <h2>14. Packages</h2>
-        <p>Packages are reusable modules written entirely in Elysium. They live in the <code>packages/</code> directory as self-contained folders with their own <code>damn.json</code> manifest.</p>
+        <p>Packages are reusable modules written entirely in Damn. They live in the <code>packages/</code> directory as self-contained folders with their own <code>damn.json</code> manifest.</p>
 
         <h3>Package Directory Structure</h3>
 <pre><code>packages/@elysium/auth/
@@ -649,10 +649,10 @@ count = count + <span class="hl-num">1</span>
 <pre><code>{
     "name": "auth",
     "version": "0.1.0",
-    "description": "Authentication library for Elysium",
+    "description": "Authentication library for Damn",
     "entry": "auth.dn",
     "license": "MIT",
-    "author": "Elysium Team",
+    "author": "Damn Team",
     "repository": "https://github.com/imstevetran/elysium",
     "dependencies": {}
 }</code></pre>
@@ -699,7 +699,7 @@ count = count + <span class="hl-num">1</span>
     <!-- Quick Reference -->
     <section class="content-section animate-on-scroll">
       <h2>Full Example: Discount Calculator</h2>
-      <p>This example showcases many Elysium features in one function: <code>if … then</code>, <code>bc</code> annotations, <code>only</code> guards, <code>…</code> spread, and enforced doc comments.</p>
+      <p>This example showcases many Damn features in one function: <code>if … then</code>, <code>bc</code> annotations, <code>only</code> guards, <code>…</code> spread, and enforced doc comments.</p>
 <div class="code-header"><span>discount.dn</span></div>
 <pre><code><span class="hl-comment">/// Summary: Calculate discount for a customer.</span>
 <span class="hl-kw">func</span> <span class="hl-fn">discount</span>(age: <span class="hl-type">Int</span>, purchases: [<span class="hl-type">Float</span>]) <span class="hl-op">-&gt;</span> <span class="hl-type">Float</span> <span class="hl-kw">bc</span> <span class="hl-str">"Discount policy v3.2"</span> {
@@ -743,8 +743,8 @@ count = count + <span class="hl-num">1</span>
         <tr><td>Seal object</td><td><code>seal expr</code></td></tr>
         <tr><td>Exception type</td><td><code>exception.create(message)</code>, <code>exception.message(ex)</code>, <code>exception.stackTrace(ex)</code></td></tr>
         <tr><td>Unsafe block</td><td><code>unsafe { }</code></td></tr>
-        <tr><td>Component (.ely)</td><td><code>component Name { state x = v; View { } }</code></td></tr>
-        <tr><td>Component (.elyx)</td><td><code>component Name { state x = v; render { &lt;View&gt; … &lt;/View&gt; } }</code></td></tr>
+        <tr><td>Component (.dn)</td><td><code>component Name { state x = v; View { } }</code></td></tr>
+        <tr><td>Component (.dnx)</td><td><code>component Name { state x = v; render { &lt;View&gt; … &lt;/View&gt; } }</code></td></tr>
         <tr><td>Doc comment</td><td><code>/// Summary: ...</code></td></tr>
         <tr><td>Type alias</td><td><code>typealias Name = ExistingType</code></td></tr>
         <tr><td>Generic</td><td><code>func name&lt;T&gt;(x: T) -> T</code></td></tr>
@@ -761,7 +761,7 @@ count = count + <span class="hl-num">1</span>
   </main>
 
   <footer class="footer">
-    <p>Elysium &middot; <a href="https://github.com/imstevetran/elysium">GitHub</a></p>
+    <p>Damn &middot; <a href="https://github.com/imstevetran/elysium">GitHub</a></p>
   </footer>
 
   <script src="../assets/js/main.js"></script>

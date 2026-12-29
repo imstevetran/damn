@@ -475,7 +475,7 @@ fn remove_soon(dir: &Path) {
 /// React components from an npm package as tags (RFC 0005): the build adds
 /// React to the project's package.json, installs with npm and bundles with
 /// esbuild; tests/npm/rate.test.js checks props, callbacks, React's own
-/// state, the package's style sheet and Elysium views inside, debug and
+/// state, the package's style sheet and Damn views inside, debug and
 /// release. The package is tests/npm/stars, a local one; React and esbuild
 /// come from npm's cache when it has them. `damn add` adds the package
 /// unported, and other targets refuse the import.

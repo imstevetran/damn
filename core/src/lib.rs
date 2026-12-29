@@ -1,4 +1,4 @@
-//! Elysium compiler library.
+//! Damn compiler library.
 //!
 //! ```
 //! // Verify the crate compiles and can be used

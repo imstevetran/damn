@@ -1,5 +1,5 @@
 /**
- * Channel implementation for Elysium concurrency.
+ * Channel implementation for Damn concurrency.
  * Mirrors elysium-rt/src/channel.rs.
  *
  * Channel<T> — Bounded or unbounded channel for communicating between tasks.

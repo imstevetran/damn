@@ -2,7 +2,7 @@
 // macOS settings files speak. A record is a <dict>, a list an <array>, text a
 // <string>, whole numbers an <integer>, others a <real>, true and false
 // themselves, and bytes (a certificate) <data>, made with plist.data(bytes).
-// Written in Elysium, the same on every target.
+// Written in Damn, the same on every target.
 
 let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 

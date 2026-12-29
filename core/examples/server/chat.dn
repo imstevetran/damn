@@ -1,6 +1,6 @@
 // A chat room: the page at / opens a WebSocket, and every message goes to
 // everyone in the room. POST /announce sends one from outside.
-//   elysium run examples/server/chat.dn      (then open http://localhost:8080)
+//   damn run examples/server/chat.dn      (then open http://localhost:8080)
 
 let page = "<!doctype html><meta charset=utf-8><title>Chat</title>
 <body style='font:16px system-ui;max-width:40em;margin:2em auto'>

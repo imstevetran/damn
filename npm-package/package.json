@@ -1,7 +1,7 @@
 {
   "name": "elysium-lang",
   "version": "0.6.0",
-  "description": "Elysium: one programming language for every platform. Write an app, a game or a tool once; compile it to native code, the web (JS, WebGPU), Flutter, SwiftUI and Jetpack Compose. Start with: elysium new app my-app",
+  "description": "Damn: one programming language for every platform. Write an app, a game or a tool once; compile it to native code, the web (JS, WebGPU), Flutter, SwiftUI and Jetpack Compose. Start with: damn new app my-app",
   "keywords": [
     "elysium",
     "programming-language",

@@ -33,7 +33,7 @@ jobs:
           <html lang="en">
           <head>
             <meta charset="utf-8">
-            <title>Elysium has moved to elysiumlang.github.io</title>
+            <title>Damn has moved to elysiumlang.github.io</title>
             <link rel="canonical" href="https://elysiumlang.github.io/">
             <meta http-equiv="refresh" content="0; url=https://elysiumlang.github.io/">
             <script>
@@ -42,7 +42,7 @@ jobs:
             </script>
           </head>
           <body>
-            <p>Elysium's website is now <a href="https://elysiumlang.github.io/">elysiumlang.github.io</a>.</p>
+            <p>Damn's website is now <a href="https://elysiumlang.github.io/">elysiumlang.github.io</a>.</p>
           </body>
           </html>
           HTML

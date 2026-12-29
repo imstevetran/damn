@@ -1,5 +1,5 @@
 /**
- * Elysium Runtime — index module.
+ * Damn Runtime — index module.
  *
  * Re-exports all runtime modules: arc, task, channel, ui.
  *

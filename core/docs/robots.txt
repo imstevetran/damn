@@ -1,4 +1,4 @@
-# Elysium's docs are for everyone, people and AI assistants alike.
+# Damn's docs are for everyone, people and AI assistants alike.
 User-agent: *
 Allow: /
 

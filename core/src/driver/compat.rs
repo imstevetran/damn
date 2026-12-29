@@ -535,12 +535,12 @@ pub fn markdown_page() -> String {
         Level::No => "—",
     };
     let mut s = String::new();
-    s.push_str("# Where each part of Elysium runs\n\n");
+    s.push_str("# Where each part of Damn runs\n\n");
     s.push_str("<!-- Written by `damn compat --markdown`; a test keeps it current. -->\n\n");
     s.push_str("One source runs on every platform, and the standard modules work on each as far as the platform allows. ");
     s.push_str("✅ works, 🟡 works with a limit (below), — isn't there. `damn compat app.dn` says which platforms a program runs on, and which call stops it on the others; `damn compat <package folder>` does the same for a package. ");
     let own: Vec<String> = crate::driver::imports::STD_MODULES.iter().map(|(m, _)| format!("`{}`", m)).collect();
-    s.push_str(&format!("The modules written in Elysium itself ({}) are compiled with the program, so they run wherever it does.\n\n", own.join(", ")));
+    s.push_str(&format!("The modules written in Damn itself ({}) are compiled with the program, so they run wherever it does.\n\n", own.join(", ")));
     s.push_str("| Module |");
     for (_, name, _) in PLATFORMS {
         s.push_str(&format!(" {} |", name));

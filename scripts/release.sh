@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ──────────────────────────────────────────────────────────────────────
-# Elysium release helper.
+# Damn release helper.
 # Usage:  ./scripts/release.sh <version>
 # Example: ./scripts/release.sh 0.2.0
 #

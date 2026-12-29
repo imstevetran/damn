@@ -1,6 +1,6 @@
 # Known limitations
 
-What Elysium can't do yet, so nobody finds out the hard way. Each item is
+What Damn can't do yet, so nobody finds out the hard way. Each item is
 on the [roadmap](https://github.com/imstevetran/elysium/blob/main/ROADMAP.md)
 or open for a contribution. If something here is wrong, or missing, say so
 on [Discord](https://discord.gg/b2jmJ65ep5) or in an issue.
@@ -37,7 +37,7 @@ on [Discord](https://discord.gg/b2jmJ65ep5) or in an issue.
 - A text field in a game's menus (`game.ui`) takes typing, a paste and a
   phone's keyboard, but it has no caret to move, no selection and no
   right-click menu: it adds at the end and Backspace takes from the end.
-  An app's own screens (`.elyx`) have full text fields everywhere.
+  An app's own screens (`.dnx`) have full text fields everywhere.
 
 ## Boards
 

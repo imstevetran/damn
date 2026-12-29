@@ -2,7 +2,7 @@
 /// switch on the door, a button to arm and disarm it, a buzzer and an LED.
 /// When it's armed and the door opens, it gives you a few seconds to
 /// disarm, then sounds. A switch's contacts bounce, so a change counts only
-/// once it has held for a few checks. Without a board (`ELYSIUM_GPIO=sim`)
+/// once it has held for a few checks. Without a board (`DAMN_GPIO=sim`)
 /// every pin change is printed. The rules are plain functions (`settle`,
 /// `step`), tested by the specs below with `gpio.simulate`.
 

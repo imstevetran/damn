@@ -38,7 +38,7 @@ for entry in "${examples[@]}"; do
   "$elysium" build --target web --source-maps "$source" -o "$out/app" > /dev/null
   "$elysium" highlight "$source" --format html --output "$out/source.html"
   # The page's own title and description, for search results and links.
-  TITLE="$title" perl -0pi -e 's{<title>[^<]*</title>}{"<title>$ENV{TITLE} — an Elysium example</title>\n<meta name=\"description\" content=\"$ENV{TITLE}, written in Elysium and compiled for the web. The same source runs natively, on phones and in the browser.\">"}e' "$out/app/index.html"
+  TITLE="$title" perl -0pi -e 's{<title>[^<]*</title>}{"<title>$ENV{TITLE} — a Damn example</title>\n<meta name=\"description\" content=\"$ENV{TITLE}, written in Damn and compiled for the web. The same source runs natively, on phones and in the browser.\">"}e' "$out/app/index.html"
   echo "built $name"
 done
 

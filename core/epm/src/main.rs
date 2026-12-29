@@ -117,7 +117,7 @@ fn cmd_init(
     // Create a default main.dn if it doesn't exist
     let main_path = cwd.join("main.dn");
     if !main_path.exists() {
-        std::fs::write(&main_path, format!("// Welcome to {package_name}!\n\nfunc main() {{\n    let message = \"Hello, Elysium!\"\n    _ = message\n}}\n", package_name = package_name))
+        std::fs::write(&main_path, format!("// Welcome to {package_name}!\n\nfunc main() {{\n    let message = \"Hello, Damn!\"\n    _ = message\n}}\n", package_name = package_name))
             .map_err(|e| format!("Cannot create main.dn: {}", e))?;
         println!("Created {}", main_path.display());
     }

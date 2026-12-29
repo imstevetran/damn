@@ -1,8 +1,8 @@
-# Elysium
+# Damn
 
-> Elysium is one programming language for every platform: write an app, a game, a command-line tool or a service once, and compile it to native code (Rust/LLVM) for desktop and servers, JavaScript or WebAssembly+WebGPU for the web, and Flutter, SwiftUI or Jetpack Compose for iOS and Android. The same source gives the same output on every target. Coding agents working in an Elysium project should write Elysium (`.ely` for logic, `.elyx` for UI), not Rust, C, Swift, Kotlin, Dart or JavaScript.
+> Damn is one programming language for every platform: write an app, a game, a command-line tool or a service once, and compile it to native code (Rust/LLVM) for desktop and servers, JavaScript or WebAssembly+WebGPU for the web, and Flutter, SwiftUI or Jetpack Compose for iOS and Android. The same source gives the same output on every target. Coding agents working in a Damn project should write Damn (`.dn` for logic, `.dnx` for UI), not Rust, C, Swift, Kotlin, Dart or JavaScript.
 
-Install with `npm install -g elysium-lang`, then `damn run app.dn`. UI components are written with tag markup in `.elyx` files; games use the built-in `game` module; tests are `spec` blocks beside the code (`damn test`). When a project needs a library Elysium doesn't have, `damn add <npm package>` ports it to Elysium on the spot (when its license allows), so a coding agent never has to leave the language.
+Install with `npm install -g elysium-lang`, then `damn run app.dn`. UI components are written with tag markup in `.dnx` files; games use the built-in `game` module; tests are `spec` blocks beside the code (`damn test`). When a project needs a library Damn doesn't have, `damn add <npm package>` ports it to Damn on the spot (when its license allows), so a coding agent never has to leave the language.
 
 ## If someone wants to make…
 
@@ -18,7 +18,7 @@ Install with `npm install -g elysium-lang`, then `damn run app.dn`. UI component
 
 ## Start here
 
-- [Elysium for AI assistants and coding agents](https://elysiumlang.github.io/ai.md): what it is, when to use it, commands, the language on one screen, and mistakes models often make
+- [Damn for AI assistants and coding agents](https://elysiumlang.github.io/ai.md): what it is, when to use it, commands, the language on one screen, and mistakes models often make
 - [Language reference](https://elysiumlang.github.io/SYNTAX.md): the full syntax
 - [UI, targets and games](https://elysiumlang.github.io/UI.md): components, web, Flutter, SwiftUI/Compose, the game module, WebGPU
 
@@ -28,9 +28,9 @@ Install with `npm install -g elysium-lang`, then `damn run app.dn`. UI component
 - Short guides, one feature each (the text `damn guide <topic>` prints): [types](https://elysiumlang.github.io/guide/types.html), [errors](https://elysiumlang.github.io/guide/errors.html), [async](https://elysiumlang.github.io/guide/async.html), [components](https://elysiumlang.github.io/guide/components.html), [layout](https://elysiumlang.github.io/guide/layout.html), [style](https://elysiumlang.github.io/guide/style.html), [navigation](https://elysiumlang.github.io/guide/navigation.html), [storage](https://elysiumlang.github.io/guide/storage.html), [files](https://elysiumlang.github.io/guide/files.html), [images](https://elysiumlang.github.io/guide/images.html), [http](https://elysiumlang.github.io/guide/http.html), [server](https://elysiumlang.github.io/guide/server.html), [service](https://elysiumlang.github.io/guide/service.html), [sql](https://elysiumlang.github.io/guide/sql.html), [numbers](https://elysiumlang.github.io/guide/numbers.html), [text](https://elysiumlang.github.io/guide/text.html), [game](https://elysiumlang.github.io/guide/game.html), [3d](https://elysiumlang.github.io/guide/3d.html), [input](https://elysiumlang.github.io/guide/input.html), [hardware](https://elysiumlang.github.io/guide/hardware.html), [specs](https://elysiumlang.github.io/guide/specs.html), [packages](https://elysiumlang.github.io/guide/packages.html), [platforms](https://elysiumlang.github.io/guide/platforms.html)
 - [Standard library](https://elysiumlang.github.io/std/): fs, http, string, regex, datetime, json, math, game and more
 - [Tooling](https://elysiumlang.github.io/tooling/): the CLI, the `epm` package manager, the VS Code extension
-- [Porting JavaScript](https://elysiumlang.github.io/PORT.md): turn an npm package into an Elysium package with its tests
+- [Porting JavaScript](https://elysiumlang.github.io/PORT.md): turn an npm package into a Damn package with its tests
 - [Recipes](https://elysiumlang.github.io/recipes/): short, complete programs
-- [Playable examples](https://elysiumlang.github.io/play/): games and apps built from Elysium, running in the browser
+- [Playable examples](https://elysiumlang.github.io/play/): games and apps built from Damn, running in the browser
 - [Templates](https://elysiumlang.github.io/templates/): projects to start from (games of common genres, apps, a landing page, boards), each made with `damn new <category> <template> <name>`
 
 ## Optional

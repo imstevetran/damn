@@ -1,4 +1,4 @@
-//! `damn fmt`: lay out Elysium source the one way, so a project reads
+//! `damn fmt`: lay out Damn source the one way, so a project reads
 //! the same whoever wrote it.
 //!
 //! It only changes whitespace. Each line is indented four spaces for every

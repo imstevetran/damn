@@ -1,5 +1,5 @@
 /**
- * Elysium Transport — networking utilities for HTTP, WebSocket, and MQTT.
+ * Damn Transport — networking utilities for HTTP, WebSocket, and MQTT.
  *
  * Backend (compiled binary): prints a stub message — real transport relies on JS runtime.
  * Client-side / Node: maps to native fetch, WebSocket, and MQTT.js.

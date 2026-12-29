@@ -1,4 +1,4 @@
-// The extension's language client against the real `elysium lsp`, with a
+// The extension's language client against the real `damn lsp`, with a
 // stand-in for the parts of VS Code's API it uses. Run by core/tests/lsp.rs:
 //   node test/client.test.js <elysium binary> <a folder to write in>
 const Module = require('module');

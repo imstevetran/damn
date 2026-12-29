@@ -3,9 +3,9 @@ use crate::error;
 use crate::parser;
 use crate::type_checker;
 
-/// Discover and validate spec-driven tests in Elysium files.
+/// Discover and validate spec-driven tests in Damn files.
 ///
-/// Elysium's `spec`/`feat`/`expect` are compile-time constructs validated by
+/// Damn's `spec`/`feat`/`expect` are compile-time constructs validated by
 /// the type checker. The `test` command:
 ///   1. Type-checks each spec and its feats
 ///   2. Reports pass/fail per spec

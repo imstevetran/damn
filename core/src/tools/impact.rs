@@ -40,7 +40,7 @@ pub struct Impact {
     pub affected: Vec<Decl>,
     /// The specs among the changed and affected, with their files.
     pub specs: Vec<Decl>,
-    /// Changed files that aren't Elysium (a style sheet, a picture): their users count as changed.
+    /// Changed files that aren't Damn (a style sheet, a picture): their users count as changed.
     pub files: usize,
 }
 
@@ -145,7 +145,7 @@ fn decls_of(path: &Path, shown: &str, aliases: &[String]) -> Vec<Decl> {
 }
 
 /// What changed since `since` (a commit; "HEAD" for what isn't committed)
-/// in the Elysium files of `files`, and everything that depends on it.
+/// in the Damn files of `files`, and everything that depends on it.
 pub fn impact(files: &[PathBuf], since: &str) -> error::Result<Impact> {
     let dir = files.first().and_then(|f| f.parent()).map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
     let dir = if dir.as_os_str().is_empty() { PathBuf::from(".") } else { dir };
@@ -179,7 +179,7 @@ pub fn impact(files: &[PathBuf], since: &str) -> error::Result<Impact> {
     let shown = |p: &Path| here.as_ref().and_then(|h| p.strip_prefix(h).ok().map(|r| r.display().to_string())).unwrap_or_else(|| p.display().to_string());
     let mut aliases: HashMap<PathBuf, Vec<String>> = HashMap::new();
     let mut imports: HashMap<PathBuf, Vec<PathBuf>> = HashMap::new();
-    // The files given, and the Elysium files they import (packages too), each once.
+    // The files given, and the Damn files they import (packages too), each once.
     let mut all: Vec<PathBuf> = Vec::new();
     let mut queue: Vec<PathBuf> = files.iter().map(|f| f.canonicalize().unwrap_or_else(|_| f.clone())).collect();
     while let Some(f) = queue.pop() {
@@ -211,7 +211,7 @@ pub fn impact(files: &[PathBuf], since: &str) -> error::Result<Impact> {
     for f in &all {
         let start = decls.len();
         decls.extend(decls_of(f, &shown(f), aliases.get(f).map(|v| v.as_slice()).unwrap_or(&[])));
-        // A file it imports that changed but isn't Elysium (a style sheet): all of this file.
+        // A file it imports that changed but isn't Damn (a style sheet): all of this file.
         let uses_changed_other = imports.get(f).map_or(false, |v| v.iter().any(|i| touched.contains(i) && !i.extension().map_or(false, |e| crate::driver::source::is_code_ext(e))));
         if uses_changed_other {
             other_files += 1;

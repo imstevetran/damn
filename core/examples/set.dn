@@ -1,4 +1,4 @@
-// Elysium Set — a mutable set of strings backed by a hash table.
+// Damn Set — a mutable set of strings backed by a hash table.
 //
 // Set provides a collection of unique strings with add, delete, membership
 // testing, and set-theoretic operations (union, intersection, difference).

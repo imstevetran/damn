@@ -12,7 +12,7 @@ func main() {
     print("bare print")
 
     // With string values
-    let name = "Elysium"
+    let name = "Damn"
     console.info("Hello, ", name)
     print("Goodbye, ", name)
 }

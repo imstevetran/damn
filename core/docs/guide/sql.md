@@ -13,7 +13,7 @@ the same calls. `open` gives `nil` when it can't open the database, and then
 
 - `db.query(sql, params)` gives rows as records, and `db.run(sql, params)` changes rows.
 - Parameters are `?`. Never join values into the SQL text.
-- `db.table(name)` builds the SQL: `where`, `orderBy`, `all`, `find`, `count`, `insert`, `update`, `delete`, `join` and `groupBy`. It is Elysium's ORM, so don't port an npm one.
+- `db.table(name)` builds the SQL: `where`, `orderBy`, `all`, `find`, `count`, `insert`, `update`, `delete`, `join` and `groupBy`. It is Damn's ORM, so don't port an npm one.
 - `db.migrate([...])` brings the tables up to date, one step at a time, and runs each step once.
 
 ```elysium

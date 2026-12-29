@@ -70,7 +70,7 @@ pub fn minify(code: &str) -> Result<Minified, String> {
         let mut errors = Vec::new();
         if let Err(e) = parse_file_as_module(&check, Syntax::Es(EsSyntax::default()), EsVersion::latest(), None, &mut errors) {
             return Err(format!(
-                "the minified JavaScript doesn't parse ({:?}); this is a bug in Elysium's --release build: please report it. A build without --release works",
+                "the minified JavaScript doesn't parse ({:?}); this is a bug in Damn's --release build: please report it. A build without --release works",
                 e.kind()
             ));
         }

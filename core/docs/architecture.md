@@ -1,6 +1,6 @@
 # How the compiler works
 
-A tour of the Elysium compiler for people who want to change it. It follows
+A tour of the Damn compiler for people who want to change it. It follows
 one program from its source to each platform and says which file does each
 step. The compiler and the native runtime are Rust. The JavaScript and Dart
 runtimes are shipped inside the compiler and written into each build.
@@ -12,8 +12,8 @@ Every target shares the same front half. It lives in `load_checked`
 
 | Step | What it does | Where |
 | --- | --- | --- |
-| Read and parse | `.ely` text becomes a syntax tree (`ast::Program`). In an `.elyx` file the tag markup in `render` becomes ordinary view calls first. | `frontend/lexer.rs`, `frontend/parser.rs`, `frontend/ast.rs`, `ui/elyx.rs` |
-| Imports | Other files and packages (`import "#/ms" as ms`) are parsed and put in front, their names prefixed with the alias. Standard modules written in Elysium (`core/src/std`, like `input`) come in the same way when a program uses them. | `driver/imports.rs`, `driver/source.rs` |
+| Read and parse | `.dn` text becomes a syntax tree (`ast::Program`). In an `.dnx` file the tag markup in `render` becomes ordinary view calls first. | `frontend/lexer.rs`, `frontend/parser.rs`, `frontend/ast.rs`, `ui/elyx.rs` |
+| Imports | Other files and packages (`import "#/ms" as ms`) are parsed and put in front, their names prefixed with the alias. Standard modules written in Damn (`core/src/std`, like `input`) come in the same way when a program uses them. | `driver/imports.rs`, `driver/source.rs` |
 | Environments | A function marked `stub` has no body yet; `stub: [local, dev]` keeps it only in those environments (`--env`, and the aliases in `damn.json`). | `driver/stubs.rs` |
 | Platforms | `expect func` and its `actual(js)` / `actual(native)` bodies: the one for this target is kept, and `damn check` checks every `actual` against its `expect`. | `driver/platform.rs` |
 | Desugaring | Destructuring, implicit `self`, contracts (`requires`/`ensures`) and `is` on interfaces become plainer code. | `driver/desugar.rs` |
@@ -38,7 +38,7 @@ source for the platform's own tools:
 | `swiftui`, `compose`, `xcode` | `backend/rust.rs` as a library, with `backend/native_ui.rs` | `elysium-rt`'s `screen`, plus `backend/swiftui/ElysiumScreen.swift` or `backend/compose/ElysiumScreen.kt` | The program runs natively and gives its view tree to a small host that draws it with SwiftUI's or Compose's own widgets |
 | `arduino` | `backend/arduino.rs` | `backend/arduino_runtime.h` (C++) | `arduino-cli` |
 
-Components (`component`, in `.elyx`) are views on the web and in Flutter.
+Components (`component`, in `.dnx`) are views on the web and in Flutter.
 For native screens and for menus inside games (`game.ui`) they're first
 lowered to classes whose `render` gives the view tree as data
 (`backend/native_ui.rs`), so one component is drawn the same way everywhere.

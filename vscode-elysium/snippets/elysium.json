@@ -149,10 +149,10 @@
     "body": "switch ${1:expr} {\n    case ${2:pattern} then ${3:body}\n    $0\n}",
     "description": "Switch-case statement"
   },
-  "Render block (.elyx)": {
+  "Render block (.dnx)": {
     "prefix": "render",
     "body": "render {\n    <${1:View}>\n        $0\n    </${1:View}>\n}",
-    "description": "XML render block for .elyx components"
+    "description": "XML render block for .dnx components"
   },
   "Because annotation": {
     "prefix": "bc",

@@ -1,5 +1,5 @@
 //! What people and AI assistants are shown must work: every project
-//! `damn new` makes type-checks and passes its specs, and every Elysium
+//! `damn new` makes type-checks and passes its specs, and every Damn
 //! block in the guides for them (`docs/ai.md`, `docs/build.md`, `docs/SYNTAX.md`, `docs/UI.md`,
 //! `docs/make/*.md`) type-checks.
 
@@ -21,7 +21,7 @@ fn every_starter_checks_and_passes_its_specs() {
         let (ok, text) = elysium(&["new", kind, &name], &work);
         assert!(ok, "elysium new {}: {}", kind, text);
         let dir = work.join(&name);
-        for file in ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".cursor/rules/elysium.mdc", ".windsurf/rules/elysium.md", ".clinerules/elysium.md", ".kiro/steering/elysium.md", ".amazonq/rules/elysium.md", ".continue/rules/elysium.md", ".junie/guidelines.md", ".aider.conf.yml", ".cursor/skills/elysium/SKILL.md", ".claude/skills/elysium/SKILL.md", ".agents/skills/elysium/SKILL.md", "README.md", "damn.json"] {
+        for file in ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".cursor/rules/damn.mdc", ".windsurf/rules/damn.md", ".clinerules/damn.md", ".kiro/steering/damn.md", ".amazonq/rules/damn.md", ".continue/rules/damn.md", ".junie/guidelines.md", ".aider.conf.yml", ".cursor/skills/damn/SKILL.md", ".claude/skills/damn/SKILL.md", ".agents/skills/damn/SKILL.md", "README.md", "damn.json"] {
             assert!(dir.join(file).exists(), "{} has no {}", name, file);
         }
         let (ok, text) = elysium(&["check", entry], &dir);

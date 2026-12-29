@@ -1,12 +1,12 @@
 ---
-title: "What you can make with Elysium"
-description: "Games, phone apps, web apps, desktop apps and command-line tools, web services, programs for boards and apps across devices: each written once in Elysium and compiled for every platform."
+title: "What you can make with Damn"
+description: "Games, phone apps, web apps, desktop apps and command-line tools, web services, programs for boards and apps across devices: each written once in Damn and compiled for every platform."
 ---
 
-# What you can make with Elysium
+# What you can make with Damn
 
-Elysium is one programming language for every platform. Each guide below
-says how to start, what you get on each platform, and how Elysium compares
+Damn is one programming language for every platform. Each guide below
+says how to start, what you get on each platform, and how Damn compares
 with the tools people usually pick for that job.
 
 - [A game for the web, desktop, iPhone and Android](game.html): 2D and simple 3D from one codebase, on WebGPU, natively and on phones.
@@ -21,5 +21,5 @@ To start, install it and make a project:
 
 ```sh
 npm install -g elysium-lang
-elysium new app my-app
+damn new app my-app
 ```

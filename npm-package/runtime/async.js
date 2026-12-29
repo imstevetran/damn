@@ -1,5 +1,5 @@
 /**
- * Elysium Runtime — Async/Await support module.
+ * Damn Runtime — Async/Await support module.
  *
  * Provides __await helper for the JS runtime.
  * In the JS backend, `async func` transpiles to `async function`,

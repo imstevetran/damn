@@ -2,7 +2,7 @@
 name = "elysium-rt"
 version = "0.1.0"
 edition = "2021"
-description = "Runtime library for Elysium: ARC, async scheduler, channels, UI engine"
+description = "Runtime library for Damn: ARC, async scheduler, channels, UI engine"
 
 [dependencies]
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case"] }

@@ -36,7 +36,7 @@ TODAY="$(date -u +%Y-%m-%d)"
 } > "$SITE/sitemap.xml"
 
 {
-  echo "# Elysium: the full guide for AI assistants"
+  echo "# Damn: the full guide for AI assistants"
   echo
   echo "Made from $BASE on $TODAY. Start with the first part; the language reference and the UI guide follow."
   for doc in ai.md build.md faq.md make/game.md make/mobile-app.md make/web-app.md make/desktop-and-cli.md make/web-service.md make/boards.md make/devices.md SYNTAX.md UI.md PORT.md; do

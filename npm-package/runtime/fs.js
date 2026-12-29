@@ -1,5 +1,5 @@
 /**
- * Elysium File System — unified filesystem access for backend and browser.
+ * Damn File System — unified filesystem access for backend and browser.
  *
  * Backend (compiled binary): uses C stdlib fopen/fread/fwrite/fclose/remove/access/mkdir.
  * Client-side / Node: maps to Node's native `fs` module.

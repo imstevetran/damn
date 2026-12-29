@@ -1,4 +1,4 @@
-// Reactive UI engine for Elysium
+// Reactive UI engine for Damn
 // Component system with virtual DOM diffing.
 
 use std::any::Any;

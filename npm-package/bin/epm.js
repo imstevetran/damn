@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * EPM (Elysium Package Manager) CLI launcher.
+ * EPM (Damn Package Manager) CLI launcher.
  *
  * Finds the native binary and spawns it with the given arguments.
  * The binary is downloaded during `npm install` or built from source.

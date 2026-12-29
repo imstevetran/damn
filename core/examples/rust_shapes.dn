@@ -1,4 +1,4 @@
-// An Elysium program used from Rust: `damn build --target rust
+// A Damn program used from Rust: `damn build --target rust
 // rust_shapes.dn` writes a Cargo crate whose public functions are typed Rust
 // (`pub fn area(s: Value) -> Result<f64, Error>`, `pub fn total(xs:
 // Vec<i64>) -> Result<i64, Error>`), with `shape::circle(2.0)` to make a
@@ -7,7 +7,7 @@
 
 enum Shape { Circle(r: Float), Square(side: Float) }
 
-let greeting = "hi from Elysium"
+let greeting = "hi from Damn"
 var calls = 0
 
 /// Summary: The area of a shape.

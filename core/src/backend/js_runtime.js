@@ -1,4 +1,4 @@
-// ==== Elysium runtime for JavaScript (Node and browsers) ====
+// ==== Damn runtime for JavaScript (Node and browsers) ====
 const __ely = (() => {
   const isNode = typeof process !== "undefined" && process.versions && process.versions.node;
   // In a Cloudflare Worker (--target worker), Node's modules are those its
@@ -35,7 +35,7 @@ const __ely = (() => {
   // A panic is a bug found while running (a failed check, an index outside a
   // list, division by zero). `catch` doesn't catch it: the program stops.
   class Panic extends Error {}
-  // An Elysium `throw` of any value.
+  // A Damn `throw` of any value.
   class Thrown extends Error {
     constructor(value) { super(typeof value === "string" ? value : messageOf(value)); this.value = value; }
   }
@@ -570,8 +570,8 @@ const __ely = (() => {
     if (isNode) process.exitCode = 1;
     tellError(e);
   }
-  // The Elysium lines an error went through, from its stack once a source
-  // map has put the .ely lines in it (Node with --enable-source-maps).
+  // The Damn lines an error went through, from its stack once a source
+  // map has put the .dn lines in it (Node with --enable-source-maps).
   function where(e) {
     const stack = e && typeof e.stack === "string" ? e.stack : "";
     const here = isNode ? process.cwd() + require_sep() : "";
@@ -1526,7 +1526,7 @@ const __ely = (() => {
     some: (xs, f) => xs.some((x, i) => jsTruthy(f(x, i, xs))),
     forEach: (xs, f) => (xs.forEach((x, i) => f(x, i, xs)), null),
     sort: (xs, f) => {
-      // Elysium's nil is JavaScript's null here: undefined goes last, uncompared.
+      // Damn's nil is JavaScript's null here: undefined goes last, uncompared.
       const set = xs.filter((x) => x !== null && x !== undefined);
       const empty = xs.length - set.length;
       set.sort(f === null || f === undefined ? undefined : (a, b) => jsNum(f(a, b)) || 0);
@@ -5984,4 +5984,4 @@ const __ely = (() => {
     langchain: notYet("langchain"), langgraph: notYet("langgraph"),
   };
 })();
-// ==== end of Elysium runtime ====
+// ==== end of Damn runtime ====

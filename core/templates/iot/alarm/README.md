@@ -1,6 +1,6 @@
 # {Title}
 
-A door alarm for a Raspberry Pi or an ESP32, made with Elysium from the
+A door alarm for a Raspberry Pi or an ESP32, made with Damn from the
 `iot/alarm` template. A reed switch on the door, a button to arm and disarm
 it, a buzzer and an LED. When it's armed and the door opens, it gives you a
 few seconds to disarm, then sounds.
@@ -16,10 +16,10 @@ few seconds to disarm, then sounds.
 
 ## Run it
 
-    ELYSIUM_GPIO=sim elysium run src/main.dn                          # no board: each pin change is printed
-    elysium run src/main.dn                                           # on a Raspberry Pi
-    elysium run --target arduino --port /dev/ttyUSB0 src/main.dn      # on an ESP32
-    elysium test src/main.dn                                          # the specs
+    DAMN_GPIO=sim damn run src/main.dn                          # no board: each pin change is printed
+    damn run src/main.dn                                           # on a Raspberry Pi
+    damn run --target arduino --port /dev/ttyUSB0 src/main.dn      # on an ESP32
+    damn test src/main.dn                                          # the specs
 
 ## Make it yours
 

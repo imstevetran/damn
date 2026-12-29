@@ -1,9 +1,9 @@
-// A React component, as a library on npm ships one: Elysium's test of
-// React tags (props, callbacks, React's own state, Elysium views inside).
+// A React component, as a library on npm ships one: Damn's test of
+// React tags (props, callbacks, React's own state, Damn views inside).
 import * as React from "react";
 
 export function Stars({ count = 3, label = "", onRate, children }) {
-  // React's own state, which a redraw by Elysium keeps.
+  // React's own state, which a redraw by Damn keeps.
   const [opened, setOpened] = React.useState(0);
   const h = React.createElement;
   return h("div", { className: "stars" },

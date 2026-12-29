@@ -1,6 +1,6 @@
 // HTTPS with no proxy in front: give `server.listen` a certificate and its
 // key (PEM files) in place of the port.
-//   CERT=cert.pem KEY=key.pem elysium run examples/server/secure.dn
+//   CERT=cert.pem KEY=key.pem damn run examples/server/secure.dn
 // serves https://localhost:8443. For a real site, get the pair from Let's
 // Encrypt (certbot); tests/tls has a pair for tests only.
 

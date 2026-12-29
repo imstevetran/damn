@@ -2,7 +2,7 @@ use crate::ast::*;
 use crate::error::Result;
 use crate::lexer::{Token, TokenStream};
 
-/// Recursive descent parser for Elysium
+/// Recursive descent parser for Damn
 pub struct Parser {
     tokens: Vec<(usize, Token, usize)>,
     pos: usize,
@@ -2885,7 +2885,7 @@ impl Parser {
     }
 
     /// `2.5 m`, `512 KB`, `1080p`, `5`: a number and the unit after it on
-    /// the same line, if it's one Elysium knows.
+    /// the same line, if it's one Damn knows.
     fn parse_quantity(&mut self) -> Result<crate::frontend::ast::Quantity> {
         let negative = matches!(self.tok_at(0), Some(Token::Minus));
         if negative {
@@ -3548,7 +3548,7 @@ impl Parser {
                     let (from, _, to) = &self.tokens[self.pos];
                     let text = self.source.get(*from..*to).unwrap_or("").to_string();
                     if !text.is_empty() && text.chars().all(|c| c.is_ascii_alphabetic()) {
-                        Err(self.error(&format!("`{}` is one of Elysium's own words, so it can't be a name here; pick another name (`{}_`, or a longer one)", text, text)))
+                        Err(self.error(&format!("`{}` is one of Damn's own words, so it can't be a name here; pick another name (`{}_`, or a longer one)", text, text)))
                     } else {
                         Err(self.error(&format!("expected a name here, got `{}`", text)))
                     }
@@ -3659,7 +3659,7 @@ mod tests {
         let Item::Function(f) = &p.items[0].value else { panic!() };
         assert!(matches!(f.body.statements[3].value, Stmt::Bench(_)));
         let err = Parser::new("func main() { let match = 1 }").parse_program().unwrap_err().message;
-        assert!(err.contains("`match` is one of Elysium's own words, so it can't be a name here"), "{}", err);
+        assert!(err.contains("`match` is one of Damn's own words, so it can't be a name here"), "{}", err);
     }
 
     /// `describe` and `it` start a spec and a test only before a quoted

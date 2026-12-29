@@ -1,15 +1,15 @@
 # {Title}
 
-An endless runner, made with Elysium from the `games/runner` template: the
+An endless runner, made with Damn from the `games/runner` template: the
 ground scrolls faster and faster; jump over the crates, duck under the
 birds, and go as far as you can. One file, `src/game.dn`, runs as a window
 on a computer, a page in the browser and an app on phones.
 
 ## Run it
 
-    elysium run src/game.dn             # a window
-    elysium dev src/game.dn             # in the browser, reloading on save
-    elysium test src/game.dn            # the specs: the rules, played without a window
+    damn run src/game.dn             # a window
+    damn dev src/game.dn             # in the browser, reloading on save
+    damn test src/game.dn            # the specs: the rules, played without a window
 
 Space or Up jumps, Down ducks; a controller's A and B work too.
 

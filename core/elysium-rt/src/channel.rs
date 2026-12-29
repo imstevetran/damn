@@ -1,4 +1,4 @@
-// Channel implementation for Elysium concurrency
+// Channel implementation for Damn concurrency
 // Safe message passing between tasks.
 
 use std::collections::VecDeque;

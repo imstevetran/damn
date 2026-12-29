@@ -1,4 +1,4 @@
-//! Elysium runtime for the native target.
+//! Damn runtime for the native target.
 //!
 //! Generated Rust programs (decision 23) use [`prelude`]: values, the
 //! operations on them, and the standard modules. The older modules (`arc`,

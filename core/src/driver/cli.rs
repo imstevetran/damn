@@ -10,7 +10,7 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Commands {
-    /// Build an Elysium source file
+    /// Build a Damn source file
     Build {
         /// Path to the .ely or .elyx source file
         file: PathBuf,
@@ -42,7 +42,7 @@ pub enum Commands {
         #[arg(long)]
         base: Option<String>,
     },
-    /// Run an Elysium source file (compile and execute)
+    /// Run a Damn source file (compile and execute)
     Run {
         /// Path to the .ely or .elyx source file
         file: PathBuf,
@@ -66,7 +66,7 @@ pub enum Commands {
         #[arg(last = true)]
         args: Vec<String>,
     },
-    /// Get a library into the project, now: from the Elysium registry, or by porting the npm package of that name when its license allows (then shared for review unless --private)
+    /// Get a library into the project, now: from the Damn registry, or by porting the npm package of that name when its license allows (then shared for review unless --private)
     Add {
         /// The package: `name` or `name@version` (an npm name works), `pypi:name` for a Python package, or a package folder
         package: String,
@@ -77,7 +77,7 @@ pub enum Commands {
         #[arg(long)]
         force: bool,
     },
-    /// Send a package that `damn add` ported to the Elysium registry for review (a pull request with only that package)
+    /// Send a package that `damn add` ported to the Damn registry for review (a pull request with only that package)
     Share {
         /// The package's name in elysium_modules/
         name: String,
@@ -97,12 +97,12 @@ pub enum Commands {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// Tell AI coding agents to write Elysium here: AGENTS.md (the guide), an Elysium skill (Cursor, Claude Code, Codex), and each agent's own file (Claude Code, Gemini, Copilot, Cursor, Windsurf, Cline, Kiro, Amazon Q, Continue, Junie, Aider), keeping what's already in them
+    /// Tell AI coding agents to write Damn here: AGENTS.md (the guide), a Damn skill (Cursor, Claude Code, Codex), and each agent's own file (Claude Code, Gemini, Copilot, Cursor, Windsurf, Cline, Kiro, Amazon Q, Continue, Junie, Aider), keeping what's already in them
     Agents {
         /// The project folder (default: here)
         dir: Option<PathBuf>,
     },
-    /// Empty Elysium's build cache, to free disk space (the next build of each program takes longer, as the cache fills again)
+    /// Empty Damn's build cache, to free disk space (the next build of each program takes longer, as the cache fills again)
     Clean,
     /// Build, serve and rebuild on every save; the page reloads itself
     Dev {
@@ -155,10 +155,10 @@ pub enum Commands {
         markdown: bool,
     },
     /// Serve the Language Server Protocol on stdin and stdout, so an
-    /// editor marks Elysium's problems as you type
+    /// editor marks Damn's problems as you type
     Lsp,
     /// Serve the Model Context Protocol on stdin and stdout, so a coding
-    /// agent can check, run, test and build Elysium, add packages and look
+    /// agent can check, run, test and build Damn, add packages and look
     /// things up (`claude mcp add elysium -- elysium mcp`)
     Mcp {
         /// The project folder (default: the current folder)
@@ -179,7 +179,7 @@ pub enum Commands {
         #[arg(long, default_value = "short")]
         format: String,
     },
-    /// Elysium in a few kilobytes: with no topic, the language on one
+    /// Damn in a few kilobytes: with no topic, the language on one
     /// screen, the mistakes models make most and the topics; with a topic
     /// (sql, components, game, ...), its short guide and its functions;
     /// with any other word, what the reference says about it
@@ -205,7 +205,7 @@ pub enum Commands {
         #[arg(long, default_value = "human")]
         format: String,
     },
-    /// Lay out Elysium files the one way (indentation and blank lines;
+    /// Lay out Damn files the one way (indentation and blank lines;
     /// only whitespace changes). Files or folders; the current folder by default
     Fmt {
         paths: Vec<PathBuf>,
@@ -213,7 +213,7 @@ pub enum Commands {
         #[arg(long)]
         check: bool,
     },
-    /// Highlight an Elysium source file with syntax coloring
+    /// Highlight a Damn source file with syntax coloring
     Highlight {
         /// Path to the .ely or .elyx source file
         file: PathBuf,
@@ -224,7 +224,7 @@ pub enum Commands {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Lint an Elysium source file
+    /// Lint a Damn source file
     Lint {
         /// Path to the .ely or .elyx source file
         file: PathBuf,
@@ -298,7 +298,7 @@ pub enum Commands {
         #[arg(long)]
         force: bool,
     },
-    /// Migrate Elysium source files — automatically update syntax to the latest dialect
+    /// Migrate Damn source files — automatically update syntax to the latest dialect
     Migrate {
         /// Path to a .ely source file or directory (default: recursive scan)
         file: Option<PathBuf>,
@@ -313,7 +313,7 @@ pub enum Commands {
         force: bool,
     },
     /// Port a JavaScript package (a folder with package.json) or a Python
-    /// package (pyproject.toml, setup.py or setup.cfg) to Elysium exactly,
+    /// package (pyproject.toml, setup.py or setup.cfg) to Damn exactly,
     /// with its tests: the result runs with no edits by hand.
     Port {
         /// The package's folder
@@ -322,7 +322,7 @@ pub enum Commands {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Port a TypeScript or JavaScript file to Elysium (.ely).
+    /// Port a TypeScript or JavaScript file to Damn (.ely).
     /// .jsx / .tsx files are automatically written as .elyx.
     PortJs {
         /// Path to the .ts or .js source file
@@ -334,7 +334,7 @@ pub enum Commands {
         #[arg(long)]
         lang: Option<String>,
     },
-    /// Port a Python file to Elysium (.ely). A `test_*.py` file's tests
+    /// Port a Python file to Damn (.ely). A `test_*.py` file's tests
     /// (pytest) become `spec` blocks.
     PortPy {
         /// Path to the .py source file

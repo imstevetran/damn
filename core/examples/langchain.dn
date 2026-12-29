@@ -1,4 +1,4 @@
-/// Summary: LangChain-style AI operations in pure Elysium.
+/// Summary: LangChain-style AI operations in pure Damn.
 /// Imports the langchain package from the EPM registry.
 import "#/@elysium/langchain" as langchain
 
@@ -12,7 +12,7 @@ func main() {
     print(reply)
 
     // Embeddings
-    let vec = langchain.embed("Elysium programming language")
+    let vec = langchain.embed("Damn programming language")
     print(vec)
 
     // Prompt template
@@ -20,7 +20,7 @@ func main() {
     print(greeting)
 
     // RAG: answer with context
-    let answer = langchain.rag("What is Elysium?", "Elysium is a human-friendly programming language.")
+    let answer = langchain.rag("What is Damn?", "Damn is a human-friendly programming language.")
     print(answer)
 
     // Summarize text

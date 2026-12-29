@@ -4,7 +4,7 @@
   "description": "Authentication module — JWT, Password Hashing, Sessions, RBAC, OAuth2, Passkey, API Keys, Multi-tenant",
   "entry": "auth.dn",
   "license": "MIT",
-  "author": "Elysium Team",
+  "author": "Damn Team",
   "repository": "https://github.com/imstevetran/elysium",
   "dependencies": {}
 }

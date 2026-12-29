@@ -108,23 +108,23 @@ jobs:
         run: |
           cd npm-package && npm pack && cd ..
           npm install -g ./npm-package/elysium-lang-*.tgz
-          elysium --version
+          damn --version
 
       - name: A new project
         run: |
           cd "$RUNNER_TEMP"
-          elysium new cli demo
+          damn new cli demo
           cd demo
-          elysium check src/main.dn
-          elysium test src/main.dn
-          elysium run --target js src/main.dn -- notes.txt | grep "words on"
-          elysium run src/main.dn -- notes.txt | grep "words on"
-          elysium fmt --check
+          damn check src/main.dn
+          damn test src/main.dn
+          damn run --target js src/main.dn -- notes.txt | grep "words on"
+          damn run src/main.dn -- notes.txt | grep "words on"
+          damn fmt --check
 
       - name: A package from npm
         run: |
           cd "$RUNNER_TEMP/demo"
-          elysium add ms --private
+          damn add ms --private
           test -d elysium_modules
 
   publish-npm:

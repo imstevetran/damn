@@ -1,5 +1,5 @@
 /**
- * Elysium Unique — runtime unique identifiers (like JS Symbol).
+ * Damn Unique — runtime unique identifiers (like JS Symbol).
  *
  * Provides:
  *   createNil() — create an anonymous Unique (no description)

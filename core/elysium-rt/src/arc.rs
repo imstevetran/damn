@@ -1,11 +1,11 @@
-// Automatic Reference Counting runtime for Elysium
+// Automatic Reference Counting runtime for Damn
 // Manages retain/release for heap-allocated objects.
 
 use std::cell::Cell;
 use std::marker::PhantomData;
 use std::ptr::NonNull;
 
-/// A reference-counted pointer for Elysium objects.
+/// A reference-counted pointer for Damn objects.
 pub struct Ref<T> {
     ptr: Option<NonNull<RefInner<T>>>,
     _marker: PhantomData<T>,

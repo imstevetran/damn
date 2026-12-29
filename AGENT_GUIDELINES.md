@@ -5,7 +5,7 @@
 ### fix_js_switch - Nested Switch Handling
 - **Problem**: `case_brace_depth` double-counted case braces since body collector consumed the matching `}` but outer loop also counted the `{`.
 - **Fix**: `case_brace_depth -= opens` after each case body collection to compensate. Body collector skips past the `}` (j+1) and depth is manually corrected.
-- **Switch detection**: Second pass `fix_js_switch` call skips already-converted Elysium switches by checking `!lines.iter().skip(i+1).take(10).any(|l| l.trim().contains(" then {"))`.
+- **Switch detection**: Second pass `fix_js_switch` call skips already-converted Damn switches by checking `!lines.iter().skip(i+1).take(10).any(|l| l.trim().contains(" then {"))`.
 - **Fallthrough cases**: Cases like `case "bigint":` followed by `case "string":` (no body) are handled by not emitting a `then { }` for them - they just fall through naturally.
 
 ### convert_not_operator - Space After `not()`
@@ -49,7 +49,7 @@
 - **Problem**: In the EOF (reverse scan) handler, `mapChildren(children, () => {` has opens_b=1 > closes_b=0 but doesn't match `ends_with(") {")` (it ends with `=> {`), so it gets flagged as an unbalanced `{` opener and commented. This causes the entire `countChildren` function body to be commented.
 - **Fix**: Added `cs.ends_with("=> {")` to the `is_balanced_opener` check in the reverse scan. Also added `cs.contains(") => {")` to the forward-scan protection list.
 
-## Common Issues in Elysium Porting
+## Common Issues in Damn Porting
 
 1. **Flow @types**: Text-fallback path (SWC fails on Flow syntax). Post-process step removes type annotations.
 2. **for loops**: Text-fallback can produce `for (let i = 0; ...)` which stays raw. Convert to `for i in ...` after fundamental-type conversion.
@@ -64,9 +64,9 @@
 
 The stricter type checker rejects some ported code. Fix these in `port_js.rs`, not by loosening the checker.
 
-1. **Multi-line Flow union types lose the initializer.** `let x: | "off" | "all" = "off"` spread over several lines is ported as `let x` followed by commented-out type lines, so the `= "off"` value is lost. The checker now reports `can't work out the type of x`. Seen in `packages/react/shared/ReactFeatureFlags*.ely` (`eprh_enableExhaustiveEffectDependenciesCompilerLint`).
-2. **JavaScript `let` becomes Elysium `let`, but JavaScript `let` can change.** Port JavaScript `let` as `var` when it's reassigned, and JavaScript `const` as `let`. Seen in `packages/react/shared/formatProdErrorMessage.dn` (`url`).
-3. **JavaScript `a || "default"` is a value, not a condition.** In Elysium `||` / `or` only take Bools. Port it with the default operator `a ?? "default"` once it exists (planned with code generation), or as `if a != nil then a else "default"`. Seen in `packages/react/shared/DefaultPrepareStackTrace*.ely`.
+1. **Multi-line Flow union types lose the initializer.** `let x: | "off" | "all" = "off"` spread over several lines is ported as `let x` followed by commented-out type lines, so the `= "off"` value is lost. The checker now reports `can't work out the type of x`. Seen in `packages/react/shared/ReactFeatureFlags*.dn` (`eprh_enableExhaustiveEffectDependenciesCompilerLint`).
+2. **JavaScript `let` becomes Damn `let`, but JavaScript `let` can change.** Port JavaScript `let` as `var` when it's reassigned, and JavaScript `const` as `let`. Seen in `packages/react/shared/formatProdErrorMessage.dn` (`url`).
+3. **JavaScript `a || "default"` is a value, not a condition.** In Damn `||` / `or` only take Bools. Port it with the default operator `a ?? "default"` once it exists (planned with code generation), or as `if a != nil then a else "default"`. Seen in `packages/react/shared/DefaultPrepareStackTrace*.dn`.
 4. **JavaScript truthiness (`if (x)`, `!x` on non-Bools) needs an explicit comparison:** `x != nil`, `x != 0`, `x != ""`, `xs.length > 0`.
-5. **JavaScript `switch` without `default` must get an `else`** (Elysium requires every case to be handled).
+5. **JavaScript `switch` without `default` must get an `else`** (Damn requires every case to be handled).
 6. **Functions that throw must be marked `throws`** (`func f(x) throws { ... }`), and their callers must handle the error with try/catch or be `throws` too.

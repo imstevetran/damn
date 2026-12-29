@@ -102,7 +102,7 @@ fn default_mobile_target() -> String {
 /// `ui.game`: how games are built.
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct GameTarget {
-    /// "native": the Elysium game runtime through LLVM (Phase 10).
+    /// "native": the Damn game runtime through LLVM (Phase 10).
     #[serde(default = "default_game_target")]
     pub target: String,
     /// The window title.

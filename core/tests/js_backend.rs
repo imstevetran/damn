@@ -75,7 +75,7 @@ fn check(name: &str, how: &str, run: &std::process::Output, expected: &str, expe
     }
 }
 
-/// Plan item 11: a crash names the Elysium lines it went through, in the
+/// Plan item 11: a crash names the Damn lines it went through, in the
 /// file each function is in (through the source map Node reads).
 #[test]
 fn a_crash_names_the_elysium_lines() {
@@ -154,7 +154,7 @@ fn a_page_has_a_source_map() {
 /// A page built to put online doesn't carry its source: no source map in
 /// the folder or named by the page, and none of the program's comments
 /// or names left in the code. The map (with the source) is kept in
-/// Elysium's cache for reading crash reports.
+/// Damn's cache for reading crash reports.
 #[test]
 fn a_page_does_not_ship_its_source() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));

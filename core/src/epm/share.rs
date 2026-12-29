@@ -1,6 +1,6 @@
-//! `damn share <package>`: send a ported package to the Elysium registry
+//! `damn share <package>`: send a ported package to the Damn registry
 //! for review, as a pull request (`damn publish` sends one's own the same
-//! way). Only the package goes: its Elysium files,
+//! way). Only the package goes: its Damn files,
 //! its license, and where it was ported from. Nothing else of the project.
 //!
 //! It uses the GitHub CLI's sign-in (`gh`). Without one, or offline, it says
@@ -213,14 +213,14 @@ fn send(dir: &Path, manifest: &serde_json::Value, own: bool) -> Result<String, S
     .map_err(|e| format!("couldn't push: {}", e))?;
     let body = if own {
         format!(
-            "`{}` {}, published with `damn publish`: {}\n\nOnly the package is here: its Elysium files and its license.",
+            "`{}` {}, published with `damn publish`: {}\n\nOnly the package is here: its Damn files and its license.",
             full,
             version,
             manifest["description"].as_str().unwrap_or("")
         )
     } else {
         format!(
-            "A port made by `damn add`, from the {} package `{}` {} ({}).\n\nOnly the ported package is here: its Elysium files, its license, and where it came from. Its own tests were ported with it.",
+            "A port made by `damn add`, from the {} package `{}` {} ({}).\n\nOnly the ported package is here: its Damn files, its license, and where it came from. Its own tests were ported with it.",
             if source_org(manifest) == "pypi" { "Python (PyPI)" } else { "npm" },
             source_name(manifest, &name),
             version,
@@ -276,7 +276,7 @@ mod tests {
         let json: serde_json::Value = serde_json::from_str(&twice).unwrap();
         assert_eq!(json["packages"]["@npm/ms"]["versions"][1], "3.0.0");
         // A package of one's own goes under its @org.
-        let own = serde_json::json!({"name": "@elysium/bme280", "version": "0.1.0", "license": "MIT", "description": "a sensor", "author": "Elysium Team", "repository": ""});
+        let own = serde_json::json!({"name": "@elysium/bme280", "version": "0.1.0", "license": "MIT", "description": "a sensor", "author": "Damn Team", "repository": ""});
         let (key, entry) = own_entry(&own, "someone").unwrap();
         let json: serde_json::Value = serde_json::from_str(&insert_entry(index, &key, &entry, "0.1.0").unwrap()).unwrap();
         assert_eq!(json["packages"]["@elysium/bme280"]["org"], "elysium");

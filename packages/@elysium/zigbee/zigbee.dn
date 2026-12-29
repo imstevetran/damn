@@ -1,4 +1,4 @@
-/// Summary: Zigbee Home Automation operations, pure Elysium.
+/// Summary: Zigbee Home Automation operations, pure Damn.
 /// Uses transport.post() to delegate to the JS runtime (zigbee.js).
 /// Survives both UI and backend builds — no compiler-level builtins.
 /// A device that doesn't answer gives "" (text), 0 (numbers) or false.

@@ -2,7 +2,7 @@
 // setting from it, the way home hubs (Home Assistant, Node-RED) talk to
 // devices. The same file runs on an ESP32 (after Wi-Fi), a Raspberry Pi or
 // a computer; MQTT_BROKER names the broker (Mosquitto, HiveMQ...).
-//   ELYSIUM_GPIO=sim MQTT_BROKER=localhost elysium run examples/iot/mqtt.dn
+//   DAMN_GPIO=sim MQTT_BROKER=localhost damn run examples/iot/mqtt.dn
 
 let lamp = 17
 

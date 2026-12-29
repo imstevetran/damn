@@ -1,4 +1,4 @@
-/// Summary: Paddle — keep the ball up. The first Elysium game (decision 26).
+/// Summary: Paddle — keep the ball up. The first Damn game (decision 26).
 /// Move with the arrow keys or the mouse; Space starts again after a miss.
 /// Run it with `damn run game/paddle.dn` (a window) or `--target web`.
 

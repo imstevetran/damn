@@ -1,4 +1,4 @@
-//! Phase 8 (decision 23): the native backend (Elysium → Rust → cargo) runs
+//! Phase 8 (decision 23): the native backend (Damn → Rust → cargo) runs
 //! every example with the same output and exit code as the JavaScript
 //! backend. It uses `tests/js_expected/<name>.out`, unless
 //! `tests/native_expected/<name>.out` exists (for examples whose output

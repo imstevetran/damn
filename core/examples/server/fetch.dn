@@ -1,6 +1,6 @@
 // http.fetch gives the whole reply, its status first, whatever the status
 // is: a 404 is an answer, and only no answer at all is nil. Run it against
-// examples/server/routes.dn: SERVER=http://localhost:8080 elysium run examples/server/fetch.dn
+// examples/server/routes.dn: SERVER=http://localhost:8080 damn run examples/server/fetch.dn
 
 func main() {
     let base = env.get("SERVER") ?? "http://localhost:8080"

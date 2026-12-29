@@ -1,5 +1,5 @@
 /**
- * Elysium Env — environment variable access.
+ * Damn Env — environment variable access.
  *
  * Backend (compiled binary): emits a stub.
  * Client-side / Node: wraps process.env.

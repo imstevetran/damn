@@ -1,5 +1,5 @@
 /**
- * Elysium Regex — compiled regex pattern matching for Elysium.
+ * Damn Regex — compiled regex pattern matching for Damn.
  *
  * Backend (compiled binary): emits a stub — regex is JS-runtime-only.
  * Client-side / Node: wraps native JavaScript RegExp.

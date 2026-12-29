@@ -3,7 +3,7 @@ name = "elysium"
 version = "0.6.0"
 edition = "2021"
 default-run = "elysium"
-description = "Elysium compiler: a human-friendly, AI-compatible programming language"
+description = "Damn compiler: a human-friendly, AI-compatible programming language"
 
 [lib]
 path = "src/lib.rs"

@@ -106,7 +106,7 @@ struct Emitter {
     /// Top-level functions and how many parameters each takes.
     fns: HashMap<String, usize>,
     globals: HashSet<String>,
-    /// Each scope's names: Elysium's name → the C++ variable.
+    /// Each scope's names: Damn's name → the C++ variable.
     scopes: Vec<HashMap<String, String>>,
     /// Emitting the file's top-level code: its `let`s set globals.
     in_top: bool,
@@ -239,7 +239,7 @@ impl Emitter {
                 Item::Spec(_) | Item::TypeAlias(_) | Item::Interface(_) | Item::Import(..) | Item::Extension(_) => {}
             }
         }
-        self.line("// Written by Elysium (--target arduino): change the .ely file, not this one.");
+        self.line("// Written by Damn (--target arduino): change the .dn file, not this one.");
         self.line("#include \"elysium.h\"");
         self.line("using namespace ely;");
         self.line("");
@@ -1162,7 +1162,7 @@ impl Emitter {
         Ok(self.in_order(f, xs))
     }
 
-    /// `f(a, b, ...)` with its values worked out left to right, as Elysium
+    /// `f(a, b, ...)` with its values worked out left to right, as Damn
     /// says. C++ leaves the order open (GCC, which the ESP32 uses, goes right
     /// to left), so when more than one value calls something, each goes into
     /// a temporary first, in order.

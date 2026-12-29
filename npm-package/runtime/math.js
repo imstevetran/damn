@@ -1,5 +1,5 @@
 /**
- * Elysium Math — extended math operations.
+ * Damn Math — extended math operations.
  *
  * Backend (compiled binary): uses C math.h when possible, stubs otherwise.
  * Client-side / Node: wraps native Math.* and custom vector operations.

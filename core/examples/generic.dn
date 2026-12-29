@@ -1,4 +1,4 @@
-// Elysium Generic Functions — compile-time type parameter support
+// Damn Generic Functions — compile-time type parameter support
 // Syntax: func name<T>(x: T) -> T
 
 func identity<T>(x: T) -> T {

@@ -10,7 +10,7 @@ pub fn is_elyx_file(file: &PathBuf) -> bool {
 }
 
 /// The extensions of source files: Damn's (`.dn`, `.dnx` for UI), and
-/// Elysium's before it (`.ely`, `.elyx`), which still work.
+/// Damn's before it (`.ely`, `.elyx`), which still work.
 pub const CODE_EXTS: [&str; 4] = ["dn", "dnx", "ely", "elyx"];
 
 /// Whether an extension is a source file's.

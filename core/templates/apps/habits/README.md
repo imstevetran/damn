@@ -1,16 +1,16 @@
 # {Title}
 
-A habit tracker, made with Elysium from the `apps/habits` template: add
+A habit tracker, made with Damn from the `apps/habits` template: add
 habits, tick them off each day, and keep your streaks going. Two screens
 (the list, and one habit's last four weeks), kept between visits. One file,
 `src/app.dnx`, is an iPhone, Android, desktop and web app.
 
 ## Run it
 
-    elysium dev src/app.dnx                          # in the browser, reloading on save
-    elysium run --target swiftui src/app.dnx         # native iOS, in the Simulator
-    elysium build --target flutter src/app.dnx -o build/app   # iOS and Android (Flutter)
-    elysium test src/app.dnx                         # the specs
+    damn dev src/app.dnx                          # in the browser, reloading on save
+    damn run --target swiftui src/app.dnx         # native iOS, in the Simulator
+    damn build --target flutter src/app.dnx -o build/app   # iOS and Android (Flutter)
+    damn test src/app.dnx                         # the specs
 
 ## Make it yours
 

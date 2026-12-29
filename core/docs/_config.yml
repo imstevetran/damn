@@ -1,7 +1,7 @@
 # GitHub Pages: Markdown pages with front matter (make/*.md) use the site's
 # own layout; pages without it (ai.md, SYNTAX.md, ...) are served as written.
-title: Elysium
-description: "Elysium is one programming language for every platform: write an app, a game or a tool once and compile it to native code, the web, Flutter, SwiftUI and Jetpack Compose."
+title: Damn
+description: "Damn is one programming language for every platform: write an app, a game or a tool once and compile it to native code, the web, Flutter, SwiftUI and Jetpack Compose."
 markdown: kramdown
 kramdown:
   input: GFM

@@ -1,10 +1,10 @@
 {
   "name": "@elysium/langgraph",
   "version": "0.1.0",
-  "description": "Elysium port of LangGraph (https://github.com/langchain-ai/langgraph) — stateful graph-based agent orchestration",
+  "description": "Damn port of LangGraph (https://github.com/langchain-ai/langgraph) — stateful graph-based agent orchestration",
   "entry": "langgraph.dn",
   "license": "MIT",
-  "author": "Elysium Team",
+  "author": "Damn Team",
   "repository": "https://github.com/imstevetran/elysium",
   "dependencies": {},
   "original": {

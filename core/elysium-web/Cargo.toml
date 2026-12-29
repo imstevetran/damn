@@ -2,7 +2,7 @@
 name = "elysium-web"
 version = "0.6.0"
 edition = "2021"
-description = "The Elysium compiler in a browser (WebAssembly), for the website's playground"
+description = "The Damn compiler in a browser (WebAssembly), for the website's playground"
 license = "MIT"
 publish = false
 

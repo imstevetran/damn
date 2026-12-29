@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Standard Library — Elysium programming language</title>
-  <meta name="description" content="Complete Elysium standard library reference — console, filesystem, networking, string, regex, datetime, and more." />
+  <title>Standard Library — Damn programming language</title>
+  <meta name="description" content="Complete Damn standard library reference — console, filesystem, networking, string, regex, datetime, and more." />
   <link rel="canonical" href="https://elysiumlang.github.io/std/" />
   <meta property="og:type" content="article" />
-  <meta property="og:site_name" content="Elysium" />
-  <meta property="og:title" content="Standard Library — Elysium programming language" />
-  <meta property="og:description" content="Complete Elysium standard library reference — console, filesystem, networking, string, regex, datetime, and more." />
+  <meta property="og:site_name" content="Damn" />
+  <meta property="og:title" content="Standard Library — Damn programming language" />
+  <meta property="og:description" content="Complete Damn standard library reference — console, filesystem, networking, string, regex, datetime, and more." />
   <meta property="og:url" content="https://elysiumlang.github.io/std/" />
   <meta property="og:image" content="https://elysiumlang.github.io/assets/brand/elysium-logo.png" />
   <meta name="twitter:card" content="summary" />
@@ -23,7 +23,7 @@
 <body>
   <header class="navbar">
     <a href="../" class="logo">
-      <img src="../assets/brand/elysium-logo.png" alt="Elysium" class="elysium-logo" width="120" height="40" />
+      <img src="../assets/brand/elysium-logo.png" alt="Damn" class="elysium-logo" width="120" height="40" />
     </a>
     <button class="menu-toggle" aria-label="Toggle menu">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
@@ -47,7 +47,7 @@
 
     <div class="page-header">
       <h1>Standard Library</h1>
-      <p>Elysium ships with a rich set of built-in packages accessible via namespace-method-call syntax.</p>
+      <p>Damn ships with a rich set of built-in packages accessible via namespace-method-call syntax.</p>
     </div>
 
     <div class="toc">
@@ -123,7 +123,7 @@
     print(<span class="hl-str">"bare print"</span>)
 
     <span class="hl-comment">// With string interpolation</span>
-    <span class="hl-kw">let</span> name = <span class="hl-str">"Elysium"</span>
+    <span class="hl-kw">let</span> name = <span class="hl-str">"Damn"</span>
     console.info(<span class="hl-str">"Hello, "</span>, name)
 }</code></pre>
     </section>
@@ -171,7 +171,7 @@
       </div>
 
 <pre><code><span class="hl-kw">func</span> <span class="hl-fn">main</span>() {
-    fs.writeFile(<span class="hl-str">"hello.txt"</span>, <span class="hl-str">"Hello from Elysium!"</span>)
+    fs.writeFile(<span class="hl-str">"hello.txt"</span>, <span class="hl-str">"Hello from Damn!"</span>)
     <span class="hl-kw">let</span> content = fs.readFile(<span class="hl-str">"hello.txt"</span>)
     print(content)
 
@@ -261,7 +261,7 @@
     <!-- GPIO -->
     <section id="gpio" class="content-section animate-on-scroll">
       <h2><code>gpio</code> — A Board's Pins</h2>
-      <p>The pins of a Raspberry Pi (the native target, through Linux's GPIO device; no library to install), and of an Arduino or ESP32. <code>ELYSIUM_GPIO=sim</code> runs a program without a board: each pin change is written to stderr (<code>gpio: pin 2 on</code>), an input reads as its pull, and analog inputs read 0, the same on every target.</p>
+      <p>The pins of a Raspberry Pi (the native target, through Linux's GPIO device; no library to install), and of an Arduino or ESP32. <code>DAMN_GPIO=sim</code> runs a program without a board: each pin change is written to stderr (<code>gpio: pin 2 on</code>), an input reads as its pull, and analog inputs read 0, the same on every target.</p>
       <div class="api-item">
         <div class="signature">gpio.output(pin: Int) / gpio.input(pin: Int, pull?: String)</div>
         <p>Set a pin up to drive, or to read. <code>pull</code> is <code>"up"</code>, <code>"down"</code> or <code>"none"</code> (the default): a button to ground reads <code>true</code> until it's pressed with <code>"up"</code>.</p>
@@ -276,7 +276,7 @@
       </div>
       <div class="api-item">
         <div class="signature">i2c.write(address: Int, bytes: [Int]) / i2c.read(address: Int, count: Int) -> [Int] / i2c.readRegister(address: Int, register: Int, count: Int) -> [Int]</div>
-        <p>A sensor or a display on the I2C bus: a Raspberry Pi's <code>/dev/i2c-1</code> (turn it on in <code>raspi-config</code>; <code>ELYSIUM_I2C_BUS</code> names another), or an ESP32's Wire pins. <code>readRegister</code> names a register and reads from it in one transfer. With <code>ELYSIUM_GPIO=sim</code> each transfer is printed and reads give zeros.</p>
+        <p>A sensor or a display on the I2C bus: a Raspberry Pi's <code>/dev/i2c-1</code> (turn it on in <code>raspi-config</code>; <code>ELYSIUM_I2C_BUS</code> names another), or an ESP32's Wire pins. <code>readRegister</code> names a register and reads from it in one transfer. With <code>DAMN_GPIO=sim</code> each transfer is printed and reads give zeros.</p>
       </div>
       <div class="api-item">
         <div class="signature">bits.and(a: Int, b: Int) / bits.or / bits.xor / bits.not(a) / bits.shiftLeft(a, n) / bits.shiftRight(a, n) / bits.signed(value, width) -> Int</div>
@@ -284,7 +284,7 @@
       </div>
       <div class="api-item">
         <div class="signature">spi.transfer(chip: Int, bytes: [Int], speedHz?: Int, mode?: Int) -> [Int]</div>
-        <p>A device on the SPI bus (a display, an SD card, an MCP3008 converter): selects it, sends the bytes and gives the bytes that came back, as many. <code>chip</code> is 0 or 1 on a Raspberry Pi (<code>/dev/spidev0.N</code>; turn SPI on in <code>raspi-config</code>; <code>ELYSIUM_SPI_BUS</code> names another bus), or the chip-select pin on an ESP32. 1 MHz and mode 0 unless given. With <code>ELYSIUM_GPIO=sim</code> each transfer is printed and zeros come back.</p>
+        <p>A device on the SPI bus (a display, an SD card, an MCP3008 converter): selects it, sends the bytes and gives the bytes that came back, as many. <code>chip</code> is 0 or 1 on a Raspberry Pi (<code>/dev/spidev0.N</code>; turn SPI on in <code>raspi-config</code>; <code>ELYSIUM_SPI_BUS</code> names another bus), or the chip-select pin on an ESP32. 1 MHz and mode 0 unless given. With <code>DAMN_GPIO=sim</code> each transfer is printed and zeros come back.</p>
       </div>
       <div class="api-item">
         <div class="signature">serial.open(port: String, baud: Int, options?: Any) -> Int? / serial.read(port: Int) -> [Int] / serial.write(port: Int, bytes: [Int]) -> Bool / serial.close(port: Int) / serial.ports() -> [String]</div>
@@ -292,7 +292,7 @@
       </div>
       <div class="api-item">
         <div class="signature">mqtt.publish(broker: String, topic: String, message: String, retain?: Bool, qos?: Int) -> Bool / mqtt.receive(broker: String, topic: String, waitMs?: Int) -> String?</div>
-        <p>Messages through an MQTT broker (Mosquitto, a home hub). <code>broker</code> is <code>host</code>, <code>host:port</code> or <code>mqtt://user:password@host:port</code>, or <code>mqtts://...</code> for TLS (port 8883 by default), checked against the usual certificate authorities and, for a home broker with its own, the CA in <code>ELYSIUM_CA_FILE</code> (read when an ESP32's firmware is built). <code>receive</code> gives the topic's retained message or the next one within <code>waitMs</code> (5000), or <code>nil</code>; <code>+</code> and <code>#</code> match as MQTT says. <code>publish</code> sends at QoS 0, or with <code>qos</code> 1 waits for the broker's confirmation (sending once more after 3 seconds) and gives <code>true</code> only once it has it; <code>qos</code> 2 goes through MQTT's four steps so the message arrives exactly once. On every target, TLS too; an ESP32 calls <code>wifi.connect</code> first. A failed call gives <code>false</code> or <code>nil</code> and a note on stderr.</p>
+        <p>Messages through an MQTT broker (Mosquitto, a home hub). <code>broker</code> is <code>host</code>, <code>host:port</code> or <code>mqtt://user:password@host:port</code>, or <code>mqtts://...</code> for TLS (port 8883 by default), checked against the usual certificate authorities and, for a home broker with its own, the CA in <code>DAMN_CA_FILE</code> (read when an ESP32's firmware is built). <code>receive</code> gives the topic's retained message or the next one within <code>waitMs</code> (5000), or <code>nil</code>; <code>+</code> and <code>#</code> match as MQTT says. <code>publish</code> sends at QoS 0, or with <code>qos</code> 1 waits for the broker's confirmation (sending once more after 3 seconds) and gives <code>true</code> only once it has it; <code>qos</code> 2 goes through MQTT's four steps so the message arrives exactly once. On every target, TLS too; an ESP32 calls <code>wifi.connect</code> first. A failed call gives <code>false</code> or <code>nil</code> and a note on stderr.</p>
       </div>
       <div class="api-item">
         <div class="signature">wifi.connect(name: String, password?: String) -> Bool / wifi.connected() -> Bool</div>
@@ -933,7 +933,7 @@ json.free(data)</code></pre>
     </section>
   </main>
   <footer class="footer">
-    <p>Elysium &middot; <a href="https://github.com/imstevetran/elysium">GitHub</a></p>
+    <p>Damn &middot; <a href="https://github.com/imstevetran/elysium">GitHub</a></p>
   </footer>
   <script src="../assets/js/main.js"></script>
   <script src="../assets/js/playground.js" defer></script>

@@ -1,4 +1,4 @@
-//! Elysium's standard modules on the native target: `console`, `fs`,
+//! Damn's standard modules on the native target: `console`, `fs`,
 //! `string`, `regex`, `json`, `auth`, ... Each function takes its arguments
 //! as a list, and behaves like the JavaScript reference runtime.
 

@@ -1,9 +1,9 @@
-//! `damn port <package>`: port a JavaScript package to Elysium exactly,
+//! `damn port <package>`: port a JavaScript package to Damn exactly,
 //! with its tests, so the result runs (and passes its own tests) with no
 //! edits by hand.
 //!
 //! The port works on the parsed program (swc), not on its text. Every value
-//! is `Any`, as in JavaScript, and where Elysium and JavaScript mean
+//! is `Any`, as in JavaScript, and where Damn and JavaScript mean
 //! different things (`+` on text, `/`, truthiness, `typeof`, regular
 //! expressions) the port calls the `js` module, which gives JavaScript's
 //! meaning on every target. Something the port can't carry over exactly
@@ -3607,7 +3607,7 @@ impl Scan {
 // ---------------------------------------------------------------- the porter
 
 /// What an expression is known to be: decides whether JavaScript's own
-/// meaning needs `js.*` (`+` on two numbers is Elysium's `+`).
+/// meaning needs `js.*` (`+` on two numbers is Damn's `+`).
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
     Bool,
@@ -4022,7 +4022,7 @@ impl Porter {
                 }
                 Pat::Ident(i) => {
                     let n = escape_name(&i.id.sym);
-                    // A parameter can't be changed in Elysium: change a copy.
+                    // A parameter can't be changed in Damn: change a copy.
                     if scan.assigned.contains(&*i.id.sym) || scan.declared.contains(&i.id.sym.to_string()) {
                         params.push(format!("{}_: Any", n));
                         copies.push(format!("var {}: Any = {}_", n, n));
@@ -4334,7 +4334,7 @@ impl Porter {
             Stmt::Block(b) => self.stmts(&b.stmts),
             Stmt::Expr(e) => self.expr_stmt(&e.expr),
             Stmt::Switch(sw) => self.switch(sw),
-            // `try { } catch (e) { } finally { }`: Elysium's own.
+            // `try { } catch (e) { } finally { }`: Damn's own.
             Stmt::Try(t) => {
                 self.line("try {");
                 self.depth += 1;
@@ -4359,7 +4359,7 @@ impl Porter {
                     self.caught.pop();
                     self.depth -= 1;
                 } else {
-                    // `try { } finally { }`: Elysium's `try` has a `catch`, which
+                    // `try { } finally { }`: Damn's `try` has a `catch`, which
                     // passes the error on (after the `finally`).
                     self.fresh += 1;
                     let name = format!("caught{}", self.fresh);
@@ -4658,7 +4658,7 @@ impl Porter {
                 self.line("}");
             }
         }
-        // Without `default`, another value does nothing (Elysium wants it said).
+        // Without `default`, another value does nothing (Damn wants it said).
         if sw.cases.iter().all(|c| c.test.is_some()) {
             self.line("else {");
             self.line("}");
@@ -5886,7 +5886,7 @@ impl Porter {
             return ("nil".into(), Kind::Any);
         };
         let method = &*prop.sym;
-        // `console.error('SEMVER', ...args)`: one line on Elysium's console, the
+        // `console.error('SEMVER', ...args)`: one line on Damn's console, the
         // values with a space between, as Node writes them.
         if self.is_global(&m.obj, "console") && matches!(method, "log" | "info" | "debug" | "warn" | "error") {
             let mut a = Vec::new();
@@ -8936,7 +8936,7 @@ fn balanced_outer(t: &str) -> bool {
     t.ends_with(')')
 }
 
-/// A JavaScript number as Elysium writes it: whole numbers stay whole.
+/// A JavaScript number as Damn writes it: whole numbers stay whole.
 fn number_text(v: f64, raw: Option<&str>) -> String {
     let written_whole = raw.is_none_or(|r| !r.contains(['.', 'e', 'E']));
     if v.fract() == 0.0 && v.abs() < 9.007_199_254_740_992e15 && written_whole {
@@ -8951,7 +8951,7 @@ fn number_text(v: f64, raw: Option<&str>) -> String {
     }
 }
 
-/// An Elysium string literal.
+/// A Damn string literal.
 fn quote(s: &str) -> String {
     let mut out = String::from("\"");
     for c in s.chars() {
@@ -8973,7 +8973,7 @@ fn quote(s: &str) -> String {
     out
 }
 
-/// Elysium's words, which a JavaScript name can't be.
+/// Damn's words, which a JavaScript name can't be.
 const KEYWORDS: &[&str] = &[
     "let", "var", "func", "if", "else", "then", "for", "in", "while", "break", "continue", "return", "match", "case", "try", "catch",
     "finally", "async", "await", "spawn", "throw", "throws", "class", "init", "enum", "component", "state", "bc", "because", "only",
@@ -8982,7 +8982,7 @@ const KEYWORDS: &[&str] = &[
     "worker", "is", "seal", "and", "or", "type", "js", "math", "string", "json", "regex", "exception", "main", "self", "super",
 ];
 
-/// A JavaScript name as an Elysium name: words Elysium keeps get a `_`.
+/// A JavaScript name as a Damn name: words Damn keeps get a `_`.
 fn escape_name(n: &str) -> String {
     let n = n.replace('$', "_");
     if KEYWORDS.contains(&n.as_str()) {

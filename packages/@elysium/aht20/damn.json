@@ -4,7 +4,7 @@
   "description": "AHT20 temperature and humidity sensor (I2C), with its checksum, on a Raspberry Pi or an ESP32",
   "entry": "aht20.dn",
   "license": "MIT",
-  "author": "Elysium Team",
+  "author": "Damn Team",
   "repository": "https://github.com/imstevetran/elysium",
   "dependencies": {}
 }

@@ -2,9 +2,9 @@
 // network named here; a computer or a Raspberry Pi is on its own network
 // already, so the same program runs there too.
 // Wiring: a sensor's output on pin 34 (an analog input).
-//   elysium run --target arduino --port /dev/ttyUSB0 examples/iot/report.dn
-//   REPORT_URL=http://localhost:8080/readings elysium run examples/iot/report.dn
-// The server can be an Elysium one too: examples/server/ has some.
+//   damn run --target arduino --port /dev/ttyUSB0 examples/iot/report.dn
+//   REPORT_URL=http://localhost:8080/readings damn run examples/iot/report.dn
+// The server can be a Damn one too: examples/server/ has some.
 
 let network = "my-network"
 let password = "my-password"

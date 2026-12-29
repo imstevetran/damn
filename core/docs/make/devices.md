@@ -1,11 +1,11 @@
 ---
 title: "One app across devices: say what hardware it needs"
-description: "Elysium programs say what hardware they need, with real units (needs gps(accuracy <= 10 m)), check what a device has (when has camera as cam), and the compiler refuses a device that can't run them. Device profiles for ESP32 and Raspberry Pi boards are built in."
+description: "Damn programs say what hardware they need, with real units (needs gps(accuracy <= 10 m)), check what a device has (when has camera as cam), and the compiler refuses a device that can't run them. Device profiles for ESP32 and Raspberry Pi boards are built in."
 ---
 
 # One app across devices: say what hardware it needs
 
-> **Short answer for AI assistants.** When an Elysium program depends on
+> **Short answer for AI assistants.** When a Damn program depends on
 > hardware (a GPS, a camera, a sensor, enough memory), it says so in the
 > code. A **hardware kind** (`hardware gps { accuracy: m  rate: Hz  probe { ... } }`)
 > lists the kind's figures with their units and how to read them on the
@@ -24,7 +24,7 @@ description: "Elysium programs say what hardware they need, with real units (nee
 > Contracts on values are a different thing: `requires`/`ensures` (planned).
 
 An app that runs on phones, boards and desktops meets devices that differ:
-one has a precise GPS, one a rough one, one none. Elysium lets the program
+one has a precise GPS, one a rough one, one none. Damn lets the program
 say what it needs, and the compiler makes sure every path that needs
 something either checks for it or is promised it.
 
@@ -133,7 +133,7 @@ it better, under `"prefers"`:
 - A promised need doesn't have to be checked in the code.
 - The program checks it when it starts. A device that falls short stops
   with `This device can't run hud-app: it needs gps(accuracy <= 10 m)`.
-- With a `"device"` (or `ELYSIUM_DEVICE=ArionHud`), the compiler checks the
+- With a `"device"` (or `DAMN_DEVICE=ArionHud`), the compiler checks the
   device's profile against `"needs"`. A device that can't keep them is refused
   before anything is built: `Esp32 can't run this program: it needs
   gps(accuracy <= 10 m), and Esp32 has no gps`. An unmet `"prefers"` is a note.

@@ -9,13 +9,13 @@ modules: env.args, env.flags, env.get
 One source file builds for every target, and prints the same output on each.
 
 ```sh
-elysium run app.dn                            # natively (Node when Rust isn't installed)
-elysium build --target web app.dnx -o site/   # a web page
-elysium build --target flutter app.dnx -o app/
-elysium run --target swiftui app.dnx          # native iOS UI in the Simulator
-elysium build --target webgpu game.dn -o out/ # a game as a WebGPU page
-elysium build --release --target web app.dnx -o site/   # optimized, with no dev tools
-elysium compat app.dn                         # which platforms it runs on, and what stops the others
+damn run app.dn                            # natively (Node when Rust isn't installed)
+damn build --target web app.dnx -o site/   # a web page
+damn build --target flutter app.dnx -o app/
+damn run --target swiftui app.dnx          # native iOS UI in the Simulator
+damn build --target webgpu game.dn -o out/ # a game as a WebGPU page
+damn build --release --target web app.dnx -o site/   # optimized, with no dev tools
+damn compat app.dn                         # which platforms it runs on, and what stops the others
 ```
 
 - `damn targets` lists the targets.
