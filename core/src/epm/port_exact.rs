@@ -49,7 +49,8 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
 
     let _ = source;
     // The main file and every file it requires, each its own module.
-    let mut modules = Modules { dir: dir.to_path_buf(), package: name.clone(), done: HashMap::new(), stack: Vec::new(), code: Vec::new(), outlines: HashMap::new(), outlining: 0, left_out: Vec::new() };
+    let mut modules = Modules { dir: dir.to_path_buf(), package: name.clone(), done: HashMap::new(), stack: Vec::new(), code: Vec::new(), outlines: HashMap::new(), outlining: 0, left_out: Vec::new(), inherits: false };
+    modules.inherits = package_inherits(dir);
     let lib = modules.port(&main, &name)?;
     if !modules.left_out.is_empty() {
         eprintln!("  Left out {} of the package's modules (what they use isn't ported yet):", modules.left_out.len());
@@ -416,6 +417,41 @@ fn esm_to_cjs(source: &str, label: &str) -> Result<Option<String>> {
 ///   becomes A (the browser's and AMD's ways are left out);
 /// - `module.exports = e, module.exports.clsx = e` becomes two statements;
 /// - `module.exports = { parse, stringify: encode }` becomes one named export each.
+/// Whether a JavaScript file of the package (not its tests or dependencies)
+/// says `class B extends A`.
+fn package_inherits(dir: &Path) -> bool {
+    fn walk(dir: &Path, depth: usize) -> bool {
+        let Ok(entries) = std::fs::read_dir(dir) else { return false };
+        for e in entries.flatten() {
+            let path = e.path();
+            let name = e.file_name().to_string_lossy().to_string();
+            if path.is_dir() {
+                if depth < 8 && !matches!(name.as_str(), "node_modules" | "test" | "tests" | "__tests__" | ".git") && walk(&path, depth + 1) {
+                    return true;
+                }
+            } else if (name.ends_with(".js") || name.ends_with(".cjs") || name.ends_with(".mjs")) && std::fs::read_to_string(&path).is_ok_and(|t| says_extends(&t)) {
+                return true;
+            }
+        }
+        false
+    }
+    walk(dir, 0)
+}
+
+/// `class B extends`, in a file's text.
+fn says_extends(text: &str) -> bool {
+    let mut rest = text;
+    while let Some(at) = rest.find("class ") {
+        let after = &rest[at + 6..];
+        let name_end = after.find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$')).unwrap_or(after.len());
+        if name_end > 0 && after[name_end..].trim_start().starts_with("extends ") {
+            return true;
+        }
+        rest = after;
+    }
+    false
+}
+
 /// `export * from './x'`, as TypeScript and Babel write it in CommonJS:
 /// `var _i = require('./x'); Object.keys(_i).forEach(function (key) { ...
 /// Object.defineProperty(exports, key, { get: function () { return _i[key] } }) })`.
@@ -1026,6 +1062,8 @@ struct Modules {
     /// Modules an `export *` left out, each with why: they use what isn't
     /// ported yet (`Intl`), and the rest of the package stands without them.
     left_out: Vec<String>,
+    /// Whether a class of the package extends another (see `Porter::inherits`).
+    inherits: bool,
 }
 
 impl Modules {
@@ -1241,6 +1279,7 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     plain_commonjs(&mut script);
     top_arrows_to_functions(&mut script);
     let mut p = Porter::new(cm, label);
+    p.inherits = modules.inherits;
     // `this.items = new Map()`: the field `items` holds a collection.
     {
         struct Fields(HashSet<String>);
@@ -1293,6 +1332,8 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
         p.match_results = m.0;
     }
     let mut imports_code = String::new();
+    // Each import's name here and the module it names.
+    let mut import_names: HashMap<String, String> = HashMap::new();
     let mut package_classes: Vec<(String, Rc<Library>)> = modules.done.values().chain(modules.outlines.values()).filter(|l| !l.classes.is_empty()).map(|l| (format!("c_{}", identifier_for(&l.module)), l.clone())).collect();
     package_classes.sort_by(|a, b| a.0.cmp(&b.0));
     package_classes.dedup_by(|a, b| a.0 == b.0);
@@ -1385,8 +1426,14 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
                         }
                         Err(e) => return Err(e),
                     };
-                    let alias = escape_name(&format!("m_{}", identifier_for(&spec.replace(['.', '/'], "_"))));
-                    if !imports_code.contains(&format!(" as {}\n", alias)) {
+                    let mut alias = escape_name(&format!("m_{}", identifier_for(&spec.replace(['.', '/'], "_"))));
+                    // (`../constants` and `../../constants`: two files, two names.)
+                    let mut n = 1;
+                    while import_names.get(&alias).is_some_and(|m| *m != lib.module) {
+                        n += 1;
+                        alias = escape_name(&format!("m_{}{}", identifier_for(&spec.replace(['.', '/'], "_")), n));
+                    }
+                    if import_names.insert(alias.clone(), lib.module.clone()).is_none() {
                         let _ = writeln!(imports_code, "import \"./{}.ely\" as {}", lib.module, alias);
                     }
                     match &d.name {
@@ -1442,6 +1489,10 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
                 if let Expr::Lit(Lit::Str(k)) = &**expr {
                     if let Some(c) = k.value.to_string_lossy().strip_prefix(STRICT_CLASS) {
                         p.strict_classes.insert(c.to_string());
+                    }
+                    if let Some((c, parent)) = k.value.to_string_lossy().strip_prefix(EXTENDS).and_then(|d| d.split_once(' ')) {
+                        p.extends.insert(escape_name(c), parent.to_string());
+                        classes.entry(escape_name(c)).or_default();
                     }
                 }
             }
@@ -1752,11 +1803,64 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     }
     for (n, f) in &funcs {
         p.this_scope = methods.contains(n);
+        p.constructing = p.extends.contains_key(n).then(|| n.clone());
         p.function(n, f);
+        p.constructing = None;
         p.this_scope = false;
         if classes.contains_key(n) {
             p.constructor(n, f.params.len());
         }
+    }
+    // Each `class C {...}`: its methods and its parent, in the table that a
+    // method an object doesn't have itself is looked up in (`x.m` where m
+    // is C's or a class C extends).
+    let mut strict: Vec<&String> = classes.keys().filter(|c| p.strict_classes.contains(*c)).collect();
+    strict.sort();
+    // A class after the one it extends here, whose name it needs.
+    let mut ordered: Vec<&String> = Vec::new();
+    while ordered.len() < strict.len() {
+        let before = ordered.len();
+        for c in &strict {
+            let parent_here = p.extends.get(*c).filter(|e| !e.contains('.')).map(|e| escape_name(e)).filter(|e| strict.iter().any(|s| **s == *e));
+            if !ordered.contains(c) && parent_here.is_none_or(|e| ordered.iter().any(|o| **o == e)) {
+                ordered.push(c);
+            }
+        }
+        if ordered.len() == before {
+            // (Classes that extend each other in a circle: as they are.)
+            ordered.extend(strict.iter().filter(|c| !ordered.contains(c)).cloned().collect::<Vec<_>>());
+        }
+    }
+    for class in ordered {
+        let parent = match p.extends.get(class).cloned() {
+            None => "nil".to_string(),
+            Some(parent) => match parent.split_once('.') {
+                Some((binding, name)) => match p.imports.get(binding) {
+                    Some(i) => format!("{}.{}_class", i.alias, escape_name(name)),
+                    None => {
+                        p.unsupported(script.span, &format!("a class that extends `{}`, which isn't a class of the package", parent));
+                        "nil".into()
+                    }
+                },
+                None if classes.contains_key(&escape_name(&parent)) => format!("{}_class", escape_name(&parent)),
+                None => {
+                    p.unsupported(script.span, &format!("a class that extends `{}`, which isn't a class of the package", parent));
+                    "nil".into()
+                }
+            },
+        };
+        let mut methods: Vec<(&String, &String)> = classes[class].iter().collect();
+        methods.sort();
+        let mut fields = Vec::new();
+        for (m, f) in methods {
+            let n = p.arity.get(f).copied().unwrap_or(1).max(1);
+            let names: Vec<String> = (0..n).map(|i| if i == 0 { "this_".to_string() } else { format!("a{}", i) }).collect();
+            let typed: Vec<String> = names.iter().map(|a| format!("{}: Any", a)).collect();
+            let call = format!("{}({})", f, names.join(", "));
+            fields.push(format!("{}: ({}) -> {}", quote(m), typed.join(", "), call));
+        }
+        p.line(&format!("var {}_class: String = js.defineClass({}, {}, {{{}}})", class, quote(class), parent, fields.join(", ")));
+        p.out.push('\n');
     }
     // `module.exports.is = typeis`: `is` calls `typeis`.
     for (key, f) in &renamed {
@@ -2127,8 +2231,17 @@ fn class_as_functions(s: Stmt) -> Vec<Stmt> {
     let Stmt::Decl(Decl::Class(c)) = &s else { return vec![s] };
     let class = &c.class;
     let plain_key = |k: &PropName| matches!(k, PropName::Ident(_) | PropName::Str(_));
-    let can = class.super_class.is_none()
-        && class.body.iter().all(|m| match m {
+    // `extends A` or `extends m.A`: a class of the package (see `EXTENDS`).
+    let parent: Option<String> = match class.super_class.as_deref() {
+        None => None,
+        Some(Expr::Ident(i)) => Some(i.sym.to_string()),
+        Some(Expr::Member(m)) => match (&*m.obj, &m.prop) {
+            (Expr::Ident(o), MemberProp::Ident(p)) => Some(format!("{}.{}", o.sym, p.sym)),
+            _ => return vec![s],
+        },
+        Some(_) => return vec![s],
+    };
+    let can = class.body.iter().all(|m| match m {
             ClassMember::Constructor(k) => k.params.iter().all(|p| matches!(p, ParamOrTsParamProp::Param(_))),
             ClassMember::Method(m) if m.is_static && m.kind == MethodKind::Getter => plain_key(&m.key) && static_value(&m.function).is_some(),
             ClassMember::Method(m) => matches!(m.kind, MethodKind::Method | MethodKind::Getter) && plain_key(&m.key),
@@ -2139,6 +2252,8 @@ fn class_as_functions(s: Stmt) -> Vec<Stmt> {
     if !can {
         return vec![s];
     }
+    // `super(a)` in the constructor: a statement of its own, said once.
+    let is_super_call = |s: &Stmt| matches!(s, Stmt::Expr(ExprStmt { expr, .. }) if matches!(&**expr, Expr::Call(CallExpr { callee: Callee::Super(_), .. })));
     let name = c.ident.clone();
     let span = class.span;
     let key_name = |k: &PropName| match k {
@@ -2177,9 +2292,37 @@ fn class_as_functions(s: Stmt) -> Vec<Stmt> {
             _ => {}
         }
     }
-    fields.extend(body);
+    if parent.is_some() {
+        // No constructor: `constructor (...args) { super(...args) }`, with
+        // the arguments the parent takes (eight at most) passed on.
+        if !class.body.iter().any(|m| matches!(m, ClassMember::Constructor(_))) {
+            let given: Vec<Ident> = (0..8).map(|k| Ident::new_no_ctxt(format!("r{}", k).into(), span)).collect();
+            params = given.iter().map(|g| Param { span, decorators: vec![], pat: Pat::Ident(BindingIdent { id: g.clone(), type_ann: None }) }).collect();
+            let args = given.iter().map(|g| ExprOrSpread { spread: None, expr: Box::new(Expr::Ident(g.clone())) }).collect();
+            body = vec![Stmt::Expr(ExprStmt { span, expr: Box::new(Expr::Call(CallExpr { span, callee: Callee::Super(Super { span }), args, ..Default::default() })) })];
+        }
+        if body.iter().filter(|s| is_super_call(s)).count() != 1 {
+            return vec![s];
+        }
+        // The parent's constructor first (`__super__(a)`, which the porter
+        // calls with `this`), then this class's fields, then the rest.
+        let at = body.iter().position(is_super_call).expect("checked");
+        let Stmt::Expr(ExprStmt { expr, .. }) = &body[at] else { unreachable!("checked") };
+        let Expr::Call(call) = &**expr else { unreachable!("checked") };
+        let marker = Expr::Call(CallExpr { span, callee: Callee::Expr(Box::new(Expr::Ident(Ident::new_no_ctxt(SUPER_CALL.into(), span)))), args: call.args.clone(), ..Default::default() });
+        let mut stmts: Vec<Stmt> = body[..at].to_vec();
+        stmts.push(Stmt::Expr(ExprStmt { span, expr: Box::new(marker) }));
+        stmts.append(&mut fields);
+        stmts.extend(body[at + 1..].iter().cloned());
+        fields = stmts;
+    } else {
+        fields.extend(body);
+    }
     // (A directive saying it was a `class`: see `Library::strict_classes`.)
     out.push(Stmt::Expr(ExprStmt { span, expr: Box::new(Expr::Lit(Lit::Str(Str::from(swc_core::atoms::Atom::from(format!("{}{}", STRICT_CLASS, name.sym).as_str()))))) }));
+    if let Some(parent) = &parent {
+        out.push(Stmt::Expr(ExprStmt { span, expr: Box::new(Expr::Lit(Lit::Str(Str::from(swc_core::atoms::Atom::from(format!("{}{} {}", EXTENDS, name.sym, parent).as_str()))))) }));
+    }
     out.push(Stmt::Decl(Decl::Fn(FnDecl {
         ident: name.clone(),
         declare: false,
@@ -2361,6 +2504,12 @@ fn node_builtin(e: &Expr) -> Option<&'static str> {
 
 /// The directive `class_as_functions` leaves before a class's constructor.
 const STRICT_CLASS: &str = "elysium: class ";
+/// `class B extends A`: the directive `"elysium: extends B A"` (or
+/// `B m.A`, for a class another module exports).
+const EXTENDS: &str = "elysium: extends ";
+/// What `super(a)` becomes in a constructor: the parent's constructor, called
+/// with `this` (see `Porter::super_call`).
+const SUPER_CALL: &str = "__super__";
 
 /// `'use strict';`
 fn is_directive(e: &Expr) -> bool {
@@ -2647,6 +2796,13 @@ struct Porter {
     match_results: HashSet<String>,
     /// This module's classes written as `class C {...}`.
     strict_classes: HashSet<String>,
+    /// `class B extends A`: B → A (`A`, or `m.A` for another module's).
+    extends: HashMap<String, String>,
+    /// Whether a class of the package extends another: then `this.m()` is
+    /// the object's own class's `m` (one that extends it may have its own).
+    inherits: bool,
+    /// The class whose constructor is being ported (for `super(a)`).
+    constructing: Option<String>,
     /// Names for a typed array's constructor (`var Arr = Uint8Array`).
     typed: HashSet<String>,
     depth: usize,
@@ -2749,6 +2905,9 @@ impl Porter {
             collections: HashSet::new(),
             match_results: HashSet::new(),
             strict_classes: HashSet::new(),
+            extends: HashMap::new(),
+            inherits: false,
+            constructing: None,
             typed: HashSet::new(),
             depth: 0,
             problems: Vec::new(),
@@ -3059,7 +3218,9 @@ impl Porter {
         let typed: Vec<String> = names.iter().map(|n| format!("{}: Any", n)).collect();
         self.line(&format!("func {}_new({}){} -> Any {{", class, typed.join(", "), throws));
         self.depth += 1;
-        self.line(&format!("var this_: Any = {{\"__class\": {}}}", quote(class)));
+        // (A `class`: its name from the table, which that defines.)
+        let name = if self.strict_classes.contains(class) { format!("{}_class", class) } else { quote(class) };
+        self.line(&format!("var this_: Any = {{\"__class\": {}}}", name));
         let mut args = vec!["this_".to_string()];
         args.extend(names);
         self.line(&format!("var result: Any = {}({})", class, args.join(", ")));
@@ -4161,7 +4322,8 @@ impl Porter {
                 return ("false".into(), Kind::Bool);
             };
             let l = self.expr(&b.left).0;
-            return (format!("js.instanceOf({}, {})", l, quote(&class)), Kind::Bool);
+            // (`isA`: the class, or one that extends it.)
+            return (format!("js.isA({}, {})", l, quote(&class)), Kind::Bool);
         }
         // `o.toString !== Object.prototype.toString`: whether o has a
         // toString of its own (a function), not the one every object has.
@@ -4255,6 +4417,25 @@ impl Porter {
             Expr::Ident(i) if self.unavailable.contains(&*i.sym) && !self.scopes.iter().chain(&self.params).any(|s| s.contains(&*i.sym)) => {
                 self.unsupported(i.span, &format!("`{}`, which comes from something that isn't ported", i.sym));
                 ("nil".into(), Kind::Any)
+            }
+            // `super(a)` in a constructor: the parent's constructor, with `this`.
+            Expr::Ident(i) if &*i.sym == SUPER_CALL && self.constructing.is_some() => {
+                let class = self.constructing.clone().expect("checked");
+                let parent = self.extends[&class].clone();
+                let (f, arity) = match parent.split_once('.') {
+                    Some((binding, name)) => match self.imports.get(binding) {
+                        Some(imp) => (format!("{}.{}", imp.alias, escape_name(name)), imp.lib.arity.get(&escape_name(name)).copied()),
+                        None => {
+                            self.unsupported(c.span, &format!("extending `{}`, which isn't a class of the package", parent));
+                            return ("nil".into(), Kind::Any);
+                        }
+                    },
+                    None => (escape_name(&parent), self.arity.get(&escape_name(&parent)).copied()),
+                };
+                let mut args = vec!["this_".to_string()];
+                args.extend(self.args(&c.args));
+                let args = self.pad_with(arity, args, c.span);
+                (format!("{}({})", f, args.join(", ")), Kind::Any)
             }
             Expr::Ident(i) => {
                 let n = &*i.sym;
@@ -4390,6 +4571,12 @@ impl Porter {
     fn class_of(&self, name: &str) -> Option<(String, String)> {
         if let Some(c) = self.classes.get(name) {
             return Some((String::new(), c.clone()));
+        }
+        // `const { Shape } = require('./shape')`: a class taken by name.
+        if let Some((alias, lib, f)) = self.picked.get(name) {
+            if lib.classes.contains_key(f) {
+                return Some((format!("{}.", alias), f.clone()));
+            }
         }
         let i = self.imports.get(name)?;
         i.lib.classes.contains_key(&i.lib.name).then(|| (format!("{}.", i.alias), i.lib.name.clone()))
@@ -4798,7 +4985,7 @@ impl Porter {
             }
         }
         // `this.m(...)` in a class with the only `m`: that function.
-        if matches!(&*m.obj, Expr::This(_)) {
+        if matches!(&*m.obj, Expr::This(_)) && !self.inherits {
             if let Some(Some((f, n))) = self.method_of(method) {
                 let mut a = vec![self.expr(&m.obj).0];
                 a.extend(self.args(args));
@@ -5094,7 +5281,7 @@ impl Porter {
                 let f = format!("{}_new", class);
                 let count = match prefix.is_empty() {
                     true => self.arity.get(&f).copied(),
-                    false => self.imports.get(&*i.sym).and_then(|imp| imp.lib.arity.get(&f).copied()),
+                    false => self.imports.get(&*i.sym).map(|imp| &imp.lib).or_else(|| self.picked.get(&*i.sym).map(|(_, lib, _)| lib)).and_then(|lib| lib.arity.get(&f).copied()),
                 };
                 let args = self.pad_with(count, args, n.span);
                 return (format!("{}{}({})", prefix, f, args.join(", ")), Kind::Any);
@@ -5221,6 +5408,15 @@ impl Porter {
             // In the tests, what they read is looked up as JavaScript does (a list's
             // or a number's key is undefined).
             MemberProp::Ident(p) if self.lib.is_some() => (format!("js.get({}, {})", obj, quote(&p.sym)), Kind::Any),
+            // `f.prototype` of a value (date-fns' `isConstructor`): a ported
+            // function has none, as `js.get` says on every target.
+            MemberProp::Ident(p) if &*p.sym == "prototype" => (format!("js.get({}, \"prototype\")", obj), Kind::Any),
+            // `this.validate` where a class may extend this one, or a class's
+            // method read off an object: its class's (or a parent's) method,
+            // as JavaScript's prototype chain gives, unless it has its own.
+            MemberProp::Ident(p) if self.inherits && (matches!(&*m.obj, Expr::This(_)) || !self.method_candidates(&p.sym).is_empty()) => {
+                (format!("js.get({}, {})", obj, quote(&p.sym)), Kind::Any)
+            }
             MemberProp::Ident(p) => (format!("{}[{}]", wrap(&obj), quote(&p.sym)), Kind::Any),
             MemberProp::Computed(c) => match &*c.expr {
                 Expr::Lit(Lit::Str(k)) if self.lib.is_some() => (format!("js.get({}, {})", obj, quote(&k.value.to_atom_lossy())), Kind::Any),
@@ -7030,7 +7226,7 @@ mod tests {
 
     /// Port one file's source, as the package's only module.
     fn port_source(source: &str, name: &str) -> Result<(Rc<Library>, String)> {
-        let mut modules = Modules { dir: PathBuf::from("."), package: name.into(), done: HashMap::new(), stack: Vec::new(), code: Vec::new(), outlines: HashMap::new(), outlining: 0, left_out: Vec::new() };
+        let mut modules = Modules { dir: PathBuf::from("."), package: name.into(), done: HashMap::new(), stack: Vec::new(), code: Vec::new(), outlines: HashMap::new(), outlining: 0, left_out: Vec::new(), inherits: false };
         let (lib, code) = port_library(&mut modules, Path::new("./index.js"), source, "index.js", name)?;
         Ok((Rc::new(lib), code))
     }
@@ -7112,7 +7308,7 @@ mod tests {
         )
         .unwrap();
         assert!(code.contains("func C(this_: Any, x: Any) -> Any {"), "{}", code);
-        assert!(code.contains("if !(js.instanceOf(this_, \"C\")) {"), "{}", code);
+        assert!(code.contains("if !(js.isA(this_, \"C\")) {"), "{}", code);
         assert!(code.contains("func C_new(a0: Any) -> Any {"), "{}", code);
         assert!(code.contains("func C_get(this_: Any, i: Any) -> Any {"), "{}", code);
         assert!(code.contains("    var j: Any = nil\n"), "{}", code);

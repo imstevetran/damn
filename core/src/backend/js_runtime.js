@@ -1373,6 +1373,19 @@ const __ely = (() => {
     "toISOString", "toJSON", "toString", "toDateString", "toTimeString", "toUTCString", "toGMTString"]);
   // `String(date)` without the zone's name in brackets, which only some targets know.
   const jsDateText = (d) => String(d).replace(/ \([^)]*\)$/, "");
+  // The classes ported code defined, and a method found on an object's
+  // class or the classes it extends (JavaScript's prototype chain).
+  const jsClasses = new Map();
+  const jsClassMethod = (o, n) => {
+    let c = o !== null && typeof o === "object" && !Array.isArray(o) ? o.__class : undefined;
+    while (typeof c === "string") {
+      const k = jsClasses.get(c);
+      if (!k) return undefined;
+      if (Object.prototype.hasOwnProperty.call(k.methods, n)) return k.methods[n];
+      c = k.parent;
+    }
+    return undefined;
+  };
   const jsDateCall = (rec, n, args) => {
     if (!jsDateMethods.has(n)) throw new Error("TypeError: date." + n + " is not a function");
     const d = new Date(rec.time);
@@ -1424,7 +1437,10 @@ const __ely = (() => {
       }
       if (typeof o === "object") {
         const key = jsStr(k);
-        return Object.prototype.hasOwnProperty.call(o, key) ? o[key] : null;
+        if (Object.prototype.hasOwnProperty.call(o, key)) return o[key];
+        // A method of its class, read as a value: it keeps the object.
+        const m = jsClassMethod(o, key);
+        return m === undefined ? null : (...args) => m(o, ...args);
       }
       return null;
     },
@@ -1497,6 +1513,20 @@ const __ely = (() => {
     substr: (t, a, n) => jsStr(t).substr(jsNum(a), n === null || n === undefined ? undefined : jsNum(n)),
     slice: (t, a, b) => (Array.isArray(t) ? t : jsStr(t)).slice(a === null || a === undefined ? undefined : jsNum(a), b === null || b === undefined ? undefined : jsNum(b)),
     instanceOf: (v, name) => v !== null && typeof v === "object" && !Array.isArray(v) && v.__class === jsStr(name),
+    // `class B extends A`: B's methods and its parent, for what an object
+    // of B doesn't have itself.
+    defineClass: (name, parent, methods) => {
+      jsClasses.set(name, { parent, methods });
+      return name;
+    },
+    isA: (v, name) => {
+      let c = v !== null && typeof v === "object" && !Array.isArray(v) ? v.__class : undefined;
+      while (typeof c === "string") {
+        if (c === name) return true;
+        c = jsClasses.get(c)?.parent;
+      }
+      return false;
+    },
     bit: (a, op, b) => {
       const [x, y] = [jsNum(a), jsNum(b)];
       switch (op) {
@@ -1617,6 +1647,8 @@ const __ely = (() => {
     // A built-in method of text or a list, as JavaScript has it (`includes`, `padStart`, `splice`...).
     method: (t, name, args) => {
       const n = jsStr(name);
+      const own = jsClassMethod(t, n);
+      if (own !== undefined) return own(t, ...args);
       if (isJsDate(t)) return jsDateCall(t, n, args);
       if (n === "localeCompare") { const [a, b] = [jsStr(t), jsStr(args[0])]; return a < b ? -1 : a > b ? 1 : 0; }
       // A port's `new Set()` and `new Map()`: JavaScript's own.

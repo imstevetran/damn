@@ -1,0 +1,8 @@
+{
+  "name": "js-inherit",
+  "version": "1.0.0",
+  "description": "Classes that extend each other: a fixture for the porter's tests.",
+  "main": "index.js",
+  "license": "MIT",
+  "scripts": { "test": "tap" }
+}

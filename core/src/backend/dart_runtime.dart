@@ -1580,6 +1580,22 @@ final Map<String, Map<String, Fn>> modules = {
       return _jsStr(t).substring(s, e < s ? s : e);
     },
     'instanceOf': (a) => _arg(a, 0) is Map && (_arg(a, 0) as Map)['__class'] == _jsStr(_arg(a, 1)),
+    'defineClass': (a) {
+      final name = _jsStr(_arg(a, 0));
+      final parent = _arg(a, 1);
+      _jsClasses[name] = (parent == null ? null : _jsStr(parent), _arg(a, 2) as Map);
+      return name;
+    },
+    'isA': (a) {
+      final o = _arg(a, 0);
+      final want = _jsStr(_arg(a, 1));
+      dynamic c = o is Map ? o['__class'] : null;
+      while (c is String) {
+        if (c == want) return true;
+        c = _jsClasses[c]?.$1;
+      }
+      return false;
+    },
     'bit': (a) {
       final x = _jsInt32(_arg(a, 0));
       final y = _jsInt32(_arg(a, 2));
@@ -4896,7 +4912,7 @@ String _jsTypeof(dynamic v) {
   if (v is bool) return 'boolean';
   if (v is num) return 'number';
   if (v is String) return 'string';
-  if (v is Function) return 'function';
+  if (v is Function || v is _JsBound || v is _JsDateMethod) return 'function';
   return 'object';
 }
 
@@ -5144,7 +5160,12 @@ dynamic _jsGet(dynamic o, dynamic k) {
     final f = names[_jsStr(k)];
     if (f != null) return _jsStr(o['flags']).contains(f);
   }
-  if (o is Map) return o[_jsStr(k)];
+  if (o is Map) {
+    final key = _jsStr(k);
+    if (o.containsKey(key)) return o[key];
+    final m = _jsClassMethod(o, key);
+    return m == null ? null : _JsBound(m, o);
+  }
   return null;
 }
 
@@ -5290,7 +5311,32 @@ List _jsSplitRegex(String text, RegExp re, dynamic limit) {
   return out.length > max ? out.sublist(0, max) : out;
 }
 
+/// The classes ported code defined: each one's parent and methods.
+final Map<String, (String?, Map)> _jsClasses = {};
+
+/// A method of an object's class or the classes it extends (JavaScript's
+/// prototype chain), or null.
+dynamic _jsClassMethod(dynamic o, String name) {
+  dynamic c = o is Map ? o['__class'] : null;
+  while (c is String) {
+    final k = _jsClasses[c];
+    if (k == null) return null;
+    if (k.$2.containsKey(name)) return k.$2[name];
+    c = k.$1;
+  }
+  return null;
+}
+
+/// A class's method read as a value (`x.validate`): it keeps the object.
+class _JsBound {
+  final dynamic method;
+  final dynamic self;
+  _JsBound(this.method, this.self);
+}
+
 dynamic _jsMethod(dynamic t, String name, List a) {
+  final ofClass = _jsClassMethod(t, name);
+  if (ofClass != null) return _jsInvoke(ofClass, [t, ...a]);
   if (t is _JsCollection) return _jsCollectionMethod(t, name, a);
   if (_isJsDate(t)) return _jsDateCall(t, name, a);
   final v = (int i) => i < a.length ? a[i] : null;
@@ -5470,6 +5516,7 @@ dynamic callLoose(dynamic f, List<dynamic> args) => _jsInvoke(f, args);
 dynamic _jsInvoke(dynamic f, List<dynamic> args) {
   // A date's method keeps every argument it's given (`d.setHours(h, m)`).
   if (f is _JsDateMethod) return _jsDateCall(f.date, f.name, args);
+  if (f is _JsBound) return _jsInvoke(f.method, [f.self, ...args]);
   if (f is! Function) _jsThrow('TypeError: ${_jsStr(f)} is not a function');
   final int n;
   if (f is dynamic Function()) {

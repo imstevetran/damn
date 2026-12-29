@@ -314,6 +314,31 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                 }
             }
         }
+        // `class B extends A`: B's methods, and its parent's name. A
+        // method an object of B doesn't have itself is looked up here.
+        "defineClass" => {
+            let name = to_str(&v(0));
+            let parent = match v(1) {
+                V::Nil => None,
+                p => Some(to_str(&p).to_string()),
+            };
+            CLASSES.with(|c| c.borrow_mut().insert(name.to_string(), (parent, v(2))));
+            string(name.to_string())
+        }
+        // `x instanceof A`: x's class is A, or a class that extends it.
+        "isA" => {
+            let want = to_str(&v(1));
+            let mut class = class_name(&v(0));
+            let mut found = false;
+            while let Some(c) = class {
+                if *c == *want {
+                    found = true;
+                    break;
+                }
+                class = CLASSES.with(|m| m.borrow().get(&*c).and_then(|(p, _)| p.clone()));
+            }
+            V::Bool(found)
+        }
         "instanceOf" => V::Bool(match v(0) {
             V::Rec(r) => r.borrow().iter().any(|(k, x)| &**k == "__class" && matches!(x, V::Str(t) if **t == *to_str(&v(1)))),
             _ => false,
@@ -672,6 +697,41 @@ thread_local! {
     static REGEXES: std::cell::RefCell<std::collections::HashMap<(String, String), std::rc::Rc<fancy_regex::Regex>>> = Default::default();
 }
 
+thread_local! {
+    /// The classes ported code defined: each one's parent and methods.
+    static CLASSES: std::cell::RefCell<std::collections::HashMap<String, (Option<String>, V)>> = Default::default();
+}
+
+/// The class of an object of a ported class (its `__class`).
+fn class_name(v: &V) -> Option<String> {
+    let V::Rec(r) = v else { return None };
+    r.borrow().iter().find(|(k, _)| &**k == "__class").and_then(|(_, c)| match c {
+        V::Str(s) => Some(s.to_string()),
+        _ => None,
+    })
+}
+
+/// The method `name` of an object's class or the classes it extends: what
+/// JavaScript finds on the prototype chain.
+fn class_method(v: &V, name: &str) -> Option<V> {
+    let mut class = class_name(v)?;
+    loop {
+        let (parent, found) = CLASSES.with(|m| {
+            let m = m.borrow();
+            let (parent, methods) = m.get(&class)?;
+            let found = match methods {
+                V::Rec(r) => r.borrow().iter().find(|(k, _)| &**k == name).map(|(_, f)| f.clone()),
+                _ => None,
+            };
+            Some((parent.clone(), found))
+        })?;
+        if let Some(f) = found {
+            return Some(f);
+        }
+        class = parent?;
+    }
+}
+
 /// JavaScript's `TypeError` and `RangeError`: exceptions, which `catch`
 /// catches, as JavaScript's code does (a `catch` around `new C()` that
 /// isn't a constructor). The message is the same as on the other targets.
@@ -851,7 +911,22 @@ pub fn get(obj: &V, key: &V) -> R {
         },
         V::Rec(r) => {
             let k = to_str(key);
-            r.borrow().iter().find(|(n, _)| **n == *k).map(|(_, x)| x.clone()).unwrap_or(V::Nil)
+            let own = r.borrow().iter().find(|(n, _)| **n == *k).map(|(_, x)| x.clone());
+            match own {
+                Some(x) => x,
+                // A method of its class, read as a value: it keeps the object.
+                None => match class_method(obj, &k) {
+                    Some(m) => {
+                        let this = obj.clone();
+                        crate::value::fun(move |args| {
+                            let mut all = vec![this.clone()];
+                            all.extend(args);
+                            crate::value::call(&m, all)
+                        })
+                    }
+                    None => V::Nil,
+                },
+            }
         }
         V::Nil => return panic(format!("Cannot read properties of undefined (reading '{}')", to_str(key))),
         other if is_null(other) => return panic(format!("Cannot read properties of null (reading '{}')", to_str(key))),
@@ -1135,6 +1210,12 @@ fn collection_method(t: &V, is_set: bool, items: &std::rc::Rc<std::cell::RefCell
 }
 
 fn method(t: &V, name: &str, a: &[V]) -> R {
+    // A method of a ported class (one it extends).
+    if let Some(m) = class_method(t, name) {
+        let mut all = vec![t.clone()];
+        all.extend(a.iter().cloned());
+        return crate::value::call(&m, all);
+    }
     if crate::jsdate::time_of(t).is_some() {
         return crate::jsdate::method(t, name, a);
     }

@@ -282,3 +282,8 @@ fn dates_pass_their_tests() {
 fn compiled_typescript_passes_its_tests() {
     port_and_test("js-compiled", &[("jsCompiled_test.ely", 2)]);
 }
+
+#[test]
+fn classes_that_extend_classes_pass_their_tests() {
+    port_and_test("js-inherit", &[("jsInherit_test.ely", 1)]);
+}

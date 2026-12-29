@@ -53,6 +53,16 @@ without it. Destructuring (`const { a = 0, b: c } = o`,
 `f(a, ...list)` into a function's `...rest`, `Math.trunc` or `Math[name]`
 as a value, `delete o[k]`, `o[key](a)` and `Symbol.for(name)` port too.
 
+Classes port with their fields, getters and static members, and a class
+can extend another of the package, in its file or another
+(`class EraParser extends _Parser.Parser`). `super(a)` in a constructor
+calls the parent's, and its fields are set after it, as JavaScript does. A
+method an object's class doesn't have is its parent's, `this.m()` in a
+parent runs the subclass's `m`, a method read as a value
+(`const check = s.check`) keeps its object, and `x instanceof Parent` is
+true for a subclass's objects. Not yet: `super.m()`, and static members
+passed down to a subclass.
+
 The `TypeError`s and `RangeError`s JavaScript throws (`5 is not a
 function`, `Invalid time value`) are exceptions in ported code on every
 target: a `catch` catches them, with the same message.
@@ -228,9 +238,9 @@ A package with only an `exports` entry (no `main`) is found through it.
 Functions held in variables (`const f = function () {}`, and arrows at a
 module's top, `const f = (a) => a + 1`) port as functions.
 
-Not yet: `export * from` and `export { a } from` (passing on another
-module's names), `class` syntax, and changes inside an `else if` or `for`
-test.
+Not yet: `export * from` and `export { a } from` written as ES modules
+(passing on another module's names; the CommonJS that TypeScript writes
+for them ports), and changes inside an `else if` or `for` test.
 
 ## Python packages
 

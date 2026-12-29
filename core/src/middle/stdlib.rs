@@ -255,6 +255,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("js", "every", "(Any, Any) -> Bool"),
     ("js", "some", "(Any, Any) -> Bool"),
     ("js", "find", "(Any, Any) -> Any"),
+    ("js", "defineClass", "(String, Any, Any) -> String"),
+    ("js", "isA", "(Any, String) -> Bool"),
     ("js", "construct", "(Any, [Any]) -> Any"),
     ("js", "deleteKey", "(Any, Any) -> Bool"),
     ("js", "findIndex", "(Any, Any) -> Float"),
