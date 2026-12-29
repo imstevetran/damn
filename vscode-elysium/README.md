@@ -8,7 +8,7 @@ Damn is a human-friendly, AI-compatible language with: ARC memory management, sp
 
 - **Problems as you type**: the extension starts `elysium lsp`, Damn's language server, and marks each mistake where it is (in the code and in the Problems panel), before you save. The setting `elysium.languageServer` turns it off.
 - **Completion, go to definition, hover**: a module's functions after `game.`, the program's own names, a function's signature and `///` summary.
-- **Syntax highlighting** for `.dn` and `.dnx` files
+- **Syntax highlighting** for `.dn` and `.dnx` files (and `.ely`, `.elyx`: Damn was called Elysium until December 2026)
 - **CLI commands** — run, build, check, test, init, install, publish, update (via `Ctrl+Alt+R/B/T` or right-click menu)
 - **Code snippets** for common Damn constructs (func, let, var, for, if, class, component, spec, extension, switch, render, etc.)
 - **Language configuration**: bracket matching, auto-closing pairs, indentation rules, comment toggling

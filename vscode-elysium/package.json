@@ -13,6 +13,7 @@
     "Other"
   ],
   "keywords": [
+    "damn",
     "elysium",
     "ely",
     "elyx",
@@ -86,11 +87,15 @@
         "id": "elysium",
         "aliases": [
           "Damn",
+          "damn",
+          "Elysium",
           "elysium"
         ],
         "extensions": [
           ".dn",
-          ".dnx"
+          ".dnx",
+          ".ely",
+          ".elyx"
         ],
         "configuration": "./language-configuration.json"
       }
@@ -149,5 +154,6 @@
         "when": "editorLangId == elysium"
       }
     ]
-  }
+  },
+  "icon": "images/icon.png"
 }

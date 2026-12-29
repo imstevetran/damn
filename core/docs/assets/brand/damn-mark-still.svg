@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Damn">
+  <title>Damn</title>
+  <defs>
+    <linearGradient id="dn-ink" x1="14" y1="54" x2="46" y2="12" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6c63ff"/>
+      <stop offset="0.6" stop-color="#f472b6"/>
+      <stop offset="1" stop-color="#fbbf24"/>
+    </linearGradient>
+  </defs>
+  
+  <!-- the d's bowl, drawn from where it meets the stem -->
+  <path fill="none" stroke="url(#dn-ink)" stroke-width="8" stroke-linecap="round" d="M40 40 A12.5 12.5 0 1 0 40 40.01"/>
+  <!-- the stem, from the foot up to the spark -->
+  <path fill="none" stroke="url(#dn-ink)" stroke-width="8" stroke-linecap="round" d="M40 52.5 V20.5"/>
+  <path fill="#fff" d="M40 1 Q41 6.9 46.5 7.5 Q41 8.1 40 14 Q39 8.1 33.5 7.5 Q39 6.9 40 1 Z"/>
+</svg>

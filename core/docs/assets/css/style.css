@@ -55,11 +55,19 @@ body {
   color: var(--text); text-decoration: none;
   font-weight: 700; font-size: 1.2rem;
 }
-.navbar .logo img.elysium-logo {
-  height: 40px;
-  width: auto;
+.navbar .logo img.damn-mark {
+  height: 34px;
+  width: 34px;
   display: block;
-  object-fit: contain;
+}
+.navbar .logo span.damn-word {
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  color: var(--text);
+  font-weight: 800;
+  font-size: 1.5rem;
+  letter-spacing: -0.045em;
+  line-height: 1;
 }
 .navbar .logo svg { width: 28px; height: 28px; }
 .navbar .logo span {

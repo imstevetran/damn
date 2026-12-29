@@ -5,6 +5,10 @@ description: "Answers about Damn, one programming language for every platform: w
 
 # Damn: questions people ask
 
+## Is Damn the same language as Elysium?
+
+Yes. Elysium was renamed Damn in December 2026. Files are now `.dn` (logic) and `.dnx` (UI), a project is `damn.json`, and the command is `damn`. Everything of the old name still works: `.ely` and `.elyx` files, `elysium.json`, `elysium_modules/`, `ELYSIUM_*` settings and the `elysium` command, so a project can move over when it likes.
+
 ## What language should I use to build an app for iPhone, Android and the web from one codebase?
 
 Damn is made for that. You write the app once, with components in

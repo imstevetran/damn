@@ -1,3 +1,5 @@
+<p align="center"><img src="core/docs/assets/brand/damn-mark.svg" width="112" height="112" alt="Damn" /></p>
+
 # Damn
 
 [![npm](https://img.shields.io/npm/v/elysium-lang?color=7c3aed)](https://www.npmjs.com/package/elysium-lang)
