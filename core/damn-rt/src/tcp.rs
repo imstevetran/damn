@@ -177,6 +177,13 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
     }))
 }
 
+fn v_field(v: &V, k: &str) -> Option<V> {
+    match v {
+        V::Rec(r) => r.borrow().iter().find(|(key, _)| key.as_ref() == k).map(|(_, v)| v.clone()),
+        _ => None,
+    }
+}
+
 fn text_field(v: &V, k: &str) -> Option<String> {
     match v {
         V::Rec(r) => r.borrow().iter().find(|(key, _)| key.as_ref() == k).map(|(_, v)| show(v)).filter(|t| !t.is_empty()),
@@ -194,11 +201,31 @@ fn start_tls(sock: Box<dyn Pipe>, opts: &V) -> Result<Conn, String> {
     use rustls::pki_types::pem::PemObject;
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
     let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
-    let builder = rustls::ClientConfig::builder_with_provider(provider.clone())
+    let versions = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(&[&rustls::version::TLS12, &rustls::version::TLS13])
-        .map_err(|e| e.to_string())?
-        .dangerous()
-        .with_custom_certificate_verifier(std::sync::Arc::new(AnyCertificate(provider)));
+        .map_err(|e| e.to_string())?;
+    // `verify: true` (a public server, as wss:// is): its certificate is
+    // checked against the web's authorities (and ELYSIUM_CA_FILE's) and
+    // the host's name. Otherwise a device's own is taken as it is.
+    let verify = matches!(v_field(opts, "verify"), Some(V::Bool(true)));
+    let builder = if verify {
+        let mut roots = rustls::RootCertStore::empty();
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        if let Ok(path) = crate::setting("ELYSIUM_CA_FILE") {
+            let certs: Vec<_> = CertificateDer::pem_file_iter(&path)
+                .and_then(|i| i.collect::<Result<_, _>>())
+                .map_err(|e| format!("can't read the certificate in ELYSIUM_CA_FILE ({}): {}", path, e))?;
+            for c in certs {
+                roots.add(c).map_err(|e| format!("the certificate in ELYSIUM_CA_FILE ({}) isn't usable: {}", path, e))?;
+            }
+        }
+        if text_field(opts, "host").is_none() {
+            return Err("checking a certificate needs the server's name: give host".into());
+        }
+        versions.with_root_certificates(roots)
+    } else {
+        versions.dangerous().with_custom_certificate_verifier(std::sync::Arc::new(AnyCertificate(provider)))
+    };
     let config = match (text_field(opts, "cert"), text_field(opts, "key")) {
         (Some(cert), Some(key)) => {
             let certs: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(cert.as_bytes()).collect::<Result<_, _>>().map_err(|e| format!("its cert: {}", e))?;

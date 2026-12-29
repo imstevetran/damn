@@ -58,7 +58,13 @@ func live(ev: Any) -> Any {
 
 func main() {
     let port = string.toInt(env.get("PORT") ?? "8080") ?? 8080
-    server.listen(port, handle, live)
+    // CERT and KEY (PEM files) serve it over TLS: https:// and wss://.
+    let cert = env.get("CERT")
+    if cert != nil {
+        server.listen({"port": port, "cert": cert ?? "", "key": env.get("KEY") ?? ""}, handle, live)
+    } else {
+        server.listen(port, handle, live)
+    }
 }
 
 spec "chat" {

@@ -24,9 +24,10 @@ on [Discord](https://discord.gg/b2jmJ65ep5) or in an issue.
 - The `server` module runs on one thread: `async func` handlers take turns
   while they wait, but work that keeps the processor busy holds up the
   others. There's no HTTP/2.
-- A server takes WebSockets (`server.listen` with `live`), but a program
-  can't open one to another server yet: there's no WebSocket client. Nor
-  are there passkeys (WebAuthn) in `auth`.
+- There are no passkeys (WebAuthn) in `auth` yet.
+- The WebSocket client (`websocket`) runs where `tcp` does: not in a web
+  page (a page's own `WebSocket` isn't wrapped yet) or on phones, and
+  `wss://` not in Flutter apps.
 
 ## Games
 

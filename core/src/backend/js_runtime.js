@@ -2296,8 +2296,13 @@ const __ely = (() => {
         const o = b || {};
         c.s.removeAllListeners("data"); c.s.removeAllListeners("end"); c.s.removeAllListeners("error");
         // A device's certificate is its own (self-signed): it isn't checked
-        // against the web's authorities.
-        const t = require("tls").connect({ socket: c.s, cert: o.cert || undefined, key: o.key || undefined, servername: o.host || undefined, rejectUnauthorized: false });
+        // against the web's authorities, unless `verify` asks (a public
+        // server's, as wss:// is: the authorities and the host's name).
+        const tls = require("tls");
+        // (DAMN_CA_FILE adds an authority to trust, as natively.)
+        const caFile = o.verify === true ? (process.env.DAMN_CA_FILE || process.env.ELYSIUM_CA_FILE) : null;
+        const ca = caFile ? [...tls.rootCertificates, require("fs").readFileSync(caFile, "utf8")] : undefined;
+        const t = tls.connect({ socket: c.s, cert: o.cert || undefined, key: o.key || undefined, servername: o.host || undefined, rejectUnauthorized: o.verify === true, ca });
         let done = false;
         t.once("secureConnect", () => { if (!done) { done = true; c.tls = true; wire(c, t); reply(null, true); } });
         t.once("error", (e) => { if (!done) { done = true; reply("tcp startTls failed: " + e.message, false); } });
@@ -2375,7 +2380,7 @@ const __ely = (() => {
     connect: (address, wait) => tcpCall("connect", String(address), wait == null ? 10000 : Math.max(1, Number(wait))),
     send: (conn, bytes) => tcpCall("send", conn, Array.from(bytes || [], Number)),
     receive: (conn, wait) => tcpCall("receive", conn, wait == null ? 10000 : Math.max(1, Number(wait))),
-    startTls: (conn, opts) => tcpCall("startTls", conn, opts == null ? {} : { cert: opts.cert == null ? null : String(opts.cert), key: opts.key == null ? null : String(opts.key), host: opts.host == null ? null : String(opts.host) }) === true,
+    startTls: (conn, opts) => tcpCall("startTls", conn, opts == null ? {} : { cert: opts.cert == null ? null : String(opts.cert), key: opts.key == null ? null : String(opts.key), host: opts.host == null ? null : String(opts.host), verify: opts.verify === true }) === true,
     close: (conn) => { if (tcpWorker) tcpCall("close", conn); return null; },
   };
 

@@ -296,7 +296,10 @@ func main() {
 
 A server listens only on this computer. To serve other machines (deployed,
 in a container), write `server.listen({"port": 8080, "host": "0.0.0.0"}, handle)`
-or set `HOST=0.0.0.0` where it runs. `damn build --target worker server.dn` makes the same server a Cloudflare Worker (`worker.js` with `export default { fetch }`, and a `wrangler.toml` to `npx wrangler deploy`): the handler answers each request, `server.page` serves the page from the same Worker, `env.get` reads its variables and secrets, and a handler that makes requests is an `async func`, so `http` goes through fetch. A program for Windows (`damn build --target windows`) that shouldn't open a console window, such as a server started by a double-click, puts `"windows": {"console": false}` in damn.json.
+or set `HOST=0.0.0.0` where it runs. A program talks to another server's WebSocket with
+`websocket.connect(url)` (no import): `ws.send(text)`, `ws.receive(waitMs)`
+(the next message, or nil), or `ws.listen((text) -> { ... }, () -> { ... })`
+for each message as it comes; `wss://` checks the server's certificate. `damn build --target worker server.dn` makes the same server a Cloudflare Worker (`worker.js` with `export default { fetch }`, and a `wrangler.toml` to `npx wrangler deploy`): the handler answers each request, `server.page` serves the page from the same Worker, `env.get` reads its variables and secrets, and a handler that makes requests is an `async func`, so `http` goes through fetch. A program for Windows (`damn build --target windows`) that shouldn't open a console window, such as a server started by a double-click, puts `"windows": {"console": false}` in damn.json.
 
 A background service (`damn new service my-job`): a function runs on a
 schedule while the program waits, here a server with a health page. The

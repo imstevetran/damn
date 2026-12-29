@@ -216,6 +216,75 @@ fn websockets_on_dart() {
     }
 }
 
+/// Damn's own WebSocket client (`websocket`, written in Damn over `tcp`)
+/// in the chat room: the handshake, text out and back, a long frame, the
+/// close handshake, and a function for each message. Over TLS (wss://)
+/// the server's certificate is checked: refused until its authority is
+/// trusted (DAMN_CA_FILE), natively and on Node.
+fn websocket_client(target: &str, secure: bool) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let tls = root.join("tests/tls");
+    let envs: Vec<(&str, String)> = if secure {
+        vec![("CERT", tls.join("mqtt-broker.pem").to_string_lossy().to_string()), ("KEY", tls.join("mqtt-broker-key.pem").to_string_lossy().to_string())]
+    } else {
+        vec![]
+    };
+    let (mut child, port) = start_with("js", "examples/server/chat.dn", &envs);
+    let result = std::panic::catch_unwind(|| {
+        let url = format!("{}://localhost:{}/room", if secure { "wss" } else { "ws" }, port);
+        let run = |trust: bool| {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_elysium"));
+            cmd.args(["run", "--target", target]).arg(root.join("examples/websocket_client.dn")).arg("--").arg(&url);
+            if trust {
+                cmd.env("DAMN_CA_FILE", tls.join("mqtt-ca.pem"));
+            }
+            let out = cmd.output().unwrap();
+            (out.status.code(), String::from_utf8_lossy(&out.stdout).to_string())
+        };
+        if secure {
+            let (code, text) = run(false);
+            assert_eq!(code, Some(1), "{}", text);
+            assert!(text.contains("couldn't connect: the TLS handshake with localhost failed"), "{}", text);
+        }
+        let (code, text) = run(secure);
+        assert_eq!(code, Some(0), "{}", text);
+        let n = 1;
+        let expected = format!(
+            "welcome, you are #{a}\n#{a} joined (1 here)\n#{a}: hello from Damn\n1 here\nlong message back: 303 characters\nquiet: true\nclosed: true, code 1000\nbad address: a WebSocket address starts with ws:// or wss://, not http://localhost/room\nheard 1: we...\nheard 2: #{b}...\nheard 3: #{b}...\nlistener closed after 3 messages\n",
+            a = n,
+            b = n + 1
+        );
+        assert_eq!(text, expected);
+    });
+    stop(&mut child);
+    if let Err(e) = result {
+        std::panic::resume_unwind(e);
+    }
+}
+
+#[test]
+fn a_websocket_client_on_node() {
+    if have("node") {
+        websocket_client("js", false);
+        websocket_client("js", true);
+    }
+}
+
+#[test]
+fn a_websocket_client_natively() {
+    if have("cargo") && have("node") {
+        websocket_client("native", false);
+        websocket_client("native", true);
+    }
+}
+
+#[test]
+fn a_websocket_client_on_dart() {
+    if have("dart") && have("node") {
+        websocket_client("dart", false);
+    }
+}
+
 /// The headers of a reply, lowercased ("allow: GET, POST").
 fn head_of(port: u16, method: &str, path: &str) -> String {
     let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();

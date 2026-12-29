@@ -1,0 +1,351 @@
+/// Summary: A WebSocket client (RFC 6455): connect to a server (`ws://` or `wss://`), send text or bytes, and read its messages, waiting or with a function called for each. Written in Damn over `tcp`, so it runs where `tcp` does (natively, on Node and in Flutter apps on a computer); `wss://` checks the server's certificate, natively and on Node. No import.
+
+/// Summary: One message from the server: its kind ("text" or "binary"), its text (the bytes as UTF-8 for a binary one) and its bytes.
+class Message {
+    /// Summary: "text" or "binary".
+    let kind: String
+    /// Summary: The message as text.
+    let text: String
+    /// Summary: The message's bytes.
+    let bytes: [Int]
+}
+
+/// Summary: A connection to a WebSocket server.
+class Socket {
+    /// Summary: The tcp connection under it (-1 when it couldn't connect).
+    let conn: Int
+    /// Summary: The address it was opened with.
+    let url: String
+    /// Summary: Bytes come but not yet a whole frame.
+    var pending: [Int]
+    /// Summary: Whether it's open: false after either end closed it, or when it couldn't connect.
+    var open: Bool
+    /// Summary: Why it couldn't connect or why it closed badly, or nil.
+    var problem: String?
+    /// Summary: The code the server closed it with (1000 is a normal close), or 0.
+    var closeCode: Int
+    /// Summary: The parts of a message that came in pieces.
+    var parts: [Int]
+    /// Summary: The kind of the message in pieces (1 text, 2 binary), or 0.
+    var partKind: Int
+
+    /// Summary: Send a text message; whether it went.
+    func send(text: String) -> Bool {
+        sendFrame(1, string.toBytes(text))
+    }
+
+    /// Summary: Send a binary message (bytes 0 to 255); whether it went.
+    func sendBytes(bytes: [Int]) -> Bool {
+        sendFrame(2, bytes)
+    }
+
+    /// Summary: Send a ping (the server answers with a pong, which next reads past); whether it went.
+    func ping() -> Bool {
+        sendFrame(9, [])
+    }
+
+    /// Summary: A frame of this kind (opcode), masked as a client's must be.
+    func sendFrame(op: Int, payload: [Int]) -> Bool {
+        if !open {
+            return false
+        }
+        tcp.send(conn, frame(op, payload, crypto.randomBytes(4)))
+    }
+
+    /// Summary: The next message, waiting at most waitMs for it: nil when none came by then, or when the socket closed (see open, closeCode). Pings are answered and pongs passed over.
+    func next(waitMs: Int) -> Message? {
+        var tries = 0
+        while tries < 100000 {
+            tries = tries + 1
+            let got = take(this)
+            if got != nil {
+                return got
+            }
+            if !open {
+                return nil
+            }
+            let bytes = tcp.receive(conn, waitMs)
+            if bytes == nil {
+                return nil
+            }
+            let more: [Int] = bytes ?? []
+            if more.length == 0 {
+                open = false
+                if closeCode == 0 {
+                    closeCode = 1006
+                }
+                return nil
+            }
+            for b in more {
+                pending.push(b)
+            }
+        }
+        nil
+    }
+
+    /// Summary: The next message's text, waiting at most waitMs; nil when none came, or when the socket closed.
+    func receive(waitMs: Int) -> String? {
+        let m = next(waitMs)
+        if m == nil { nil } else { (m ?? Message("", "", [])).text }
+    }
+
+    /// Summary: Call onMessage with the text of each message as it comes, and onClose once the socket closes; the program keeps running meanwhile (a timer checks every 20 ms). Gives the timer, for timer.cancel.
+    func listen(onMessage: (String) -> Any, onClose: () -> Any) -> Int {
+        var id = 0
+        id = timer.every(20, () -> {
+            var going = true
+            while going {
+                let m = next(1)
+                if m != nil {
+                    onMessage((m ?? Message("", "", [])).text)
+                } else {
+                    going = false
+                }
+            }
+            if !open {
+                timer.cancel(id)
+                onClose()
+            }
+        })
+        id
+    }
+
+    /// Summary: Close it: tell the server (code 1000), wait a little for its answer, and let the connection go.
+    func close() {
+        if open {
+            sendFrame(8, [3, 232])
+            open = false
+            closeCode = 1000
+            var waited = 0
+            while waited < 20 {
+                waited = waited + 1
+                let bytes = tcp.receive(conn, 50)
+                if bytes == nil || (bytes ?? []).length == 0 {
+                    waited = 20
+                }
+            }
+        }
+        if conn >= 0 {
+            tcp.close(conn)
+        }
+    }
+}
+
+/// Summary: Connect to a WebSocket server: `ws://host:port/path` or `wss://host/path` (port 80 or 443 when it isn't given). Check open (and problem) on what it gives.
+func connect(url: String) -> Socket {
+    connectWith(url, {}, 10000)
+}
+
+/// Summary: Connect, sending these headers too (a record: {"authorization": "Bearer ..."}) and waiting at most waitMs for the server.
+func connectWith(url: String, headers: Any, waitMs: Int) -> Socket {
+    let secure = url.startsWith("wss://")
+    if !secure && !url.startsWith("ws://") {
+        return failed(url, "a WebSocket address starts with ws:// or wss://, not " + url)
+    }
+    let rest = url.substring((if secure { 6 } else { 5 }), url.length)
+    let slash = rest.indexOf("/")
+    let place = if slash >= 0 { rest.substring(0, slash) } else { rest }
+    let path = if slash >= 0 { rest.substring(slash, rest.length) } else { "/" }
+    var colon = -1
+    var k = 0
+    while k < place.length {
+        if place.substring(k, k + 1) == ":" {
+            colon = k
+        }
+        k = k + 1
+    }
+    let host = if colon > 0 && !place.endsWith("]") { place.substring(0, colon) } else { place }
+    let port = if colon > 0 && !place.endsWith("]") { place.substring(colon + 1, place.length) } else if secure { "443" } else { "80" }
+    let c = tcp.connect(host + ":" + port, waitMs)
+    if c == nil {
+        return failed(url, "couldn't connect to " + host + ":" + port)
+    }
+    let conn: Int = c ?? -1
+    if secure {
+        if !tcp.startTls(conn, {"host": host.replace("[", "").replace("]", ""), "verify": true}) {
+            tcp.close(conn)
+            return failed(url, "the TLS handshake with " + host + " failed (its certificate, or TLS isn't here)")
+        }
+    }
+    let key = base64(crypto.randomBytes(16))
+    var request = "GET " + path + " HTTP/1.1\r\nhost: " + place + "\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-key: " + key + "\r\nsec-websocket-version: 13\r\n"
+    for k in js.keys(headers) {
+        let name: String = k
+        request = request + name + ": " + js.get(headers, k) + "\r\n"
+    }
+    tcp.send(conn, string.toBytes(request + "\r\n"))
+    // The answer's head, up to the empty line; what comes after is frames.
+    var head: [Int] = []
+    var after: [Int] = []
+    var done = false
+    while !done {
+        let bytes = tcp.receive(conn, waitMs)
+        let more: [Int] = bytes ?? []
+        if bytes == nil || more.length == 0 {
+            tcp.close(conn)
+            return failed(url, "the server didn't answer the WebSocket request")
+        }
+        for b in more {
+            if done {
+                after.push(b)
+            } else {
+                head.push(b)
+                let n = head.length
+                if n >= 4 && head[n - 4] == 13 && head[n - 3] == 10 && head[n - 2] == 13 && head[n - 1] == 10 {
+                    done = true
+                }
+            }
+        }
+        if head.length > 65536 {
+            tcp.close(conn)
+            return failed(url, "the server's answer has no end")
+        }
+    }
+    let text = (string.fromBytes(head) ?? "").toLower()
+    let status = text.split("\r\n")[0]
+    if !status.contains(" 101") {
+        tcp.close(conn)
+        return failed(url, "the server didn't take the WebSocket: " + status.trim())
+    }
+    let accept = base64(hash.sha1(string.toBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))).toLower()
+    if !text.contains("sec-websocket-accept: " + accept) {
+        tcp.close(conn)
+        return failed(url, "the server's answer has the wrong sec-websocket-accept")
+    }
+    Socket(conn, url, after, true, nil, 0, [], 0)
+}
+
+/// Summary: A socket that couldn't open, saying why.
+func failed(url: String, why: String) -> Socket {
+    Socket(-1, url, [], false, why, 0, [], 0)
+}
+
+/// Summary: One frame: its opcode, its length, the mask and the masked payload.
+func frame(op: Int, payload: [Int], mask: [Int]) -> [Int] {
+    var out: [Int] = [128 + op]
+    let n = payload.length
+    if n < 126 {
+        out.push(128 + n)
+    } else if n < 65536 {
+        out.push(128 + 126)
+        out.push(n / 256)
+        out.push(n % 256)
+    } else {
+        out.push(128 + 127)
+        var shift = 56
+        while shift >= 0 {
+            out.push(bits.and(bits.shiftRight(n, shift), 255))
+            shift = shift - 8
+        }
+    }
+    for m in mask {
+        out.push(m)
+    }
+    var i = 0
+    while i < n {
+        out.push(bits.xor(payload[i] % 256, mask[i % 4]))
+        i = i + 1
+    }
+    out
+}
+
+/// Summary: The next whole message in what came (answering pings, reading a close), or nil until more comes.
+func take(s: Socket) -> Message? {
+    var tries = 0
+    while tries < 100000 {
+        tries = tries + 1
+        let p = s.pending
+        if p.length < 2 {
+            return nil
+        }
+        let fin = p[0] >= 128
+        let op = p[0] % 16
+        let masked = p[1] >= 128
+        var n = p[1] % 128
+        var at = 2
+        if n == 126 {
+            if p.length < 4 {
+                return nil
+            }
+            n = p[2] * 256 + p[3]
+            at = 4
+        } else if n == 127 {
+            if p.length < 10 {
+                return nil
+            }
+            n = 0
+            var i = 2
+            while i < 10 {
+                n = n * 256 + p[i]
+                i = i + 1
+            }
+            at = 10
+        }
+        let maskAt = at
+        if masked {
+            at = at + 4
+        }
+        if p.length < at + n {
+            return nil
+        }
+        var payload: [Int] = []
+        var i = 0
+        while i < n {
+            let b = p[at + i]
+            payload.push(if masked { bits.xor(b, p[maskAt + i % 4]) } else { b })
+            i = i + 1
+        }
+        s.pending = p.slice(at + n, p.length)
+        if op == 8 {
+            // The server closes: answer with the same code, and it's closed.
+            s.closeCode = if payload.length >= 2 { payload[0] * 256 + payload[1] } else { 1005 }
+            if s.open {
+                tcp.send(s.conn, frame(8, payload.slice(0, 2.min(payload.length)), crypto.randomBytes(4)))
+            }
+            s.open = false
+            return nil
+        } else if op == 9 {
+            tcp.send(s.conn, frame(10, payload, crypto.randomBytes(4)))
+        } else if op == 10 {
+            // A pong: nothing to give.
+        } else if op == 0 || op == 1 || op == 2 {
+            if op != 0 {
+                s.partKind = op
+                s.parts = []
+            }
+            for b in payload {
+                s.parts.push(b)
+            }
+            if fin {
+                let bytes = s.parts
+                let kind = if s.partKind == 2 { "binary" } else { "text" }
+                s.parts = []
+                s.partKind = 0
+                return Message(kind, string.fromBytes(bytes) ?? "", bytes)
+            }
+        } else {
+            s.problem = "the server sent a frame of an unknown kind (" + op + ")"
+            s.open = false
+            return nil
+        }
+    }
+    nil
+}
+
+/// Summary: Bytes as base64 text.
+func base64(bytes: [Int]) -> String {
+    let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    var out = ""
+    var i = 0
+    while i < bytes.length {
+        let a = bytes[i]
+        let b = if i + 1 < bytes.length { bytes[i + 1] } else { 0 }
+        let c = if i + 2 < bytes.length { bytes[i + 2] } else { 0 }
+        let n = a * 65536 + b * 256 + c
+        out = out + letters.substring(n / 262144 % 64, n / 262144 % 64 + 1) + letters.substring(n / 4096 % 64, n / 4096 % 64 + 1)
+        out = out + (if i + 1 < bytes.length { letters.substring(n / 64 % 64, n / 64 % 64 + 1) } else { "=" })
+        out = out + (if i + 2 < bytes.length { letters.substring(n % 64, n % 64 + 1) } else { "=" })
+        i = i + 3
+    }
+    out
+}
