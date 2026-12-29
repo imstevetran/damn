@@ -37,6 +37,10 @@ pub struct Manifest {
     /// window (a server or tray tool started by a double-click).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub windows: Option<WindowsConfig>,
+    /// The languages the app comes in (`["en", "es"]`), its default first:
+    /// each has its messages in `messages/<language>.json`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<String>,
 }
 
 /// How a program built for Windows starts.

@@ -1200,6 +1200,23 @@ fn env(name: &str, a: &[V]) -> Option<R> {
             Ok(V::Nil)
         }
         "args" => Ok(list(program_args().into_iter().map(string).collect())),
+        // The user's languages, most wanted first, as the system names them
+        // (`es_MX.UTF-8`): LANGUAGE's list, then LC_ALL, LC_MESSAGES, LANG.
+        "languages" => {
+            let mut out: Vec<String> = Vec::new();
+            let mut add = |v: &str| {
+                let v = v.trim();
+                if !v.is_empty() && v != "C" && v != "POSIX" && !v.starts_with("C.") && !out.iter().any(|x| x == v) {
+                    out.push(v.to_string());
+                }
+            };
+            for name in ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"] {
+                if let Ok(v) = std::env::var(name) {
+                    v.split(':').for_each(&mut add);
+                }
+            }
+            Ok(list(out.into_iter().map(string).collect()))
+        }
         "flags" => {
             let switches: Vec<String> = match a.first() {
                 Some(V::List(l)) => l.borrow().iter().map(show).collect(),

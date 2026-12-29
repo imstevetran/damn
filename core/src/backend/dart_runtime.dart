@@ -2002,6 +2002,20 @@ final Map<String, Map<String, Fn>> modules = {
       _env['${a[0]}'] = show(a[1]);
       return null;
     },
+    // The user's languages, most wanted first: LANGUAGE's list, then LC_ALL,
+    // LC_MESSAGES, LANG, then the platform's own (a phone's setting).
+    'languages': (a) {
+      final out = <dynamic>[];
+      void add(String v) {
+        final t = v.trim();
+        if (t.isNotEmpty && t != 'C' && t != 'POSIX' && !t.startsWith('C.') && !out.contains(t)) out.add(t);
+      }
+      for (final name in ['LANGUAGE', 'LC_ALL', 'LC_MESSAGES', 'LANG']) {
+        (io.Platform.environment[name] ?? '').split(':').forEach(add);
+      }
+      if (out.isEmpty) add(io.Platform.localeName);
+      return out;
+    },
     // `elysium run file -- a b` passes them in ELYSIUM_ARGS.
     'args': (a) => _envArgs(),
     'flags': (a) => envFlags([for (final x in _envArgs()) '$x'], [for (final x in (_arg(a, 0) as List?) ?? const []) '$x']),

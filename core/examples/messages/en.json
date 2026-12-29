@@ -1,0 +1,11 @@
+{
+  "shop": {
+    "title": "The corner shop",
+    "greeting": "Hello, {name}!",
+    "items": "{count, plural, =0 {Your cart is empty} one {# item in your cart} other {# items in your cart}}",
+    "role": "{role, select, admin {You run this shop} other {Welcome, shopper}}",
+    "place": "You came {n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+    "only_english": "This one is only in English",
+    "braces": "Write '{name}' to fill in a name, and it''s done"
+  }
+}

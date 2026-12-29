@@ -13,7 +13,73 @@ use super::source::read_source;
 /// Elysium's own modules that are written in Elysium. A program has them
 /// with no import: using `input.` loads `input` (unless the program has a
 /// name `input` of its own). `import "std/input" as input` works too.
-pub const STD_MODULES: &[(&str, &str)] = &[("input", include_str!("../std/input.ely")), ("ease", include_str!("../std/ease.ely")), ("image", include_str!("../std/image.ely")), ("py", include_str!("../std/py.ely")), ("big", include_str!("../std/big.ely")), ("compress", include_str!("../std/compress.ely")), ("memcache", include_str!("../std/memcache.ely")), ("sql", include_str!("../std/sql.ely")), ("hash", include_str!("../std/hash.ely")), ("postgres", include_str!("../std/postgres.ely")), ("form", include_str!("../std/form.ely")), ("url", include_str!("../std/url.ely")), ("plist", include_str!("../std/plist.ely")), ("rc", include_str!("../std/rc.ely")), ("multipart", include_str!("../std/multipart.ely")), ("upload", include_str!("../std/upload.ely"))];
+pub const STD_MODULES: &[(&str, &str)] = &[("input", include_str!("../std/input.ely")), ("ease", include_str!("../std/ease.ely")), ("image", include_str!("../std/image.ely")), ("py", include_str!("../std/py.ely")), ("big", include_str!("../std/big.ely")), ("compress", include_str!("../std/compress.ely")), ("memcache", include_str!("../std/memcache.ely")), ("sql", include_str!("../std/sql.ely")), ("hash", include_str!("../std/hash.ely")), ("postgres", include_str!("../std/postgres.ely")), ("form", include_str!("../std/form.ely")), ("url", include_str!("../std/url.ely")), ("plist", include_str!("../std/plist.ely")), ("rc", include_str!("../std/rc.ely")), ("multipart", include_str!("../std/multipart.ely")), ("upload", include_str!("../std/upload.ely")), ("locale", include_str!("../std/locale.ely"))];
+
+/// The project's messages, for the `locale` module: each
+/// `messages/<language>.json` of the nearest `messages/` folder, from the
+/// file's own folder up to the project's (where elysium.json is), with
+/// elysium.json's `languages` (its default first; without it, "en" first
+/// when there's one, then the rest by name).
+pub fn messages_json(file: &Path) -> error::Result<String> {
+    let from = file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let from = from.canonicalize().unwrap_or_else(|_| from.to_path_buf());
+    let root = find_project_root(&from).unwrap_or_else(|| from.clone());
+    let mut dir = from.join("messages");
+    let mut at = Some(from.as_path());
+    while let Some(d) = at {
+        if d.join("messages").is_dir() {
+            dir = d.join("messages");
+            break;
+        }
+        if d == root {
+            break;
+        }
+        at = d.parent();
+    }
+    let mut books = serde_json::Map::new();
+    let mut found: Vec<String> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for e in entries.flatten() {
+            let path = e.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("json") {
+                continue;
+            }
+            let Some(lang) = path.file_stem().map(|s| s.to_string_lossy().to_string()) else { continue };
+            let text = std::fs::read_to_string(&path).map_err(|err| error::CompileError::new(format!("couldn't read {}: {}", path.display(), err)))?;
+            let value: serde_json::Value = serde_json::from_str(&text).map_err(|err| error::CompileError::new(format!("{} isn't JSON: {}", path.display(), err)))?;
+            if !value.is_object() {
+                return Err(error::CompileError::new(format!("{} must hold a record of messages (`{{\"title\": \"...\"}}`)", path.display())));
+            }
+            books.insert(lang.clone(), value);
+            found.push(lang);
+        }
+    }
+    found.sort();
+    let declared: Vec<String> = std::fs::read_to_string(root.join("elysium.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|m| m["languages"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()))
+        .unwrap_or_default();
+    let languages: Vec<String> = if declared.is_empty() {
+        let mut l = found.clone();
+        if let Some(i) = l.iter().position(|x| x == "en") {
+            let en = l.remove(i);
+            l.insert(0, en);
+        }
+        l
+    } else {
+        if let Some(missing) = declared.iter().find(|l| !books.contains_key(*l)) {
+            return Err(error::CompileError::new(format!("elysium.json's languages has {:?}, but there's no {}", missing, dir.join(format!("{}.json", missing)).display())));
+        }
+        declared
+    };
+    let all = serde_json::json!({
+        "default": languages.first().cloned().unwrap_or_default(),
+        "languages": languages,
+        "messages": books,
+    });
+    Ok(serde_json::to_string(&all).unwrap_or_default())
+}
 
 /// The standard modules a file's source uses (`input.x`, not after a dot)
 /// and doesn't name itself (`let input`, a parameter `input:`, `as input`).
@@ -279,6 +345,12 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
 
                 // Read and parse the imported file
                 let imported_source = match std_text {
+                    // `locale` holds the project's messages.
+                    Some(t) if import_path.trim().trim_matches('"') == "std/locale" => {
+                        let messages = messages_json(file)?;
+                        let quoted = messages.replace('\\', "\\\\").replace('"', "\\\"");
+                        t.replace("__ELYSIUM_MESSAGES__", &quoted)
+                    }
                     Some(t) => t.to_string(),
                     None => read_source(&resolved)?,
                 };

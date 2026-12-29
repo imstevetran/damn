@@ -1,0 +1,3 @@
+{
+  "shop.items": "{count, plural, one {# товар} few {# товара} many {# товаров} other {# товара}}"
+}

@@ -1,0 +1,8 @@
+{
+  "shop": {
+    "title": "La tienda de la esquina",
+    "greeting": "¡Hola, {name}!",
+    "items": "{count, plural, =0 {Tu carrito está vacío} one {# artículo en tu carrito} other {# artículos en tu carrito}}",
+    "role": "{role, select, admin {Tú llevas esta tienda} other {Bienvenido}}"
+  }
+}

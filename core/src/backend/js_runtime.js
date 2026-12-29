@@ -1327,6 +1327,24 @@ const __ely = (() => {
     },
     has: (k) => (workerEnv && typeof workerEnv[k] === "string") || (isNode && process.env ? k in process.env : false),
     set: (k, v) => { if (isNode) process.env[k] = String(v); return null; },
+    // The user's languages, most wanted first: the browser's, or on Node the
+    // system's (LANGUAGE's list, then LC_ALL, LC_MESSAGES, LANG).
+    languages: () => {
+      if (!isNode && typeof navigator !== "undefined") {
+        const ls = navigator.languages && navigator.languages.length ? navigator.languages : navigator.language ? [navigator.language] : [];
+        return [...new Set(ls.map(String))];
+      }
+      const out = [];
+      if (isNode && process.env) {
+        for (const name of ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"]) {
+          for (const v of String(process.env[name] || "").split(":")) {
+            const t = v.trim();
+            if (t && t !== "C" && t !== "POSIX" && !t.startsWith("C.") && !out.includes(t)) out.push(t);
+          }
+        }
+      }
+      return out;
+    },
     // `elysium run file -- a b` passes them in ELYSIUM_ARGS; a program run
     // by itself has its own.
     args: () => {

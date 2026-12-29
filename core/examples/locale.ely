@@ -1,0 +1,37 @@
+// The app's text in several languages: messages/en.json, es.json and
+// ru.json next to this file, chosen by locale.set (or the user's own).
+
+func show(lang: String) {
+    locale.set(lang)
+    print("[" + locale.current() + "] " + locale.t("shop.title"))
+    print(locale.tWith("shop.greeting", {"name": "Ana"}))
+    for n in [0, 1, 2, 5, 21] {
+        print(locale.tWith("shop.items", {"count": n}))
+    }
+    print(locale.tWith("shop.role", {"role": "admin"}) + " / " + locale.tWith("shop.role", {"role": "guest"}))
+}
+
+func main() {
+    print("languages: " + locale.languages() + ", default " + locale.fallback())
+    show("en-US")
+    print(locale.tWith("shop.place", {"n": 1}) + ", " + locale.tWith("shop.place", {"n": 22}) + ", " + locale.tWith("shop.place", {"n": 13}))
+    print(locale.t("shop.braces"))
+    show("es_MX.UTF-8")
+    // What Spanish lacks comes from the default language; an unknown key is itself.
+    print(locale.t("shop.only_english") + " / " + locale.t("shop.nothing"))
+    locale.set("ru")
+    print(locale.tWith("shop.items", {"count": 1}) + ", " + locale.tWith("shop.items", {"count": 3}) + ", " + locale.tWith("shop.items", {"count": 11}) + ", " + locale.tWith("shop.items", {"count": 22}))
+    print(locale.plural("ar", 3) + " " + locale.plural("pl", 12) + " " + locale.plural("fr", 0) + " " + locale.plural("ja", 1))
+    print(locale.normalize("zh_hant_tw") + " " + locale.best("pt-BR") + "|" + locale.best("es-AR"))
+}
+
+spec "locale" {
+    it "fills plurals" {
+        locale.set("en")
+        expect locale.tWith("shop.items", {"count": 2}) == "2 items in your cart"
+    }
+    it "falls back" {
+        locale.set("es")
+        expect locale.t("shop.only_english") == "This one is only in English"
+    }
+}
