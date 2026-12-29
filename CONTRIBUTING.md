@@ -27,7 +27,8 @@ git clone https://github.com/imstevetran/elysium && cd elysium/core
 cargo build -p elysium                     # the compiler: target/debug/elysium
 ../target/debug/elysium run examples/hello.ely
 cargo test --test js_backend              # one suite
-cargo test                                 # everything (about 20 minutes)
+cargo test                                 # everything (about 27 minutes)
+scripts/test-fast.sh                       # everything, the test programs side by side (about 13)
 ../target/debug/elysium fmt --check examples   # examples stay formatted
 ```
 

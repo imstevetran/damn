@@ -6,7 +6,7 @@ programs written in Elysium (`core/examples`, `packages`, `extensions`).
 
 - **The compiler and runtimes are Rust (and the JS/Dart runtimes they ship) by design.** Change them in their own language.
 - **Everything that is a program, app, game, example, package or test program is Elysium** (`.ely`, `.elyx` for UI). Don't add Rust, JavaScript, Dart, Swift or Kotlin examples or apps. If Elysium can't express something yet, improve the compiler instead.
-- Build and test: `cargo build -p elysium`, then `cargo test` (the full suite takes about 10 minutes). Cross-target outputs live in `core/tests/js_expected` (and `dart_expected`, `native_expected`): one example must print the same thing on every target.
+- Build and test: `cargo build -p elysium`, then `cargo test` (the full suite takes about 27 minutes; `scripts/test-fast.sh` runs its test programs side by side in about 13). Cross-target outputs live in `core/tests/js_expected` (and `dart_expected`, `native_expected`): one example must print the same thing on every target.
 - The website is `core/docs` (mirrored to elysiumlang.github.io). `core/docs/ai.md` is the guide for AI assistants. `elysium new` and `elysium agents` copy it into users' projects, so keep it true; its code blocks are type-checked by the tests.
 
 <!-- elysium:start (written by `elysium agents`; it replaces this part) -->
