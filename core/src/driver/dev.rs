@@ -60,7 +60,7 @@ fn watched(root: &Path) -> HashMap<PathBuf, SystemTime> {
             } else if let Ok(t) = e.metadata().and_then(|m| m.modified()) {
                 let ext = path.extension().and_then(|x| x.to_str()).unwrap_or("");
                 let asset = path.components().any(|c| c.as_os_str() == "assets");
-                if ext == "ely" || ext == "elyx" || name == "elysium.json" || asset {
+                if crate::driver::source::is_code_ext(std::ffi::OsStr::new(ext)) || name == "elysium.json" || name == "damn.json" || asset {
                     out.insert(path, t);
                 }
             }

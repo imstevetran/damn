@@ -55,7 +55,7 @@ pub fn messages_json(file: &Path) -> error::Result<String> {
         }
     }
     found.sort();
-    let declared: Vec<String> = std::fs::read_to_string(root.join("elysium.json"))
+    let declared: Vec<String> = std::fs::read_to_string(crate::epm::manifest::project_file(&root))
         .ok()
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
         .and_then(|m| m["languages"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()))
@@ -711,22 +711,15 @@ pub fn find_import_file(from_dir: &std::path::Path, import_path: &str) -> std::r
         if candidate.exists() {
             return Ok(candidate);
         }
-        // Try with .ely extension
-        let with_ely = join_clean(&root, &format!("{}.ely", rest.trim_end_matches(".elyx")));
-        if with_ely.exists() {
-            return Ok(with_ely);
-        }
-        // Try with .elyx extension
-        let with_elyx = join_clean(&root, &format!("{}.elyx", rest.trim_end_matches(".ely")));
-        if with_elyx.exists() {
-            return Ok(with_elyx);
+        // With a source extension (`@/lib/shapes` is lib/shapes.dn).
+        if let Some(found) = crate::driver::source::with_code_ext(rest, |n| join_clean(&root, n).exists()) {
+            return Ok(join_clean(&root, &found));
         }
         return Err(format!(
-            "there's no file `{}` to import (looked for {}, {}.ely and {}.elyx from the project's folder, where elysium.json is)",
+            "there's no file `{}` to import (looked for {} and {}.dn, .dnx, .ely and .elyx from the project's folder, where damn.json is)",
             clean,
             rest,
-            rest.trim_end_matches(".elyx").trim_end_matches(".ely"),
-            rest.trim_end_matches(".ely").trim_end_matches(".elyx")
+            crate::driver::source::without_code_ext(rest)
         ));
     }
 
@@ -736,11 +729,11 @@ pub fn find_import_file(from_dir: &std::path::Path, import_path: &str) -> std::r
             .ok_or_else(|| format!("cannot find project root (elysium.json) from `{}`", from_dir.display()))?;
         // Legacy short names → official @elysium/* scope
         let pkg_name = legacy_package_alias(pkg_name);
-        let mods_dir = root.join("elysium_modules");
+        let mods_dir = crate::epm::manifest::modules_dir(&root);
         let pkg_dir = mods_dir.join(pkg_name);
 
         // Try elysium_modules/<name>/<entry> from manifest
-        let manifest_path = pkg_dir.join("elysium.json");
+        let manifest_path = crate::epm::manifest::project_file(&pkg_dir);
         if manifest_path.exists() {
             // Read manifest to find entry file
             if let Ok(content) = std::fs::read_to_string(&manifest_path) {
@@ -755,19 +748,19 @@ pub fn find_import_file(from_dir: &std::path::Path, import_path: &str) -> std::r
                 }
             }
         }
-        // Fallback: try elysium_modules/<name>/main.ely
-        let main_path = pkg_dir.join("main.ely");
+        // Fallback: try <modules>/<name>/main.dn (or main.ely)
+        let main_path = if pkg_dir.join("main.dn").exists() { pkg_dir.join("main.dn") } else { pkg_dir.join("main.ely") };
         if main_path.exists() {
             return Ok(main_path);
         }
         // Fallback: try elysium_modules/<name>.ely
-        let single_path = mods_dir.join(format!("{}.ely", pkg_name));
+        let single_path = crate::driver::source::with_code_ext(pkg_name, |n| mods_dir.join(n).exists()).map(|n| mods_dir.join(n)).unwrap_or_else(|| mods_dir.join(format!("{}.dn", pkg_name)));
         if single_path.exists() {
             return Ok(single_path);
         }
         // Fallback: try packages/<name>/elysium.json → reads entry field (directory package)
         let pkg_local_dir = root.join("packages").join(pkg_name);
-        let pkg_local_manifest = pkg_local_dir.join("elysium.json");
+        let pkg_local_manifest = crate::epm::manifest::project_file(&pkg_local_dir);
         if pkg_local_manifest.exists() {
             if let Ok(content) = std::fs::read_to_string(&pkg_local_manifest) {
                 if let Ok(manifest) = serde_json::from_str::<HashMap<String, serde_json::Value>>(&content) {
@@ -782,12 +775,12 @@ pub fn find_import_file(from_dir: &std::path::Path, import_path: &str) -> std::r
             }
         }
         // Fallback: try packages/<name>.ely (development: legacy single file)
-        let pkg_path = root.join("packages").join(format!("{}.ely", pkg_name));
+        let pkg_path = crate::driver::source::with_code_ext(pkg_name, |n| root.join("packages").join(n).exists()).map(|n| root.join("packages").join(n)).unwrap_or_else(|| root.join("packages").join(format!("{}.dn", pkg_name)));
         if pkg_path.exists() {
             return Ok(pkg_path);
         }
         // Fallback: try packages/<name>/main.ely (development: legacy directory)
-        let pkg_dir_path = pkg_local_dir.join("main.ely");
+        let pkg_dir_path = if pkg_local_dir.join("main.dn").exists() { pkg_local_dir.join("main.dn") } else { pkg_local_dir.join("main.ely") };
         if pkg_dir_path.exists() {
             return Ok(pkg_dir_path);
         }
@@ -813,24 +806,15 @@ pub fn find_import_file(from_dir: &std::path::Path, import_path: &str) -> std::r
         return Ok(candidate);
     }
 
-    // Try with .ely extension
-    let with_ely = join_clean(from_dir, &format!("{}.ely", clean.trim_end_matches(".elyx")));
-    if with_ely.exists() {
-        return Ok(with_ely);
+    // With a source extension (`./shapes` is shapes.dn next to this file).
+    if let Some(found) = crate::driver::source::with_code_ext(clean, |n| join_clean(from_dir, n).exists()) {
+        return Ok(join_clean(from_dir, &found));
     }
-
-    // Try with .elyx extension
-    let with_elyx = join_clean(from_dir, &format!("{}.elyx", clean.trim_end_matches(".ely")));
-    if with_elyx.exists() {
-        return Ok(with_elyx);
-    }
-
     Err(format!(
-        "there's no file `{}` to import (looked for {}, {}.ely and {}.elyx next to this file)",
+        "there's no file `{}` to import (looked for {} and {}.dn, .dnx, .ely and .elyx next to this file)",
         clean,
         clean,
-        clean.trim_end_matches(".elyx").trim_end_matches(".ely"),
-        clean.trim_end_matches(".ely").trim_end_matches(".elyx")
+        crate::driver::source::without_code_ext(clean)
     ))
 }
 

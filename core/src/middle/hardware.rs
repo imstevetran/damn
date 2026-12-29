@@ -457,7 +457,7 @@ struct Manifest {
 fn find_manifest(file: &Path) -> Option<PathBuf> {
     let mut dir = file.canonicalize().ok()?.parent()?.to_path_buf();
     for _ in 0..8 {
-        let m = dir.join("elysium.json");
+        let m = crate::epm::manifest::project_file(&dir);
         if m.is_file() {
             return Some(m);
         }

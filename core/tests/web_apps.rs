@@ -500,7 +500,7 @@ fn react_components_from_npm_draw_in_the_page() {
     let add = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["add", "./stars"]).current_dir(&proj).env("npm_config_prefer_offline", "true").output().unwrap();
     let said = String::from_utf8_lossy(&add.stdout).to_string();
     assert!(add.status.success() && said.contains("is a React package") && said.contains("import \"npm:elysium-test-stars\""), "{}{}", said, String::from_utf8_lossy(&add.stderr));
-    assert!(!proj.join("elysium_modules").exists(), "not ported");
+    assert!(!proj.join("damn_modules").exists() && !proj.join("elysium_modules").exists(), "not ported");
     let harness = std::fs::read_to_string(root.join("tests/web/harness.html")).unwrap().replacen("<div id=\"app\"></div>", "<link rel=\"stylesheet\" href=\"./npm.css\">\n<div id=\"app\"></div>\n<script src=\"./npm.js\"></script>", 1);
     for release in [false, true] {
         let dir = work.join(if release { "release" } else { "debug" });

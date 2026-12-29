@@ -19,7 +19,7 @@ pub fn cmd_install(pkg_opt: Option<&str>) -> error::Result<()> {
         error::CompileError::new("No elysium.json found in current or parent directories")
     })?;
 
-    let manifest_path = root.join("elysium.json");
+    let manifest_path = crate::epm::manifest::project_file(&root);
     let manifest_content = fs::read_to_string(&manifest_path)
         .map_err(|e| error::CompileError::new(format!("Cannot read {}: {}", manifest_path.display(), e)))?;
     let manifest: Manifest = serde_json::from_str(&manifest_content)
@@ -33,7 +33,7 @@ pub fn cmd_install(pkg_opt: Option<&str>) -> error::Result<()> {
     // Load or sync the EPM registry
     let registry = update::load_registry()?;
 
-    let mods_dir = root.join("elysium_modules");
+    let mods_dir = crate::epm::manifest::modules_dir(&root);
 
     // Track installed packages for lockfile
     let mut lock_packages: HashMap<String, serde_json::Value> = HashMap::new();

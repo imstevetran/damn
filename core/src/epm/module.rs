@@ -173,16 +173,9 @@ impl ModuleResolver {
             return Ok(candidate);
         }
 
-        // Try with .ely extension
-        let with_ely = from_dir.join(format!("{}.ely", import_path.trim_end_matches(".elyx")));
-        if with_ely.exists() {
-            return Ok(with_ely);
-        }
-
-        // Try with .elyx extension
-        let with_elyx = from_dir.join(format!("{}.elyx", import_path.trim_end_matches(".ely")));
-        if with_elyx.exists() {
-            return Ok(with_elyx);
+        // With a source extension, Damn's first (`./shapes` is shapes.dn).
+        if let Some(found) = crate::driver::source::with_code_ext(import_path, |n| from_dir.join(n).exists()) {
+            return Ok(from_dir.join(found));
         }
 
         // Try the raw string

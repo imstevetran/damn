@@ -112,7 +112,7 @@ pub fn note_page_only_events(file: &Path, target: &str) {
     let dir = file.parent().unwrap_or(Path::new("."));
     let mut sources = vec![file.to_path_buf()];
     if let Ok(entries) = fs::read_dir(dir) {
-        sources.extend(entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "elyx") && p != file));
+        sources.extend(entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| crate::driver::source::is_markup_ext(x)) && p != file));
     }
     for event in ["onDrop", "onPaste"] {
         if sources.iter().any(|p| fs::read_to_string(p).is_ok_and(|t| t.contains(&format!("{}={{", event)))) {

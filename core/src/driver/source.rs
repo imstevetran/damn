@@ -6,7 +6,44 @@ use std::path::PathBuf;
 use crate::error;
 
 pub fn is_elyx_file(file: &PathBuf) -> bool {
-    file.extension().map(|ext| ext == "elyx").unwrap_or(false)
+    file.extension().is_some_and(is_markup_ext)
+}
+
+/// The extensions of source files: Damn's (`.dn`, `.dnx` for UI), and
+/// Elysium's before it (`.ely`, `.elyx`), which still work.
+pub const CODE_EXTS: [&str; 4] = ["dn", "dnx", "ely", "elyx"];
+
+/// Whether an extension is a source file's.
+pub fn is_code_ext(e: &std::ffi::OsStr) -> bool {
+    CODE_EXTS.iter().any(|x| e == *x)
+}
+
+/// Whether an extension is a UI file's (`.dnx`, or `.elyx`).
+pub fn is_markup_ext(e: &std::ffi::OsStr) -> bool {
+    e == "dnx" || e == "elyx"
+}
+
+/// Whether an extension is a logic file's (`.dn`, or `.ely`).
+pub fn is_logic_ext(e: &std::ffi::OsStr) -> bool {
+    e == "dn" || e == "ely"
+}
+
+/// A file name without its source extension (`a.dn`, `a.elyx`: `a`).
+pub fn without_code_ext(name: &str) -> &str {
+    for x in [".dnx", ".dn", ".elyx", ".ely"] {
+        if let Some(base) = name.strip_suffix(x) {
+            return base;
+        }
+    }
+    name
+}
+
+/// The file an import names, when it leaves out the extension or gives
+/// the other name's (`./shapes`, `./shapes.ely` for shapes.dn): each
+/// source extension in turn, Damn's first.
+pub fn with_code_ext(name: &str, exists: impl Fn(&str) -> bool) -> Option<String> {
+    let base = without_code_ext(name);
+    ["dn", "dnx", "ely", "elyx"].iter().map(|x| format!("{}.{}", base, x)).find(|n| exists(n))
 }
 
 pub fn read_source(file: &PathBuf) -> error::Result<String> {

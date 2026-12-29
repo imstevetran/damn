@@ -240,11 +240,37 @@ impl Default for SsrConfig {
     }
 }
 
-/// Walk up from `dir` to find the project root (directory containing elysium.json).
+/// The project file in `dir`: damn.json, or elysium.json in a project made
+/// before the rename (it still works). A new project's is damn.json.
+pub fn project_file(dir: &Path) -> PathBuf {
+    let damn = dir.join("damn.json");
+    if damn.exists() {
+        return damn;
+    }
+    let old = dir.join("elysium.json");
+    if old.exists() {
+        old
+    } else {
+        damn
+    }
+}
+
+/// The folder a project's packages are installed in: damn_modules, or
+/// elysium_modules in a project that has that one.
+pub fn modules_dir(root: &Path) -> PathBuf {
+    let old = root.join("elysium_modules");
+    if old.is_dir() && !root.join("damn_modules").is_dir() {
+        old
+    } else {
+        root.join("damn_modules")
+    }
+}
+
+/// Walk up from `dir` to find the project root (directory containing damn.json or elysium.json).
 pub fn find_project_root(dir: &Path) -> Option<PathBuf> {
     let mut current = Some(dir.to_path_buf());
     while let Some(d) = current {
-        if d.join("elysium.json").exists() {
+        if crate::epm::manifest::project_file(&d).exists() {
             return Some(d);
         }
         current = d.parent().map(|p| p.to_path_buf());
@@ -259,7 +285,7 @@ pub fn load_manifest(from_dir: &Path) -> error::Result<Manifest> {
         .ok_or_else(|| error::CompileError::new(
             format!("Cannot find project root (elysium.json) from `{}`", from_dir.display())
         ))?;
-    let manifest_path = root.join("elysium.json");
+    let manifest_path = crate::epm::manifest::project_file(&root);
     let content = fs::read_to_string(&manifest_path)
         .map_err(|e| error::CompileError::new(
             format!("Cannot read {}: {}", manifest_path.display(), e)
@@ -275,7 +301,7 @@ pub fn load_manifest(from_dir: &Path) -> error::Result<Manifest> {
 /// Supports built-in envs (local, dev, test, prod) and custom aliases
 /// defined in the `environments` field of the manifest.
 pub fn resolve_env_alias(from_dir: &Path, env: &str) -> String {
-    let manifest_path = from_dir.join("elysium.json");
+    let manifest_path = crate::epm::manifest::project_file(&from_dir);
     if let Ok(content) = fs::read_to_string(manifest_path) {
         if let Ok(manifest) = serde_json::from_str::<HashMap<String, serde_json::Value>>(&content) {
             if let Some(envs) = manifest.get("environments") {

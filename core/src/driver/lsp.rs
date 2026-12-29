@@ -328,7 +328,7 @@ impl Server {
             "textDocument/formatting" => {
                 let path = to_path(params["textDocument"]["uri"].as_str().unwrap_or(""));
                 let text = super::source::read_source(&path).unwrap_or_default();
-                let markup = path.extension().is_some_and(|e| e == "elyx");
+                let markup = path.extension().is_some_and(|e| crate::driver::source::is_markup_ext(e));
                 // One edit: the whole text, when formatting changes it.
                 let result = match crate::formatter::format(&text, markup) {
                     Ok(done) if done != text => {
@@ -487,7 +487,7 @@ fn position(text: &str, at: usize) -> (usize, usize) {
 }
 
 fn is_source(path: &Path) -> bool {
-    matches!(path.extension().and_then(|e| e.to_str()), Some("ely") | Some("elyx"))
+    path.extension().is_some_and(crate::driver::source::is_code_ext)
 }
 
 /// A `file://` URI's path (with %XX decoded).

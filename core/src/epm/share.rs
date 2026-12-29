@@ -97,7 +97,7 @@ pub fn pack(dir: &Path, tarball: &Path) -> Result<(), String> {
         entries.sort_by_key(|e| e.file_name());
         for e in entries {
             let name = e.file_name().to_string_lossy().to_string();
-            if name.starts_with('.') || ["target", "elysium_modules", "node_modules", "build"].contains(&name.as_str()) {
+            if name.starts_with('.') || ["target", "elysium_modules", "damn_modules", "node_modules", "build"].contains(&name.as_str()) {
                 continue;
             }
             let kind = e.file_type()?;
@@ -154,7 +154,7 @@ pub fn publish(dir: &Path) -> Result<String, String> {
 }
 
 fn manifest(dir: &Path) -> Result<serde_json::Value, String> {
-    fs::read_to_string(dir.join("elysium.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).ok_or_else(|| "it has no elysium.json".to_string())
+    fs::read_to_string(crate::epm::manifest::project_file(&dir)).ok().and_then(|t| serde_json::from_str(&t).ok()).ok_or_else(|| "it has no elysium.json".to_string())
 }
 
 fn send(dir: &Path, manifest: &serde_json::Value, own: bool) -> Result<String, String> {

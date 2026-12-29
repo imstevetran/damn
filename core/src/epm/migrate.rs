@@ -368,7 +368,7 @@ pub fn cmd_migrate(
 /// Recursively collect .ely files.
 fn collect_ely_files(dir: &Path, files: &mut Vec<PathBuf>) {
     if dir.is_file() {
-        if dir.extension().map(|e| e == "ely" || e == "elyx").unwrap_or(false) {
+        if dir.extension().map(|e| crate::driver::source::is_code_ext(e)).unwrap_or(false) {
             files.push(dir.to_path_buf());
         }
         return;
@@ -383,11 +383,11 @@ fn collect_ely_files(dir: &Path, files: &mut Vec<PathBuf>) {
                 // Skip common non-source directories
                 let name = path.file_name().unwrap_or_default().to_str().unwrap_or("");
                 if name != "target" && name != ".git" && name != "node_modules"
-                    && name != "elysium_modules" && name != ".epm"
+                    && name != "elysium_modules" && name != "damn_modules" && name != ".epm"
                 {
                     sub_dirs.push(path);
                 }
-            } else if path.extension().map(|e| e == "ely" || e == "elyx").unwrap_or(false) {
+            } else if path.extension().map(|e| crate::driver::source::is_code_ext(e)).unwrap_or(false) {
                 sub_files.push(path);
             }
         }

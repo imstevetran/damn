@@ -56,7 +56,7 @@ pub fn new_project(kind_name: &str, name: &str, into: Option<&Path>) -> Result<P
         write(&dir.join(path), &fill(text))?;
     }
     let manifest = serde_json::json!({ "name": name, "version": "0.1.0", "entry": k.entry });
-    write(&dir.join("elysium.json"), &(serde_json::to_string_pretty(&manifest).unwrap() + "\n"))?;
+    write(&crate::epm::manifest::project_file(&dir), &(serde_json::to_string_pretty(&manifest).unwrap() + "\n"))?;
     write(&dir.join(".gitignore"), "build/\ntarget/\n*_xcode/\n")?;
     write_agent_files(&dir, Some((kind_name, k.entry)))?;
     Ok(dir)
@@ -91,7 +91,7 @@ pub fn new_from_template(category_word: &str, template: &str, name: &str, into: 
     }
     let from = format!("{}/{}", t.category, t.name);
     let manifest = serde_json::json!({ "name": name, "version": "0.1.0", "entry": t.entry, "template": from });
-    write(&dir.join("elysium.json"), &(serde_json::to_string_pretty(&manifest).unwrap() + "\n"))?;
+    write(&crate::epm::manifest::project_file(&dir), &(serde_json::to_string_pretty(&manifest).unwrap() + "\n"))?;
     write(&dir.join(".gitignore"), "build/\ntarget/\n*_xcode/\n")?;
     write_agent_files(&dir, Some((&format!("{}@{}", t.kind, from), t.entry)))?;
     Ok(dir)
@@ -275,7 +275,7 @@ fn put_mcp_server(path: &Path) -> Result<bool> {
 
 /// Is `dir` an Elysium project (for `elysium agents`: what to say about it)?
 pub fn project_of(dir: &Path) -> Option<(String, String)> {
-    let text = fs::read_to_string(dir.join("elysium.json")).ok()?;
+    let text = fs::read_to_string(crate::epm::manifest::project_file(&dir)).ok()?;
     let json: serde_json::Value = serde_json::from_str(&text).ok()?;
     let entry = json.get("entry")?.as_str()?.to_string();
     // A project made from a template keeps its kind and says which template.
@@ -284,7 +284,7 @@ pub fn project_of(dir: &Path) -> Option<(String, String)> {
             return Some((format!("{}@{}", t.kind, from), entry));
         }
     }
-    let kind = if entry.ends_with(".elyx") { "app" } else { "cli" };
+    let kind = if entry.ends_with(".dnx") || entry.ends_with(".elyx") { "app" } else { "cli" };
     Some((kind.to_string(), entry))
 }
 

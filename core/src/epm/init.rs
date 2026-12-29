@@ -89,7 +89,7 @@ pub fn cmd_init(
 
     // Write elysium.json manifest
     let manifest_content = default_manifest(name, version, description, author, repository);
-    let manifest_path = pkg_dir.join("elysium.json");
+    let manifest_path = crate::epm::manifest::project_file(&pkg_dir);
     fs::write(&manifest_path, &manifest_content)
         .map_err(|e| error::CompileError::new(format!("Cannot write {}: {}", manifest_path.display(), e)))?;
 

@@ -133,11 +133,11 @@ pub fn source_files(paths: &[PathBuf]) -> Vec<PathBuf> {
         for p in entries {
             let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             if p.is_dir() {
-                let skip = name.starts_with('.') || ["elysium_modules", "node_modules", "target", "build", "dist", "out"].contains(&name.as_str()) || name.ends_with("_xcode");
+                let skip = name.starts_with('.') || ["elysium_modules", "damn_modules", "node_modules", "target", "build", "dist", "out"].contains(&name.as_str()) || name.ends_with("_xcode");
                 if !skip {
                     walk(&p, out);
                 }
-            } else if name.ends_with(".ely") || name.ends_with(".elyx") {
+            } else if crate::driver::source::without_code_ext(&name) != name {
                 out.push(p);
             }
         }
@@ -1861,12 +1861,12 @@ pub(crate) fn flutter_name(file: &PathBuf) -> String {
 /// Does the program show components (a UI app)? `.elyx` files always do.
 /// A desktop build of a UI app is a Flutter desktop app (decision 27).
 pub fn has_components(file: &PathBuf) -> bool {
-    let Ok(source) = read_source(file) else { return file.extension().map_or(false, |e| e == "elyx") };
+    let Ok(source) = read_source(file) else { return file.extension().map_or(false, |e| crate::driver::source::is_markup_ext(e)) };
     match crate::elyx::parse_file(file, &source) {
         // A game that draws its components (`game.ui`) is a game.
         Ok(p) if uses_game_ui(&p) => false,
-        Ok(p) => file.extension().map_or(false, |e| e == "elyx") || p.items.iter().any(|i| matches!(i.value, ast::Item::Component(_))),
-        Err(_) => file.extension().map_or(false, |e| e == "elyx"),
+        Ok(p) => file.extension().map_or(false, |e| crate::driver::source::is_markup_ext(e)) || p.items.iter().any(|i| matches!(i.value, ast::Item::Component(_))),
+        Err(_) => file.extension().map_or(false, |e| crate::driver::source::is_markup_ext(e)),
     }
 }
 

@@ -75,7 +75,7 @@ pub enum ElyxAttrValue {
 /// others through the Elysium parser.
 pub fn parse_file(path: &std::path::Path, source: &str) -> Result<Program> {
     crate::error::sources::parsing(path, source, || {
-        if path.extension().map_or(false, |e| e == "elyx") {
+        if path.extension().map_or(false, |e| crate::driver::source::is_markup_ext(e)) {
             parse_program(source)
         } else {
             Parser::new(source).parse_program()

@@ -253,7 +253,7 @@ fn review_files(opts: &ReviewOptions, r: &mut Review, tarball: &Path, work: &Pat
     r.passed.push(format!("the tarball has {} plain files, with safe paths", files.len()));
 
     // 5. elysium.json, and the license.
-    let manifest: Value = fs::read_to_string(work.join("elysium.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).ok_or("the package has no elysium.json (or it isn't JSON)")?;
+    let manifest: Value = fs::read_to_string(crate::epm::manifest::project_file(&work)).ok().and_then(|t| serde_json::from_str(&t).ok()).ok_or("the package has no elysium.json (or it isn't JSON)")?;
     let name = manifest["name"].as_str().unwrap_or("");
     let port = org == "npm";
     let want = if port { base_name.to_string() } else { key.to_string() };
@@ -297,7 +297,7 @@ fn review_files(opts: &ReviewOptions, r: &mut Review, tarball: &Path, work: &Pat
     }
 
     // 6. What its code reaches.
-    let code: Vec<&PathBuf> = files.iter().filter(|f| f.extension().is_some_and(|x| x == "ely" || x == "elyx")).collect();
+    let code: Vec<&PathBuf> = files.iter().filter(|f| f.extension().is_some_and(|x| crate::driver::source::is_code_ext(x))).collect();
     if code.is_empty() {
         r.problems.push("it has no Elysium code (.ely or .elyx files)".into());
     }
@@ -554,13 +554,13 @@ fn unpack(tarball: &Path, into: &Path) -> Result<Vec<PathBuf>, String> {
 fn text_file(f: &Path) -> bool {
     let name = f.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     let ext = f.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
-    matches!(ext.as_str(), "ely" | "elyx" | "json" | "md" | "txt")
+    matches!(ext.as_str(), "dn" | "dnx" | "ely" | "elyx" | "json" | "md" | "txt")
         || ["license", "licence", "copying", "notice", "readme", "changelog", "authors"].iter().any(|p| name.starts_with(p))
 }
 
 fn is_test(f: &Path) -> bool {
     let s = f.to_string_lossy();
-    s.ends_with("_test.ely") || s.ends_with(".test.ely") || f.components().any(|c| c.as_os_str() == "tests" || c.as_os_str() == "test")
+    (crate::driver::source::without_code_ext(&s) != s && [".test", "_test"].iter().any(|t| crate::driver::source::without_code_ext(&s).ends_with(t))) || f.components().any(|c| c.as_os_str() == "tests" || c.as_os_str() == "test")
 }
 
 /// The paths a file imports: `import "x"`.

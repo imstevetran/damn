@@ -95,7 +95,7 @@ pub fn find_test_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     if let Ok(entries) = std::fs::read_dir(dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.extension().map(|e| e == "ely" || e == "elyx").unwrap_or(false) {
+            if path.extension().map(|e| crate::driver::source::is_code_ext(e)).unwrap_or(false) {
                 files.push(path);
             }
         }

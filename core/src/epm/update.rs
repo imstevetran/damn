@@ -112,7 +112,7 @@ pub fn cmd_update(
         .ok_or_else(|| error::CompileError::new("No elysium.json found in current or parent directories"))?;
 
     // Read manifest
-    let manifest_path = root.join("elysium.json");
+    let manifest_path = crate::epm::manifest::project_file(&root);
     let manifest_content = fs::read_to_string(&manifest_path)
         .map_err(|e| error::CompileError::new(format!("Cannot read {}: {}", manifest_path.display(), e)))?;
     let mut manifest: Manifest = serde_json::from_str(&manifest_content)

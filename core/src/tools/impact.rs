@@ -197,7 +197,7 @@ pub fn impact(files: &[PathBuf], since: &str) -> error::Result<Impact> {
                     if let Some(a) = alias {
                         aliases.entry(found.clone()).or_default().push(a.clone());
                     }
-                    if found.extension().map_or(false, |e| e == "ely" || e == "elyx") {
+                    if found.extension().map_or(false, |e| crate::driver::source::is_code_ext(e)) {
                         queue.push(found.clone());
                     }
                     imports.entry(f.clone()).or_default().push(found);
@@ -212,7 +212,7 @@ pub fn impact(files: &[PathBuf], since: &str) -> error::Result<Impact> {
         let start = decls.len();
         decls.extend(decls_of(f, &shown(f), aliases.get(f).map(|v| v.as_slice()).unwrap_or(&[])));
         // A file it imports that changed but isn't Elysium (a style sheet): all of this file.
-        let uses_changed_other = imports.get(f).map_or(false, |v| v.iter().any(|i| touched.contains(i) && !i.extension().map_or(false, |e| e == "ely" || e == "elyx")));
+        let uses_changed_other = imports.get(f).map_or(false, |v| v.iter().any(|i| touched.contains(i) && !i.extension().map_or(false, |e| crate::driver::source::is_code_ext(e))));
         if uses_changed_other {
             other_files += 1;
         }

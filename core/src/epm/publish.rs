@@ -31,7 +31,7 @@ pub fn cmd_publish(path_opt: Option<&Path>) -> error::Result<()> {
     }
 
     // Read the package manifest
-    let manifest_path = pkg_dir.join("elysium.json");
+    let manifest_path = crate::epm::manifest::project_file(&pkg_dir);
     if !manifest_path.exists() {
         return Err(error::CompileError::new(format!(
             "No elysium.json found in `{}`. Are you in a package directory?",

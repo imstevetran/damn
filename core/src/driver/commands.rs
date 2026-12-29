@@ -17,7 +17,7 @@ use super::source::read_source;
 /// Where `elysium test` looks with no path: the folder of the project's
 /// entry (elysium.json), else `src/`, else the current folder.
 pub fn default_test_dir() -> PathBuf {
-    let entry = std::fs::read_to_string("elysium.json")
+    let entry = std::fs::read_to_string(crate::epm::manifest::project_file(std::path::Path::new(".")))
         .ok()
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
         .and_then(|j| j.get("entry").and_then(|e| e.as_str()).map(PathBuf::from));
@@ -317,7 +317,7 @@ pub fn format_paths(paths: &[PathBuf], check: bool) -> error::Result<()> {
     let (mut changed, mut failed) = (Vec::new(), Vec::new());
     for file in &files {
         let Ok(text) = std::fs::read_to_string(file) else { continue };
-        let markup = file.extension().is_some_and(|e| e == "elyx");
+        let markup = file.extension().is_some_and(|e| crate::driver::source::is_markup_ext(e));
         match crate::formatter::format(&text, markup) {
             Ok(done) if done != text => {
                 if !check {
@@ -352,7 +352,7 @@ pub fn format_paths(paths: &[PathBuf], check: bool) -> error::Result<()> {
 /// output, installed packages and hidden folders).
 fn collect_sources(path: &std::path::Path, out: &mut Vec<PathBuf>) {
     if path.is_file() {
-        if path.extension().is_some_and(|e| e == "ely" || e == "elyx") {
+        if path.extension().is_some_and(|e| crate::driver::source::is_code_ext(e)) {
             out.push(path.to_path_buf());
         }
         return;
@@ -362,7 +362,7 @@ fn collect_sources(path: &std::path::Path, out: &mut Vec<PathBuf>) {
     entries.sort();
     for p in entries {
         let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if p.is_dir() && (name.starts_with('.') || matches!(name, "target" | "elysium_modules" | "node_modules" | "build")) {
+        if p.is_dir() && (name.starts_with('.') || matches!(name, "target" | "elysium_modules" | "damn_modules" | "node_modules" | "build")) {
             continue;
         }
         collect_sources(&p, out);

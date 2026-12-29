@@ -30,7 +30,7 @@ pub struct Extension {
 /// Load all extensions declared in elysium.json.
 /// Returns None if no extensions field is present.
 pub fn load_extensions(project_root: &Path) -> Result<Vec<Extension>> {
-    let manifest_path = project_root.join("elysium.json");
+    let manifest_path = crate::epm::manifest::project_file(&project_root);
     if !manifest_path.exists() {
         return Ok(Vec::new());
     }
@@ -78,7 +78,7 @@ fn load_single_extension(ext_dir: &Path, project_root: &Path) -> Result<Extensio
     for entry in entries {
         let entry = entry.map_err(|e| error::CompileError::new(format!("readdir: {}", e)))?;
         let path = entry.path();
-        if path.extension().map_or(false, |ext| ext == "ely") {
+        if path.extension().map_or(false, |ext| crate::driver::source::is_logic_ext(ext)) {
             ely_file = Some(path);
             break;
         }

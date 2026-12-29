@@ -21,7 +21,7 @@ fn every_starter_checks_and_passes_its_specs() {
         let (ok, text) = elysium(&["new", kind, &name], &work);
         assert!(ok, "elysium new {}: {}", kind, text);
         let dir = work.join(&name);
-        for file in ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".cursor/rules/elysium.mdc", ".windsurf/rules/elysium.md", ".clinerules/elysium.md", ".kiro/steering/elysium.md", ".amazonq/rules/elysium.md", ".continue/rules/elysium.md", ".junie/guidelines.md", ".aider.conf.yml", ".cursor/skills/elysium/SKILL.md", ".claude/skills/elysium/SKILL.md", ".agents/skills/elysium/SKILL.md", "README.md", "elysium.json"] {
+        for file in ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".cursor/rules/elysium.mdc", ".windsurf/rules/elysium.md", ".clinerules/elysium.md", ".kiro/steering/elysium.md", ".amazonq/rules/elysium.md", ".continue/rules/elysium.md", ".junie/guidelines.md", ".aider.conf.yml", ".cursor/skills/elysium/SKILL.md", ".claude/skills/elysium/SKILL.md", ".agents/skills/elysium/SKILL.md", "README.md", "damn.json"] {
             assert!(dir.join(file).exists(), "{} has no {}", name, file);
         }
         let (ok, text) = elysium(&["check", entry], &dir);
@@ -58,7 +58,7 @@ fn every_template_checks_passes_its_specs_and_builds() {
         let (ok, text) = elysium(&["new", t.category, t.name, &name], &work);
         assert!(ok, "elysium new {} {}: {}", t.category, t.name, text);
         let dir = work.join(&name);
-        let manifest = std::fs::read_to_string(dir.join("elysium.json")).unwrap();
+        let manifest = std::fs::read_to_string(dir.join("damn.json")).unwrap();
         assert!(manifest.contains(&format!("{}/{}", t.category, t.name)), "{}", manifest);
         let agents = std::fs::read_to_string(dir.join("AGENTS.md")).unwrap();
         assert!(agents.contains("template"), "{}", agents);
@@ -215,8 +215,8 @@ fn add_ports_a_package_into_the_project() {
     assert!(text.contains("ms.ms(val: Any, options_: Any)   (throws"), "{}", text);
     assert!(text.contains("Its own tests pass on the port"), "{}", text);
     assert!(text.contains("(dry run) a pull request"), "{}", text);
-    assert!(dir.join("elysium_modules/ms/license.md").is_file());
-    let manifest = std::fs::read_to_string(dir.join("elysium.json")).unwrap();
+    assert!(dir.join("damn_modules/ms/license.md").is_file());
+    let manifest = std::fs::read_to_string(dir.join("damn.json")).unwrap();
     assert!(manifest.contains("\"ms\": \"^2.1.3\""), "{}", manifest);
 
     std::fs::write(
@@ -236,7 +236,7 @@ fn add_ports_a_package_into_the_project() {
     std::fs::write(closed.join("index.js"), "module.exports = function () { return 1 }\n").unwrap();
     let (ok, text) = elysium(&["add", closed.to_str().unwrap()], &dir);
     assert!(!ok && text.contains("can't be ported") && text.contains("UNLICENSED"), "{}", text);
-    assert!(!dir.join("elysium_modules/closed").exists());
+    assert!(!dir.join("damn_modules/closed").exists());
     std::fs::remove_dir_all(&work).unwrap();
 }
 

@@ -6,6 +6,16 @@ use elysium::driver::cli;
 use elysium::epm::{init, install, migrate, publish, update};
 
 fn main() {
+    // DAMN_GPIO and the other DAMN_ settings are ELYSIUM_'s new names:
+    // the programs this runs read them by the old ones.
+    for (k, v) in std::env::vars() {
+        if let Some(rest) = k.strip_prefix("DAMN_") {
+            let old = format!("ELYSIUM_{}", rest);
+            if std::env::var_os(&old).is_none() {
+                std::env::set_var(old, v);
+            }
+        }
+    }
     let cli = cli::Cli::parse();
 
     let result = match &cli.command {
@@ -113,7 +123,7 @@ fn main() {
         cli::Commands::Share { name } => {
             let here = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
             let root = elysium::epm::manifest::find_project_root(&here).unwrap_or(here);
-            elysium::epm::share::share(&root.join("elysium_modules").join(name))
+            elysium::epm::share::share(&elysium::epm::manifest::modules_dir(&root).join(name))
                 .map(|link| println!("Shared for review: {}", link))
                 .map_err(|why| elysium::error::CompileError::new(format!("couldn't share `{}`: {}", name, why)))
         }

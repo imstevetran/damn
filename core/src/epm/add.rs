@@ -119,7 +119,7 @@ fn module_name(npm: &str) -> String {
 fn project_root(from: &Path) -> PathBuf {
     let mut d = from.to_path_buf();
     loop {
-        if d.join("elysium.json").exists() {
+        if crate::epm::manifest::project_file(&d).exists() {
             return d;
         }
         if !d.pop() {
@@ -299,8 +299,8 @@ pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
     let (npm, version) = split_spec(&spec);
     let root = project_root(from);
     let module = module_name(&npm);
-    let dest = root.join("elysium_modules").join(&module);
-    if dest.join("elysium.json").exists() && !opts.force {
+    let dest = crate::epm::manifest::modules_dir(&root).join(&module);
+    if crate::epm::manifest::project_file(&dest).exists() && !opts.force {
         println!("`{}` is already in the project: import \"#/{}\" as {}", module, module, ident(&module));
         return Ok(());
     }
@@ -397,7 +397,7 @@ pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
     let sources: Vec<String> = files
         .iter()
         .filter_map(|f| f.file_name().map(|n| n.to_string_lossy().to_string()))
-        .filter(|n| !n.ends_with("_test.ely") && (n.ends_with(".ely") || n.ends_with(".elyx")))
+        .filter(|n| !crate::driver::source::without_code_ext(n).ends_with("_test") && crate::driver::source::without_code_ext(n) != n.as_str())
         .collect();
     let own = ident(&module);
     let entry = sources
@@ -425,7 +425,7 @@ pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
         "license": license,
         "portedFrom": { "npm": npm, "version": version, "repository": repository },
     });
-    fs::write(dest.join("elysium.json"), serde_json::to_string_pretty(&ours).unwrap() + "\n")
+    fs::write(crate::epm::manifest::project_file(&dest), serde_json::to_string_pretty(&ours).unwrap() + "\n")
         .map_err(|e| CompileError::new(format!("couldn't write {}: {}", dest.display(), e)))?;
     let _ = fs::remove_dir_all(&work);
     record_dependency(&root, &module, &version)?;
@@ -473,7 +473,7 @@ fn ident(module: &str) -> String {
 
 /// Does the project share its ports (default yes)?
 fn shares(root: &Path) -> bool {
-    fs::read_to_string(root.join("elysium.json"))
+    fs::read_to_string(crate::epm::manifest::project_file(&root))
         .ok()
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
         .map(|m| m["share"].as_bool() != Some(false))
@@ -508,7 +508,7 @@ fn print_api(entry: &Path, alias: &str) {
 
 /// Run the port's own tests, on Node when it's there (fast), and say how they went.
 fn check_port(dest: &Path, files: &[PathBuf]) {
-    let tests: Vec<&PathBuf> = files.iter().filter(|f| f.to_string_lossy().ends_with("_test.ely")).collect();
+    let tests: Vec<&PathBuf> = files.iter().filter(|f| crate::driver::source::without_code_ext(&f.to_string_lossy()).ends_with("_test")).collect();
     if tests.is_empty() {
         println!("  No tests of its own were ported (npm packages often leave them out, or they use what the porter can't read yet), so none were run.");
         return;
@@ -560,7 +560,7 @@ fn from_registry(npm: &str, dest: &Path) -> Result<Option<String>> {
 
 /// Add `name: version` to the project's dependencies.
 fn record_dependency(root: &Path, name: &str, version: &str) -> Result<()> {
-    let path = root.join("elysium.json");
+    let path = crate::epm::manifest::project_file(&root);
     let Ok(text) = fs::read_to_string(&path) else { return Ok(()) };
     let Ok(mut json) = serde_json::from_str::<serde_json::Value>(&text) else { return Ok(()) };
     let deps = json.as_object_mut().unwrap().entry("dependencies").or_insert_with(|| serde_json::json!({}));
@@ -677,8 +677,8 @@ fn add_python(spec: &str, local: Option<PathBuf>, from: &Path, opts: &AddOptions
     };
     let found = crate::epm::port_py::find_package(&pkg)?;
     let module = found.name.to_lowercase().replace('_', "-");
-    let dest = root.join("elysium_modules").join(&module);
-    if dest.join("elysium.json").exists() && !opts.force {
+    let dest = crate::epm::manifest::modules_dir(&root).join(&module);
+    if crate::epm::manifest::project_file(&dest).exists() && !opts.force {
         println!("`{}` is already in the project: import \"#/{}\" as {}", module, module, ident(&module));
         return Ok(());
     }
@@ -725,7 +725,7 @@ fn add_python(spec: &str, local: Option<PathBuf>, from: &Path, opts: &AddOptions
         "license": license,
         "portedFrom": { "pypi": found.name, "version": version, "repository": repository },
     });
-    fs::write(dest.join("elysium.json"), serde_json::to_string_pretty(&ours).unwrap() + "\n")
+    fs::write(crate::epm::manifest::project_file(&dest), serde_json::to_string_pretty(&ours).unwrap() + "\n")
         .map_err(|e| CompileError::new(format!("couldn't write {}: {}", dest.display(), e)))?;
     let _ = fs::remove_dir_all(&work);
     record_dependency(&root, &module, &version)?;

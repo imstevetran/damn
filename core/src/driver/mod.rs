@@ -29,7 +29,7 @@ mod mcp;
 pub use mcp::docs as mcp_docs;
 pub use mcp::serve as serve_mcp;
 pub use lsp::serve as serve_lsp;
-mod source;
+pub mod source;
 mod stubs;
 pub mod stylesheet;
 pub mod npm;

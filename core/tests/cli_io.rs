@@ -110,3 +110,34 @@ fn picks_files_on_dart() {
         assert_eq!(pick("dart"), PICKED);
     }
 }
+
+/// A project of the language's new names (damn.json, .dn and .dnx files, the
+/// `damn` command, DAMN_ settings): an import that names the old extension
+/// finds the new file, and the old names keep working beside them.
+#[test]
+fn a_damn_project_runs_with_the_new_names() {
+    let dir = std::env::temp_dir().join(format!("damn-names-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("damn.json"), "{\"name\": \"names\", \"entry\": \"src/main.dn\"}\n").unwrap();
+    std::fs::write(dir.join("src/shapes.dn"), "/// Summary: A square's area.\nfunc area(n: Int) -> Int {\n    n * n\n}\n").unwrap();
+    std::fs::write(dir.join("src/old.ely"), "/// Summary: Twice n.\nfunc twice(n: Int) -> Int {\n    n * 2\n}\n").unwrap();
+    std::fs::write(
+        dir.join("src/main.dn"),
+        "import \"./shapes.ely\" as shapes\nimport \"./old\" as old\n\nfunc main() {\n    print(\"area \" + shapes.area(3) + \", twice \" + old.twice(4) + \", \" + (env.get(\"ELYSIUM_GREETING\") ?? \"none\"))\n}\n",
+    )
+    .unwrap();
+    let mut targets = vec!["native"];
+    if have("node") {
+        targets.push("js");
+    }
+    for target in targets {
+        let out = Command::new(env!("CARGO_BIN_EXE_damn")).args(["run", "--target", target, "src/main.dn"]).env("DAMN_GREETING", "hi").current_dir(&dir).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "area 9, twice 8, hi", "on {}", target);
+    }
+    std::fs::write(dir.join("src/app.dnx"), "component App {\n    render {\n        <Text>\"Hi\"</Text>\n    }\n}\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_damn")).args(["check", "src/app.dnx"]).current_dir(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let _ = std::fs::remove_dir_all(&dir);
+}

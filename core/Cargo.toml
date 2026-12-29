@@ -2,6 +2,7 @@
 name = "elysium"
 version = "0.6.0"
 edition = "2021"
+default-run = "elysium"
 description = "Elysium compiler: a human-friendly, AI-compatible programming language"
 
 [lib]
@@ -10,6 +11,12 @@ path = "src/lib.rs"
 [[bin]]
 name = "elysium"
 path = "src/main.rs"
+
+# The language's name since 2026-12-29; `elysium` is the same program.
+[[bin]]
+name = "damn"
+path = "src/damn.rs"
+test = false
 
 [dependencies]
 # Sass and SCSS style sheets, compiled to CSS and then to view props (MIT).

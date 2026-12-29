@@ -425,7 +425,7 @@ fn files_of(file: &Path) -> Vec<PathBuf> {
 /// (its elysium.json "entry").
 fn entry_of(path: &Path) -> crate::error::Result<PathBuf> {
     if path.is_dir() {
-        let manifest = std::fs::read_to_string(path.join("elysium.json")).map_err(|_| crate::error::CompileError::new(format!("{} has no elysium.json", path.display())))?;
+        let manifest = std::fs::read_to_string(crate::epm::manifest::project_file(&path)).map_err(|_| crate::error::CompileError::new(format!("{} has no elysium.json", path.display())))?;
         let entry = serde_json::from_str::<serde_json::Value>(&manifest).ok().and_then(|v| v.get("entry").and_then(|e| e.as_str()).map(String::from)).unwrap_or_else(|| "main.ely".into());
         return Ok(path.join(entry));
     }
@@ -518,7 +518,7 @@ fn repo_packages() -> Vec<(String, PathBuf)> {
             continue;
         }
         for p in std::fs::read_dir(scope.path()).into_iter().flatten().flatten() {
-            if p.path().join("elysium.json").is_file() {
+            if crate::epm::manifest::project_file(&p.path()).is_file() {
                 out.push((format!("{}/{}", scope.file_name().to_string_lossy(), p.file_name().to_string_lossy()), p.path()));
             }
         }
