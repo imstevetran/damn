@@ -2642,8 +2642,9 @@ struct FirstDraw {
 
 /// Runs the built app.js once on Node, against a stand-in for the page, and
 /// gives its first draw: nil without Node, when it fails, or when that draw
-/// read what differs between visitors (the window's size, saved storage).
-/// A draw that read the window's size gives its markup still, for crawlers.
+/// read what differs between visitors (the window's size, saved storage,
+/// today's date or the time zone). A draw that read the window's size or
+/// the clock gives its markup still, for crawlers.
 fn first_draw(app_js: &Path, lang: Option<&str>) -> (Option<FirstDraw>, Option<String>) {
     if std::env::var_os("ELYSIUM_NO_PRERENDER").is_some() {
         return (None, None);
@@ -2659,7 +2660,7 @@ fn first_draw(app_js: &Path, lang: Option<&str>) -> (Option<FirstDraw>, Option<S
     // The screen the app settles on (after a splash), when it's another:
     // what crawlers that don't run the page's code read.
     let settled = v["settled"].as_str().map(String::from).filter(|s| !s.trim().is_empty());
-    if v["reads"]["screen"] == true {
+    if v["reads"]["screen"] == true || v["reads"]["clock"] == true {
         return (None, Some(settled.unwrap_or(html)));
     }
     let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();

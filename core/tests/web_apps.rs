@@ -253,6 +253,12 @@ fn a_page_shows_its_first_draw_before_its_code() {
     std::fs::write(&sized, "component App {\n    render {\n        <Text>{\"Width \" + screen.width()}</Text>\n    }\n}\n").unwrap();
     let html = build(&sized, &work.join("sized"));
     assert!(html.contains("<div id=\"app\"></div>") && html.contains("<div id=\"ely-launch\""), "{}", html);
+    // A draw that shows today's date: the visitor's day and time zone, not
+    // the build machine's, so the launch screen too.
+    let dated = work.join("dated.dnx");
+    std::fs::write(&dated, "component App {\n    render {\n        <Text>{\"Today \" + datetime.day(datetime.now())}</Text>\n    }\n}\n").unwrap();
+    let html = build(&dated, &work.join("dated"));
+    assert!(html.contains("<div id=\"app\"></div>") && html.contains("<div id=\"ely-launch\""), "{}", html);
     // A debug build keeps its top-level variables through a reload (from
     // sessionStorage): that's the runtime's, not a read of the app's, so the
     // first draw stays (gap 106).

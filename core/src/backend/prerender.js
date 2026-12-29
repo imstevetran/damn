@@ -11,7 +11,22 @@
 const vm = require("vm");
 const fs = require("fs");
 
-const reads = { screen: false, storage: false, address: false };
+const reads = { screen: false, storage: false, address: false, clock: false };
+
+// Today's date and the time zone differ between the build and each visit:
+// a draw that reads them is the visitor's own.
+const RealDate = Date;
+class PageDate extends RealDate {
+  constructor(...args) {
+    if (args.length === 0) reads.clock = true;
+    super(...args);
+  }
+  static now() { reads.clock = true; return RealDate.now(); }
+  getTimezoneOffset() { reads.clock = true; return super.getTimezoneOffset(); }
+}
+const PageIntl = Object.assign(Object.create(Intl), {
+  DateTimeFormat: function (...args) { reads.clock = true; return new Intl.DateTimeFormat(...args); },
+});
 let drawn = null;
 let app = null;
 const heads = [];
@@ -256,8 +271,8 @@ const win = {
   FontFace: class { constructor(f) { this.family = f; } load() { return Promise.resolve(this); } },
   Image: class extends El { constructor() { super("img"); } },
   console: { log: noop, info: noop, warn: noop, error: noop, debug: noop },
-  URL, URLSearchParams, TextEncoder, TextDecoder, Promise, Math, JSON, Date, Map, Set, WeakMap, Symbol, Proxy, Reflect, Error,
-  Uint8Array, Float32Array, Float64Array, Int32Array, ArrayBuffer, DataView, BigInt, Intl, structuredClone,
+  URL, URLSearchParams, TextEncoder, TextDecoder, Promise, Math, JSON, Date: PageDate, Map, Set, WeakMap, Symbol, Proxy, Reflect, Error,
+  Uint8Array, Float32Array, Float64Array, Int32Array, ArrayBuffer, DataView, BigInt, Intl: PageIntl, structuredClone,
   btoa: (s) => Buffer.from(String(s), "binary").toString("base64"),
   atob: (s) => Buffer.from(String(s), "base64").toString("binary"),
 };
