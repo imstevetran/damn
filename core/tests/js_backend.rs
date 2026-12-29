@@ -214,6 +214,67 @@ fn a_page_can_be_kept_to_its_own_site() {
     );
 }
 
+/// elysium.json `ui.browser.head` and `ui.browser.public`: what search
+/// engines, link previews and analytics read, and files at the site's root.
+#[test]
+fn a_page_has_its_head_tags_and_root_files() {
+    let dir = std::env::temp_dir().join(format!("ely-js-head-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("public/.well-known")).unwrap();
+    std::fs::write(dir.join("public/robots.txt"), "User-agent: *\nAllow: /\n").unwrap();
+    std::fs::write(dir.join("public/.well-known/security.txt"), "Contact: mailto:a@example.com\n").unwrap();
+    std::fs::write(dir.join("public/.DS_Store"), "").unwrap();
+    std::fs::write(dir.join("card.png"), [0x89, b'P', b'N', b'G']).unwrap();
+    std::fs::write(dir.join("site.jsonld"), r#"{"@context": "https://schema.org", "@type": "WebSite", "name": "Oak </script> Lane"}"#).unwrap();
+    std::fs::write(dir.join("app.elyx"), "component App {\n    render {\n        <Text>{\"Width \" + screen.width()}</Text>\n    }\n}\n").unwrap();
+    let manifest = |head: &str| {
+        format!(r#"{{"name": "Oak Lane", "version": "0.1.0", "entry": "app.elyx", "ui": {{"browser": {{"public": "public", "head": {}}}}}}}"#, head)
+    };
+    std::fs::write(
+        dir.join("elysium.json"),
+        manifest(r#"{"description": "Homes \"on\" Oak & Elm", "canonical": "https://oak.example.com/", "image": "card.png", "jsonld": "site.jsonld", "twitter": "@oak", "analytics": {"google": "G-ABC123", "clarity": "xyz789"}}"#),
+    )
+    .unwrap();
+    let build = || Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.elyx", "-o", "out"]).current_dir(&dir).output().unwrap();
+    let out = build();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let html = std::fs::read_to_string(dir.join("out/index.html")).unwrap();
+    for tag in [
+        r#"<meta name="description" content="Homes &quot;on&quot; Oak &amp; Elm">"#,
+        r#"<link rel="canonical" href="https://oak.example.com/">"#,
+        r#"<meta property="og:title" content="Oak Lane">"#,
+        r#"<meta property="og:url" content="https://oak.example.com/">"#,
+        r#"<meta property="og:image" content="https://oak.example.com/card.png">"#,
+        r#"<meta name="twitter:card" content="summary_large_image">"#,
+        r#"<meta name="twitter:site" content="@oak">"#,
+        r#"<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Oak <\/script> Lane"}</script>"#,
+        r#"<script async src="https://www.googletagmanager.com/gtag/js?id=G-ABC123"></script>"#,
+        r#"gtag("config","G-ABC123")"#,
+        r#""https://www.clarity.ms/tag/"+i"#,
+        r#""clarity","script","xyz789")"#,
+    ] {
+        assert!(html.contains(tag), "{} isn't in\n{}", tag, html);
+    }
+    // The files of `public/` at the root (`.well-known/` too, not .DS_Store),
+    // and the picture beside the page.
+    assert_eq!(std::fs::read_to_string(dir.join("out/robots.txt")).unwrap(), "User-agent: *\nAllow: /\n");
+    assert!(dir.join("out/.well-known/security.txt").is_file() && !dir.join("out/.DS_Store").exists() && dir.join("out/card.png").is_file());
+    // A first draw that reads the window's size: shown only once the code
+    // runs, but its text is in <noscript> for crawlers that don't run it.
+    if Command::new("node").arg("--version").output().is_ok() {
+        assert!(html.contains("<div id=\"app\"></div>\n<noscript>") && html.contains("Width "), "{}", html);
+    }
+    // An id that isn't one, and a file the build writes itself: refused.
+    std::fs::write(dir.join("elysium.json"), manifest(r#"{"analytics": {"google": "G-1\"><script>"}}"#)).unwrap();
+    let out = build();
+    assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains("analytics.google"), "{}", String::from_utf8_lossy(&out.stderr));
+    std::fs::write(dir.join("public/index.html"), "<p>mine</p>").unwrap();
+    std::fs::write(dir.join("elysium.json"), manifest("{}")).unwrap();
+    let out = build();
+    assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains("a file the build writes itself"), "{}", String::from_utf8_lossy(&out.stderr));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A --release page is always JavaScript the browser reads: a function the
 /// minifier inlines and calls at the start of a loop's body stays in
 /// brackets (a statement starting with `function` doesn't parse).

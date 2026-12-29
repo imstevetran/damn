@@ -2444,7 +2444,7 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     // loads, the same as what the app then draws, so a splash doesn't move.
     // Left out (the launch screen shows instead) without Node, or when that
     // draw read the window's size or saved storage, which differ by visitor.
-    let first = first_draw(&dir.join("app.js"));
+    let (first, for_crawlers) = first_draw(&dir.join("app.js"));
     let (head_extra, app_div, launch, title) = match first {
         Some(d) => {
             // The UI runtime's own style goes when the app draws (it adds its
@@ -2475,10 +2475,32 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
         }
         None => (String::new(), "<div id=\"app\"></div>".to_string(), launch, title),
     };
+    // A first draw that read the window's size isn't shown (a visitor's
+    // differs), but its text is what the page says: in <noscript>, for the
+    // search engines and AI crawlers that don't run the page's code.
+    let app_div = match for_crawlers {
+        Some(html) if !html.trim().is_empty() => format!("{}\n<noscript>{}</noscript>", app_div, html),
+        _ => app_div,
+    };
+    // ui.browser.head: description, canonical address, link previews,
+    // structured data and analytics; ui.browser.public: files at the root.
+    let seo = match &project {
+        Some((root, m)) => {
+            if let Some(public) = &m.ui.browser.public {
+                copy_public(&root.join(public), dir)?;
+            }
+            match &m.ui.browser.head {
+                Some(h) => page_head(root, h, &title, &m.name, dir)?,
+                None => String::new(),
+            }
+        }
+        None => String::new(),
+    };
     let html = format!(
-        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{}\n<title>{}</title>\n<style>{}</style>{}{}\n</head>\n<body>\n{}\n{}\n{}<script type=\"module\" src=\"./app.js?v={}\"></script>\n<script type=\"module\">{}</script>\n</body>\n</html>\n",
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{}\n<title>{}</title>{}\n<style>{}</style>{}{}\n</head>\n<body>\n{}\n{}\n{}<script type=\"module\" src=\"./app.js?v={}\"></script>\n<script type=\"module\">{}</script>\n</body>\n</html>\n",
         if paths { format!("\n<base href=\"{}\">\n<meta name=\"ely-paths\" content=\"{}\">", base, base) } else { String::new() },
         escape_html(&title),
+        seo,
         launch_style,
         head_extra,
         npm_head,
@@ -2517,11 +2539,37 @@ struct FirstDraw {
 /// Runs the built app.js once on Node, against a stand-in for the page, and
 /// gives its first draw: nil without Node, when it fails, or when that draw
 /// read what differs between visitors (the window's size, saved storage).
-fn first_draw(app_js: &Path) -> Option<FirstDraw> {
-    use std::io::Write;
+/// A draw that read the window's size gives its markup still, for crawlers.
+fn first_draw(app_js: &Path) -> (Option<FirstDraw>, Option<String>) {
     if std::env::var_os("ELYSIUM_NO_PRERENDER").is_some() {
-        return None;
+        return (None, None);
     }
+    let Some(v) = prerender(app_js) else { return (None, None) };
+    if v["ok"] != true {
+        return (None, None);
+    }
+    let html = v["html"].as_str().unwrap_or_default().to_string();
+    if v["reads"]["storage"] == true {
+        return (None, None);
+    }
+    if v["reads"]["screen"] == true {
+        return (None, Some(html));
+    }
+    let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+    let Some(head) = v["head"].as_array() else { return (None, None) };
+    let draw = FirstDraw {
+        html,
+        cls: text("cls"),
+        head: head.iter().map(|h| (h["id"].as_str().unwrap_or_default().to_string(), h["css"].as_str().unwrap_or_default().to_string())).collect(),
+        title: text("title"),
+        address: v["reads"]["address"] == true,
+    };
+    (Some(draw), None)
+}
+
+/// What prerender.js says of the built app.js on Node (None without Node).
+fn prerender(app_js: &Path) -> Option<serde_json::Value> {
+    use std::io::Write;
     let mut child = Command::new("node")
         .arg("-")
         .arg(app_js)
@@ -2532,18 +2580,131 @@ fn first_draw(app_js: &Path) -> Option<FirstDraw> {
         .ok()?;
     child.stdin.take()?.write_all(include_str!("../backend/prerender.js").as_bytes()).ok()?;
     let out = child.wait_with_output().ok()?;
-    let v: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
-    if v["ok"] != true || v["reads"]["screen"] == true || v["reads"]["storage"] == true {
-        return None;
+    serde_json::from_slice(&out.stdout).ok()
+}
+
+/// elysium.json's `ui.browser.public`: its files, as they are, at the
+/// page's root (`robots.txt`, `sitemap.xml`, `llms.txt`). The build's own
+/// files (`index.html`, `app.js`...) can't be among them.
+fn copy_public(from: &Path, to: &Path) -> error::Result<()> {
+    const BUILT: [&str; 8] = ["index.html", "404.html", "_redirects", "app.js", "app.js.map", "npm.js", "npm.css", "gpu"];
+    if !from.is_dir() {
+        return Err(error::CompileError::new(format!("elysium.json: ui.browser.public names {}, which isn't a folder", from.display())));
     }
-    let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
-    Some(FirstDraw {
-        html: text("html"),
-        cls: text("cls"),
-        head: v["head"].as_array()?.iter().map(|h| (h["id"].as_str().unwrap_or_default().to_string(), h["css"].as_str().unwrap_or_default().to_string())).collect(),
-        title: text("title"),
-        address: v["reads"]["address"] == true,
-    })
+    fn walk(from: &Path, to: &Path, top: bool, built: &[&str]) -> error::Result<()> {
+        let entries = fs::read_dir(from).map_err(|e| error::CompileError::new(format!("couldn't read {}: {}", from.display(), e)))?;
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let n = name.to_string_lossy();
+            // (A hidden file isn't the site's, but `.well-known/` is.)
+            if n.starts_with('.') && n != ".well-known" {
+                continue;
+            }
+            if top && built.contains(&n.as_ref()) {
+                return Err(error::CompileError::new(format!("elysium.json: ui.browser.public has {}, a file the build writes itself", n)));
+            }
+            let (src, dst) = (entry.path(), to.join(&name));
+            if src.is_dir() {
+                fs::create_dir_all(&dst).map_err(|e| error::CompileError::new(format!("couldn't create {}: {}", dst.display(), e)))?;
+                walk(&src, &dst, false, built)?;
+            } else {
+                fs::copy(&src, &dst).map_err(|e| error::CompileError::new(format!("couldn't copy {}: {}", src.display(), e)))?;
+            }
+        }
+        Ok(())
+    }
+    walk(from, to, true, &BUILT)
+}
+
+/// elysium.json's `ui.browser.head` as tags: the description, the canonical
+/// address, Open Graph and Twitter's link previews (their title is the
+/// page's), JSON-LD, and Google Analytics' and Clarity's scripts.
+fn page_head(root: &Path, h: &crate::epm::manifest::PageHead, title: &str, site: &str, dir: &Path) -> error::Result<String> {
+    let fail = |m: String| error::CompileError::new(format!("elysium.json: ui.browser.head: {}", m));
+    let mut out = String::new();
+    let meta = |out: &mut String, attr: &str, key: &str, value: &str| {
+        out.push_str(&format!("\n<meta {}=\"{}\" content=\"{}\">", attr, key, escape_html(value)));
+    };
+    let canonical = h.canonical.as_deref().map(str::trim).filter(|c| !c.is_empty());
+    if let Some(c) = canonical {
+        if !(c.starts_with("https://") || c.starts_with("http://")) {
+            return Err(fail(format!("canonical is {:?}: give the page's whole address, such as https://example.com/", c)));
+        }
+    }
+    // The picture: a web address as it is; a file of the project copied
+    // next to the page, at the canonical address's site when there is one.
+    let image = match h.image.as_deref().map(str::trim).filter(|i| !i.is_empty()) {
+        None => None,
+        Some(i) if i.starts_with("https://") || i.starts_with("http://") => Some(i.to_string()),
+        Some(i) => {
+            let file = root.join(i);
+            let name = file.file_name().ok_or_else(|| fail(format!("image {:?} names no file", i)))?.to_string_lossy().to_string();
+            fs::copy(&file, dir.join(&name)).map_err(|e| fail(format!("the image {}: {}", file.display(), e)))?;
+            Some(match canonical {
+                Some(c) => format!("{}/{}", c.trim_end_matches('/'), name),
+                None => name,
+            })
+        }
+    };
+    if let Some(d) = &h.description {
+        meta(&mut out, "name", "description", d);
+    }
+    if let Some(c) = canonical {
+        out.push_str(&format!("\n<link rel=\"canonical\" href=\"{}\">", escape_html(c)));
+    }
+    meta(&mut out, "property", "og:type", "website");
+    meta(&mut out, "property", "og:title", title);
+    if !site.is_empty() {
+        meta(&mut out, "property", "og:site_name", site);
+    }
+    if let Some(d) = &h.description {
+        meta(&mut out, "property", "og:description", d);
+    }
+    if let Some(c) = canonical {
+        meta(&mut out, "property", "og:url", c);
+    }
+    if let Some(i) = &image {
+        meta(&mut out, "property", "og:image", i);
+    }
+    meta(&mut out, "name", "twitter:card", if image.is_some() { "summary_large_image" } else { "summary" });
+    meta(&mut out, "name", "twitter:title", title);
+    if let Some(d) = &h.description {
+        meta(&mut out, "name", "twitter:description", d);
+    }
+    if let Some(i) = &image {
+        meta(&mut out, "name", "twitter:image", i);
+    }
+    if let Some(t) = &h.twitter {
+        meta(&mut out, "name", "twitter:site", t);
+    }
+    if let Some(j) = &h.jsonld {
+        let file = root.join(j);
+        let text = fs::read_to_string(&file).map_err(|e| fail(format!("the JSON-LD file {}: {}", file.display(), e)))?;
+        let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| fail(format!("{} isn't JSON: {}", file.display(), e)))?;
+        // One line, and nothing in it can end the script.
+        let one = serde_json::to_string(&value).unwrap_or_default().replace("</", "<\\/");
+        out.push_str(&format!("\n<script type=\"application/ld+json\">{}</script>", one));
+    }
+    if let Some(a) = &h.analytics {
+        let id_ok = |id: &str| !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+        if let Some(g) = a.google.as_deref().map(str::trim) {
+            if !id_ok(g) {
+                return Err(fail(format!("analytics.google is {:?}: give the measurement id, such as G-XXXXXXX", g)));
+            }
+            out.push_str(&format!(
+                "\n<script async src=\"https://www.googletagmanager.com/gtag/js?id={g}\"></script>\n<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments)}}gtag(\"js\",new Date());gtag(\"config\",\"{g}\")</script>"
+            ));
+        }
+        if let Some(c) = a.clarity.as_deref().map(str::trim) {
+            if !id_ok(c) {
+                return Err(fail(format!("analytics.clarity is {:?}: give the project id Clarity shows", c)));
+            }
+            out.push_str(&format!(
+                "\n<script>(function(c,l,a,r,i,t,y){{c[a]=c[a]||function(){{(c[a].q=c[a].q||[]).push(arguments)}};t=l.createElement(r);t.async=1;t.src=\"https://www.clarity.ms/tag/\"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y)}})(window,document,\"clarity\",\"script\",\"{c}\")</script>"
+            ));
+        }
+    }
+    Ok(out)
 }
 
 fn escape_html(s: &str) -> String {

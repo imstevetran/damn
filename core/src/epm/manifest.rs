@@ -140,6 +140,53 @@ pub struct BrowserTarget {
     /// build or load.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webgpu: Option<bool>,
+    /// What search engines, link previews and analytics read in the page's
+    /// `<head>`: its description, canonical address, preview picture,
+    /// structured data and analytics tags.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<PageHead>,
+    /// A folder whose files are copied as they are to the site's root
+    /// (`robots.txt`, `sitemap.xml`, `llms.txt`, a favicon), with its folders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public: Option<String>,
+}
+
+/// A web page's `<head>` beyond its title (elysium.json `ui.browser.head`).
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct PageHead {
+    /// What the page is, in a sentence: the search result's text, and the
+    /// link preview's (`og:description`, `twitter:description`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// The page's one address (`https://example.com/`): `<link
+    /// rel="canonical">` and `og:url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canonical: Option<String>,
+    /// The link preview's picture: a file of the project (copied with the
+    /// page) or a web address. With `canonical`, its address is a full one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// A JSON-LD file of the project (schema.org structured data), put in
+    /// the page as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jsonld: Option<String>,
+    /// The site's X (Twitter) account, `@name`: `twitter:site`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twitter: Option<String>,
+    /// Analytics tags to load with the page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub analytics: Option<Analytics>,
+}
+
+/// The analytics a page loads, by the id each service gives the site.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct Analytics {
+    /// Google Analytics' measurement id (`G-XXXXXXX`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub google: Option<String>,
+    /// Microsoft Clarity's project id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clarity: Option<String>,
 }
 
 impl Default for BrowserTarget {
@@ -151,6 +198,8 @@ impl Default for BrowserTarget {
             paths: false,
             base: None,
             webgpu: None,
+            head: None,
+            public: None,
         }
     }
 }

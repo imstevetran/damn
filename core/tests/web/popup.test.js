@@ -25,6 +25,7 @@ export default async (t) => {
   await wait(100);
   t.eq(t.texts()[1], "heard 2", "a message from another tab runs the handler and redraws");
   t.click("Tell");
-  await wait(100);
+  // (A popup that just closed can take a moment to leave the count.)
+  await until(() => t.texts()[2] === "tabs 1 sent 1", 3000);
   t.eq(t.texts()[2], "tabs 1 sent 1", "one tab, and what it sent");
 };
