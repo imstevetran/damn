@@ -109,6 +109,7 @@ jobs:
           cd npm-package && npm pack && cd ..
           npm install -g ./npm-package/damn-lang-*.tgz
           damn --version
+          elysium --version
 
       - name: A new project
         run: |
@@ -125,7 +126,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/demo"
           damn add ms --private
-          test -d elysium_modules
+          test -d damn_modules
 
   publish-npm:
     name: Publish to npm
