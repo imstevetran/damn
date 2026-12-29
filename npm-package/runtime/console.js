@@ -5,7 +5,7 @@
  * Client-side / Node: maps to native console.* API.
  *
  * Usage:
- *   const console = require('elysium-lang/runtime/console');
+ *   const console = require('damn-lang/runtime/console');
  *   console.debug('message');  // console.debug in browser, [DEBUG] prefix in compiled
  *   console.info('msg');       // console.info
  *   console.warn('msg');       // console.warn

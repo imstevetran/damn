@@ -5,7 +5,7 @@
  * Client-side / Node: manages dictionaries in memory using string handles.
  *
  * Usage:
- *   const dict = require('elysium-lang/runtime/dict');
+ *   const dict = require('damn-lang/runtime/dict');
  *   let d = dict.create();            // "dict_1"
  *   dict.set(d, "name", "Alice");
  *   dict.get(d, "name");              // "Alice"

@@ -5,7 +5,7 @@
  * Client-side / Node: maps to Node's native `fs` module.
  *
  * Usage:
- *   const fs = require('elysium-lang/runtime/fs');
+ *   const fs = require('damn-lang/runtime/fs');
  *   const content = fs.readFileSync('path/to/file.txt');
  *   fs.writeFileSync('path/to/file.txt', 'hello');
  *   const exists = fs.existsSync('path/to/file.txt');

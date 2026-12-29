@@ -287,7 +287,7 @@ fn fmt_formats_and_checks() {
     assert!(ok, "run `damn fmt core/examples packages/@elysium`:\n{}", text);
 }
 
-/// On a computer without Rust (a fresh `npm install -g elysium-lang`),
+/// On a computer without Rust (a fresh `npm install -g damn-lang`),
 /// `damn run` runs the program on Node, and says so; a game says how
 /// to get Rust or play it in the browser.
 #[test]
@@ -329,7 +329,7 @@ fn the_gallery_page_shows_every_template() {
     for (c, about) in CATEGORIES {
         let mut list = vec![];
         for t in TEMPLATES.iter().filter(|t| t.category == *c) {
-            let source = format!("https://github.com/imstevetran/elysium/tree/main/core/templates/{}/{}", t.category, t.name);
+            let source = format!("https://github.com/imstevetran/damn/tree/main/core/templates/{}/{}", t.category, t.name);
             let entry = t.files.iter().find(|(p, _)| *p == t.entry).map(|(_, s)| *s).unwrap_or("");
             let (demo, code) = if t.kind == "board" {
                 // A board's card shows the start of its code instead of a page.

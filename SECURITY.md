@@ -25,4 +25,4 @@ that shows the problem, and what an attacker gains.
 ## Versions that get fixes
 
 Damn is before 1.0: fixes go into the latest release only. Upgrade with
-`npm install -g elysium-lang@latest`.
+`npm install -g damn-lang@latest`.

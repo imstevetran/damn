@@ -4,7 +4,7 @@
  * Re-exports all runtime modules: arc, task, channel, ui.
  *
  * Usage:
- *   const elysium = require('elysium-lang');
+ *   const elysium = require('damn-lang');
  *   const ref = new elysium.Ref(42);
  *   const scheduler = new elysium.Scheduler(4);
  *   const chan = new elysium.Channel({ capacity: 10 });

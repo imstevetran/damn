@@ -2,8 +2,8 @@
 
 # Damn
 
-[![npm](https://img.shields.io/npm/v/elysium-lang?color=7c3aed)](https://www.npmjs.com/package/elysium-lang)
-[![CI](https://github.com/imstevetran/elysium/actions/workflows/ci.yml/badge.svg)](https://github.com/imstevetran/elysium/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/damn-lang?color=7c3aed)](https://www.npmjs.com/package/damn-lang)
+[![CI](https://github.com/imstevetran/damn/actions/workflows/ci.yml/badge.svg)](https://github.com/imstevetran/damn/actions/workflows/ci.yml)
 [![Discord](https://img.shields.io/badge/chat-Discord-5865F2)](https://discord.gg/b2jmJ65ep5)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -21,7 +21,7 @@
 The same source gives the same output on every target, and the test suite checks it.
 
 ```sh
-npm install -g elysium-lang
+npm install -g damn-lang
 damn new app my-app      # or: web, game, cli, server, service
 cd my-app && damn dev src/app.dnx
 damn new --list          # or start from a template: a platformer, a dashboard, a thermostat...
@@ -53,10 +53,10 @@ Need a library Damn doesn't have? `damn add <npm package>` takes it from the Dam
 
 Damn is young, and every report, port and fix moves it a long way. Ways in, smallest first:
 
-- **Try it and tell us** what broke or what was missing: [open an issue](https://github.com/imstevetran/elysium/issues/new/choose).
+- **Try it and tell us** what broke or what was missing: [open an issue](https://github.com/imstevetran/damn/issues/new/choose).
 - **Port a package**: `damn add <npm package>` opens a pull request to the registry for you, so the next project gets it ready-made.
-- **See where it's going**: the [roadmap](ROADMAP.md) and its [pinned issue](https://github.com/imstevetran/elysium/issues/2) list the steps, in order.
-- **Pick up a [good first issue](https://github.com/imstevetran/elysium/labels/good%20first%20issue)**: each names the files to change and the test to add.
+- **See where it's going**: the [roadmap](ROADMAP.md) and its [pinned issue](https://github.com/imstevetran/damn/issues/2) list the steps, in order.
+- **Pick up a [good first issue](https://github.com/imstevetran/damn/labels/good%20first%20issue)**: each names the files to change and the test to add.
 - **Ask, or show what you made**, on [Discord](https://discord.gg/b2jmJ65ep5).
 
 [CONTRIBUTING.md](CONTRIBUTING.md) says how to build, test and find your way around. Coding agents are welcome contributors too: [AGENTS.md](AGENTS.md) is written for them.
@@ -89,6 +89,6 @@ Damn is built by one developer, in the open and free to use. If it saves you tim
 | `core/examples` | Example programs; `core/tests/js_expected` holds what each must print, the same on every target |
 | `core/docs` | The website, mirrored to [damnlang.org](https://damnlang.org) |
 | `packages/@elysium` | Official packages (sensors, BLE, Zigbee, auth) |
-| `npm-package` | The `elysium-lang` npm package |
+| `npm-package` | The `damn-lang` npm package (also published as `elysium-lang`) |
 
 Damn is MIT licensed. Building it and running the tests: [CONTRIBUTING.md](CONTRIBUTING.md).

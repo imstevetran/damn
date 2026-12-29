@@ -7,7 +7,7 @@ The same code then builds for the other platforms when you want them.
 First install it (once):
 
 ```sh
-npm install -g elysium-lang
+npm install -g damn-lang
 ```
 
 Or start further along, from a [template](templates/): a platformer, an

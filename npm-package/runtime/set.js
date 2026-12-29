@@ -5,7 +5,7 @@
  * Client-side / Node: manages sets in memory using JavaScript objects.
  *
  * Usage:
- *   const set = require('elysium-lang/runtime/set');
+ *   const set = require('damn-lang/runtime/set');
  *   let s = set.create();              // "set_1"
  *   set.add(s, "apple");
  *   set.has(s, "apple");               // "true"

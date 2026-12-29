@@ -5,7 +5,7 @@
  * Client-side / Node: maps to native JavaScript String.prototype methods.
  *
  * Usage:
- *   const str = require('elysium-lang/runtime/string');
+ *   const str = require('damn-lang/runtime/string');
  *   str.length('hello');      // 5
  *   str.toUpper('hello');     // 'HELLO'
  *   str.isEmpty('');          // true

@@ -10,8 +10,8 @@ The targets are all there and tested. What's between here and "a team
 picks it for real work" is daily use, libraries and depth. The steps below
 come in order; each is done when its tests pass on Linux, macOS and Windows
 and its docs say so. Progress lives in the
-[Roadmap issue](https://github.com/imstevetran/elysium/issues/2)
-and the [milestones](https://github.com/imstevetran/elysium/milestones).
+[Roadmap issue](https://github.com/imstevetran/damn/issues/2)
+and the [milestones](https://github.com/imstevetran/damn/milestones).
 
 | # | Step | What it means |
 | --- | --- | --- |

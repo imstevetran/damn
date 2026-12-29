@@ -29,7 +29,7 @@ description: "Damn's gpio module drives a Raspberry Pi's pins natively and an ES
 ## Start
 
 ```sh
-npm install -g elysium-lang
+npm install -g damn-lang
 DAMN_GPIO=sim damn run examples/iot/blink.dn                  # no board: each pin change is printed
 damn run examples/iot/blink.dn                                   # on a Raspberry Pi
 damn run --target arduino --port /dev/ttyUSB0 examples/iot/blink.dn   # an ESP32: built, uploaded, its output shown
@@ -108,7 +108,7 @@ install. Use a 64-bit Raspberry Pi OS on a Pi 3, 4 or 5, and build on the Pi:
 
 ```sh
 curl --proto '=https' -sSf https://sh.rustup.rs | sh    # Rust, which native builds use
-npm install -g elysium-lang
+npm install -g damn-lang
 damn run blink.dn
 ```
 
@@ -207,7 +207,7 @@ reads give zeros. A device that doesn't answer stops the program with
 "nothing answered at 0x23": check the wiring and the address.
 
 This reads a BH1750 light sensor and turns a lamp on when the room is dark
-([examples/iot/light.dn](https://github.com/imstevetran/elysium/blob/main/core/examples/iot/light.dn)):
+([examples/iot/light.dn](https://github.com/imstevetran/damn/blob/main/core/examples/iot/light.dn)):
 
 ```elysium
 let sensor = 0x23

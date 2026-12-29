@@ -1,14 +1,14 @@
 # Known limitations
 
 What Damn can't do yet, so nobody finds out the hard way. Each item is
-on the [roadmap](https://github.com/imstevetran/elysium/blob/main/ROADMAP.md)
+on the [roadmap](https://github.com/imstevetran/damn/blob/main/ROADMAP.md)
 or open for a contribution. If something here is wrong, or missing, say so
 on [Discord](https://discord.gg/b2jmJ65ep5) or in an issue.
 
 ## The project
 
 - **One maintainer, before 1.0.** A minor release (0.5.0) may still change
-  the language; the [changelog](https://github.com/imstevetran/elysium/blob/main/CHANGELOG.md)
+  the language; the [changelog](https://github.com/imstevetran/damn/blob/main/CHANGELOG.md)
   says what to write instead. Plan for that if you ship with it today.
 - **Whole numbers on the web stop at 2^53.** An `Int` is exact up to 2^63
   natively and on Dart, but up to 2^53 (9,007,199,254,740,991) on the web

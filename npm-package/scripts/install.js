@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Post-install script for elysium-lang.
+ * Post-install script for damn-lang (and elysium-lang).
  *
  * Downloads the prebuilt elysium and epm binaries for the current platform
  * from GitHub Releases. Falls back to building from source if no prebuilt
@@ -87,7 +87,7 @@ function extractGzip(inputPath, outputPath) {
  * @param {string} target — Rust target triple
  */
 async function downloadBinary(label, target) {
-  const repo = 'imstevetran/elysium';
+  const repo = 'imstevetran/damn';
   const tag = `v${PKG_VERSION}`;
   const ext = target.includes('windows') ? '.exe' : '';
   const binFilename = `${label}${ext}`;

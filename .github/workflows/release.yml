@@ -107,7 +107,7 @@ jobs:
       - name: Install the package
         run: |
           cd npm-package && npm pack && cd ..
-          npm install -g ./npm-package/elysium-lang-*.tgz
+          npm install -g ./npm-package/damn-lang-*.tgz
           damn --version
 
       - name: A new project
@@ -149,6 +149,14 @@ jobs:
       - name: Publish package
         working-directory: npm-package
         run: npm publish --provenance
+
+      # The same package under the language's name until December 2026, so
+      # `npm install -g elysium-lang` keeps getting updates.
+      - name: Publish it as elysium-lang too
+        working-directory: npm-package
+        run: |
+          node -e "const fs = require('fs'); const p = JSON.parse(fs.readFileSync('package.json', 'utf8')); p.name = 'elysium-lang'; fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n')"
+          npm publish --provenance
 
   publish-extension:
     name: Publish the VS Code extension

@@ -78,7 +78,7 @@ guide for assistants is [ai.md](ai.md).
 
 ## How do I install it?
 
-`npm install -g elysium-lang` gives you `damn` (the compiler), `ely`
+`npm install -g damn-lang` gives you `damn` (the compiler), `ely`
 (its short name) and `epm` (the package manager). Building for a platform
 needs that platform's tools: Xcode for iOS, the Android SDK for Android,
 Flutter for Flutter apps, Rust for native programs.

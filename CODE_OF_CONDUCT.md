@@ -11,6 +11,6 @@ project meets:
 
 If someone breaks these, the maintainers may edit or remove what they wrote, or
 block them from the project. To report something, open a
-[private security advisory](https://github.com/imstevetran/elysium/security/advisories/new)
+[private security advisory](https://github.com/imstevetran/damn/security/advisories/new)
 marked "conduct", or write to the maintainer through their GitHub profile.
 Reports are kept confidential.

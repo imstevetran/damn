@@ -5,7 +5,7 @@
  * Client-side / Node: maps to native fetch, WebSocket, and MQTT.js.
  *
  * Usage:
- *   const transport = require('elysium-lang/runtime/transport');
+ *   const transport = require('damn-lang/runtime/transport');
  *   const data = transport.get('https://api.example.com/data');
  *   const ws = transport.wsConnect('wss://echo.example.com');
  *   transport.wsSend(ws, 'hello');

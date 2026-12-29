@@ -82,4 +82,4 @@ A difference between targets is a bug, even when one of them is "right".
 
 Questions are welcome on [Discord](https://discord.gg/b2jmJ65ep5). Bigger
 changes to the language start as an RFC (`rfcs/`), described in
-[GOVERNANCE.md](https://github.com/imstevetran/elysium/blob/main/GOVERNANCE.md).
+[GOVERNANCE.md](https://github.com/imstevetran/damn/blob/main/GOVERNANCE.md).

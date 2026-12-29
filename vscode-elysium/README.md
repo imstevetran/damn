@@ -1,6 +1,6 @@
 # Damn Language — VS Code Extension
 
-Syntax highlighting, snippets, and language support for the [Damn programming language](https://github.com/imstevetran/elysium).
+Syntax highlighting, snippets, and language support for the [Damn programming language](https://github.com/imstevetran/damn).
 
 Damn is a human-friendly, AI-compatible language with: ARC memory management, spec-driven development, async/await, parallel blocks, declarative UI components, and more.
 

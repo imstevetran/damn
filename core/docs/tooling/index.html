@@ -155,10 +155,10 @@ damn check app.dn <span class="hl-op">--</span>-env prod</code></pre>
 
     <section id="npm" class="content-section animate-on-scroll">
       <h2>npm Package</h2>
-      <p>Published as <code>elysium-lang</code> on npm. Ships the full Rust compiler and a complete JavaScript runtime.</p>
+      <p>Published as <code>damn-lang</code> on npm (and as <code>elysium-lang</code>, its name until December 2026). Ships the full Rust compiler and a complete JavaScript runtime.</p>
 
       <h3>Installation</h3>
-<pre><code>npm install -g elysium-lang
+<pre><code>npm install -g damn-lang
 
 <span class="hl-comment"># Now you can use the CLI</span>
 damn run hello.dn
@@ -166,7 +166,7 @@ ely --version</code></pre>
 
       <h3>JavaScript Runtime</h3>
       <p>Use Damn's standard library from JavaScript:</p>
-<pre><code><span class="hl-kw">const</span> elysium = require(<span class="hl-str">'elysium-lang'</span>)
+<pre><code><span class="hl-kw">const</span> elysium = require(<span class="hl-str">'damn-lang'</span>)
 elysium.console.log(<span class="hl-str">'Hello from Damn runtime!'</span>)
 elysium.string.sha256(<span class="hl-str">'hello'</span>)
 elysium.datetime.now()</code></pre>
@@ -340,7 +340,7 @@ damn diagram data app.dn -o types.html     <span class="hl-comment"># a page tha
   </main>
 
   <footer class="footer">
-    <p>Damn &middot; <a href="https://github.com/imstevetran/elysium">GitHub</a></p>
+    <p>Damn &middot; <a href="https://github.com/imstevetran/damn">GitHub</a></p>
   </footer>
   <script src="../assets/js/main.js"></script>
   <script src="../assets/js/playground.js" defer></script>

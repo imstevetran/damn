@@ -6,10 +6,10 @@ to help: trying it and saying what broke is the most useful thing there is.
 
 ## Ways to help
 
-- **Report** what broke or what's missing: [an issue](https://github.com/imstevetran/elysium/issues/new/choose). Paste the `.dn` file (or the smallest part that shows it), the command and what it printed.
+- **Report** what broke or what's missing: [an issue](https://github.com/imstevetran/damn/issues/new/choose). Paste the `.dn` file (or the smallest part that shows it), the command and what it printed.
 - **Port a package**: `damn add <npm package>` ports it and opens a pull request to the [registry](https://github.com/imstevetran/epm-registry). Your own library: `damn publish packages/my-lib`.
 - **Write an example** in `core/examples` (`.dn`, or `.dnx` for UI). Examples are tests: each must print the same thing on every target.
-- **Fix or build** something: a [good first issue](https://github.com/imstevetran/elysium/labels/good%20first%20issue) names the files and the test. Say on the issue that you're taking it.
+- **Fix or build** something: a [good first issue](https://github.com/imstevetran/damn/labels/good%20first%20issue) names the files and the test. Say on the issue that you're taking it.
 - **Docs**: the website is `core/docs`; `core/docs/ai.md` is the guide for coding agents (its code blocks are type-checked by the tests).
 
 The [roadmap](ROADMAP.md) lists the steps ahead, in order. Questions and ideas are welcome on [Discord](https://discord.gg/b2jmJ65ep5).
@@ -23,7 +23,7 @@ arduino-cli are only needed for their targets' tests; those tests skip
 themselves when the tool isn't installed.
 
 ```sh
-git clone https://github.com/imstevetran/elysium && cd elysium/core
+git clone https://github.com/imstevetran/damn && cd elysium/core
 cargo build -p damn                     # the compiler: target/debug/elysium
 ../target/debug/elysium run examples/hello.dn
 cargo test --test js_backend              # one suite

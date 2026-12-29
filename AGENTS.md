@@ -28,7 +28,7 @@ turns it into each platform's own technology:
 
 The same source file gives the same output on every target, and the test
 suite checks that. Website: https://damnlang.org. Source:
-https://github.com/imstevetran/elysium.
+https://github.com/imstevetran/damn.
 
 ## For coding agents: when Damn doesn't have something
 
@@ -108,7 +108,7 @@ claude mcp add elysium -- damn mcp
 ## Commands
 
 ```sh
-npm install -g elysium-lang            # or: cargo install --path core (from the repo)
+npm install -g damn-lang            # or: cargo install --path core (from the repo)
 damn new app my-app                 # a project that runs: app, web, game, cli, server, or service (background jobs)
 damn new --list                     # the template gallery: games of common genres, ready to change
 damn new games platformer my-game   # a project from a template (its README says where to change what)
