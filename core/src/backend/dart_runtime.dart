@@ -2095,6 +2095,16 @@ final Map<String, Map<String, Fn>> modules = {
     'certificate': (a) => panic('crypto.certificate is on the native target only for now (damn run --target native)'),
   },
   'timer': _timer,
+  // A page's own WebSocket (for the websocket module in a browser): there's
+  // no page here.
+  'pagesocket': <String, dynamic Function(List<dynamic>)>{
+    'available': (a) => false,
+    'open': (a) => -1,
+    'listen': (a) => null,
+    'send': (a) => false,
+    'state': (a) => 'closed',
+    'close': (a) => null,
+  },
   'nav': _nav,
   'sqlite': _sqliteMod,
   'spi': _spi,

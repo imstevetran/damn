@@ -488,6 +488,14 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("serial", "ports", "() -> [String]"),
     // sqlite: a SQLite database (the sql module's own; use `sql.open`)
     // timer: run a function later (after) or again and again (every), on every target
+    // A page's own WebSocket, for the websocket module in a browser (a page
+    // can't open tcp): available() is false everywhere else.
+    ("pagesocket", "available", "() -> Bool"),
+    ("pagesocket", "open", "(String) -> Int"),
+    ("pagesocket", "listen", "(Int, Any, Any) -> Nil"),
+    ("pagesocket", "send", "(Int, Any) -> Bool"),
+    ("pagesocket", "state", "(Int) -> String"),
+    ("pagesocket", "close", "(Int) -> Nil"),
     ("timer", "after", "(Int, Any) -> Int"),
     ("timer", "every", "(Int, Any) -> Int"),
     ("timer", "cancel", "(Int) -> Nil"),

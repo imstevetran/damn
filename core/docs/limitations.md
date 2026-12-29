@@ -25,9 +25,9 @@ on [Discord](https://discord.gg/b2jmJ65ep5) or in an issue.
   while they wait, but work that keeps the processor busy holds up the
   others. There's no HTTP/2.
 - There are no passkeys (WebAuthn) in `auth` yet.
-- The WebSocket client (`websocket`) runs where `tcp` does: not in a web
-  page (a page's own `WebSocket` isn't wrapped yet) or on phones, and
-  `wss://` not in Flutter apps.
+- The WebSocket client (`websocket`) isn't on phones yet, `wss://` isn't in
+  Flutter apps, and in a web page it can't wait for a message (`listen`
+  gets them).
 
 ## Games
 

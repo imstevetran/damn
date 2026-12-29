@@ -285,6 +285,85 @@ fn a_websocket_client_on_dart() {
     }
 }
 
+/// In a web page, `websocket` goes over the browser's own WebSocket:
+/// examples/live_room.dnx joins the chat room in headless Chrome, gets the
+/// room's messages through listen, sends one, and leaves. Skipped without
+/// Chrome or Node.
+#[test]
+fn a_websocket_client_in_a_page() {
+    let mac = std::path::PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+    let chrome = if mac.exists() {
+        mac
+    } else {
+        match ["google-chrome", "chromium", "chromium-browser"].iter().map(std::path::PathBuf::from).find(|p| Command::new(p).arg("--version").output().map_or(false, |o| o.status.success())) {
+            Some(c) => c,
+            None => return,
+        }
+    };
+    if !have("node") {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let work = std::env::temp_dir().join(format!("damn-live-room-{}", std::process::id()));
+    let dir = work.join("page");
+    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web"]).arg(root.join("examples/live_room.dnx")).arg("-o").arg(&dir).output().unwrap();
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let (mut child, port) = start_example("js", "examples/server/chat.dn");
+    let result = std::panic::catch_unwind(|| {
+        std::fs::copy(root.join("tests/web/harness.html"), dir.join("test.html")).unwrap();
+        std::fs::write(
+            dir.join("app.test.js"),
+            format!(
+                "export const address = \"/test.html#/?port={}\";\n\
+                 const wait = async (f, what) => {{ for (let i = 0; i < 100; i++) {{ if (f()) return; await new Promise((r) => setTimeout(r, 50)); }} throw new Error(what + \": \" + JSON.stringify(texts())); }};\n\
+                 const texts = () => [...document.querySelectorAll(\"p\")].map((p) => p.textContent);\n\
+                 export default async (t) => {{\n\
+                   await wait(() => texts().includes(\"#1 joined (1 here)\"), \"the welcome and the join\");\n\
+                   t.eq(texts().slice(0, 2), [\"welcome, you are #1\", \"#1 joined (1 here)\"], \"what the room said first\");\n\
+                   t.click(\"Say hello\");\n\
+                   await wait(() => texts().includes(\"#1: hello from the page\"), \"the page's own message, back from the room\");\n\
+                   t.click(\"Leave\");\n\
+                   await wait(() => texts().includes(\"(the room closed)\"), \"the close\");\n\
+                 }};\n",
+                port
+            ),
+        )
+        .unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let page_port = listener.local_addr().unwrap().port();
+        let served = dir.clone();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut line = String::new();
+                if BufReader::new(&stream).read_line(&mut line).is_err() {
+                    continue;
+                }
+                let path = line.split_whitespace().nth(1).unwrap_or("/").split('?').next().unwrap_or("").trim_start_matches('/').to_string();
+                let (status, body) = match std::fs::read(served.join(&path)) {
+                    Ok(b) => ("200 OK", b),
+                    Err(_) => ("404 Not Found", Vec::new()),
+                };
+                let kind = if path.ends_with(".html") { "text/html" } else if path.ends_with(".js") { "text/javascript" } else { "application/octet-stream" };
+                let _ = write!(stream, "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", status, kind, body.len());
+                let _ = stream.write_all(&body);
+            }
+        });
+        let out = Command::new("node")
+            .arg(root.join("tests/web/drive.mjs"))
+            .arg(&chrome)
+            .arg(format!("http://127.0.0.1:{}/test.html", page_port))
+            .arg(work.join("profile"))
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "PASS");
+    });
+    stop(&mut child);
+    let _ = std::fs::remove_dir_all(&work);
+    if let Err(e) = result {
+        std::panic::resume_unwind(e);
+    }
+}
+
 /// The headers of a reply, lowercased ("allow: GET, POST").
 fn head_of(port: u16, method: &str, path: &str) -> String {
     let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();

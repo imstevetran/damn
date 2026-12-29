@@ -85,6 +85,14 @@ pub fn try_call(module: &str, name: &str, a: Vec<V>) -> Option<R> {
         "crypto" => crate::crypto::call(name, &a),
         "tabs" => crate::nav::tabs(name, &a),
         "timer" => crate::timer::call(name, &a),
+        // A page's own WebSocket: there's no page here.
+        "pagesocket" => Some(Ok(match name {
+            "available" => V::Bool(false),
+            "open" => V::Int(-1),
+            "send" => V::Bool(false),
+            "state" => V::Str("closed".into()),
+            _ => V::Nil,
+        })),
         "app" => match name {
             "onError" => {
                 crate::value::on_error(a.first().cloned().unwrap_or(V::Nil));

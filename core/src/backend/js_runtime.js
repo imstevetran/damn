@@ -2508,6 +2508,64 @@ const __ely = (() => {
       for (const t of stream.getTracks()) t.stop();
     }
   }
+  // pagesocket: a page's own WebSocket, which the websocket module uses in a
+  // browser. Messages that come before listen are kept for it, and what's
+  // sent before it opens goes once it does.
+  const pageSockets = new Map();
+  let pageSocketNext = 1;
+  const pagesocket = {
+    available: () => !isNode && typeof WebSocket !== "undefined",
+    open: (url) => {
+      const id = pageSocketNext++;
+      const p = { ws: null, early: [], queue: [], onMessage: null, onClose: null, closed: false };
+      pageSockets.set(id, p);
+      try {
+        p.ws = new WebSocket(String(url));
+      } catch (e) {
+        p.closed = true;
+        return id;
+      }
+      p.ws.binaryType = "arraybuffer";
+      p.ws.onopen = () => { for (const m of p.queue) p.ws.send(m); p.queue = []; };
+      p.ws.onmessage = (e) => {
+        const text = typeof e.data === "string" ? e.data : new TextDecoder().decode(new Uint8Array(e.data));
+        if (p.onMessage) timerRun(() => p.onMessage(text)); else p.early.push(text);
+      };
+      p.ws.onclose = () => {
+        p.closed = true;
+        if (p.onClose) { const f = p.onClose; p.onClose = null; timerRun(() => f()); }
+      };
+      return id;
+    },
+    listen: (id, onMessage, onClose) => {
+      const p = pageSockets.get(id);
+      if (!p) return null;
+      p.onMessage = onMessage;
+      p.onClose = onClose;
+      const early = p.early;
+      p.early = [];
+      for (const m of early) timerRun(() => onMessage(m));
+      if (p.closed && p.onClose) { const f = p.onClose; p.onClose = null; timerRun(() => f()); }
+      return null;
+    },
+    send: (id, data) => {
+      const p = pageSockets.get(id);
+      if (!p || p.closed || !p.ws) return false;
+      const m = Array.isArray(data) ? new Uint8Array(data.map((b) => Number(b) & 255)) : String(data);
+      if (p.ws.readyState === 0) p.queue.push(m); else p.ws.send(m);
+      return true;
+    },
+    state: (id) => {
+      const p = pageSockets.get(id);
+      if (!p || p.closed || !p.ws) return "closed";
+      return p.ws.readyState === 0 ? "connecting" : p.ws.readyState === 1 ? "open" : "closed";
+    },
+    close: (id) => {
+      const p = pageSockets.get(id);
+      if (p && p.ws && !p.closed) p.ws.close(1000);
+      return null;
+    },
+  };
   // The `after` timers waiting (for settle): when each is due, and its function.
   const timerWaiting = new Map();
   const timer = {
@@ -6015,7 +6073,7 @@ const __ely = (() => {
     sum: (...xs) => (xs.length === 1 && Array.isArray(xs[0]) ? xs[0] : xs).reduce((a, b) => a + b, 0),
     assert: (c, m) => { if (c !== true) panic("assertion failed" + (m ? ": " + m : "")); return null; },
     console: console_, process: processMod, fs, string, regex, datetime, math, json, js: jsm, set, dict, env, exception, unique, jsobject, jsreflect, auth, screen, storage, share, clipboard, files, filesOfList,
-    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, app, workerFetch, sqlite, timer, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
+    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, app, workerFetch, sqlite, timer, pagesocket, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
     langchain: notYet("langchain"), langgraph: notYet("langgraph"),
   };
 })();

@@ -1,4 +1,4 @@
-/// Summary: A WebSocket client (RFC 6455): connect to a server (`ws://` or `wss://`), send text or bytes, and read its messages, waiting or with a function called for each. Written in Damn over `tcp`, so it runs where `tcp` does (natively, on Node and in Flutter apps on a computer); `wss://` checks the server's certificate, natively and on Node. No import.
+/// Summary: A WebSocket client (RFC 6455): connect to a server (`ws://` or `wss://`), send text or bytes, and read its messages, waiting or with a function called for each. Written in Damn over `tcp`, so it runs where `tcp` does (natively, on Node and in Flutter apps on a computer), and over the page's own WebSocket in a web page (there, messages come to listen: receive and next can't wait); `wss://` checks the server's certificate. No import.
 
 /// Summary: One message from the server: its kind ("text" or "binary"), its text (the bytes as UTF-8 for a binary one) and its bytes.
 class Message {
@@ -28,14 +28,22 @@ class Socket {
     var parts: [Int]
     /// Summary: The kind of the message in pieces (1 text, 2 binary), or 0.
     var partKind: Int
+    /// Summary: In a web page, the page's own WebSocket under it (a pagesocket), else 0.
+    let page: Int
 
     /// Summary: Send a text message; whether it went.
     func send(text: String) -> Bool {
+        if page > 0 {
+            return pagesocket.send(page, text)
+        }
         sendFrame(1, string.toBytes(text))
     }
 
     /// Summary: Send a binary message (bytes 0 to 255); whether it went.
     func sendBytes(bytes: [Int]) -> Bool {
+        if page > 0 {
+            return pagesocket.send(page, bytes)
+        }
         sendFrame(2, bytes)
     }
 
@@ -46,7 +54,7 @@ class Socket {
 
     /// Summary: A frame of this kind (opcode), masked as a client's must be.
     func sendFrame(op: Int, payload: [Int]) -> Bool {
-        if !open {
+        if !open || page > 0 {
             return false
         }
         tcp.send(conn, frame(op, payload, crypto.randomBytes(4)))
@@ -54,6 +62,11 @@ class Socket {
 
     /// Summary: The next message, waiting at most waitMs for it: nil when none came by then, or when the socket closed (see open, closeCode). Pings are answered and pongs passed over.
     func next(waitMs: Int) -> Message? {
+        if page > 0 {
+            // A page can't wait: its messages come to listen.
+            open = pagesocket.state(page) != "closed"
+            return nil
+        }
         var tries = 0
         while tries < 100000 {
             tries = tries + 1
@@ -91,6 +104,16 @@ class Socket {
 
     /// Summary: Call onMessage with the text of each message as it comes, and onClose once the socket closes; the program keeps running meanwhile (a timer checks every 20 ms). Gives the timer, for timer.cancel.
     func listen(onMessage: (String) -> Any, onClose: () -> Any) -> Int {
+        if page > 0 {
+            pagesocket.listen(page, onMessage, () -> {
+                open = false
+                if closeCode == 0 {
+                    closeCode = 1000
+                }
+                onClose()
+            })
+            return 0
+        }
         var id = 0
         id = timer.every(20, () -> {
             var going = true
@@ -112,7 +135,11 @@ class Socket {
 
     /// Summary: Close it: tell the server (code 1000), wait a little for its answer, and let the connection go.
     func close() {
-        if open {
+        if page > 0 {
+            pagesocket.close(page)
+            open = false
+            closeCode = 1000
+        } else if open {
             sendFrame(8, [3, 232])
             open = false
             closeCode = 1000
@@ -125,7 +152,7 @@ class Socket {
                 }
             }
         }
-        if conn >= 0 {
+        if conn >= 0 && page == 0 {
             tcp.close(conn)
         }
     }
@@ -141,6 +168,11 @@ func connectWith(url: String, headers: Any, waitMs: Int) -> Socket {
     let secure = url.startsWith("wss://")
     if !secure && !url.startsWith("ws://") {
         return failed(url, "a WebSocket address starts with ws:// or wss://, not " + url)
+    }
+    if pagesocket.available() {
+        // In a web page: the page's own WebSocket (the browser sends its own
+        // headers, so these aren't sent).
+        return Socket(-1, url, [], true, nil, 0, [], 0, pagesocket.open(url))
     }
     let rest = url.substring((if secure { 6 } else { 5 }), url.length)
     let slash = rest.indexOf("/")
@@ -212,12 +244,12 @@ func connectWith(url: String, headers: Any, waitMs: Int) -> Socket {
         tcp.close(conn)
         return failed(url, "the server's answer has the wrong sec-websocket-accept")
     }
-    Socket(conn, url, after, true, nil, 0, [], 0)
+    Socket(conn, url, after, true, nil, 0, [], 0, 0)
 }
 
 /// Summary: A socket that couldn't open, saying why.
 func failed(url: String, why: String) -> Socket {
-    Socket(-1, url, [], false, why, 0, [], 0)
+    Socket(-1, url, [], false, why, 0, [], 0, 0)
 }
 
 /// Summary: One frame: its opcode, its length, the mask and the masked payload.
