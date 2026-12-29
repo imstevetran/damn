@@ -226,7 +226,7 @@ fn a_splash_page_tells_crawlers_its_next_screen() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
         dir.join("app.elyx"),
-        "component App {\n    state ready = false\n\n    render {\n        if ready {\n            <Text heading={1}>\"Fresh bread every morning\"</Text>\n        } else {\n            <Column onAppear={timer.after(1500, () -> { ready = true })}>\n                <Text>\"Corner Shop\"</Text>\n            </Column>\n        }\n    }\n}\n",
+        "component App {\n    state ready = false\n\n    render {\n        if ready {\n            <Column>\n                <Text heading={1}>\"Fresh bread every morning\"</Text>\n                <Game width={40} height={40} onFrame={(dt) -> { game.clear(\"#eee\") }} />\n            </Column>\n        } else {\n            <Column onAppear={timer.after(1500, () -> { ready = true })}>\n                <Text>\"Corner Shop\"</Text>\n            </Column>\n        }\n    }\n}\n",
     )
     .unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.elyx", "-o", "out"]).current_dir(&dir).output().unwrap();
@@ -237,7 +237,9 @@ fn a_splash_page_tells_crawlers_its_next_screen() {
         let app = html.split("<noscript>").next().unwrap();
         assert!(app.contains("Corner Shop") && !app.contains("Fresh bread"), "{}", html);
         let crawlers = html.split("<noscript>").nth(1).unwrap_or_default();
-        assert!(crawlers.contains("<h1 class=\"ely-text\">Fresh bread every morning</h1>"), "{}", html);
+        // (A game on that screen runs there too; its canvas, which a crawler
+        // can't read, is left out.)
+        assert!(crawlers.contains("<h1 class=\"ely-text\">Fresh bread every morning</h1>") && !crawlers.contains("<canvas"), "{}", html);
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

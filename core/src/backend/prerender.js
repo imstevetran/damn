@@ -209,6 +209,11 @@ const location = {
 };
 const history = { state: null, length: 1, pushState(s, t, url) { moveTo(url); }, replaceState(s, t, url) { moveTo(url); }, back() {}, forward() {}, go() {} };
 
+// ELYSIUM_PRERENDER_DEBUG=1: what goes wrong while the app runs here, on
+// stderr (the build goes on without the draw it couldn't take).
+const debug = !!process.env.ELYSIUM_PRERENDER_DEBUG;
+const failed = (where, e) => { if (debug) process.stderr.write("prerender: " + where + ": " + (e && e.stack ? e.stack : e) + "\n"); };
+
 // What the app asks to run later: kept, and run after the first draw is
 // taken, so the screen it settles on (after a splash) can be read too.
 const timers = [];
@@ -242,6 +247,8 @@ const win = {
   requestIdleCallback: (f) => next(() => f({ didTimeout: false, timeRemaining: () => 50 })), cancelIdleCallback: forget,
   queueMicrotask: (f) => { next(f, 0); },
   scrollTo: noop, open: noop, alert: noop,
+  // The time, as the timers run ahead: from 0, in milliseconds.
+  performance: { now: () => clock, mark: noop, measure: noop, timeOrigin: 0 },
   getComputedStyle: () => style(),
   ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
   IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} },
@@ -269,13 +276,13 @@ async function settle() {
   for (let round = 0; round < 500 && Date.now() < end; round++) {
     await new Promise((r) => setImmediate(r));
     const batch = soon.splice(0);
-    for (const x of batch) { try { x.f(); } catch {} }
+    for (const x of batch) { try { x.f(); } catch (e) { failed("a frame or task", e); } }
     await new Promise((r) => setImmediate(r));
     timers.sort((a, b) => a.at - b.at || a.id - b.id);
     if (timers.length && timers[0].at <= 10000) {
       const t = timers.shift();
       clock = t.at;
-      try { t.f(...(t.args || [])); } catch {}
+      try { t.f(...(t.args || [])); } catch (e) { failed("a timer", e); }
       idle = 0;
     } else if (!soon.length || ++idle > 5) {
       break;
@@ -292,13 +299,16 @@ const code = fs.readFileSync(file, "utf8").replace(/^\s*(import|export)\b.*$/gm,
     for (const s of head.childNodes) if (s.localName === "style") heads.push({ id: s.id || "", css: s.textContent });
     if (drawn === null) throw new Error("the app drew nothing into #app");
     out = { ok: true, html: app.childNodes.map((c) => c.html()).join(""), cls: app.className, head: heads, title, reads: drawn };
-    // The screen it settles on, when that's another (for crawlers).
+    // The screen it settles on, when that's another (for crawlers, so
+    // without the canvases they can't read).
     try {
       await settle();
-      const settled = app.childNodes.map((c) => c.html()).join("");
+      const settled = app.childNodes.map((c) => c.html()).join("").replace(/<canvas\b[^>]*>(<\/canvas>)?/g, "");
       if (settled !== out.html && settled.trim() !== "") out.settled = settled;
-    } catch {}
+      else if (debug) process.stderr.write("prerender: the app settled on its first draw\n");
+    } catch (e) { failed("settling", e); }
   } catch (e) {
+    failed("the first draw", e);
     out = { ok: false, error: String(e && e.message ? e.message : e) };
   }
   process.stdout.write(JSON.stringify(out) + "\n");
