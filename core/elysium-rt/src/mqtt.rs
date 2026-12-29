@@ -181,7 +181,7 @@ fn tls(host: &str, sock: TcpStream) -> Result<Conn, String> {
     use rustls::pki_types::{CertificateDer, ServerName};
     let mut roots = rustls::RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    if let Ok(path) = std::env::var("ELYSIUM_CA_FILE") {
+    if let Ok(path) = crate::setting("ELYSIUM_CA_FILE") {
         let certs: Vec<_> = CertificateDer::pem_file_iter(&path)
             .and_then(|i| i.collect::<Result<_, _>>())
             .map_err(|e| format!("can't read the certificate in ELYSIUM_CA_FILE ({}): {}", path, e))?;

@@ -9,6 +9,27 @@
 //! assert_eq!(show(&add(V::Int(2), V::Int(3)).ok().unwrap()), "5");
 //! ```
 
+/// A setting from the environment: `DAMN_X` first (the language's name),
+/// then `ELYSIUM_X` (its name until December 2026), so either works.
+pub fn setting(name: &str) -> Result<String, std::env::VarError> {
+    if let Some(rest) = name.strip_prefix("ELYSIUM_") {
+        if let Ok(v) = std::env::var(format!("DAMN_{rest}")) {
+            return Ok(v);
+        }
+    }
+    std::env::var(name)
+}
+
+/// The same as [`setting`], as an `OsString`.
+pub fn setting_os(name: &str) -> Option<std::ffi::OsString> {
+    if let Some(rest) = name.strip_prefix("ELYSIUM_") {
+        if let Some(v) = std::env::var_os(format!("DAMN_{rest}")) {
+            return Some(v);
+        }
+    }
+    std::env::var_os(name)
+}
+
 pub mod arc;
 pub mod channel;
 pub mod fast;

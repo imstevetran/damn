@@ -1115,7 +1115,7 @@ fn unmoved() {
 fn keep(name: &str, a: &[V], draw: impl FnOnce() -> R) -> R {
     // ELYSIUM_NO_KEEP=1 draws every shape the long way (to compare).
     thread_local! {
-        static OFF: bool = std::env::var_os("ELYSIUM_NO_KEEP").is_some();
+        static OFF: bool = crate::setting_os("ELYSIUM_NO_KEEP").is_some();
     }
     if OFF.with(|o| *o) {
         return draw();

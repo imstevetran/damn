@@ -152,7 +152,7 @@ pub(crate) fn module(name: &str, a: &[V]) -> Option<R> {
     };
     // Under a phone's own UI the host shows its picker (Photos, Files, the
     // camera) and answers with the files, their bytes in base64.
-    if crate::share::is_host() && std::env::var("ELYSIUM_PICK_FILES").is_err() {
+    if crate::share::is_host() && crate::setting("ELYSIUM_PICK_FILES").is_err() {
         let asked = crate::screen::ask_host("pick", vec![("accept", list(accept.iter().map(|a| V::Str(a.as_str().into())).collect())), ("multiple", V::Bool(multiple)), ("camera", V::Str(camera.as_str().into()))]);
         let mut out = Vec::new();
         if let Some(V::List(xs)) = asked.as_ref().map(|v| field(v, "files")) {
@@ -176,7 +176,7 @@ pub(crate) fn module(name: &str, a: &[V]) -> Option<R> {
         }
         return Some(call(&done, vec![list(out)]).map(|_| V::Nil));
     }
-    let mut paths: Vec<String> = match std::env::var("ELYSIUM_PICK_FILES") {
+    let mut paths: Vec<String> = match crate::setting("ELYSIUM_PICK_FILES") {
         Ok(given) => std::env::split_paths(&given).map(|p| p.to_string_lossy().into_owned()).filter(|p| !p.is_empty()).collect(),
         Err(_) => system_pick(&accept_exts(&accept), multiple),
     };

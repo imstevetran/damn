@@ -24,7 +24,7 @@ pub fn get() -> (V, V) {
 /// `light`), else the system's setting where it can be read (macOS).
 pub fn dark() -> bool {
     static DARK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *DARK.get_or_init(|| match std::env::var("ELYSIUM_APPEARANCE").as_deref() {
+    *DARK.get_or_init(|| match crate::setting("ELYSIUM_APPEARANCE").as_deref() {
         Ok("dark") => true,
         Ok(_) => false,
         Err(_) => system_dark(),

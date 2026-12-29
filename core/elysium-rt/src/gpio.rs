@@ -43,7 +43,7 @@ thread_local! {
 }
 
 fn simulated() -> bool {
-    SIMULATING.with(|s| s.get()) || std::env::var("ELYSIUM_GPIO").map(|v| v == "sim").unwrap_or(false)
+    SIMULATING.with(|s| s.get()) || crate::setting("ELYSIUM_GPIO").map(|v| v == "sim").unwrap_or(false)
 }
 
 fn given(pin: i64) -> Option<V> {
@@ -297,7 +297,7 @@ mod hw {
             return Ok(f);
         }
         let open = |p: &str| std::fs::OpenOptions::new().read(true).write(true).open(p);
-        let path = match std::env::var("ELYSIUM_GPIO_CHIP") {
+        let path = match crate::setting("ELYSIUM_GPIO_CHIP") {
             Ok(p) => p,
             Err(_) => {
                 let mut found = None;

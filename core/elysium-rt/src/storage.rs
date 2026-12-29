@@ -69,12 +69,12 @@ mod place {
     /// The app's data folder: `ELYSIUM_DATA_DIR`, or the computer's place
     /// for app data, in a folder named after the program.
     fn folder() -> PathBuf {
-        if let Some(d) = std::env::var_os("ELYSIUM_DATA_DIR").filter(|d| !d.is_empty()) {
+        if let Some(d) = crate::setting_os("ELYSIUM_DATA_DIR").filter(|d| !d.is_empty()) {
             return PathBuf::from(d);
         }
         // `damn run` names it after the source file; a built program
         // goes by its own file's name.
-        let app = std::env::var("ELYSIUM_APP").ok().filter(|a| !a.is_empty()).unwrap_or_else(|| {
+        let app = crate::setting("ELYSIUM_APP").ok().filter(|a| !a.is_empty()).unwrap_or_else(|| {
             std::env::current_exe()
                 .ok()
                 .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().to_string()))

@@ -505,7 +505,7 @@ fn video(a: &[V]) -> R {
             s.images.len() - 1
         });
         if let Some((samples, rate)) = &movie.sound {
-            if std::env::var("ELYSIUM_GAME_CAPTURE").is_err() {
+            if crate::setting("ELYSIUM_GAME_CAPTURE").is_err() {
                 let clip = crate::game_window::Clip { samples: std::sync::Arc::new(samples.clone()), rate: *rate };
                 crate::game_window::play(&clip, 1.0);
             }
@@ -771,7 +771,7 @@ fn read_asset(name: &str) -> Result<Vec<u8>, String> {
 /// else the `assets` folder beside the program.
 #[cfg(feature = "gpu")]
 fn assets() -> std::path::PathBuf {
-    match std::env::var("ELYSIUM_ASSETS") {
+    match crate::setting("ELYSIUM_ASSETS") {
         Ok(dir) => dir.into(),
         Err(_) => std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("assets"))).unwrap_or_else(|| "assets".into()),
     }
@@ -1069,7 +1069,7 @@ pub fn square(freq: f32, secs: f32, volume: f32, rate: u32) -> Vec<f32> {
 
 #[cfg(feature = "gpu")]
 fn tone(freq: f32, secs: f32, volume: f32) {
-    if std::env::var("ELYSIUM_GAME_CAPTURE").is_err() {
+    if crate::setting("ELYSIUM_GAME_CAPTURE").is_err() {
         let clip = crate::game_window::Clip { samples: std::sync::Arc::new(square(freq, secs, 1.0, 48000)), rate: 48000 };
         crate::game_window::play(&clip, volume);
     }
@@ -1097,7 +1097,7 @@ fn sound(name: &str, volume: f32) -> R {
             clip
         }
     };
-    if std::env::var("ELYSIUM_GAME_CAPTURE").is_err() {
+    if crate::setting("ELYSIUM_GAME_CAPTURE").is_err() {
         crate::game_window::play(&clip, volume);
     }
     Ok(V::Nil)

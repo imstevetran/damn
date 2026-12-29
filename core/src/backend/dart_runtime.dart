@@ -1947,7 +1947,7 @@ final Map<String, Map<String, Fn>> modules = {
           uiRedraw?.call();
         }
       }
-      final given = io.Platform.environment['ELYSIUM_PICK_FILES'];
+      final given = _setting('ELYSIUM_PICK_FILES');
       if (given != null) {
         final paths = given.split(io.Platform.isWindows ? ';' : ':').where((p) => p.isNotEmpty).toList();
         give(_filesOfPaths(multiple ? paths : paths.take(1).toList()));
@@ -4513,15 +4513,26 @@ Map<String, String>? _kept;
 Map<String, String> Function() storageLoad = _fileLoad;
 void Function(String key, String? value, Map<String, String> all) storagePut = _filePut;
 
+/// A setting from the environment: DAMN_X first (the language's name), then
+/// ELYSIUM_X (its name until December 2026), so either works.
+String? _setting(String name) {
+  final env = io.Platform.environment;
+  if (name.startsWith('ELYSIUM_')) {
+    final v = env['DAMN_${name.substring(8)}'];
+    if (v != null) return v;
+  }
+  return env[name];
+}
+
 String _storageFolder() {
   final env = io.Platform.environment;
-  final given = env['ELYSIUM_DATA_DIR'];
+  final given = _setting('ELYSIUM_DATA_DIR');
   if (given != null && given.isNotEmpty) return given;
   final script = io.Platform.script.pathSegments.isEmpty ? 'app' : io.Platform.script.pathSegments.last;
   final dot = script.lastIndexOf('.');
   // `damn run` names it after the source file; a built program goes by
   // its own file's name.
-  final app = (env['ELYSIUM_APP'] ?? '').isNotEmpty ? env['ELYSIUM_APP']! : (dot > 0 ? script.substring(0, dot) : script);
+  final app = (_setting('ELYSIUM_APP') ?? '').isNotEmpty ? _setting('ELYSIUM_APP')! : (dot > 0 ? script.substring(0, dot) : script);
   final home = env['HOME'] ?? env['USERPROFILE'] ?? '.';
   final sep = io.Platform.pathSeparator;
   final xdg = env['XDG_DATA_HOME'];
@@ -5940,7 +5951,7 @@ Future<void> _serveOne(io.HttpRequest req, Function handler, [int maxBody = 64 <
 
 /// The program's arguments: `damn run file -- a b` passes them in ELYSIUM_ARGS.
 List<dynamic> _envArgs() {
-  final given = io.Platform.environment['ELYSIUM_ARGS'];
+  final given = _setting('ELYSIUM_ARGS');
   if (given != null) {
     try {
       final xs = cv.jsonDecode(given);
@@ -5988,7 +5999,7 @@ final Map<int, (String, bool)> _gpioPins = {};
 // gpio.simulate(pin, value) turns simulation on, and gives a pin what it reads.
 final Map<int, Object> _gpioGiven = {};
 var _gpioSimulating = false;
-bool _gpioSim() => _gpioSimulating || io.Platform.environment['ELYSIUM_GPIO'] == 'sim';
+bool _gpioSim() => _gpioSimulating || _setting('ELYSIUM_GPIO') == 'sim';
 void _gpioNote(String line) => writeErr('gpio: $line\n');
 int _gpioPin(dynamic p) {
   if (p is int && p >= 0) return p;
@@ -6144,7 +6155,7 @@ void _mqttTlsBridge(List<String> job) async {
 /// A TLS connection to `host`:`port`, as a synchronous socket.
 io.RawSynchronousSocket _mqttTls(String host, int port) {
   final file = '${io.Directory.systemTemp.path}/elysium-mqtts-${io.pid}-${DateTime.now().microsecondsSinceEpoch}';
-  Isolate.spawn(_mqttTlsBridge, [file, host, '$port', io.Platform.environment['ELYSIUM_CA_FILE'] ?? '']);
+  Isolate.spawn(_mqttTlsBridge, [file, host, '$port', _setting('ELYSIUM_CA_FILE') ?? '']);
   final f = io.File(file), until = DateTime.now().add(const Duration(seconds: 15));
   while (!f.existsSync()) {
     if (DateTime.now().isAfter(until)) throw _MqttError('no TLS connection in 15 seconds');

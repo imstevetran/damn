@@ -1233,7 +1233,7 @@ fn env(name: &str, a: &[V]) -> Option<R> {
 /// The program's arguments: those `damn run file -- a b` passed on (in
 /// `ELYSIUM_ARGS`, a JSON list), else the ones it was started with.
 pub fn program_args() -> Vec<String> {
-    if let Ok(given) = std::env::var("ELYSIUM_ARGS") {
+    if let Ok(given) = crate::setting("ELYSIUM_ARGS") {
         if let V::List(xs) = json_parse(&given) {
             return xs.borrow().iter().map(show).collect();
         }

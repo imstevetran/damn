@@ -16,7 +16,7 @@
 use crate::value::*;
 
 fn simulated() -> bool {
-    std::env::var("ELYSIUM_GPIO").map(|v| v == "sim").unwrap_or(false)
+    crate::setting("ELYSIUM_GPIO").map(|v| v == "sim").unwrap_or(false)
 }
 
 fn int_in(v: Option<&V>, low: i64, high: i64, what: &str) -> Result<i64, Ctl> {
@@ -92,7 +92,7 @@ mod hw {
     }
 
     pub fn transfer(chip: u8, out: &[u8], speed: u32, mode: u8) -> Result<Vec<u8>, Ctl> {
-        let bus = std::env::var("ELYSIUM_SPI_BUS").unwrap_or_else(|_| "0".to_string());
+        let bus = crate::setting("ELYSIUM_SPI_BUS").unwrap_or_else(|_| "0".to_string());
         let path = format!("/dev/spidev{}.{}", bus, chip);
         let f = std::fs::OpenOptions::new().read(true).write(true).open(&path).map_err(|e| {
             Ctl::Panic(match e.raw_os_error() {

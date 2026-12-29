@@ -15,7 +15,7 @@
 use crate::value::*;
 
 fn simulated() -> bool {
-    std::env::var("ELYSIUM_GPIO").map(|v| v == "sim").unwrap_or(false)
+    crate::setting("ELYSIUM_GPIO").map(|v| v == "sim").unwrap_or(false)
 }
 
 fn note(line: &str) {
@@ -140,7 +140,7 @@ mod hw {
         if let Some(f) = BUS.with(|b| b.borrow().as_ref().and_then(|f| f.try_clone().ok())) {
             return Ok(f);
         }
-        let path = std::env::var("ELYSIUM_I2C_BUS").unwrap_or_else(|_| "/dev/i2c-1".to_string());
+        let path = crate::setting("ELYSIUM_I2C_BUS").unwrap_or_else(|_| "/dev/i2c-1".to_string());
         let f = std::fs::OpenOptions::new().read(true).write(true).open(&path).map_err(|e| {
             Ctl::Panic(match e.raw_os_error() {
                 Some(libc::ENOENT) => format!(

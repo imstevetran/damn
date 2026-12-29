@@ -420,7 +420,7 @@ mod by_host {
     /// Whether this run signs in through its host: on a phone, or (for
     /// tests, a host playing a phone) with ELYSIUM_SIGNIN=host.
     pub fn here() -> bool {
-        cfg!(any(target_os = "android", target_os = "ios")) || std::env::var("ELYSIUM_SIGNIN").as_deref() == Ok("host")
+        cfg!(any(target_os = "android", target_os = "ios")) || crate::setting("ELYSIUM_SIGNIN").as_deref() == Ok("host")
     }
 }
 
@@ -475,7 +475,7 @@ mod signin {
     /// Opens the address: in the system's browser, or for tests
     /// (`ELYSIUM_BROWSER=print`) printed to standard error.
     fn browse(address: &str) {
-        if std::env::var("ELYSIUM_BROWSER").as_deref() == Ok("print") {
+        if crate::setting("ELYSIUM_BROWSER").as_deref() == Ok("print") {
             eprintln!("open {}", address);
         } else {
             super::open_url(address);

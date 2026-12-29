@@ -2174,8 +2174,8 @@ impl App {
 /// Open the window and run frames until it's closed (or the frame fails).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn run(title: String, w: f64, h: f64, frame: V) -> R {
-    if let Ok(path) = std::env::var("ELYSIUM_GAME_CAPTURE") {
-        let frames = std::env::var("ELYSIUM_GAME_FRAMES").ok().and_then(|n| n.parse().ok()).unwrap_or(60);
+    if let Ok(path) = crate::setting("ELYSIUM_GAME_CAPTURE") {
+        let frames = crate::setting("ELYSIUM_GAME_FRAMES").ok().and_then(|n| n.parse().ok()).unwrap_or(60);
         return capture(&path, frames, w, h, &frame);
     }
     let event_loop = EventLoop::new().map_err(|e| Ctl::Panic(format!("can't open a window: {}", e)))?;

@@ -1,6 +1,9 @@
 // ==== Damn runtime for JavaScript (Node and browsers) ====
 const __ely = (() => {
   const isNode = typeof process !== "undefined" && process.versions && process.versions.node;
+  // DAMN_X settings (the language's name) are read as ELYSIUM_X (its name
+  // until December 2026), so either works; one already set wins.
+  if (isNode) for (const k of Object.keys(process.env)) if (k.startsWith("DAMN_") && process.env["ELYSIUM_" + k.slice(5)] === undefined) process.env["ELYSIUM_" + k.slice(5)] = process.env[k];
   // In a Cloudflare Worker (--target worker), Node's modules are those its
   // nodejs_compat has, through getBuiltinModule; one it hasn't is null.
   const nodeRequire = !isNode ? null

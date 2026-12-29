@@ -47,3 +47,47 @@ fn storage_survives_a_restart_and_is_shared_by_the_targets() {
     }
     let _ = std::fs::remove_dir_all(&data);
 }
+
+/// A built program (not one `damn run` starts, which passes settings on
+/// itself) reads `DAMN_DATA_DIR`, the language's name for `ELYSIUM_DATA_DIR`.
+#[test]
+fn built_programs_read_settings_by_damns_name() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("ely-damn-env-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let data = dir.join("data");
+    let source = root.join("tests/storage/visits.dn");
+    let build = |target: &str, out: &Path| {
+        let b = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", target]).arg(&source).arg("-o").arg(out).output().unwrap();
+        assert!(b.status.success(), "{}", String::from_utf8_lossy(&b.stderr));
+    };
+    let run = |program: &str, args: &[&Path]| {
+        let out = Command::new(program).args(args).env_remove("ELYSIUM_DATA_DIR").env("DAMN_DATA_DIR", &data).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    let mut n = 0;
+    if have("cargo") {
+        let exe = dir.join("visits");
+        build("native", &exe);
+        n += 1;
+        assert_eq!(run(exe.to_str().unwrap(), &[]), format!("visit {}", n), "native");
+    }
+    if have("node") {
+        let js = dir.join("visits.js");
+        build("js", &js);
+        n += 1;
+        assert_eq!(run("node", &[&js]), format!("visit {}", n), "js");
+    }
+    if have("dart") {
+        let out = dir.join("dart");
+        build("dart", &out);
+        n += 1;
+        assert_eq!(run("dart", &[Path::new("run"), &out.join("main.dart")]), format!("visit {}", n), "dart");
+    }
+    if n > 0 {
+        assert!(data.join("storage.json").is_file());
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
