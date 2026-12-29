@@ -260,7 +260,21 @@ fn a_site_has_a_page_for_each_language() {
         &[r#"<html lang="es">"#, "<title>La tienda</title>", r#"<meta name="description" content="Pan fresco">"#, r#"<link rel="canonical" href="https://shop.example.com/es/">"#, r#"<meta property="og:locale" content="es">"#, r#"<base href="/">"#],
         "Hola 1234,5",
     );
-    assert_eq!(std::fs::read_to_string(dir.join("out/_redirects")).unwrap(), "/es/*  /es/index.html  200\n/*  /index.html  200\n");
+    assert_eq!(std::fs::read_to_string(dir.join("out/_redirects")).unwrap(), "/es/*  /lang-es/  200\n/*  /index.html  200\n");
+    // Each language's page at /lang-es/ too, for its rule to serve.
+    assert!(std::fs::read_to_string(dir.join("out/lang-es/index.html")).unwrap().contains(r#"<html lang="es">"#));
+    assert!(dir.join("out/404.html").exists());
+    // On Cloudflare: only the languages' rules (it applies them before its
+    // files, and its single-page fallback serves the rest), and no 404.html.
+    std::fs::write(
+        dir.join("elysium.json"),
+        r#"{"name": "Shop", "version": "0.1.0", "entry": "app.elyx", "languages": ["en", "es"], "ui": {"browser": {"paths": true, "host": "cloudflare"}}}"#,
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.elyx", "-o", "out"]).current_dir(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(std::fs::read_to_string(dir.join("out/_redirects")).unwrap(), "/es/*  /lang-es/  200\n");
+    assert!(!dir.join("out/404.html").exists());
     // A language that can't be a folder is refused.
     std::fs::write(dir.join("messages/app.js.json"), "{}").unwrap();
     std::fs::write(dir.join("elysium.json"), r#"{"name": "Shop", "version": "0.1.0", "entry": "app.elyx", "languages": ["en", "app.js"]}"#).unwrap();

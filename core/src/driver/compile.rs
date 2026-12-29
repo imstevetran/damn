@@ -2465,6 +2465,11 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
         }
     }
     let (launch_all, title_all) = (launch, title);
+    let cloudflare = match project.as_ref().and_then(|(_, m)| m.ui.browser.host.as_deref()) {
+        None | Some("") => false,
+        Some(h) if h.eq_ignore_ascii_case("cloudflare") => true,
+        Some(h) => return Err(error::CompileError::new(format!("elysium.json: ui.browser.host is {:?}: leave it out, or write \"cloudflare\"", h))),
+    };
     let mut index = dir.join("index.html");
     for (lang, folder) in &pages {
         let page_dir = match folder {
@@ -2588,16 +2593,34 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
         );
         let page = page_dir.join("index.html");
         write_file(&page, &html)?;
+        // The same page at /lang-es/ too, for _redirects to serve a screen of
+        // /es/ from: Cloudflare refuses a rule to /es/index.html itself (it
+        // drops "index.html" from addresses, so that rule would loop).
+        if let (Some(f), true) = (folder, paths) {
+            let copy = dir.join(format!("lang-{}", f));
+            fs::create_dir_all(&copy).map_err(|e| error::CompileError::new(format!("couldn't make {}: {}", copy.display(), e)))?;
+            write_file(&copy.join("index.html"), &html)?;
+        }
         if folder.is_none() {
             index = page;
             // A host serves the page at any path: GitHub Pages and others serve
             // 404.html for a path with no file, Netlify and Cloudflare Pages read
             // _redirects. (Other hosts: send every path without a file to index.html.)
             if paths {
-                write_file(&dir.join("404.html"), &html)?;
-                let mut rules: String = pages.iter().filter_map(|(_, f)| f.as_ref()).map(|f| format!("{}{}/*  {}{}/index.html  200\n", base, f, base, f)).collect();
-                rules.push_str(&format!("{}*  {}index.html  200\n", base, base));
-                write_file(&dir.join("_redirects"), &rules)?;
+                if !cloudflare {
+                    write_file(&dir.join("404.html"), &html)?;
+                }
+                let mut rules: String = pages.iter().filter_map(|(_, f)| f.as_ref()).map(|f| format!("{}{}/*  {}lang-{}/  200\n", base, f, base, f)).collect();
+                if cloudflare {
+                    let _ = fs::remove_file(dir.join("404.html"));
+                } else {
+                    rules.push_str(&format!("{}*  {}index.html  200\n", base, base));
+                }
+                if rules.is_empty() {
+                    let _ = fs::remove_file(dir.join("_redirects"));
+                } else {
+                    write_file(&dir.join("_redirects"), &rules)?;
+                }
             } else {
                 for old in ["404.html", "_redirects"] {
                     let _ = fs::remove_file(dir.join(old));

@@ -680,3 +680,17 @@ func time(seconds: Int) -> String {
     }
     (if l == "ja" || l == "zh" { "" + h } else { two(h) }) + ":" + two(p[4])
 }
+
+/// Summary: The language of this page of a web site with a page for each (its folder: "es" at example.com/es/), or nil at the site's root and off the web. An app applies a reader's kept choice only at the root, so a link to /es/ always opens in Spanish.
+func page() -> String? {
+    nav.pageLanguage()
+}
+
+/// Summary: Switch to a language. On a web site with a page for each, this loads the same screen on that language's page (example.com/es/pricing becomes /pricing for "en"); elsewhere it is the same as locale.set.
+func go(tag: String) {
+    set(tag)
+    let b = best(tag)
+    if b != "" {
+        nav.toLanguage(if b == fallback() { "" } else { b })
+    }
+}

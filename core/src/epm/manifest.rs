@@ -153,6 +153,13 @@ pub struct BrowserTarget {
     /// (`robots.txt`, `sitemap.xml`, `llms.txt`, a favicon), with its folders.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub public: Option<String>,
+    /// Where the site is served, when that changes the files written:
+    /// "cloudflare" (Workers static assets or Pages) applies _redirects
+    /// before its files and refuses rules to an index.html, so its
+    /// _redirects has only the language pages' rules, and no 404.html is
+    /// written (its single-page fallback serves the other paths).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
 }
 
 /// A web page's `<head>` beyond its title (elysium.json `ui.browser.head`).
@@ -204,6 +211,7 @@ impl Default for BrowserTarget {
             webgpu: None,
             head: None,
             public: None,
+            host: None,
         }
     }
 }

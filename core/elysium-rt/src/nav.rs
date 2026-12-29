@@ -252,6 +252,8 @@ pub fn call(name: &str, a: &[V]) -> R {
             let q = p.find('?').map(|i| query_of(&p[i + 1..])).unwrap_or_default();
             V::Rec(Rc::new(RefCell::new(q.into_iter().map(|(k, v)| (Rc::from(k.as_str()), s(&v))).collect())))
         }
+        // A site's page for each language is a web page's: off the web, none.
+        "pageLanguage" | "toLanguage" => V::Nil,
         // Leave the app for another address (a payment page, a sign-in provider): the browser opens it.
         "leave" => {
             open_url(&with_query(&text(a.first()), a.get(1)));

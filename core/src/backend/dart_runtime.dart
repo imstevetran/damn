@@ -6496,6 +6496,9 @@ final Map<String, dynamic Function(List<dynamic>)> _nav = {
     openUrl(_urlWith(a[0], _arg(a, 1)));
     return null;
   },
+  // A site's page for each language is a web page's: off the web, none.
+  'pageLanguage': (a) => null,
+  'toLanguage': (a) => null,
   'section': (a) => navShown,
   'scrollTo': (a) {
     navSeek = ('${a[0]}', true);

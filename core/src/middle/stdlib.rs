@@ -495,6 +495,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("nav", "go", "(String, Any=) -> Nil"),
     ("nav", "leave", "(String, Any=) -> Nil"),
     ("nav", "query", "() -> Any"),
+    ("nav", "pageLanguage", "() -> String?"),
+    ("nav", "toLanguage", "(String) -> Nil"),
     ("nav", "at", "(String) -> Bool"),
     ("nav", "params", "() -> Any"),
     ("nav", "returnAddress", "(String) -> String"),

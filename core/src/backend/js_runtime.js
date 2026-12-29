@@ -2787,6 +2787,30 @@ const __ely = (() => {
     // A Link's href: the address that `to` goes to.
     // A web address, encoded, with a query record's keys and values on.
     _external: (to, query) => urlSafe(urlWith(to, query)),
+    // The language folder of this page of a site in several languages
+    // ("es" at example.com/es/), or nil at its root.
+    pageLanguage: () => pageLanguage(),
+    // The same screen (its query and section too) on another language's
+    // page: "" is the root's, the default language's.
+    toLanguage: (folder) => {
+      if (!navPage || typeof document === "undefined" || typeof document.querySelector !== "function") return null;
+      if (!document.querySelector('meta[name="ely-languages"]')) return null;
+      const want = String(folder || "");
+      if (want === (pageLanguage() || "")) return null;
+      const tail = location.search + location.hash;
+      if (navPaths) {
+        const root = navBase.slice(0, navBase.length - (pageLanguage() ? pageLanguage().length + 1 : 0));
+        const rest = location.pathname.slice(navBase.length) || "/";
+        location.assign(root + (want ? "/" + want : "") + (rest.startsWith("/") ? rest : "/" + rest) + tail);
+      } else {
+        const segs = (location.pathname || "/").split("/").filter(Boolean);
+        if (segs.length && /\.html?$/.test(segs[segs.length - 1])) segs.pop();
+        if (pageLanguage()) segs.pop();
+        if (want) segs.push(want);
+        location.assign("/" + segs.map((s) => s + "/").join("") + tail);
+      }
+      return null;
+    },
     _href: (to, query) => {
       const { path, section } = navSplit(urlSafe(urlWith(to, query)));
       return navAddress(path == null ? navRaw() : navTidy(path), section);
