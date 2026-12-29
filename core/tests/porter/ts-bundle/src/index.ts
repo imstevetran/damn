@@ -1,6 +1,7 @@
 import type { Options } from './types';
 export type * from './types';
 export { char as fromCode, at, link } from './text';
+export { words, wordAfter, lines, pick, remember, handle } from './scan';
 
 interface Frame {
   src: string;

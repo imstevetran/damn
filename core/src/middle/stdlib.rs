@@ -285,6 +285,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("js", "clz32", "(Any) -> Float"),
     ("js", "fromCharCode", "([Any]) -> String"),
     ("js", "fromCodePoint", "([Any]) -> String"),
+    ("js", "matchAll", "(Any, Any) -> Any"),
     ("js", "encodeUri", "(String, Bool) -> String"),
     ("js", "hasKey", "(Any, Any) -> Bool"),
     ("js", "merge", "(Any) -> Any"),

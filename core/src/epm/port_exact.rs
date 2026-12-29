@@ -298,9 +298,208 @@ fn parse(source: &str, label: &str) -> Result<(Script, Arc<SourceMap>)> {
         CompileError::new(format!("{}:{}: this JavaScript doesn't parse: {}", label, line, e.kind().msg()))
     })?;
     use swc_core::ecma::visit::VisitMutWith;
+    script.visit_mut_with(&mut ShortCircuits(0));
     script.visit_mut_with(&mut LogicalAssigns);
     script.visit_mut_with(&mut PrivateNames);
     Ok((script, cm))
+}
+
+/// A test whose `||`, `&&`, `??` or `?:` has a change (or a call before `?.`)
+/// in the part that might not run, as the statements it means:
+/// `if ((cap = a()) || (cap = b())) S` is `let t = (cap = a()); if (!t) { t =
+/// (cap = b()) } if (t) S`. A `while`'s test runs at the top of each turn
+/// (`while (true) { ...; if (!t) break; body }`), and a declaration's value
+/// before it. `(c ? f : g)(x)` (x worked out without a change) is `c ? f(x) :
+/// g(x)`. What else the porter reads as it was is left as it was.
+struct ShortCircuits(usize);
+
+impl ShortCircuits {
+    /// Something that changes a value, or calls before a `?.`.
+    fn effect(e: &Expr) -> bool {
+        use swc_core::ecma::visit::{Visit, VisitWith};
+        struct Find(bool);
+        impl Visit for Find {
+            fn visit_opt_chain_expr(&mut self, o: &OptChainExpr) {
+                let mut tests = Vec::new();
+                without_optional(o, &mut tests);
+                if !tests.iter().all(pure) {
+                    self.0 = true;
+                }
+                o.visit_children_with(self);
+            }
+            fn visit_function(&mut self, _: &Function) {}
+            fn visit_arrow_expr(&mut self, _: &ArrowExpr) {}
+        }
+        let mut f = Find(false);
+        e.visit_with(&mut f);
+        f.0 || changes_something(e)
+    }
+
+    /// Whether a test has such a part.
+    fn needs(e: &Expr) -> bool {
+        match e.unwrap_parens() {
+            Expr::Bin(b) if matches!(b.op, BinaryOp::LogicalAnd | BinaryOp::LogicalOr | BinaryOp::NullishCoalescing) => Self::effect(&b.right) || Self::needs(&b.left),
+            Expr::Bin(b) => Self::needs(&b.left) || (!Self::effect(&b.left) && Self::needs(&b.right)),
+            Expr::Unary(u) if u.op == UnaryOp::Bang => Self::needs(&u.arg),
+            Expr::Cond(c) => Self::effect(&c.cons) || Self::effect(&c.alt) || Self::needs(&c.test),
+            _ => false,
+        }
+    }
+
+    fn name(&mut self, span: swc_core::common::Span) -> Ident {
+        self.0 += 1;
+        Ident::new_no_ctxt(format!("__test{}", self.0).into(), span)
+    }
+
+    fn assign(t: &Ident, v: Expr) -> Stmt {
+        let span = t.span;
+        Stmt::Expr(ExprStmt {
+            span,
+            expr: Box::new(Expr::Assign(AssignExpr { span, op: AssignOp::Assign, left: AssignTarget::Simple(SimpleAssignTarget::Ident(t.clone().into())), right: Box::new(v) })),
+        })
+    }
+
+    fn declare(t: &Ident, v: Option<Expr>) -> Stmt {
+        let span = t.span;
+        Stmt::Decl(Decl::Var(Box::new(VarDecl {
+            span,
+            ctxt: Default::default(),
+            kind: VarDeclKind::Let,
+            declare: false,
+            decls: vec![VarDeclarator { span, name: Pat::Ident(t.clone().into()), init: v.map(Box::new), definite: false }],
+        })))
+    }
+
+    fn block(stmts: Vec<Stmt>, span: swc_core::common::Span) -> Box<Stmt> {
+        Box::new(Stmt::Block(BlockStmt { span, ctxt: Default::default(), stmts }))
+    }
+
+    /// The statements that work `e` out, into `out`, and what then stands for it.
+    fn lower(&mut self, e: &Expr, out: &mut Vec<Stmt>) -> Expr {
+        if !Self::needs(e) {
+            return e.clone();
+        }
+        let span = e.span();
+        match e.unwrap_parens() {
+            Expr::Bin(b) if matches!(b.op, BinaryOp::LogicalAnd | BinaryOp::LogicalOr | BinaryOp::NullishCoalescing) => {
+                let left = self.lower(&b.left, out);
+                if !Self::effect(&b.right) {
+                    return Expr::Bin(BinExpr { span, op: b.op, left: Box::new(left), right: b.right.clone() });
+                }
+                let t = self.name(span);
+                out.push(Self::declare(&t, Some(left)));
+                let mut inner = Vec::new();
+                let right = self.lower(&b.right, &mut inner);
+                inner.push(Self::assign(&t, right));
+                let read = Box::new(Expr::Ident(t.clone()));
+                let test = match b.op {
+                    BinaryOp::LogicalAnd => read,
+                    BinaryOp::LogicalOr => Box::new(Expr::Unary(UnaryExpr { span, op: UnaryOp::Bang, arg: read })),
+                    _ => Box::new(Expr::Bin(BinExpr { span, op: BinaryOp::EqEq, left: read, right: Box::new(Expr::Lit(Lit::Null(Null { span }))) })),
+                };
+                out.push(Stmt::If(IfStmt { span, test, cons: Self::block(inner, span), alt: None }));
+                Expr::Ident(t)
+            }
+            Expr::Bin(b) => {
+                let left = self.lower(&b.left, out);
+                let right = self.lower(&b.right, out);
+                Expr::Bin(BinExpr { span, op: b.op, left: Box::new(left), right: Box::new(right) })
+            }
+            Expr::Unary(u) => {
+                let arg = self.lower(&u.arg, out);
+                Expr::Unary(UnaryExpr { span, op: u.op, arg: Box::new(arg) })
+            }
+            Expr::Cond(c) => {
+                let test = self.lower(&c.test, out);
+                let t = self.name(span);
+                out.push(Self::declare(&t, None));
+                let mut yes = Vec::new();
+                let v = self.lower(&c.cons, &mut yes);
+                yes.push(Self::assign(&t, v));
+                let mut no = Vec::new();
+                let v = self.lower(&c.alt, &mut no);
+                no.push(Self::assign(&t, v));
+                out.push(Stmt::If(IfStmt { span, test: Box::new(test), cons: Self::block(yes, span), alt: Some(Self::block(no, span)) }));
+                Expr::Ident(t)
+            }
+            _ => e.clone(),
+        }
+    }
+}
+
+impl swc_core::ecma::visit::VisitMut for ShortCircuits {
+    fn visit_mut_function(&mut self, f: &mut Function) {
+        use swc_core::ecma::visit::VisitMutWith;
+        f.visit_mut_children_with(self);
+    }
+
+    fn visit_mut_expr(&mut self, e: &mut Expr) {
+        use swc_core::ecma::visit::VisitMutWith;
+        e.visit_mut_children_with(self);
+        // `(c ? f : g)(x)`: the call in each branch.
+        if let Expr::Call(call) = e {
+            if let Callee::Expr(f) = &call.callee {
+                if let Expr::Cond(c) = f.unwrap_parens() {
+                    if pure(&c.cons) && pure(&c.alt) && call.args.iter().all(|a| a.spread.is_none() && pure(&a.expr)) {
+                        let with = |callee: &Expr| Box::new(Expr::Call(CallExpr { span: call.span, ctxt: call.ctxt, callee: Callee::Expr(Box::new(callee.clone())), args: call.args.clone(), type_args: None }));
+                        *e = Expr::Cond(CondExpr { span: c.span, test: c.test.clone(), cons: with(&c.cons), alt: with(&c.alt) });
+                    }
+                }
+            }
+        }
+    }
+
+    fn visit_mut_stmt(&mut self, s: &mut Stmt) {
+        use swc_core::ecma::visit::VisitMutWith;
+        s.visit_mut_children_with(self);
+        match s {
+            Stmt::If(i) if Self::needs(&i.test) => {
+                let mut pre = Vec::new();
+                let test = self.lower(&i.test, &mut pre);
+                i.test = Box::new(test);
+                pre.push(Stmt::If(i.clone()));
+                *s = Stmt::Block(BlockStmt { span: i.span, ctxt: Default::default(), stmts: pre });
+            }
+            Stmt::While(w) if Self::needs(&w.test) => {
+                let span = w.span;
+                let mut pre = Vec::new();
+                let test = self.lower(&w.test, &mut pre);
+                pre.push(Stmt::If(IfStmt {
+                    span,
+                    test: Box::new(Expr::Unary(UnaryExpr { span, op: UnaryOp::Bang, arg: Box::new(Expr::Paren(ParenExpr { span, expr: Box::new(test) })) })),
+                    cons: Box::new(Stmt::Break(BreakStmt { span, label: None })),
+                    alt: None,
+                }));
+                pre.push((*w.body).clone());
+                w.test = Box::new(Expr::Lit(Lit::Bool(Bool { span, value: true })));
+                w.body = Self::block(pre, span);
+            }
+            _ => {}
+        }
+    }
+
+    fn visit_mut_stmts(&mut self, stmts: &mut Vec<Stmt>) {
+        use swc_core::ecma::visit::VisitMutWith;
+        let mut out = Vec::with_capacity(stmts.len());
+        for mut s in std::mem::take(stmts) {
+            s.visit_mut_with(self);
+            // `const x = c ? (a ??= b) : d`: worked out before it.
+            if let Stmt::Decl(Decl::Var(v)) = &mut s {
+                // (One name only: a later one's value may read an earlier one.)
+                let one = if v.decls.len() == 1 { 1 } else { 0 };
+                for d in v.decls.iter_mut().take(one) {
+                    if let Some(init) = d.init.as_deref() {
+                        if Self::needs(init) {
+                            let value = self.lower(init, &mut out);
+                            d.init = Some(Box::new(value));
+                        }
+                    }
+                }
+            }
+            out.push(s);
+        }
+        *stmts = out;
+    }
 }
 
 /// A class's `#name` (a field or a method, and `this.#name`) as a property
@@ -2882,7 +3081,18 @@ fn class_as_functions(s: Stmt) -> Vec<Stmt> {
 /// doesn't change (a name or a literal), as the class's property.
 fn static_value(f: &Function) -> Option<&Expr> {
     let [Stmt::Return(ReturnStmt { arg: Some(v), .. })] = f.body.as_ref()?.stmts.as_slice() else { return None };
-    matches!(&**v, Expr::Ident(_) | Expr::Lit(_)).then_some(&**v)
+    // `static get rules() { return { block, inline } }`: a record of names
+    // and values set once (the names the package's own, never set again).
+    let simple = |e: &Expr| matches!(e, Expr::Ident(_) | Expr::Lit(_));
+    let record = matches!(&**v, Expr::Object(o) if o.props.iter().all(|p| match p {
+        PropOrSpread::Prop(p) => match &**p {
+            Prop::Shorthand(_) => true,
+            Prop::KeyValue(kv) => matches!(kv.key, PropName::Ident(_) | PropName::Str(_)) && simple(&kv.value),
+            _ => false,
+        },
+        _ => false,
+    }));
+    (simple(v) || record).then_some(&**v)
 }
 
 fn inline_enum(s: Stmt) -> Vec<Stmt> {
@@ -4134,23 +4344,26 @@ impl Porter {
                     },
                     None => {}
                 }
-                let at = self.out.len();
                 let mark = self.post.len();
+                // `(end = s.indexOf('\n', start)) >= 0`: what the test changes
+                // runs at the top of each turn, then the test.
+                let saved = std::mem::take(&mut self.out);
+                let depth = std::mem::replace(&mut self.depth, 0);
                 let test = match &f.test {
                     Some(t) => self.cond(t),
                     None => "true".into(),
                 };
-                if self.out.len() != at {
-                    self.unsupported(f.span, "a change inside the test of a `for`");
-                }
+                self.depth = depth;
+                let before: Vec<String> = std::mem::replace(&mut self.out, saved).lines().map(str::to_string).collect();
                 // `for (i = n; i-- !== 0;)`: the test sees the old value, then it changes.
                 let after = self.post.split_off(mark);
-                let (test, changes) = if after.is_empty() {
+                let (test, changes) = if after.is_empty() && before.is_empty() {
                     (test, Vec::new())
                 } else {
                     self.fresh += 1;
                     let t = format!("test{}", self.fresh);
-                    let mut lines = vec![format!("var {}: Bool = {}", t, test)];
+                    let mut lines = before;
+                    lines.push(format!("var {}: Bool = {}", t, test));
                     lines.extend(after);
                     lines.push(format!("if !{} {{", t));
                     lines.push("    break".into());
@@ -4372,6 +4585,33 @@ impl Porter {
         }
         match e {
             Expr::Seq(q) => q.exprs.iter().for_each(|e| self.expr_stmt(e)),
+            Expr::Assign(a) if LogicalAssigns::as_if(a).is_some() => {
+                let (stmt, _) = LogicalAssigns::as_if(a).expect("checked");
+                self.stmt(&stmt);
+            }
+            // `[a, b] = f()`: the list once, then each name from it.
+            Expr::Assign(AssignExpr { left: AssignTarget::Pat(AssignTargetPat::Array(arr)), op: AssignOp::Assign, right, span })
+                if arr.elems.iter().all(|e| e.as_ref().is_none_or(|p| p.as_ident().is_some())) =>
+            {
+                let (v, _) = self.expr(right);
+                self.fresh += 1;
+                let t = format!("parts{}", self.fresh);
+                self.line(&format!("var {}: Any = {}", t, v));
+                if let Some(scope) = self.scopes.last_mut() {
+                    scope.insert(t.clone());
+                }
+                for (k, e) in arr.elems.iter().enumerate() {
+                    let Some(p) = e else { continue };
+                    let name = p.as_ident().expect("checked");
+                    let read = Expr::Member(MemberExpr {
+                        span: *span,
+                        obj: Box::new(Expr::Ident(Ident::new_no_ctxt(t.as_str().into(), *span))),
+                        prop: MemberProp::Computed(ComputedPropName { span: *span, expr: Box::new(Expr::Lit(Lit::Num(Number { span: *span, value: k as f64, raw: None }))) }),
+                    });
+                    let assign = Expr::Assign(AssignExpr { span: *span, op: AssignOp::Assign, left: AssignTarget::Simple(SimpleAssignTarget::Ident(name.clone())), right: Box::new(read) });
+                    self.expr_stmt(&assign);
+                }
+            }
             Expr::Assign(a) => {
                 if let AssignTarget::Simple(SimpleAssignTarget::Member(m)) = &a.left {
                     self.member_assign(m, a);
@@ -4624,7 +4864,7 @@ impl Porter {
                 "NaN" => ("js.number(\"NaN\")".into(), Kind::Num),
                 "Infinity" => ("js.number(\"Infinity\")".into(), Kind::Num),
                 // A named regular expression passed on: a value of its own.
-                n if self.regexes.contains_key(n) => {
+                n if self.regexes.contains_key(n) && !self.scopes.iter().chain(&self.params).any(|s| s.contains(n)) => {
                     let (exp, flags) = self.regexes[n].clone();
                     (format!("js.regex({}, {})", quote(&exp), quote(&flags)), Kind::Any)
                 }
@@ -5307,6 +5547,9 @@ impl Porter {
     /// A named regular expression with `g` or `y`: its state's name.
     fn regex_state(&self, e: &Expr) -> Option<String> {
         let Expr::Ident(i) = e else { return None };
+        if self.scopes.iter().chain(&self.params).any(|s| s.contains(&*i.sym)) {
+            return None;
+        }
         let (_, flags) = self.regexes.get(&*i.sym)?;
         (flags.contains('g') || flags.contains('y')).then(|| format!("{}_state", escape_name(&i.sym)))
     }
@@ -5315,7 +5558,8 @@ impl Porter {
     fn regex_of(&self, e: &Expr) -> Option<(String, String)> {
         match e {
             Expr::Lit(Lit::Regex(r)) => Some((r.exp.to_string(), r.flags.to_string())),
-            Expr::Ident(i) => self.regexes.get(&*i.sym).cloned(),
+            // (Not a parameter or a local of the same name.)
+            Expr::Ident(i) if !self.scopes.iter().chain(&self.params).any(|s| s.contains(&*i.sym)) => self.regexes.get(&*i.sym).cloned(),
             Expr::Paren(p) => self.regex_of(&p.expr),
             _ => None,
         }
@@ -5646,6 +5890,23 @@ impl Porter {
                 return (format!("js.invoke({}, {})", f, list), Kind::Any);
             }
         }
+        // `ext[name].call({ parser: this }, token)`: a function read from a
+        // record, called with the arguments (a ported function keeps the
+        // `this` it was made with, as one held in a variable does above).
+        if matches!(method, "call" | "apply")
+            && matches!(&*m.obj, Expr::Member(inner) if matches!(&inner.prop, MemberProp::Computed(_)) && pure(&inner.obj))
+            && !args.is_empty()
+            && !is_array_slice(&m.obj)
+        {
+            let f = self.expr(&m.obj).0;
+            let _ = self.expr(&args[0].expr);
+            let list = if method == "apply" {
+                args.get(1).map(|a| self.expr(&a.expr).0).unwrap_or_else(|| "[]".into())
+            } else {
+                format!("[{}]", self.args(&args[1..]).join(", "))
+            };
+            return (format!("js.invoke({}, {})", f, list), Kind::Any);
+        }
         // `Array.prototype.slice.call(arguments, 1)`.
         if method == "call" && is_array_slice(&m.obj) && !args.is_empty() {
             let mut a = self.args(args);
@@ -5776,6 +6037,8 @@ impl Porter {
                 ("Math", "clz32") if a.len() == 1 => return (format!("js.clz32({})", a[0]), Kind::Num),
                 ("Math", "sign") if a.len() == 1 => return (format!("js.sign({})", a[0]), Kind::Num),
                 ("Object", "keys") if a.len() == 1 => return (format!("js.keys({})", a[0]), Kind::Any),
+                // `Object.hasOwn(o, k)`: whether o has the key itself.
+                ("Object", "hasOwn") if a.len() == 2 => return (format!("js.hasKey({}, {})", a[0], a[1]), Kind::Bool),
                 // A frozen object is the object: a port doesn't change what it froze.
                 ("Object", "freeze") if a.len() == 1 => return (a[0].clone(), Kind::Any),
                 // `Object.assign(target, a, b)`: their own fields copied onto target, which it gives back.
@@ -5860,6 +6123,7 @@ impl Porter {
             ("endsWith", 1) => (string("endsWith", &a), Kind::Bool),
             // `s.startsWith(x, at)`: from `at` on (as substring, clamped);
             // `s.endsWith(x, end)`: the text before `end`.
+            ("matchAll", 1) => (format!("js.matchAll({}, {})", target, a[0]), Kind::Any),
             ("startsWith", 2) => (format!("string.startsWith(js.substring({}, {}, nil), {})", target, a[1], a[0]), Kind::Bool),
             ("endsWith", 2) => (format!("string.endsWith(js.substring({}, 0, {}), {})", target, a[1], a[0]), Kind::Bool),
             ("toString", 0) => (format!("js.toString({})", target), Kind::Any),
@@ -5897,7 +6161,8 @@ impl Porter {
             // reported, so a missing one doesn't fail only when it runs.)
             // `overrides.has(x)` of a value that may be a Map or a Set: a
             // function the value keeps, or else the collection's method.
-            (m @ ("has" | "add" | "delete" | "clear" | "get" | "set"), _) if self.branch == 0 || !target.contains('(') => {
+            // `it.next()`: an iterator's own `next`, or `matchAll`'s.
+            (m @ ("has" | "add" | "delete" | "clear" | "get" | "set" | "next"), _) if self.branch == 0 || !target.contains('(') => {
                 let t = if target.contains('(') {
                     self.fresh += 1;
                     let t = format!("target{}", self.fresh);

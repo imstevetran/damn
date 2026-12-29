@@ -155,10 +155,12 @@ fn tests_written_as_tables_pass() {
 /// A TypeScript package that ships only its compiled bundle: its sources come
 /// from the source map, lose their types, and port (re-exports, `??=`, `?.`
 /// after a call, `#private`, WeakMap, fromCodePoint, encodeURI, startsWith at
-/// a place); the tests require the bundle.
+/// a place, `matchAll`, `||` and `&&` that change what they test, a `for` whose
+/// test sets a name, `[a, b] = f()`, `Object.hasOwn`, `.call` of a record's
+/// function); the tests require the bundle.
 #[test]
 fn typescript_from_its_source_map_passes() {
-    port_and_test("ts-bundle", &[("tsBundle_test.ely", 8)]);
+    port_and_test("ts-bundle", &[("tsBundle_test.ely", 14)]);
 }
 
 #[test]

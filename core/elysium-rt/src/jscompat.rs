@@ -292,7 +292,14 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                 }
             }
         }
+        "matchAll" => return Some(match_all(&v(0), &v(1))),
         "iterate" => match v(0) {
+            ref m if matches_of(m).is_some() => {
+                let (items, at) = matches_of(m).expect("checked");
+                let rest: Vec<V> = items.borrow().iter().skip(at).cloned().collect();
+                let _ = set(m, &s("\u{0}at"), V::Float(items.borrow().len() as f64));
+                list(rest)
+            }
             ref c if collection_of(c).is_some() => {
                 let (is_set, items) = collection_of(c).expect("checked");
                 let items = items.borrow();
@@ -1249,7 +1256,60 @@ fn collection_method(t: &V, is_set: bool, items: &std::rc::Rc<std::cell::RefCell
     })
 }
 
+/// `text.matchAll(re)`'s matches (a record of its own, gone through by
+/// `next()` or a `for ... of`), and how many were gone through.
+fn matches_of(v: &V) -> Option<(std::rc::Rc<std::cell::RefCell<Vec<V>>>, usize)> {
+    let V::Rec(r) = v else { return None };
+    let r = r.borrow();
+    let items = r.iter().find(|(k, _)| &**k == "\u{0}matches").and_then(|(_, x)| match x {
+        V::List(xs) => Some(xs.clone()),
+        _ => None,
+    })?;
+    let at = r.iter().find(|(k, _)| &**k == "\u{0}at").map(|(_, x)| integer(x) as usize).unwrap_or(0);
+    Some((items, at))
+}
+
+/// `text.matchAll(re)`: each match a record of its groups (`0`, `1`...)
+/// with `index`, `input` and `length`.
+fn match_all(text: &V, re: &V) -> R {
+    let Some((pattern, flags)) = regex_parts(re).filter(|(_, f)| f.contains('g')) else {
+        return thrown("TypeError: String.prototype.matchAll called with a non-global RegExp argument".to_string());
+    };
+    let input = to_str(text);
+    let start = match get(re, &s("lastIndex"))? {
+        V::Nil => V::Float(0.0),
+        n => n,
+    };
+    let state = crate::value::rec(vec![("lastIndex", start), ("index", V::Float(0.0))]);
+    let mut items = Vec::new();
+    loop {
+        let V::List(groups) = exec_from(&state, &pattern, &flags, &input)? else { break };
+        let groups = groups.borrow().clone();
+        let empty = groups.first().is_some_and(|g| to_str(g).is_empty());
+        let mut fields: Vec<(String, V)> = groups.iter().enumerate().map(|(i, g)| (i.to_string(), g.clone())).collect();
+        fields.push(("length".into(), V::Float(groups.len() as f64)));
+        fields.push(("index".into(), get(&state, &s("index"))?));
+        fields.push(("input".into(), string(input.clone())));
+        items.push(crate::value::rec(fields.iter().map(|(k, x)| (k.as_str(), x.clone())).collect()));
+        if empty {
+            let last = integer(&get(&state, &s("lastIndex"))?);
+            set(&state, &s("lastIndex"), V::Float(last + 1.0))?;
+        }
+    }
+    Ok(crate::value::rec(vec![("\u{0}matches", list(items)), ("\u{0}at", V::Float(0.0))]))
+}
+
 fn method(t: &V, name: &str, a: &[V]) -> R {
+    if name == "next" {
+        if let Some((items, at)) = matches_of(t) {
+            let item = items.borrow().get(at).cloned();
+            set(t, &s("\u{0}at"), V::Float((at + 1) as f64))?;
+            return Ok(match item {
+                Some(x) => crate::value::rec(vec![("value", x), ("done", V::Bool(false))]),
+                None => crate::value::rec(vec![("value", V::Nil), ("done", V::Bool(true))]),
+            });
+        }
+    }
     // A method of a ported class (one it extends).
     if let Some(m) = class_method(t, name) {
         let mut all = vec![t.clone()];

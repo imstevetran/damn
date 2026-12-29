@@ -1498,11 +1498,17 @@ final Map<String, Map<String, Fn>> modules = {
     'iterate': (a) {
       final v = _arg(a, 0);
       if (v is List) return <dynamic>[...v];
+      if (v is _JsMatches) {
+        final rest = v.items.sublist(v.at);
+        v.at = v.items.length;
+        return rest;
+      }
       if (v is String) return <dynamic>[for (final r in v.runes) String.fromCharCode(r)];
       if (v is _JsCollection) return _jsCollectionList(v);
       _jsThrow('TypeError: ${_jsStr(v)} is not iterable');
     },
     'collection': (a) => _jsCollection(_jsStr(_arg(a, 0)), _arg(a, 1)),
+    'matchAll': (a) => _jsMatchAll(_arg(a, 0), _arg(a, 1)),
     'fromCharCode': (a) => String.fromCharCodes([for (final c in (_arg(a, 0) as List)) _jsNum(c).isFinite ? _jsNum(c).toInt() & 0xFFFF : 0]),
     'fromCodePoint': (a) => String.fromCharCodes([for (final c in (_arg(a, 0) as List)) _jsCodePoint(c)]),
     'encodeUri': (a) => _jsEncodeUri(_arg(a, 0) as String, _arg(a, 1) == true),
@@ -5340,7 +5346,42 @@ class _JsBound {
   _JsBound(this.method, this.self);
 }
 
+/// `text.matchAll(re)`'s matches, gone through by `next()` or a `for ... of`.
+class _JsMatches {
+  final List items;
+  int at = 0;
+  _JsMatches(this.items);
+}
+
+/// `text.matchAll(re)`: each match a record of its groups (`0`, `1`...)
+/// with `index`, `input` and `length`.
+dynamic _jsMatchAll(dynamic text, dynamic re) {
+  final parts = _jsRegexParts(re);
+  if (parts == null || !parts.$2.contains('g')) _jsThrow('TypeError: String.prototype.matchAll called with a non-global RegExp argument');
+  final (pattern, flags) = parts;
+  final input = _jsStr(text);
+  final state = <String, dynamic>{'lastIndex': re['lastIndex'] ?? 0.0, 'index': 0.0};
+  final items = <dynamic>[];
+  while (true) {
+    final m = modules['js']!['execFrom']!(<dynamic>[state, pattern, flags, input]);
+    if (m is! List) break;
+    final o = <String, dynamic>{};
+    for (var i = 0; i < m.length; i++) {
+      o['$i'] = m[i];
+    }
+    o['length'] = m.length.toDouble();
+    o['index'] = state['index'];
+    o['input'] = input;
+    items.add(o);
+    if (_jsStr(m[0]).isEmpty) state['lastIndex'] = _jsNum(state['lastIndex']) + 1;
+  }
+  return _JsMatches(items);
+}
+
 dynamic _jsMethod(dynamic t, String name, List a) {
+  if (t is _JsMatches && name == 'next') {
+    return t.at < t.items.length ? <String, dynamic>{'value': t.items[t.at++], 'done': false} : <String, dynamic>{'value': null, 'done': true};
+  }
   final ofClass = _jsClassMethod(t, name);
   if (ofClass != null) return _jsInvoke(ofClass, [t, ...a]);
   if (t is _JsCollection) return _jsCollectionMethod(t, name, a);

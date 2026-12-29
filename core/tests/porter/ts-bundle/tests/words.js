@@ -48,3 +48,34 @@ describe('Text', () => {
     assert.strictEqual(words.link('x', 'T'), '<a href="x" title="T">');
   });
 });
+
+describe('Scanning', () => {
+  it('finds every word and where it starts', () => {
+    assert.deepStrictEqual(words.words('ab, cd e'), ['ab@0', 'cd@4', 'e@7']);
+    assert.deepStrictEqual(words.words('42'), []);
+  });
+  it('goes through the matches one by one', () => {
+    assert.strictEqual(words.wordAfter('one two three', 5), 'two');
+    assert.strictEqual(words.wordAfter('one two three', 9), 'three');
+    assert.strictEqual(words.wordAfter('one two', 99), undefined);
+    assert.strictEqual(words.wordAfter('single', 0), undefined);
+  });
+  it('numbers the lines', () => {
+    assert.deepStrictEqual(words.lines('a\nbb\n\nc'), ['1:a', '2:bb', '3:']);
+  });
+  it('picks a number or a word, and spends', () => {
+    assert.strictEqual(words.pick('12-x', null, 1), '12/12/x');
+    assert.strictEqual(words.pick('ab', { left: 5 }, 2), 'ab/ab/');
+    assert.strictEqual(words.pick('-z', { left: 1 }, 2), 'ok!//z');
+  });
+  it('makes its set once', () => {
+    assert.strictEqual(words.remember('a'), 1);
+    assert.strictEqual(words.remember('b'), 2);
+    assert.strictEqual(words.remember('a'), 2);
+  });
+  it('calls a handler by name', () => {
+    assert.strictEqual(words.handle('up', 'hi'), 'HI');
+    assert.strictEqual(words.handle('down', 'hi'), 'hi');
+    assert.strictEqual(words.handle('toString', 'hi'), 'hi');
+  });
+});

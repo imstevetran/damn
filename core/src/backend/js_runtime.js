@@ -1648,8 +1648,27 @@ const __ely = (() => {
     charCodeAt: (text, i) => jsStr(text).charCodeAt(jsNum(i)),
     substring: (text, a, b) => jsStr(text).substring(jsNum(a), b === null || b === undefined ? undefined : jsNum(b)),
     // A built-in method of text or a list, as JavaScript has it (`includes`, `padStart`, `splice`...).
+    // `text.matchAll(re)`: its matches, each a record of its groups (`0`,
+    // `1`...) with `index`, `input` and `length`, gone through by `next()`
+    // or a `for ... of`.
+    matchAll: (text, re) => {
+      if (!(re instanceof RegExp) || !re.flags.includes("g")) throw new Error("TypeError: String.prototype.matchAll called with a non-global RegExp argument");
+      const items = [...jsStr(text).matchAll(re)].map((m) => {
+        const o = {};
+        m.forEach((g, i) => { o[i] = g === undefined ? null : g; });
+        o.length = m.length;
+        o.index = m.index;
+        o.input = m.input;
+        return o;
+      });
+      return { [jsMatchesKey]: { items, at: 0 } };
+    },
     method: (t, name, args) => {
       const n = jsStr(name);
+      if (t && t[jsMatchesKey] && n === "next") {
+        const it = t[jsMatchesKey];
+        return it.at < it.items.length ? { value: it.items[it.at++], done: false } : { value: null, done: true };
+      }
       const own = jsClassMethod(t, n);
       if (own !== undefined) return own(t, ...args);
       if (isJsDate(t)) return jsDateCall(t, n, args);
@@ -1702,6 +1721,7 @@ const __ely = (() => {
     // What `for ... of` goes through: a list's items, text's characters.
     iterate: (v) => {
       if (Array.isArray(v) || typeof v === "string" || v instanceof Set || v instanceof Map) return [...v];
+      if (v && v[jsMatchesKey]) { const it = v[jsMatchesKey]; const rest = it.items.slice(it.at); it.at = it.items.length; return rest; }
       throw new Error("TypeError: " + jsStr(v) + " is not iterable");
     },
     // `Array.from(x, f)`: a list, a text's characters, a collection's
@@ -1875,6 +1895,7 @@ const __ely = (() => {
   // HTTP, made synchronous like the native target by running the request in a
   // child Node process. A failed request gives "" and a note on stderr.
   // An address with what can't be in one encoded ("/houses/Oak Lane"), as url.safe does.
+  const jsMatchesKey = Symbol("matches");
   const httpSafe = (a) => String(a).replace(/%(?![0-9A-Fa-f]{2})|[^A-Za-z0-9\-._~\/?#:@&=+$,;!'()*\[\]%]/gu, (c) => encodeURIComponent(c));
   // A request's body: a list of numbers is bytes (sent as they are, as
   // application/octet-stream unless a type is given); anything else is text.
