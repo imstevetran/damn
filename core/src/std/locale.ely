@@ -82,8 +82,21 @@ func best(tag: String) -> String {
     ""
 }
 
+// The region setRegion pinned ("US"), or "".
+var pinned = ""
+
+/// Summary: Write numbers, money and dates the way this region does for every reader, whatever their own (`locale.setRegion("US")`: a Spanish reader gets "es-US", "$1,234.50"); "" goes back to each reader's own.
+func setRegion(region: String) {
+    pinned = region.trim().toUpper()
+}
+
 /// Summary: The language in use, as a tag such as "es" or "pt-BR": the one `locale.set` chose, else the user's own (their browser's, phone's or system's) that the project has messages for, else the default. Its region counts for numbers and dates (en-GB writes 5/1/2026), and its messages are the project's language that best serves it.
 func current() -> String {
+    let own = reader()
+    if pinned == "" { own } else { base(own) + "-" + pinned }
+}
+
+private func reader() -> String {
     if chosen != "" {
         return chosen
     }
@@ -363,9 +376,29 @@ func ordinal(lang: String, count: Any) -> String {
 
 // Each language's decimal mark, its thousands mark, and the fewest digits a
 // number has before it's grouped (Spanish and Polish write 1234 but 12 345).
+// Spanish outside Spain: "point" where 1,234.56 is written (the US,
+// Mexico, Central America, Peru, es-419), "comma" where 1.234,56 is
+// (Argentina, Chile, Colombia...), "" in Spain or with no region.
+private func americas(lang: String) -> String {
+    if base(lang) != "es" || lang.indexOf("-") < 0 {
+        return ""
+    }
+    let region = lang.slice(lang.lastIndexOf("-") + 1)
+    if region == "ES" || region == "GQ" || region.length == 4 {
+        return ""
+    }
+    if region == "AR" || region == "CL" || region == "CO" || region == "EC" || region == "PY" || region == "UY" || region == "VE" || region == "BO" || region == "CR" {
+        return "comma"
+    }
+    "point"
+}
+
 private func marks(lang: String) -> [String] {
     let l = base(lang)
     if lang == "de-CH" { return [".", "’", "1"] }
+    if lang == "de-AT" || lang == "fr-CA" || lang == "es-CR" { return [",", "\u{a0}", "1"] }
+    if americas(lang) == "point" { return [".", ",", "1"] }
+    if americas(lang) == "comma" { return [",", ".", "1"] }
     if lang == "en-IN" { return [".", ",", "1"] }
     if l == "es" || l == "pl" { return [",", if l == "pl" { "\u{a0}" } else { "." }, "2"] }
     if l == "pt" && lang == "pt-PT" { return [",", "\u{a0}", "2"] }
@@ -459,6 +492,8 @@ func percent(share: Any, decimals: Int) -> String {
 private func symbol(code: String, lang: String) -> String {
     let l = base(lang)
     let c = code.toUpper()
+    if c == "USD" && l == "es" { return if lang == "es-US" || lang == "es-PR" { "$" } else if americas(lang) != "" { "USD" } else { "US$" } }
+    if c == "USD" && lang == "fr-CA" { return "$\u{a0}US" }
     if c == "USD" { return if lang == "en" || lang == "en-US" || lang == "en-IN" || l == "de" || l == "nl" || l == "ja" { "$" } else if l == "fr" { "$US" } else { "US$" } }
     if c == "EUR" { return "€" }
     if c == "GBP" { return "£" }
@@ -471,6 +506,9 @@ private func symbol(code: String, lang: String) -> String {
     if c == "VND" { return "₫" }
     if c == "MXN" { return if lang == "es-MX" { "$" } else { "MX$" } }
     if c == "CAD" { return if lang == "en-CA" || lang == "fr-CA" { "$" } else { "CA$" } }
+    if c == "ARS" { return if lang == "es-AR" { "$" } else { "ARS" } }
+    if c == "COP" { return if lang == "es-CO" { "$" } else { "COP" } }
+    if c == "CLP" { return if lang == "es-CL" { "$" } else { "CLP" } }
     if c == "AUD" { return if lang == "en-AU" { "$" } else { "A$" } }
     if c == "CHF" { return "CHF" }
     if c == "PLN" { return if l == "pl" { "zł" } else { "PLN" } }
@@ -481,7 +519,7 @@ private func symbol(code: String, lang: String) -> String {
 
 private func currencyDecimals(code: String) -> Int {
     let c = code.toUpper()
-    if c == "JPY" || c == "KRW" || c == "VND" || c == "CLP" || c == "ISK" || c == "HUF" && false { 0 } else { 2 }
+    if c == "JPY" || c == "KRW" || c == "VND" || c == "CLP" || c == "ISK" { 0 } else { 2 }
 }
 
 /// Summary: An amount of money as the current language writes it: `locale.currency(1234.5, "USD")` is "$1,234.50" in English, "1234,50 US$" in Spanish, "1.234,50 €" in German for "EUR"; yen and won have no decimals.
@@ -500,8 +538,10 @@ func currency(amount: Any, code: String) -> String {
     if (l == "pt" && lang != "pt-PT") || l == "nl" {
         return sign + s + "\u{a0}" + text
     }
-    if lang == "es-MX" || lang == "es-US" {
-        return sign + s + text
+    // Spanish of the Americas: the symbol first ("$362,863.00", "USD 362,863.00", "$ 1.234,56" in Argentina).
+    if americas(lang) != "" || lang == "de-AT" {
+        let gap = if s.length > 1 || americas(lang) == "comma" || lang == "de-AT" { "\u{a0}" } else { "" }
+        return sign + s + gap + text
     }
     sign + text + "\u{a0}" + s
 }
@@ -600,14 +640,15 @@ func date(seconds: Int, style: String) -> String {
         return if s == "short" { "" + d + "/" + m + "/" + yy } else if s == "medium" { "" + d + " thg " + m + ", " + y } else { (if s == "full" { wd + ", " } else { "" }) + d + " tháng " + m + ", " + y }
     }
     if l == "es" {
-        return if s == "short" { "" + d + "/" + m + "/" + yy } else if s == "medium" { "" + d + " " + mon + " " + y } else { (if s == "full" { wd + ", " } else { "" }) + d + " de " + month + " de " + y }
+        let shortDate = if lang == "es-US" { "" + m + "/" + d + "/" + yy } else if lang == "es-MX" { two(d) + "/" + two(m) + "/" + yy } else { "" + d + "/" + m + "/" + yy }
+        return if s == "short" { shortDate } else if s == "medium" { "" + d + " " + mon + " " + y } else { (if s == "full" { wd + ", " } else { "" }) + d + " de " + month + " de " + y }
     }
     if l == "pt" {
         return if s == "short" { two(d) + "/" + two(m) + "/" + y } else if s == "medium" { "" + d + " de " + mon + " de " + y } else { (if s == "full" { wd + ", " } else { "" }) + d + " de " + month + " de " + y }
     }
     if l == "fr" || l == "it" || l == "nl" {
         let sep = if l == "nl" { "-" } else { "/" }
-        return if s == "short" { two(d) + sep + two(m) + sep + (if l == "it" { yy } else { "" + y }) } else if s == "medium" { "" + d + " " + mon + " " + y } else { (if s == "full" { wd + " " } else { "" }) + d + " " + month + " " + y }
+        return if s == "short" && lang == "fr-CA" { "" + y + "-" + two(m) + "-" + two(d) } else if s == "short" { two(d) + sep + two(m) + sep + (if l == "it" { yy } else { "" + y }) } else if s == "medium" { "" + d + " " + mon + " " + y } else { (if s == "full" { wd + " " } else { "" }) + d + " " + month + " " + y }
     }
     if l == "de" {
         return if s == "short" { two(d) + "." + two(m) + "." + yy } else if s == "medium" { two(d) + "." + two(m) + "." + y } else { (if s == "full" { wd + ", " } else { "" }) + d + ". " + month + " " + y }
@@ -633,6 +674,9 @@ func time(seconds: Int) -> String {
     }
     if l == "ko" {
         return (if h < 12 { "오전 " } else { "오후 " }) + twelve + ":" + two(p[4])
+    }
+    if lang == "es-US" || lang == "es-419" {
+        return "" + twelve + ":" + two(p[4]) + (if h < 12 { "\u{a0}a.m." } else { "\u{a0}p.m." })
     }
     (if l == "ja" || l == "zh" { "" + h } else { two(h) }) + ":" + two(p[4])
 }

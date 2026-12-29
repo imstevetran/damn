@@ -4,7 +4,7 @@
 func main() {
     locale.setZone(0)
     let when = 1767640020          // 2026-01-05 19:07 UTC, a Monday
-    for lang in ["en", "en-GB", "es", "fr", "de", "pt-BR", "ru", "ja", "zh", "ko", "vi", "en-IN"] {
+    for lang in ["en", "en-GB", "es", "fr", "de", "pt-BR", "ru", "ja", "zh", "ko", "vi", "en-IN", "es-US", "es-MX", "es-419", "es-AR", "de-AT", "fr-CA"] {
         locale.set(lang)
         print(lang + ": " + locale.number(1234567.891) + " | " + locale.number(1234) + " | " + locale.fixed(-0.5, 2) + " | " + locale.percent(0.256, 1))
         print("  " + locale.currency(1234.5, "USD") + " | " + locale.currency(-99.999, "EUR") + " | " + locale.currency(1500, "JPY"))
@@ -13,6 +13,14 @@ func main() {
     }
     locale.set("en")
     print(locale.date(0, "long") + " | " + locale.date(951782400, "long") + " | " + locale.date(-86400, "long"))
+    // A US app: Spanish readers get US formats, whatever their own region.
+    locale.setRegion("US")
+    for lang in ["es-ES", "es-MX", "en-GB"] {
+        locale.set(lang)
+        print(lang + " → " + locale.current() + ": " + locale.currency(362863.0, "USD") + " " + locale.number(2160.0) + " " + locale.date(when, "short"))
+    }
+    locale.setRegion("")
+    locale.set("en")
     locale.setZone(-300)
     print(locale.date(when, "medium") + " " + locale.time(when))
 }
