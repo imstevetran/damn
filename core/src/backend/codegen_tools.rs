@@ -546,7 +546,7 @@ pub fn generate_tests(file_path: &str, source: &str, program: &Program) -> Strin
         .unwrap_or(std::borrow::Cow::Borrowed("source"));
 
     out.push_str(&format!("// Auto-generated tests for {}\n", file_name));
-    out.push_str("// Run with: elysium test\n\n");
+    out.push_str("// Run with: damn test\n\n");
 
     if program.items.is_empty() {
         out.push_str("// No items found — nothing to test.\n");

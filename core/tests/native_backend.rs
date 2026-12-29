@@ -93,7 +93,7 @@ fn specs_pass_natively() {
                 if e.exists() { e } else { e.with_extension("dnx") }
             })
             .output()
-            .expect("run elysium test");
+            .expect("run damn test");
         let out = String::from_utf8_lossy(&run.stdout);
         assert!(run.status.success() && out.contains("ALL TESTS PASSED"), "{}:\n{}\n{}", name, out, String::from_utf8_lossy(&run.stderr));
     }

@@ -19,7 +19,7 @@ fn every_starter_checks_and_passes_its_specs() {
     for (kind, entry) in [("app", "src/app.dnx"), ("web", "src/app.dnx"), ("game", "src/game.dnx"), ("cli", "src/main.dn"), ("server", "src/main.dn"), ("service", "src/main.dn")] {
         let name = format!("my-{}", kind);
         let (ok, text) = elysium(&["new", kind, &name], &work);
-        assert!(ok, "elysium new {}: {}", kind, text);
+        assert!(ok, "damn new {}: {}", kind, text);
         let dir = work.join(&name);
         for file in ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".cursor/rules/damn.mdc", ".windsurf/rules/damn.md", ".clinerules/damn.md", ".kiro/steering/damn.md", ".amazonq/rules/damn.md", ".continue/rules/damn.md", ".junie/guidelines.md", ".aider.conf.yml", ".cursor/skills/damn/SKILL.md", ".claude/skills/damn/SKILL.md", ".agents/skills/damn/SKILL.md", "README.md", "damn.json"] {
             assert!(dir.join(file).exists(), "{} has no {}", name, file);
@@ -56,7 +56,7 @@ fn every_template_checks_passes_its_specs_and_builds() {
         }
         let name = format!("my-{}", t.name);
         let (ok, text) = elysium(&["new", t.category, t.name, &name], &work);
-        assert!(ok, "elysium new {} {}: {}", t.category, t.name, text);
+        assert!(ok, "damn new {} {}: {}", t.category, t.name, text);
         let dir = work.join(&name);
         let manifest = std::fs::read_to_string(dir.join("damn.json")).unwrap();
         assert!(manifest.contains(&format!("{}/{}", t.category, t.name)), "{}", manifest);

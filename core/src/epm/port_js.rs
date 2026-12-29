@@ -8,8 +8,8 @@
 /// inline conversions applied to source span text.
 ///
 /// Usage:
-///   elysium port-js input.ts         # prints to stdout
-///   elysium port-js input.js -o output.dn
+///   damn port-js input.ts         # prints to stdout
+///   damn port-js input.js -o output.dn
 use crate::error::{CompileError, Result};
 use std::path::Path;
 use std::sync::Arc;

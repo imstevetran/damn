@@ -99,7 +99,7 @@ pub fn format(source: &str, markup: bool) -> Result<String, String> {
     let formatted = if out.is_empty() { String::new() } else { out.join("\n") + "\n" };
     let squeeze = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
     if squeeze(&formatted) != squeeze(&source) {
-        return Err("formatting would change more than whitespace (a bug in elysium fmt)".into());
+        return Err("formatting would change more than whitespace (a bug in damn fmt)".into());
     }
     Ok(if crlf { formatted.replace('\n', "\r\n") } else { formatted })
 }

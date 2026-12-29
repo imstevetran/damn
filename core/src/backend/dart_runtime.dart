@@ -2077,8 +2077,8 @@ final Map<String, Map<String, Fn>> modules = {
       final r = math_.Random.secure();
       return List<dynamic>.generate(n, (_) => r.nextInt(256));
     },
-    'rsaKeys': (a) => panic('crypto.rsaKeys is on the native target only for now (elysium run --target native)'),
-    'certificate': (a) => panic('crypto.certificate is on the native target only for now (elysium run --target native)'),
+    'rsaKeys': (a) => panic('crypto.rsaKeys is on the native target only for now (damn run --target native)'),
+    'certificate': (a) => panic('crypto.certificate is on the native target only for now (damn run --target native)'),
   },
   'timer': _timer,
   'nav': _nav,
@@ -5993,7 +5993,7 @@ Map<String, dynamic> envFlags(List<String> args, List<String> switches) {
 }
 
 // gpio: a board's pins. Real pins are the native target's (a Raspberry Pi)
-// or the Arduino target's; here ELYSIUM_GPIO=sim runs a program without a
+// or the Arduino target's; here DAMN_GPIO=sim runs a program without a
 // board, writing each change as the other targets do (damn-rt/src/gpio.rs).
 final Map<int, (String, bool)> _gpioPins = {};
 // gpio.simulate(pin, value) turns simulation on, and gives a pin what it reads.
@@ -6007,7 +6007,7 @@ int _gpioPin(dynamic p) {
   panic('a pin is a number from 0 up, not ${show(p)}');
 }
 
-Never _gpioReal() => panic('real pins need the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; ELYSIUM_GPIO=sim runs the program without them');
+Never _gpioReal() => panic('real pins need the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; DAMN_GPIO=sim runs the program without them');
 
 // i2c: a sensor's bus, simulated as the other targets do (damn-rt/src/i2c.rs).
 String _i2cAddress(dynamic a) {
@@ -6025,7 +6025,7 @@ int _i2cCount(dynamic n) {
   return n;
 }
 
-Never _i2cReal() => panic('real I2C needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; ELYSIUM_GPIO=sim runs the program without it');
+Never _i2cReal() => panic('real I2C needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; DAMN_GPIO=sim runs the program without it');
 
 void _i2cNote(String line) => writeErr('i2c: $line\n');
 
@@ -7102,7 +7102,7 @@ final Map<String, dynamic Function(List<dynamic>)> _bits = {
 };
 
 // spi (damn-rt/src/spi.rs): real buses are the native target's or the
-// Arduino target's; here ELYSIUM_GPIO=sim writes each transfer and zeros come back.
+// Arduino target's; here DAMN_GPIO=sim writes each transfer and zeros come back.
 int _spiInt(dynamic v, int low, int high, String what) {
   if (v is! int || v < low || v > high) panic('$what is a number from $low to $high, not ${v == null ? 'nothing' : show(v)}');
   return v;
@@ -7116,7 +7116,7 @@ final Map<String, dynamic Function(List<dynamic>)> _spi = {
     final data = given.map(_i2cByte).toList();
     if (_arg(a, 2) != null) _spiInt(_arg(a, 2), 1000, 80000000, 'the SPI speed in Hz');
     if (_arg(a, 3) != null) _spiInt(_arg(a, 3), 0, 3, 'the SPI mode');
-    if (!_gpioSim()) panic('real SPI needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; ELYSIUM_GPIO=sim runs the program without it');
+    if (!_gpioSim()) panic('real SPI needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; DAMN_GPIO=sim runs the program without it');
     writeErr('spi: chip $chip transfer [${data.join(', ')}]\n');
     return List<dynamic>.filled(data.length, 0, growable: true);
   },

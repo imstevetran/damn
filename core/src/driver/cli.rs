@@ -101,6 +101,9 @@ pub enum Commands {
     Agents {
         /// The project folder (default: here)
         dir: Option<PathBuf>,
+        /// Write every agent tool's file (Cursor, Windsurf, Kiro...), not only the ones the project has
+        #[arg(long)]
+        all: bool,
     },
     /// Empty Damn's build cache, to free disk space (the next build of each program takes longer, as the cache fills again)
     Clean,
@@ -159,7 +162,7 @@ pub enum Commands {
     Lsp,
     /// Serve the Model Context Protocol on stdin and stdout, so a coding
     /// agent can check, run, test and build Damn, add packages and look
-    /// things up (`claude mcp add elysium -- elysium mcp`)
+    /// things up (`claude mcp add elysium -- damn mcp`)
     Mcp {
         /// The project folder (default: the current folder)
         #[arg(long)]

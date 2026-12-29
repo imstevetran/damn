@@ -139,7 +139,7 @@
     if (!shown.length) {
       const npm = words.join('-');
       list.innerHTML = `<div class="reg-empty">Nothing here matches <b>${esc(q)}</b> yet.<br><br>
-        If it's an npm package, port it now: <code>elysium add ${esc(npm || 'name')}</code>. It runs the package's own tests and offers the port to this registry.</div>`;
+        If it's an npm package, port it now: <code>damn add ${esc(npm || 'name')}</code>. It runs the package's own tests and offers the port to this registry.</div>`;
       return;
     }
     list.innerHTML = shown.map((p) => row(p, words)).join('');
@@ -237,11 +237,11 @@
           <div id="pkg-body"><p class="text-dim">Opening the package…</p></div>
         </div>
         <aside class="pkg-side">
-          <div class="box"><h4>Add it</h4>${cmd('elysium add ' + p.add)}<h4 style="margin-top:14px">Use it</h4>${cmd(importLine)}</div>
+          <div class="box"><h4>Add it</h4>${cmd('damn add ' + p.add)}<h4 style="margin-top:14px">Use it</h4>${cmd(importLine)}</div>
           <div class="box"><h4>About</h4><dl class="pkg-facts">${facts}</dl></div>
           <div class="box"><h4>Runs on</h4><p class="text-dim" style="margin:0;font-size:.88rem;line-height:1.6">${p.kind === 'hardware'
-            ? 'Boards: a Raspberry Pi natively, an ESP32 as an Arduino sketch. Without a board, <code>ELYSIUM_GPIO=sim</code> prints what it does to the pins.'
-            : 'Native (macOS, Linux, Windows), the web, and iOS and Android through Flutter.'} Its tests passed before it was listed. <code>elysium compat</code> checks it against your project.</p></div>
+            ? 'Boards: a Raspberry Pi natively, an ESP32 as an Arduino sketch. Without a board, <code>DAMN_GPIO=sim</code> prints what it does to the pins.'
+            : 'Native (macOS, Linux, Windows), the web, and iOS and Android through Flutter.'} Its tests passed before it was listed. <code>damn compat</code> checks it against your project.</p></div>
         </aside>
       </div>`;
 
@@ -250,7 +250,7 @@
       const dir = p.org ? `@${p.org}/` : '';
       files = await untar(await get(`packages/${dir}${p.short}-${p.version}.tar.gz`, 'bytes'));
     } catch (err) {
-      document.getElementById('pkg-body').innerHTML = `<p class="text-dim">Its files couldn't be opened here (${esc(err.message)}). <code>elysium add ${esc(p.add)}</code> still works.</p>`;
+      document.getElementById('pkg-body').innerHTML = `<p class="text-dim">Its files couldn't be opened here (${esc(err.message)}). <code>damn add ${esc(p.add)}</code> still works.</p>`;
       return;
     }
     const decode = (f) => new TextDecoder().decode(f.bytes);
@@ -298,7 +298,7 @@
         const first = files.findIndex((f) => code.includes(f));
         if (first >= 0) open(first);
       } else {
-        body.innerHTML = p.versions.slice().reverse().map((v, i) => `<div class="pkg-file"><span>${esc(v)}${i === 0 ? ' <span class="reg-tag ok">latest</span>' : ''}</span><span>elysium add ${esc(p.add)}@${esc(v)}</span></div>`).join('');
+        body.innerHTML = p.versions.slice().reverse().map((v, i) => `<div class="pkg-file"><span>${esc(v)}${i === 0 ? ' <span class="reg-tag ok">latest</span>' : ''}</span><span>damn add ${esc(p.add)}@${esc(v)}</span></div>`).join('');
       }
     };
     tabsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });

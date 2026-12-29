@@ -9,8 +9,12 @@ use std::path::{Path, PathBuf};
 /// What AI assistants and agents should know about Damn (the website's `ai.md`).
 pub const AI_GUIDE: &str = include_str!("../../docs/ai.md");
 
-const START: &str = "<!-- elysium:start (written by `damn agents`; it replaces this part) -->";
-const END: &str = "<!-- elysium:end -->";
+const START: &str = "<!-- damn:start (written by `damn agents`; it replaces this part) -->";
+const END: &str = "<!-- damn:end -->";
+/// How an earlier run's part began and ended, whatever its wording (Damn's,
+/// or Elysium's before it).
+const STARTS: [&str; 2] = ["<!-- damn:start", "<!-- elysium:start"];
+const ENDS: [&str; 2] = ["<!-- damn:end -->", "<!-- elysium:end -->"];
 
 /// The kinds of project, with a line on each for `damn new --help`.
 pub const KINDS: &[(&str, &str)] = &[
@@ -55,7 +59,7 @@ pub fn new_project(kind_name: &str, name: &str, into: Option<&Path>) -> Result<P
     for (path, text) in k.extra {
         write(&dir.join(path), &fill(text))?;
     }
-    let manifest = serde_json::json!({ "name": name, "version": "0.1.0", "entry": k.entry });
+    let manifest = serde_json::json!({ "name": name, "version": "0.1.0", "kind": kind_name, "entry": k.entry });
     write(&crate::epm::manifest::project_file(&dir), &(serde_json::to_string_pretty(&manifest).unwrap() + "\n"))?;
     write(&dir.join(".gitignore"), "build/\ntarget/\n*_xcode/\n")?;
     write_agent_files(&dir, Some((kind_name, k.entry)))?;
@@ -129,7 +133,7 @@ fn project_note(project: Option<(&str, &str)>) -> String {
                 "app" => format!("`damn dev {e}` (in the browser), `damn run --target swiftui {e}` (the iOS Simulator), `damn build --target flutter {e} -o build/app` (iOS and Android)", e = entry),
                 "web" => format!("`damn dev {e}` (serves it and reloads on save), `damn build --target web --release {e} -o build/site` (to ship)", e = entry),
                 "game" => format!("`damn run {e}` (a window), `damn dev {e}` (the browser), `damn build --target flutter {e} -o build/app` (phones)", e = entry),
-                "board" => format!("`ELYSIUM_GPIO=sim elysium run {e}` (without a board: pin changes printed), `damn run {e}` (on a Raspberry Pi), `damn run --target arduino --port /dev/ttyUSB0 {e}` (an ESP32)", e = entry),
+                "board" => format!("`DAMN_GPIO=sim damn run {e}` (without a board: pin changes printed), `damn run {e}` (on a Raspberry Pi), `damn run --target arduino --port /dev/ttyUSB0 {e}` (an ESP32)", e = entry),
                 "server" | "api" => format!("`damn run {e}` (serves http://localhost:8080; `PORT` changes the port), `damn run --target js {e}` (on Node), `damn build --release {e}` (to ship)", e = entry),
                 "service" | "worker" | "daemon" => format!("`damn run {e}` (runs the jobs; health at http://localhost:8080/health, `PORT` changes the port), `damn run --target js {e}` (on Node), `damn build --release {e}` (to ship)", e = entry),
                 _ => format!("`damn run {e}`, `damn build --release {e}` (to ship)", e = entry),
@@ -138,7 +142,7 @@ fn project_note(project: Option<(&str, &str)>) -> String {
                 Some(t) => format!(" It was made from the `{}` template (`damn new --list` shows them all): README.md says where to change what, and its specs are the rules to keep passing.", t),
                 None => String::new(),
             };
-            format!("## This project\n\nAn Damn {} project. The code starts in `{}`. Run it with {}. Test it with `damn test {}` (the `spec` blocks).{}\n\n", kind, entry, run, entry, from)
+            format!("## This project\n\nA Damn {} project. The code starts in `{}`. Run it with {}. Test it with `damn test {}` (the `spec` blocks).{}\n\n", kind, entry, run, entry, from)
         }
         None => String::new(),
     }
@@ -153,10 +157,33 @@ fn agent_section(project: Option<(&str, &str)>) -> String {
 /// after what's there (the rest of the file is the user's and stays).
 fn put_section(path: &Path, section: &str) -> Result<bool> {
     let old = fs::read_to_string(path).unwrap_or_default();
-    let new = match (old.find(START), old.find(END)) {
-        (Some(a), Some(b)) if b > a => format!("{}{}{}", &old[..a], section.trim_end(), &old[b + END.len()..]),
-        _ if old.trim().is_empty() => section.to_string(),
-        _ => format!("{}\n\n{}", old.trim_end(), section),
+    // Every part an earlier run wrote: the first gives way to the new one,
+    // and any after it (two runs of different names each added one) go.
+    let mut kept = String::new();
+    let mut rest = old.as_str();
+    let mut placed = false;
+    loop {
+        let start = STARTS.iter().filter_map(|m| rest.find(m)).min();
+        let Some(a) = start else { break };
+        let end = ENDS.iter().filter_map(|m| rest[a..].find(m).map(|b| (a + b, m.len()))).min();
+        let Some((b, len)) = end else { break };
+        let before = &rest[..a];
+        if placed {
+            kept.push_str(before.trim_end_matches('\n'));
+        } else {
+            kept.push_str(before);
+            kept.push_str(section.trim_end());
+            placed = true;
+        }
+        rest = &rest[b + len..];
+    }
+    kept.push_str(rest);
+    let new = if placed {
+        kept
+    } else if old.trim().is_empty() {
+        section.to_string()
+    } else {
+        format!("{}\n\n{}", old.trim_end(), section)
     };
     if new == old {
         return Ok(false);
@@ -214,6 +241,29 @@ pub fn write_agent_files(dir: &Path, project: Option<(&str, &str)>) -> Result<Ve
     write_agent_files_except(dir, project, &[])
 }
 
+/// `damn agents` on a project: AGENTS.md and CLAUDE.md, and the other agent
+/// files only where the project has them already (or had Elysium's), so a
+/// project doesn't fill with folders of tools nobody here uses. `all`
+/// writes every one, as `damn new` does.
+pub fn refresh_agent_files(dir: &Path, project: Option<(&str, &str)>, all: bool) -> Result<Vec<PathBuf>> {
+    if all {
+        return write_agent_files(dir, project);
+    }
+    let mut skip: Vec<&str> = Vec::new();
+    for (file, _) in agent_files(project) {
+        let had = dir.join(file).exists() || (file.contains("damn") && dir.join(file.replace("damn", "elysium")).exists());
+        if !had && file != "AGENTS.md" && file != "CLAUDE.md" {
+            skip.push(file);
+        }
+    }
+    for file in [".mcp.json", ".cursor/mcp.json"] {
+        if !dir.join(file).exists() {
+            skip.push(file);
+        }
+    }
+    write_agent_files_except(dir, project, &skip)
+}
+
 /// The same, leaving out some files (this repository keeps `.claude/` and
 /// Aider's config out of git).
 pub fn write_agent_files_except(dir: &Path, project: Option<(&str, &str)>, skip: &[&str]) -> Result<Vec<PathBuf>> {
@@ -260,6 +310,9 @@ pub fn write_agent_files_except(dir: &Path, project: Option<(&str, &str)>, skip:
     // (Claude Code: `.mcp.json`; Cursor: `.cursor/mcp.json`). The agent asks
     // before it starts a project's server.
     for file in [".mcp.json", ".cursor/mcp.json"] {
+        if skip.iter().any(|s| file.starts_with(s)) {
+            continue;
+        }
         let path = dir.join(file);
         if put_mcp_server(&path)? {
             written.push(path);
@@ -268,7 +321,7 @@ pub fn write_agent_files_except(dir: &Path, project: Option<(&str, &str)>, skip:
     Ok(written)
 }
 
-/// Add `damn mcp` to an MCP server list, keeping the servers already in
+/// Add `damn mcp` to an MCP server list (in place of `elysium mcp`), keeping the servers already in
 /// it. A file that isn't such a list is left alone. Whether it changed.
 fn put_mcp_server(path: &Path) -> Result<bool> {
     let mut json = match fs::read_to_string(path) {
@@ -280,10 +333,16 @@ fn put_mcp_server(path: &Path) -> Result<bool> {
     };
     let servers = json.as_object_mut().unwrap().entry("mcpServers").or_insert_with(|| serde_json::json!({}));
     let Some(servers) = servers.as_object_mut() else { return Ok(false) };
-    if servers.contains_key("elysium") {
+    let ours = serde_json::json!({"command": "damn", "args": ["mcp"]});
+    // The entry Elysium wrote (`elysium mcp`) gives way; one the user made
+    // under that name stays.
+    let old = servers.get("elysium").is_some_and(|s| s["command"] == "elysium" && s["args"] == serde_json::json!(["mcp"]));
+    if old {
+        servers.remove("elysium");
+    } else if servers.contains_key("damn") {
         return Ok(false);
     }
-    servers.insert("elysium".into(), serde_json::json!({"command": "elysium", "args": ["mcp"]}));
+    servers.entry("damn").or_insert(ours);
     write(path, &(serde_json::to_string_pretty(&json).unwrap() + "\n"))?;
     Ok(true)
 }
@@ -299,7 +358,25 @@ pub fn project_of(dir: &Path) -> Option<(String, String)> {
             return Some((format!("{}@{}", t.kind, from), entry));
         }
     }
-    let kind = if entry.ends_with(".dnx") || entry.ends_with(".elyx") { "app" } else { "cli" };
+    // `damn new` writes the kind; an older project's is told from its files.
+    if let Some(kind) = json.get("kind").and_then(|k| k.as_str()).filter(|k| self::kind(k).is_some() || *k == "board") {
+        return Some((kind.to_string(), entry));
+    }
+    let ui = entry.ends_with(".dnx") || entry.ends_with(".elyx");
+    let source = fs::read_to_string(dir.join(&entry)).unwrap_or_default();
+    let readme = fs::read_to_string(dir.join("README.md")).unwrap_or_default();
+    let kind = if source.contains("game.run(") || (ui && source.contains("<Game") && !source.contains("component ")) {
+        "game"
+    } else if ui {
+        // A page for browsers (its project file has `ui.browser`, or its
+        // README builds it for the web), not an app for phones.
+        let web = json.pointer("/ui/browser").is_some() || readme.contains("--target web") && !readme.contains("--target flutter");
+        if web { "web" } else { "app" }
+    } else if source.contains("server.listen(") {
+        if source.contains("schedule ") { "service" } else { "server" }
+    } else {
+        "cli"
+    };
     Some((kind.to_string(), entry))
 }
 
@@ -495,12 +572,12 @@ const APP_README: &str = r##"# {Title}
 An app written in [Damn](https://damnlang.org): one language, compiled to each platform's own technology.
 
 ```sh
-elysium dev {entry}                                  # in the browser, reloading on save
-elysium run --target swiftui {entry}                 # native iOS UI, in the Simulator
-elysium run --target compose {entry}                 # native Android UI, on a phone or emulator
-elysium build --target flutter {entry} -o build/app  # a Flutter app for iOS, Android and desktop
-elysium build --target xcode {entry}                 # an Xcode project, for an iPhone or the App Store
-elysium test {entry}                                 # the spec blocks
+damn dev {entry}                                  # in the browser, reloading on save
+damn run --target swiftui {entry}                 # native iOS UI, in the Simulator
+damn run --target compose {entry}                 # native Android UI, on a phone or emulator
+damn build --target flutter {entry} -o build/app  # a Flutter app for iOS, Android and desktop
+damn build --target xcode {entry}                 # an Xcode project, for an iPhone or the App Store
+damn test {entry}                                 # the spec blocks
 ```
 "##;
 
@@ -509,9 +586,9 @@ const WEB_README: &str = r##"# {Title}
 A web app written in [Damn](https://damnlang.org).
 
 ```sh
-elysium dev {entry}                                       # serve it, rebuild and reload on every save
-elysium build --target web --release {entry} -o build/site  # the page to put on any static host
-elysium test {entry}                                      # the spec blocks
+damn dev {entry}                                       # serve it, rebuild and reload on every save
+damn build --target web --release {entry} -o build/site  # the page to put on any static host
+damn test {entry}                                      # the spec blocks
 ```
 
 The same source also builds for phones: `damn build --target flutter {entry} -o build/app`.
@@ -522,12 +599,12 @@ const GAME_README: &str = r##"# {Title}
 A 2D game written in [Damn](https://damnlang.org). Its menu and score are components the game draws itself.
 
 ```sh
-elysium run {entry}                                   # a window (wgpu: Metal, Vulkan or DirectX)
-elysium dev {entry}                                   # in the browser, reloading on save
-elysium build --target webgpu {entry} -o build/web    # a web page drawn with WebGPU
-elysium build --target flutter {entry} -o build/app   # iOS and Android
-elysium build --target windows {entry}                # a Windows .exe, from any computer
-elysium test {entry}                                  # the spec blocks
+damn run {entry}                                   # a window (wgpu: Metal, Vulkan or DirectX)
+damn dev {entry}                                   # in the browser, reloading on save
+damn build --target webgpu {entry} -o build/web    # a web page drawn with WebGPU
+damn build --target flutter {entry} -o build/app   # iOS and Android
+damn build --target windows {entry}                # a Windows .exe, from any computer
+damn test {entry}                                  # the spec blocks
 ```
 
 Esc or a controller's Start button pauses it (the `pause` action, bound in `setUp`).
@@ -623,11 +700,11 @@ A web service written in [Damn](https://damnlang.org): a page
 and a JSON API. It runs natively, or on Node.
 
 ```sh
-elysium run {entry}                  # http://localhost:8080
-PORT=3000 elysium run {entry}        # another port
-elysium run --target js {entry}      # on Node
-elysium test {entry}                 # the spec blocks (no server needed)
-elysium build --release {entry}      # a small native program to ship
+damn run {entry}                  # http://localhost:8080
+PORT=3000 damn run {entry}        # another port
+damn run --target js {entry}      # on Node
+damn test {entry}                 # the spec blocks (no server needed)
+damn build --release {entry}      # a small native program to ship
 ```
 
 ```sh
@@ -693,12 +770,12 @@ a job that runs on a schedule, and a health page for the host to check.
 It runs natively, or on Node.
 
 ```sh
-elysium run {entry}                  # starts it; the job runs every 10 seconds
+damn run {entry}                  # starts it; the job runs every 10 seconds
 curl localhost:8080/health           # {"ok": true, "runs": 3, ...}
-PORT=3000 elysium run {entry}        # another port
-elysium run --target js {entry}      # on Node
-elysium test {entry}                 # the spec blocks (no waiting)
-elysium build --release {entry}      # a small native program to ship
+PORT=3000 damn run {entry}        # another port
+damn run --target js {entry}      # on Node
+damn test {entry}                 # the spec blocks (no waiting)
+damn build --release {entry}      # a small native program to ship
 ```
 
 The schedule is the string after `schedule`: `"every 30 seconds"`,
@@ -710,10 +787,10 @@ const CLI_README: &str = r##"# {Title}
 A program written in [Damn](https://damnlang.org), built native.
 
 ```sh
-elysium run {entry}                  # count the words in notes.txt
-elysium run {entry} -- other.txt     # in another file
-elysium build --release {entry}      # a fast, small program to ship
-elysium test {entry}                 # the spec blocks
+damn run {entry}                  # count the words in notes.txt
+damn run {entry} -- other.txt     # in another file
+damn build --release {entry}      # a fast, small program to ship
+damn test {entry}                 # the spec blocks
 ```
 "##;
 
@@ -729,14 +806,14 @@ mod tests {
         fs::write(dir.join("AGENTS.md"), "# Our rules\n\nUse tabs.\n").unwrap();
         write_agent_files(&dir, None).unwrap();
         let once = fs::read_to_string(dir.join("AGENTS.md")).unwrap();
-        assert!(once.starts_with("# Our rules\n\nUse tabs.\n\n<!-- elysium:start"));
+        assert!(once.starts_with("# Our rules\n\nUse tabs.\n\n<!-- damn:start"));
         assert!(once.contains("write Damn first"));
         // A second run changes nothing.
         assert!(write_agent_files(&dir, None).unwrap().is_empty());
         assert_eq!(fs::read_to_string(dir.join("AGENTS.md")).unwrap(), once);
         assert!(fs::read_to_string(dir.join("CLAUDE.md")).unwrap().contains("@AGENTS.md"));
         let mcp: serde_json::Value = serde_json::from_str(&fs::read_to_string(dir.join(".mcp.json")).unwrap()).unwrap();
-        assert_eq!(mcp["mcpServers"]["elysium"]["args"][0], "mcp");
+        assert_eq!(mcp["mcpServers"]["damn"]["args"][0], "mcp");
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -761,6 +838,43 @@ mod tests {
     }
 
     #[test]
+    fn agents_on_a_project_elysium_set_up() {
+        let dir = std::env::temp_dir().join(format!("ely-agents-refresh-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        let old = "# House\n\n<!-- elysium:start (written by `elysium agents`; it replaces this part) -->\nElysium's guide\n<!-- elysium:end -->\n\nOur notes.\n";
+        fs::write(dir.join("AGENTS.md"), old).unwrap();
+        // Both names already ran once: two parts.
+        fs::write(dir.join("CLAUDE.md"), "<!-- elysium:start (x) -->\nold\n<!-- elysium:end -->\n\n<!-- damn:start (y) -->\nnewer\n<!-- damn:end -->\n").unwrap();
+        fs::write(dir.join(".mcp.json"), "{\"mcpServers\": {\"elysium\": {\"command\": \"elysium\", \"args\": [\"mcp\"]}}}").unwrap();
+        fs::write(dir.join("elysium.json"), "{\"name\": \"house\", \"entry\": \"src/app.elyx\", \"ui\": {\"browser\": {}}}").unwrap();
+        fs::write(dir.join("src/app.elyx"), "component App {\n    render { <Text>\"hi\"</Text> }\n}\n").unwrap();
+        let project = project_of(&dir).unwrap();
+        assert_eq!(project.0, "web");
+        refresh_agent_files(&dir, Some((&project.0, &project.1)), false).unwrap();
+        let agents = fs::read_to_string(dir.join("AGENTS.md")).unwrap();
+        assert!(agents.starts_with("# House\n\n<!-- damn:start") && agents.ends_with("\n\nOur notes.\n"), "{}", agents);
+        assert_eq!(agents.matches(":start").count(), 1);
+        let note = agents.split("## This project").nth(1).unwrap().split("\n\n").nth(1).unwrap();
+        assert!(note.starts_with("A Damn web project") && !note.contains("swiftui"), "{}", note);
+        let claude = fs::read_to_string(dir.join("CLAUDE.md")).unwrap();
+        assert_eq!(claude.matches(":start").count(), 1, "{}", claude);
+        assert!(!claude.contains("old") && !claude.contains("newer"));
+        // No folders for tools the project never had.
+        for d in [".cursor", ".windsurf", ".agents", ".kiro", ".junie", ".aider.conf.yml", "GEMINI.md", ".claude"] {
+            assert!(!dir.join(d).exists(), "{}", d);
+        }
+        let mcp: serde_json::Value = serde_json::from_str(&fs::read_to_string(dir.join(".mcp.json")).unwrap()).unwrap();
+        assert_eq!(mcp["mcpServers"], serde_json::json!({"damn": {"command": "damn", "args": ["mcp"]}}));
+        // Again: nothing changes.
+        assert!(refresh_agent_files(&dir, Some((&project.0, &project.1)), false).unwrap().is_empty());
+        // --all writes every tool's file.
+        refresh_agent_files(&dir, Some((&project.0, &project.1)), true).unwrap();
+        assert!(dir.join(".cursor/rules/damn.mdc").exists() && dir.join("GEMINI.md").exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn titles_read_like_names() {
         assert_eq!(title_of("my-first_game"), "My First Game");
     }
@@ -774,7 +888,7 @@ mod tests {
         assert!(put_mcp_server(&dir.join(".mcp.json")).unwrap());
         let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(dir.join(".mcp.json")).unwrap()).unwrap();
         assert_eq!(v["mcpServers"]["db"]["command"], "db-mcp");
-        assert_eq!(v["mcpServers"]["elysium"]["command"], "elysium");
+        assert_eq!(v["mcpServers"]["damn"]["command"], "damn");
         assert!(!put_mcp_server(&dir.join(".mcp.json")).unwrap());
         assert!(!put_mcp_server(&dir.join("bad.json")).unwrap());
         assert_eq!(fs::read_to_string(dir.join("bad.json")).unwrap(), "not json");

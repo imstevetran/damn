@@ -2353,7 +2353,7 @@ const __ely = (() => {
   };
 
   // crypto: RSA keys and certificates, natively only for now.
-  const cryptoNative = (f) => () => panic("crypto." + f + " is on the native target only for now (elysium run --target native)");
+  const cryptoNative = (f) => () => panic("crypto." + f + " is on the native target only for now (damn run --target native)");
   // Secure random bytes: the page's (or Node's) crypto.getRandomValues, 65536 at a time.
   const randomBytes = (n) => {
     if (!Number.isInteger(n) || n < 0 || n > 16777216) panic("crypto.randomBytes takes how many bytes, from 0 to 16777216, not " + show(n));
@@ -2936,7 +2936,7 @@ const __ely = (() => {
   };
 
   // i2c: a sensor's bus. Real buses are the native target's (a Raspberry Pi)
-  // or the Arduino target's; here ELYSIUM_GPIO=sim writes each transfer as
+  // or the Arduino target's; here DAMN_GPIO=sim writes each transfer as
   // the other targets do (damn-rt/src/i2c.rs) and reads give zeros.
   const i2cAddress = (a) => {
     if (!Number.isInteger(a) || a < 0 || a > 0x7f) panic("an I2C address is a number from 0 to 127 (0x00 to 0x7f), not " + show(a));
@@ -2950,7 +2950,7 @@ const __ely = (() => {
     if (!Number.isInteger(n) || n < 0 || n > 4096) panic("how many bytes to read is a number from 0 up, not " + show(n));
     return n;
   };
-  const i2cReal = () => panic("real I2C needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; ELYSIUM_GPIO=sim runs the program without it");
+  const i2cReal = () => panic("real I2C needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; DAMN_GPIO=sim runs the program without it");
   const i2cNote = (line) => writeErr("i2c: " + line + "\n");
   const i2c = {
     write(a, bytes) {
@@ -3003,7 +3003,7 @@ const __ely = (() => {
   };
 
   // spi (damn-rt/src/spi.rs): real buses are the native target's or the
-  // Arduino target's; here ELYSIUM_GPIO=sim writes each transfer and zeros come back.
+  // Arduino target's; here DAMN_GPIO=sim writes each transfer and zeros come back.
   const spiInt = (v, low, high, what) => {
     if (!Number.isInteger(v) || v < low || v > high) panic(what + " is a number from " + low + " to " + high + ", not " + (v === undefined ? "nothing" : show(v)));
     return v;
@@ -3015,14 +3015,14 @@ const __ely = (() => {
       const data = bytes.map(i2cByte);
       if (speed != null) spiInt(speed, 1000, 80000000, "the SPI speed in Hz");
       if (mode != null) spiInt(mode, 0, 3, "the SPI mode");
-      if (!gpioSim()) panic("real SPI needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; ELYSIUM_GPIO=sim runs the program without it");
+      if (!gpioSim()) panic("real SPI needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; DAMN_GPIO=sim runs the program without it");
       writeErr("spi: chip " + chip + " transfer [" + data.join(", ") + "]\n");
       return new Array(data.length).fill(0);
     },
   };
 
   // gpio: a board's pins. Real pins are the native target's (a Raspberry
-  // Pi) or the Arduino target's; here ELYSIUM_GPIO=sim runs a program
+  // Pi) or the Arduino target's; here DAMN_GPIO=sim runs a program
   // without a board, writing each change as the other targets do
   // (damn-rt/src/gpio.rs).
   const gpioPins = new Map();
@@ -3035,7 +3035,7 @@ const __ely = (() => {
     if (typeof p !== "number" || p < 0 || !Number.isInteger(p)) panic("a pin is a number from 0 up, not " + show(p));
     return p;
   };
-  const gpioReal = () => panic("real pins need the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; ELYSIUM_GPIO=sim runs the program without them");
+  const gpioReal = () => panic("real pins need the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; DAMN_GPIO=sim runs the program without them");
   const gpio = {
     output(p) { gpioPin(p); gpioPins.set(p, ["out", false]); if (!gpioSim()) gpioReal(); gpioNote("pin " + p + " output"); return null; },
     input(p, pull) {

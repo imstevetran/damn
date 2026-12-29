@@ -175,8 +175,8 @@ const MODULES: &[(&str, &str, &[(&str, Level, &str)])] = {
         ("gpio", "A board's pins", &[
             ("web", No, "no pins"),
             ("webgpu", No, "no pins"),
-            ("node", Partly, "simulated, with ELYSIUM_GPIO=sim"),
-            ("desktop", Partly, "simulated, with ELYSIUM_GPIO=sim"),
+            ("node", Partly, "simulated, with DAMN_GPIO=sim"),
+            ("desktop", Partly, "simulated, with DAMN_GPIO=sim"),
             ("pi", Yes, "Linux's GPIO device"),
             ("ios", No, "no pins"),
             ("android", No, "no pins"),
@@ -185,8 +185,8 @@ const MODULES: &[(&str, &str, &[(&str, Level, &str)])] = {
         ("i2c", "I2C sensors and screens", &[
             ("web", No, "no bus"),
             ("webgpu", No, "no bus"),
-            ("node", Partly, "simulated, with ELYSIUM_GPIO=sim"),
-            ("desktop", Partly, "simulated, with ELYSIUM_GPIO=sim"),
+            ("node", Partly, "simulated, with DAMN_GPIO=sim"),
+            ("desktop", Partly, "simulated, with DAMN_GPIO=sim"),
             ("pi", Yes, "Linux's I2C device"),
             ("ios", No, "no bus"),
             ("android", No, "no bus"),
@@ -195,8 +195,8 @@ const MODULES: &[(&str, &str, &[(&str, Level, &str)])] = {
         ("spi", "SPI devices", &[
             ("web", No, "no bus"),
             ("webgpu", No, "no bus"),
-            ("node", Partly, "simulated, with ELYSIUM_GPIO=sim"),
-            ("desktop", Partly, "simulated, with ELYSIUM_GPIO=sim"),
+            ("node", Partly, "simulated, with DAMN_GPIO=sim"),
+            ("desktop", Partly, "simulated, with DAMN_GPIO=sim"),
             ("pi", Yes, "Linux's SPI device"),
             ("ios", No, "no bus"),
             ("android", No, "no bus"),

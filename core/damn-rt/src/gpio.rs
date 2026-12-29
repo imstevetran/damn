@@ -4,7 +4,7 @@
 //! Arduino or ESP32 the `--target arduino` build calls the board's own
 //! digitalWrite and friends instead (see the Arduino runtime).
 //!
-//! `ELYSIUM_GPIO=sim` runs a program without a board: each pin change is
+//! `DAMN_GPIO=sim` runs a program without a board: each pin change is
 //! written to stderr (`gpio: pin 17 on`), an input reads as its pull (high
 //! with a pull-up, else low), and analog inputs read 0. Every target writes
 //! the same lines, which is how the tests check them.
@@ -319,7 +319,7 @@ mod hw {
         };
         let f = open(&path).map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                Ctl::Panic(format!("this computer has no GPIO pins ({} isn't there); ELYSIUM_GPIO=sim runs the program without them", path))
+                Ctl::Panic(format!("this computer has no GPIO pins ({} isn't there); DAMN_GPIO=sim runs the program without them", path))
             } else {
                 fail(&format!("can't open {}", path), e)
             }
@@ -387,7 +387,7 @@ mod hw {
 
     pub fn none<T>() -> Result<T, Ctl> {
         Err(Ctl::Panic(
-            "this computer has no GPIO pins (they're on a Raspberry Pi, or an Arduino or ESP32 with --target arduino); ELYSIUM_GPIO=sim runs the program without them".to_string(),
+            "this computer has no GPIO pins (they're on a Raspberry Pi, or an Arduino or ESP32 with --target arduino); DAMN_GPIO=sim runs the program without them".to_string(),
         ))
     }
     pub fn setup(_pin: i64, _mode: Mode) -> Result<(), Ctl> {

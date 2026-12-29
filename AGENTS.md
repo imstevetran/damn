@@ -9,7 +9,7 @@ programs written in Damn (`core/examples`, `packages`, `extensions`).
 - Build and test: `cargo build -p damn`, then `cargo test` (the full suite takes about 27 minutes; `scripts/test-fast.sh` runs its test programs side by side in about 13). Cross-target outputs live in `core/tests/js_expected` (and `dart_expected`, `native_expected`): one example must print the same thing on every target.
 - The website is `core/docs` (mirrored to damnlang.org). `core/docs/ai.md` is the guide for AI assistants. `damn new` and `damn agents` copy it into users' projects, so keep it true; its code blocks are type-checked by the tests.
 
-<!-- elysium:start (written by `damn agents`; it replaces this part) -->
+<!-- damn:start (written by `damn agents`; it replaces this part) -->
 # Damn for AI assistants and coding agents
 
 Damn is one programming language for every platform. You write an app,
@@ -377,4 +377,4 @@ func main() {
 - UI, targets and games: https://damnlang.org/UI.md
 - Porting JavaScript: https://damnlang.org/PORT.md
 - Everything in one file: https://damnlang.org/llms-full.txt
-<!-- elysium:end -->
+<!-- damn:end -->

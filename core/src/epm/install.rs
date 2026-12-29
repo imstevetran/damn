@@ -49,7 +49,7 @@ pub fn cmd_install(pkg_opt: Option<&str>) -> error::Result<()> {
                     vec![(name.to_string(), format!("^{}", version_str))]
                 } else {
                     return Err(error::CompileError::new(format!(
-                        "Package '{}' not found in dependencies. Use 'elysium install pkg@version' to add it.",
+                        "Package '{}' not found in dependencies. Use 'damn install pkg@version' to add it.",
                         pkg
                     )));
                 }

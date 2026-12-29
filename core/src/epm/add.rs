@@ -654,7 +654,7 @@ fn fetch_pypi(name: &str, version: Option<&str>, dir: &Path) -> Result<(PathBuf,
     let file = dir.join("package.tar.gz");
     run(Command::new("curl").args(["-fsSL", "-o"]).arg(&file).arg(sdist)).map_err(|e| CompileError::new(format!("couldn't download {}: {}", sdist, e)))?;
     if !sdist.ends_with(".tar.gz") && !sdist.ends_with(".tgz") {
-        return Err(CompileError::new(format!("`{}`'s source is a {} file, which elysium add doesn't unpack yet", name, sdist.rsplit('.').next().unwrap_or("?"))));
+        return Err(CompileError::new(format!("`{}`'s source is a {} file, which damn add doesn't unpack yet", name, sdist.rsplit('.').next().unwrap_or("?"))));
     }
     let into = dir.join("src");
     fs::create_dir_all(&into).map_err(|e| CompileError::new(e.to_string()))?;

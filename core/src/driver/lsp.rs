@@ -428,7 +428,7 @@ impl Server {
         // Why there are no names at all, for the editor's log of the server.
         if let Err(why) = &program {
             if !self.known.contains_key(path) {
-                eprintln!("elysium lsp: {} doesn't parse yet, so it has no names to offer: {}", path.display(), why);
+                eprintln!("damn lsp: {} doesn't parse yet, so it has no names to offer: {}", path.display(), why);
             }
         }
         let program = program.ok();

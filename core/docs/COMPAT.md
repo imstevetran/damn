@@ -232,8 +232,8 @@ The platforms are built with:
 **`gpio`**: A board's pins.
 - — Web page: no pins
 - — WebGPU page: no pins
-- 🟡 Node: simulated, with ELYSIUM_GPIO=sim
-- 🟡 Desktop: simulated, with ELYSIUM_GPIO=sim
+- 🟡 Node: simulated, with DAMN_GPIO=sim
+- 🟡 Desktop: simulated, with DAMN_GPIO=sim
 - ✅ Raspberry Pi: Linux's GPIO device
 - — iOS app: no pins
 - — Android app: no pins
@@ -242,8 +242,8 @@ The platforms are built with:
 **`i2c`**: I2C sensors and screens.
 - — Web page: no bus
 - — WebGPU page: no bus
-- 🟡 Node: simulated, with ELYSIUM_GPIO=sim
-- 🟡 Desktop: simulated, with ELYSIUM_GPIO=sim
+- 🟡 Node: simulated, with DAMN_GPIO=sim
+- 🟡 Desktop: simulated, with DAMN_GPIO=sim
 - ✅ Raspberry Pi: Linux's I2C device
 - — iOS app: no bus
 - — Android app: no bus
@@ -252,8 +252,8 @@ The platforms are built with:
 **`spi`**: SPI devices.
 - — Web page: no bus
 - — WebGPU page: no bus
-- 🟡 Node: simulated, with ELYSIUM_GPIO=sim
-- 🟡 Desktop: simulated, with ELYSIUM_GPIO=sim
+- 🟡 Node: simulated, with DAMN_GPIO=sim
+- 🟡 Desktop: simulated, with DAMN_GPIO=sim
 - ✅ Raspberry Pi: Linux's SPI device
 - — iOS app: no bus
 - — Android app: no bus

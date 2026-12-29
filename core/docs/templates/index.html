@@ -71,7 +71,7 @@
     <div class="page-header">
       <h1>Templates</h1>
       <p>Start from a project that already runs: a game of a common genre, an app, a web page or a board. Each one passes its specs and its README says where to change the level, the look or the rules. Changing one is far quicker than starting from nothing, for you and for an AI agent.</p>
-      <div class="tpl-cmd" style="max-width: 520px"><code>elysium new --list</code><button data-copy="elysium new --list">Copy</button></div>
+      <div class="tpl-cmd" style="max-width: 520px"><code>damn new --list</code><button data-copy="damn new --list">Copy</button></div>
     </div>
 
     <div id="gallery"><p>Loading the templates…</p></div>
@@ -116,7 +116,7 @@
             shot.append(frame);
           }
           else shot.append(el("pre", { textContent: t.code }));
-          const command = "elysium new " + cat.name + " " + t.name + " my-" + t.name;
+          const command = "damn new " + cat.name + " " + t.name + " my-" + t.name;
           const copy = el("button", { textContent: "Copy" });
           copy.dataset.copy = command;
           copy.onclick = () => { navigator.clipboard.writeText(command); copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy"), 1200); };

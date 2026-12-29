@@ -44,7 +44,7 @@
         "elysium.languageServer": {
           "type": "boolean",
           "default": true,
-          "description": "Mark problems as you type, with the Damn language server (`elysium lsp`)."
+          "description": "Mark problems as you type, with the Damn language server (`damn lsp`)."
         }
       }
     },

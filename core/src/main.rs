@@ -153,10 +153,10 @@ fn main() {
                 _ => Err(damn::error::CompileError::new("write `damn new <kind> <name>` (app, web, game, cli, server or service), or `damn new <category> <template> <name>` (`damn new --list` shows the templates)".to_string())),
             }
         }
-        cli::Commands::Agents { dir } => {
+        cli::Commands::Agents { dir, all } => {
             let dir = dir.clone().unwrap_or_else(|| PathBuf::from("."));
             let project = damn::driver::new_project::project_of(&dir);
-            damn::driver::new_project::write_agent_files(&dir, project.as_ref().map(|(k, e)| (k.as_str(), e.as_str()))).map(|files| {
+            damn::driver::new_project::refresh_agent_files(&dir, project.as_ref().map(|(k, e)| (k.as_str(), e.as_str())), *all).map(|files| {
                 if files.is_empty() {
                     println!("The agent files are up to date.");
                 }

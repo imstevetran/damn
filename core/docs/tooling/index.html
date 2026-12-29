@@ -77,12 +77,12 @@
       <h3>Commands</h3>
       <table>
         <tr><th>Command</th><th>Description</th></tr>
-        <tr><td><code>elysium build &lt;file&gt;</code></td><td>Compile an <code>.dn</code> (plain) or <code>.dnx</code> (UI component / XML-syntax) file to a native binary</td></tr>
-        <tr><td><code>elysium run &lt;file&gt;</code></td><td>Compile and run immediately</td></tr>
-        <tr><td><code>elysium dev &lt;file&gt;</code></td><td>Rebuild on every save: a web page reloads itself (errors shown in place); an app on Flutter (<code>--target ios</code>, <code>android</code>, <code>macos</code>…) hot-reloads and keeps its state; a native game or tool (<code>--target native</code>) restarts</td></tr>
-        <tr><td><code>elysium check &lt;files or folders&gt;</code></td><td>Type-check without code generation; <code>--format short</code> gives one line per problem with its fix, <code>--format json</code> a record, for coding agents</td></tr>
+        <tr><td><code>damn build &lt;file&gt;</code></td><td>Compile an <code>.dn</code> (plain) or <code>.dnx</code> (UI component / XML-syntax) file to a native binary</td></tr>
+        <tr><td><code>damn run &lt;file&gt;</code></td><td>Compile and run immediately</td></tr>
+        <tr><td><code>damn dev &lt;file&gt;</code></td><td>Rebuild on every save: a web page reloads itself (errors shown in place); an app on Flutter (<code>--target ios</code>, <code>android</code>, <code>macos</code>…) hot-reloads and keeps its state; a native game or tool (<code>--target native</code>) restarts</td></tr>
+        <tr><td><code>damn check &lt;files or folders&gt;</code></td><td>Type-check without code generation; <code>--format short</code> gives one line per problem with its fix, <code>--format json</code> a record, for coding agents</td></tr>
         <tr><td><code>elysium guide [topic]</code></td><td>The language on one screen and the common mistakes; with a topic (<code>sql</code>, <code>components</code>, <code>game</code>, ...), its <a href="../guide/">short guide</a> and its functions</td></tr>
-        <tr><td><code>elysium test [path]</code></td><td>Run spec-driven tests (scans <code>tests/</code> or given file)</td></tr>
+        <tr><td><code>damn test [path]</code></td><td>Run spec-driven tests (scans <code>tests/</code> or given file)</td></tr>
         <tr><td><code>elysium update [package]</code></td><td>Check EPM registry for newer dependency versions</td></tr>
         <tr><td><code>elysium migrate [path]</code></td><td>Auto-migrate source code to latest syntax</td></tr>
         <tr><td><code>elysium repl</code></td><td>Start an interactive REPL session</td></tr>
@@ -90,7 +90,7 @@
         <tr><td><code>elysium deps &lt;file&gt;</code></td><td>Show the dependency graph of a program</td></tr>
         <tr><td><code>elysium env &lt;name&gt;</code></td><td>Set the active environment (local/dev/test/prod)</td></tr>
         <tr><td><code>elysium highlight &lt;file&gt; --format &lt;ansi|html&gt;</code></td><td>Output syntax-highlighted source</td></tr>
-        <tr><td><code>elysium port &lt;file.js&gt;</code></td><td>Port JavaScript/TypeScript to Damn</td></tr>
+        <tr><td><code>damn port &lt;file.js&gt;</code></td><td>Port JavaScript/TypeScript to Damn</td></tr>
       </table>
 
       <h3>Targets</h3>
@@ -108,7 +108,7 @@
         <tr><td><code>llvm</code></td><td>The older native backend (writes LLVM directly); being replaced by <code>native</code></td></tr>
         <tr><td><code>web</code></td><td>A web page (<code>index.html</code> + <code>app.js</code>) from a program with a <code>component</code>; core modules come along as <code>.wasm</code>. <code>run</code> serves it on this computer, with time travel</td></tr>
       </table>
-<pre><code>elysium run todo_app.dnx --target ios
+<pre><code>damn run todo_app.dnx --target ios
 damn test --target dart examples/
 damn build --target wasm32 pricing.dn
 damn run --target web shop/app.dnx</code></pre>
@@ -116,7 +116,7 @@ damn run --target web shop/app.dnx</code></pre>
 
       <h3>Environment Flag</h3>
       <p>Use <code>--env</code> (or <code>--env-file</code>) to control which environment-specific stubs are included:</p>
-<pre><code>elysium build app.dn <span class="hl-op">--</span>-env test
+<pre><code>damn build app.dn <span class="hl-op">--</span>-env test
 damn run app.dn <span class="hl-op">--</span>-env dev
 damn check app.dn <span class="hl-op">--</span>-env prod</code></pre>
 
@@ -272,7 +272,7 @@ epm publish</code></pre>
 
     <section id="agents" class="content-section animate-on-scroll">
       <h2>Coding Agents (MCP)</h2>
-      <p><code>elysium mcp</code> is a <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server: Claude Code, Cursor and other coding agents use Damn through it with no shell needed. Its tools:</p>
+      <p><code>damn mcp</code> is a <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server: Claude Code, Cursor and other coding agents use Damn through it with no shell needed. Its tools:</p>
       <ul>
         <li><code>elysium_check</code> — type-check a file or a snippet; each problem with its line</li>
         <li><code>elysium_run</code> — run a program (js, native or dart) with arguments and input, and give what it printed</li>
@@ -283,7 +283,7 @@ epm publish</code></pre>
         <li><code>elysium_diagram</code> — draw the program as Mermaid: a flow chart, the call graph, the module chart, a UML class diagram or its infrastructure</li>
         <li><code>elysium_template</code> — the template gallery: the list, or a project made from one, to change into what was asked for</li>
       </ul>
-      <p>It uses only the files of the project it was started in, and stops a program that runs past its time limit (60 seconds unless the agent asks for more). <code>elysium new</code> and <code>elysium agents</code> list it in <code>.mcp.json</code> and <code>.cursor/mcp.json</code>; the agent asks you before it starts a project's server. To add it by hand:</p>
+      <p>It uses only the files of the project it was started in, and stops a program that runs past its time limit (60 seconds unless the agent asks for more). <code>damn new</code> and <code>damn agents</code> list it in <code>.mcp.json</code> and <code>.cursor/mcp.json</code>; the agent asks you before it starts a project's server. To add it by hand:</p>
 <pre class="no-run"><code>claude mcp add elysium -- damn mcp</code></pre>
     </section>
 
@@ -315,14 +315,14 @@ damn highlight app.dn --format html &gt; app.html</code></pre>
 <pre><code>elysium doc app.dn    <span class="hl-comment"># Generate documentation</span>
 damn deps app.dn   <span class="hl-comment"># Show dependency graph</span></code></pre>
       <p><strong>Diagrams</strong>, drawn from the source as Mermaid (GitHub, GitLab and VS Code show them where they're written):</p>
-<pre><code>elysium diagram flow app.dn --func checkout   <span class="hl-comment"># a function's flow chart</span>
+<pre><code>damn diagram flow app.dn --func checkout   <span class="hl-comment"># a function's flow chart</span>
 damn diagram calls app.dn                  <span class="hl-comment"># which function calls which, by file</span>
 damn diagram modules app.dn                <span class="hl-comment"># which file imports which</span>
 damn diagram data app.dn                   <span class="hl-comment"># a UML class diagram of its types and components</span>
 damn diagram infra app.dn                  <span class="hl-comment"># servers, jobs, hosts, files and devices it uses</span>
 damn diagram data app.dn -o types.html     <span class="hl-comment"># a page that draws it (.md: a Markdown block)</span></code></pre>
       <p>Damn also supports a <strong>TypeScript/JavaScript porting tool</strong>:</p>
-<pre><code>elysium port app.js    <span class="hl-comment"># Port JS/TS to Damn</span></code></pre>
+<pre><code>damn port app.js    <span class="hl-comment"># Port JS/TS to Damn</span></code></pre>
     </section>
 
     <section id="stub-env" class="content-section animate-on-scroll">

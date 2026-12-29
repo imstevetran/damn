@@ -9,7 +9,7 @@
 //
 // Built with ELYSIUM_HOST defined, the same sketch runs on a computer (the
 // tests do this): the pins are simulated and written to stderr as the
-// other targets write them with ELYSIUM_GPIO=sim.
+// other targets write them with DAMN_GPIO=sim.
 #pragma once
 
 #include <algorithm>
