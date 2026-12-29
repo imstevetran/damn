@@ -9,6 +9,9 @@ const button = (label) => [...document.querySelectorAll("button")].find((b) => b
 
 export default async (t) => {
   await until("the stars", () => button("Star 2"));
+  // Each React tag draws on its own: wait for the badge and the views inside.
+  await until("the badge", () => document.querySelector(".stars-badge"));
+  await until("the views inside", () => document.querySelector(".stars-inside .ely-text"));
   t.eq([...document.querySelectorAll(".stars > button")].map((b) => b.textContent), ["Star 1", "Star 2", "Opened 0"], "count={rated + 2}: two stars, and React's own button");
   t.eq(document.querySelector(".stars-label").textContent, "Rate it", "a text prop");
   const border = () => getComputedStyle(document.querySelector(".stars")).borderTopColor;
