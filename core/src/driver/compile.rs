@@ -2656,8 +2656,11 @@ fn first_draw(app_js: &Path, lang: Option<&str>) -> (Option<FirstDraw>, Option<S
     if v["reads"]["storage"] == true {
         return (None, None);
     }
+    // The screen the app settles on (after a splash), when it's another:
+    // what crawlers that don't run the page's code read.
+    let settled = v["settled"].as_str().map(String::from).filter(|s| !s.trim().is_empty());
     if v["reads"]["screen"] == true {
-        return (None, Some(html));
+        return (None, Some(settled.unwrap_or(html)));
     }
     let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
     let Some(head) = v["head"].as_array() else { return (None, None) };
@@ -2668,7 +2671,7 @@ fn first_draw(app_js: &Path, lang: Option<&str>) -> (Option<FirstDraw>, Option<S
         title: text("title"),
         address: v["reads"]["address"] == true,
     };
-    (Some(draw), None)
+    (Some(draw), settled)
 }
 
 /// What prerender.js says of the built app.js on Node (None without Node).
@@ -2687,8 +2690,25 @@ fn prerender(app_js: &Path, lang: Option<&str>) -> Option<serde_json::Value> {
         .spawn()
         .ok()?;
     child.stdin.take()?.write_all(include_str!("../backend/prerender.js").as_bytes()).ok()?;
-    let out = child.wait_with_output().ok()?;
-    serde_json::from_slice(&out.stdout).ok()
+    // At most 20 seconds: the app's timers run after its first draw, and
+    // one that never ends mustn't hold the build.
+    let mut stdout = child.stdout.take()?;
+    let (send, got) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut stdout, &mut text);
+        let _ = send.send(text);
+    });
+    let text = match got.recv_timeout(std::time::Duration::from_secs(20)) {
+        Ok(t) => t,
+        Err(_) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+    };
+    let _ = child.wait();
+    serde_json::from_slice(&text).ok()
 }
 
 /// The files a web build writes at the site's root.

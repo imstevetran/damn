@@ -185,18 +185,43 @@ const storage = {
   getItem: () => { reads.storage = true; return null; },
   setItem() {}, removeItem() {}, clear() {}, key: () => null, length: 0,
 };
+// The address: "/" for the first draw; nav.go while the app settles (a
+// splash moving on) changes it, through history.
+let addressPath = "/", addressHash = "";
+const moveTo = (url) => {
+  if (url == null || url === "") return;
+  try {
+    const u = new URL(String(url), "http://localhost" + addressPath);
+    addressPath = u.pathname || "/";
+    addressHash = u.hash || "";
+  } catch {}
+};
 const location = {
-  get hash() { reads.address = true; return ""; },
-  set hash(v) {},
+  get hash() { reads.address = true; return addressHash; },
+  set hash(v) { addressHash = v ? "#" + String(v).replace(/^#/, "") : ""; },
   // Only the hash is a screen's address (nav); the rest is the same for
   // every visitor of a page.
   // (With ui.browser.paths the path is the address too.)
-  get pathname() { reads.address = true; return "/"; },
+  get pathname() { reads.address = true; return addressPath; },
   search: "", href: "http://localhost/",
   origin: "http://localhost", protocol: "http:", host: "localhost", hostname: "localhost",
   reload() {}, assign() {}, replace() {},
 };
-const history = { state: null, length: 1, pushState() {}, replaceState() {}, back() {}, forward() {}, go() {} };
+const history = { state: null, length: 1, pushState(s, t, url) { moveTo(url); }, replaceState(s, t, url) { moveTo(url); }, back() {}, forward() {}, go() {} };
+
+// What the app asks to run later: kept, and run after the first draw is
+// taken, so the screen it settles on (after a splash) can be read too.
+const timers = [];
+let soon = [];
+let timerSeq = 0, clock = 0;
+const later = (f, ms, args) => {
+  if (typeof f !== "function") return 0;
+  const id = ++timerSeq;
+  timers.push({ id, at: clock + Math.max(0, Number(ms) || 0), f, args });
+  return id;
+};
+const forget = (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); soon = soon.filter((x) => x.id !== id); };
+const next = (f, id = ++timerSeq) => { if (typeof f === "function") soon.push({ id, f }); return id; };
 const media = (q) => { reads.screen = true; return { matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }; };
 const noop = () => {};
 const win = {
@@ -210,10 +235,12 @@ const win = {
   screen: { get width() { reads.screen = true; return W; }, get height() { reads.screen = true; return H; } },
   matchMedia: media,
   addEventListener: noop, removeEventListener: noop, dispatchEvent: noop,
-  // Nothing runs later: the draw is taken before any timer or frame.
-  setTimeout: () => 0, clearTimeout: noop, setInterval: () => 0, clearInterval: noop,
-  requestAnimationFrame: () => 0, cancelAnimationFrame: noop,
-  requestIdleCallback: () => 0, queueMicrotask: noop,
+  // The first draw is taken before any timer or frame; they run after it
+  // (intervals don't, as they never end).
+  setTimeout: (f, ms, ...args) => later(f, ms, args), clearTimeout: forget, setInterval: () => 0, clearInterval: noop,
+  requestAnimationFrame: (f) => next(() => f(clock)), cancelAnimationFrame: forget,
+  requestIdleCallback: (f) => next(() => f({ didTimeout: false, timeRemaining: () => 50 })), cancelIdleCallback: forget,
+  queueMicrotask: (f) => { next(f, 0); },
   scrollTo: noop, open: noop, alert: noop,
   getComputedStyle: () => style(),
   ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
@@ -231,16 +258,49 @@ win.window = win;
 win.self = win;
 win.globalThis = win;
 
+// Runs what the app asked for, in time order, as if up to 10 seconds went
+// by (for at most 3 real ones): a splash's timer, then the screen after it.
+async function settle() {
+  const end = Date.now() + 3000;
+  // Each round: what's waiting for the next frame (a frame that asks for
+  // another, as an animation does, waits for the next round), then the
+  // next timer. Only frames left, a few rounds on: it has settled.
+  let idle = 0;
+  for (let round = 0; round < 500 && Date.now() < end; round++) {
+    await new Promise((r) => setImmediate(r));
+    const batch = soon.splice(0);
+    for (const x of batch) { try { x.f(); } catch {} }
+    await new Promise((r) => setImmediate(r));
+    timers.sort((a, b) => a.at - b.at || a.id - b.id);
+    if (timers.length && timers[0].at <= 10000) {
+      const t = timers.shift();
+      clock = t.at;
+      try { t.f(...(t.args || [])); } catch {}
+      idle = 0;
+    } else if (!soon.length || ++idle > 5) {
+      break;
+    }
+  }
+}
+
 const file = process.argv[2];
 const code = fs.readFileSync(file, "utf8").replace(/^\s*(import|export)\b.*$/gm, "");
-let out;
-try {
-  vm.runInNewContext(code, win, { filename: file, timeout: 5000 });
-  for (const s of head.childNodes) if (s.localName === "style") heads.push({ id: s.id || "", css: s.textContent });
-  if (drawn === null) throw new Error("the app drew nothing into #app");
-  out = { ok: true, html: app.childNodes.map((c) => c.html()).join(""), cls: app.className, head: heads, title, reads: drawn };
-} catch (e) {
-  out = { ok: false, error: String(e && e.message ? e.message : e) };
-}
-process.stdout.write(JSON.stringify(out) + "\n");
-process.exit(0);
+(async () => {
+  let out;
+  try {
+    vm.runInNewContext(code, win, { filename: file, timeout: 5000 });
+    for (const s of head.childNodes) if (s.localName === "style") heads.push({ id: s.id || "", css: s.textContent });
+    if (drawn === null) throw new Error("the app drew nothing into #app");
+    out = { ok: true, html: app.childNodes.map((c) => c.html()).join(""), cls: app.className, head: heads, title, reads: drawn };
+    // The screen it settles on, when that's another (for crawlers).
+    try {
+      await settle();
+      const settled = app.childNodes.map((c) => c.html()).join("");
+      if (settled !== out.html && settled.trim() !== "") out.settled = settled;
+    } catch {}
+  } catch (e) {
+    out = { ok: false, error: String(e && e.message ? e.message : e) };
+  }
+  process.stdout.write(JSON.stringify(out) + "\n");
+  process.exit(0);
+})();

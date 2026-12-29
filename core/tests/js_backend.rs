@@ -216,6 +216,32 @@ fn a_page_can_be_kept_to_its_own_site() {
 
 /// elysium.json `ui.browser.head` and `ui.browser.public`: what search
 /// engines, link previews and analytics read, and files at the site's root.
+/// A page whose first draw is a splash keeps it, and the screen the
+/// splash moves on to (its timer run ahead) is in <noscript>, for crawlers
+/// that don't run the page's code.
+#[test]
+fn a_splash_page_tells_crawlers_its_next_screen() {
+    let dir = std::env::temp_dir().join(format!("ely-js-splash-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("app.elyx"),
+        "component App {\n    state ready = false\n\n    render {\n        if ready {\n            <Text heading={1}>\"Fresh bread every morning\"</Text>\n        } else {\n            <Column onAppear={timer.after(1500, () -> { ready = true })}>\n                <Text>\"Corner Shop\"</Text>\n            </Column>\n        }\n    }\n}\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.elyx", "-o", "out"]).current_dir(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let html = std::fs::read_to_string(dir.join("out/index.html")).unwrap();
+    // (Without Node there's no first draw to keep.)
+    if html.contains("class=\"ely-text\"") {
+        let app = html.split("<noscript>").next().unwrap();
+        assert!(app.contains("Corner Shop") && !app.contains("Fresh bread"), "{}", html);
+        let crawlers = html.split("<noscript>").nth(1).unwrap_or_default();
+        assert!(crawlers.contains("<h1 class=\"ely-text\">Fresh bread every morning</h1>"), "{}", html);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A site in several languages: a page for each (the first at the root,
 /// the others in their folders), drawn in its language, with its title,
 /// description and address, and links to the others for search engines.
