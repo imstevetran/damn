@@ -55,5 +55,5 @@ component App {
 - A prop with a default (`count: Int = 0`) or an optional type (`note: String?`) may be left out. Function parameters have no defaults.
 - `children: Views` takes the views written between the tags, and `{children}` puts them in.
 - A handler with several statements spans several lines inside `onClick={ ... }`. There are no semicolons.
-- `timer.after(ms, f)` runs `f` later, `timer.every(ms, f)` runs it again and again, and `timer.cancel(id)` stops it. `onAppear` runs once, when the view first shows.
+- `timer.after(ms, f)` runs `f` later, `timer.every(ms, f)` runs it again and again, and `timer.cancel(id)` stops it (in a spec, `timer.settle()` runs the waiting ones now). `onAppear` runs once, when the view first shows.
 - `elysium dev app.elyx` serves the app and reloads it on every save. See `elysium guide layout` and `elysium guide style`.

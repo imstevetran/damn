@@ -482,6 +482,9 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("timer", "after", "(Int, Any) -> Int"),
     ("timer", "every", "(Int, Any) -> Int"),
     ("timer", "cancel", "(Int) -> Nil"),
+    // The `after` timers waiting, run now in the order they'd run (and those
+    // they start): for specs, which don't wait. How many ran.
+    ("timer", "settle", "() -> Int"),
     // Which screen an app shows, as a path, with a history to go back through.
     ("nav", "path", "() -> String"),
     ("nav", "go", "(String, Any=) -> Nil"),

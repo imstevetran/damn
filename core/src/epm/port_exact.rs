@@ -4104,6 +4104,10 @@ impl Porter {
                 }
             }
         }
+        if matches!(e, Expr::Call(CallExpr { callee: Callee::Expr(f), .. }) if matches!(&**f, Expr::Ident(i) if &*i.sym == SETTLE_TIMERS)) {
+            self.line("let _ = timer.settle()");
+            return;
+        }
         match e {
             Expr::Seq(q) => q.exprs.iter().for_each(|e| self.expr_stmt(e)),
             Expr::Assign(a) => {
@@ -6825,9 +6829,13 @@ fn call_args(s: &Stmt) -> &[ExprOrSpread] {
     }
 }
 
+/// What `with_done` writes for `timer.settle()` (not a name a package has).
+const SETTLE_TIMERS: &str = "__elysium_settle_timers";
+
 /// mocha's `function (done) { ... }`: its statements, with `done()` setting
-/// a flag the test checks at its end (`done(error)` keeps the error), so a
-/// test whose callback never runs fails. `done` used another way: none.
+/// a flag the test checks at its end (`done(error)` keeps the error), after
+/// the timers waiting have run (`timer.settle()`), so a test whose callback
+/// never runs fails. `done` used another way: none.
 fn with_done(e: &Expr) -> Option<Vec<Stmt>> {
     let (param, stmts) = match e {
         Expr::Fn(f) if f.function.params.len() == 1 => (&f.function.params[0].pat, f.function.body.as_ref()?.stmts.clone()),
@@ -6910,6 +6918,12 @@ fn with_done(e: &Expr) -> Option<Vec<Stmt>> {
     };
     let mut out = vec![var("doneCalled", Some(Expr::Lit(Lit::Bool(Bool { span, value: false })))), var("doneError", Some(Expr::Lit(Lit::Null(Null { span }))))];
     out.extend(body);
+    // The callback may come from a timer (`setTimeout(..., 500)`, or the
+    // package's own): the timers waiting run first, as mocha waits.
+    out.push(Stmt::Expr(ExprStmt {
+        span,
+        expr: Box::new(Expr::Call(CallExpr { span, callee: Callee::Expr(Box::new(ident(SETTLE_TIMERS))), ..Default::default() })),
+    }));
     out.push(check("ok", ident("doneCalled")));
     out.push(check("isNull", ident("doneError")));
     Some(out)
@@ -7525,7 +7539,6 @@ impl Porter {
         };
         let Some(test) = args.get(1) else { return };
         // The body, and how far down it sees.
-        let waits = body_of(&test.expr).is_none() && with_done(&test.expr).is_some();
         let (body, at) = match body_of(&test.expr).or_else(|| with_done(&test.expr)) {
             Some(b) => (b, vis),
             None => match self.helper_call(&test.expr) {
@@ -7543,7 +7556,6 @@ impl Porter {
         self.line(&format!("feat {} {{", quote(&title.text())));
         self.depth += 1;
         let saved_this = std::mem::replace(&mut self.this_scope, true);
-        let whole = self.out.len();
         // `generateTest(CASES[i])`'s `test`: the row, once.
         let mut rows = HashSet::new();
         {
@@ -7605,11 +7617,6 @@ impl Porter {
             for st in stmts {
                 self.test_stmt(st);
             }
-        }
-        // `done()` from a timer's function runs after the test has ended:
-        // a test the port can't wait for yet.
-        if waits && (self.out[whole..].contains("timer.after(") || self.out[whole..].contains("timer.every(")) {
-            self.unsupported(s.span(), "a test that calls `done` after a timer");
         }
         if self.out[start..].contains("this_") {
             let indent = "    ".repeat(self.depth);

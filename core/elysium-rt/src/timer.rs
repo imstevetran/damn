@@ -53,6 +53,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             TIMERS.with(|t| t.borrow_mut().retain(|x| x.id != id));
             V::Nil
         }
+        "settle" => V::Int(settle()),
         _ => return None,
     }))
 }
@@ -77,6 +78,26 @@ pub fn run_due() -> bool {
         });
         let Some(f) = next else { break };
         ran = true;
+        if let Err(e) = finish(call_fn(&f)) {
+            report(e);
+        }
+    }
+    ran
+}
+
+/// `timer.settle()`: the `after` timers waiting, run now in the order
+/// they're due (and the ones they start), without waiting for their time;
+/// `every` timers are left to their time. How many ran (at most 100000).
+fn settle() -> i64 {
+    let mut ran = 0;
+    while ran < 100_000 {
+        let next = TIMERS.with(|t| {
+            let mut t = t.borrow_mut();
+            let i = t.iter().enumerate().filter(|(_, x)| x.every.is_none()).min_by(|a, b| a.1.due.total_cmp(&b.1.due).then(a.1.id.cmp(&b.1.id))).map(|(i, _)| i)?;
+            Some(t.remove(i).f)
+        });
+        let Some(f) = next else { break };
+        ran += 1;
         if let Err(e) = finish(call_fn(&f)) {
             report(e);
         }

@@ -6518,15 +6518,36 @@ final Map<String, dynamic Function(List<dynamic>)> _tabs = {
 // The parts of the route drawn last (nav.at).
 dynamic _navParams = <String, dynamic>{};
 
+// The `after` timers waiting (for settle): when each is due, and its function.
+final Map<int, List<dynamic>> _timerWaiting = {};
 final Map<String, dynamic Function(List<dynamic>)> _timer = {
   'after': (a) {
     final id = _timerNext++;
     final ms = (a[0] as num).toInt();
-    _timers[id] = Timer(Duration(milliseconds: ms < 0 ? 0 : ms), () {
+    final wait = ms < 0 ? 0 : ms;
+    _timerWaiting[id] = [DateTime.now().millisecondsSinceEpoch + wait, a[1]];
+    _timers[id] = Timer(Duration(milliseconds: wait), () {
       _timers.remove(id);
+      _timerWaiting.remove(id);
       _timerRun(a[1]);
     });
     return id;
+  },
+  // The `after` timers waiting, run now in the order they're due (and the
+  // ones they start); how many ran.
+  'settle': (a) {
+    var ran = 0;
+    while (_timerWaiting.isNotEmpty && ran < 100000) {
+      int? next;
+      for (final e in _timerWaiting.entries) {
+        if (next == null || (e.value[0] as int) < (_timerWaiting[next]![0] as int)) next = e.key;
+      }
+      final f = _timerWaiting.remove(next)![1];
+      _timers.remove(next)?.cancel();
+      ran++;
+      _timerRun(f);
+    }
+    return ran;
   },
   'every': (a) {
     final id = _timerNext++;
@@ -6536,6 +6557,7 @@ final Map<String, dynamic Function(List<dynamic>)> _timer = {
   },
   'cancel': (a) {
     _timers.remove((a[0] as num).toInt())?.cancel();
+    _timerWaiting.remove((a[0] as num).toInt());
     return null;
   },
 };

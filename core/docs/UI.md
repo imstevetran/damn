@@ -249,7 +249,7 @@ See `examples/pointer.elyx`.
 
 **Motion.** `transition="fade"`, `"slide"` (up from a little below) or `"scale"` (grows from smaller, with a small overshoot) says how a view comes in when it appears: a new row in a list, a line shown by an `if`. `animate={true}` makes changes to a view's `width`, `height`, `padding`, `background` and `color` glide over a quarter of a second instead of jumping. It works on the web (CSS), Flutter (`AnimatedContainer`), SwiftUI and Compose. A phone set to reduce motion shows views without the entrance. Views leave at once (no exit animation yet).
 
-**Timers and a splash.** Any view takes `onAppear={...}`, which runs once, after the draw that first shows it. `timer.after(ms, f)` runs a function later and `timer.every(ms, f)` again and again (`timer.cancel(id)` stops it), and the app draws again after each run, so a splash moves on by itself:
+**Timers and a splash.** Any view takes `onAppear={...}`, which runs once, after the draw that first shows it. `timer.after(ms, f)` runs a function later and `timer.every(ms, f)` again and again (`timer.cancel(id)` stops it; in a spec, which doesn't wait, `timer.settle()` runs the waiting ones now), and the app draws again after each run, so a splash moves on by itself:
 
 ```elysium
 component App {

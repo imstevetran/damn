@@ -1,0 +1,32 @@
+// timer.settle: the timer.after functions still waiting run now, in the
+// order they're due (and the ones they start), without waiting for their
+// time. A spec can check what a timer does without waiting for it.
+
+var order = ""
+
+func main() {
+    timer.after(500, () -> {
+        order = order + "500 ms, "
+    })
+    timer.after(100, () -> {
+        order = order + "100 ms, "
+        timer.after(50, () -> {
+            order = order + "50 ms after that, "
+        })
+    })
+    let ran = timer.settle()
+    print(order)
+    print("ran " + ran + ", and nothing is left: " + timer.settle())
+}
+
+spec "timer.settle" {
+    it "runs a timer's function without waiting" {
+        var done = false
+        timer.after(1000, () -> {
+            done = true
+        })
+        expect !done
+        let _ = timer.settle()
+        expect done
+    }
+}

@@ -2387,11 +2387,30 @@ const __ely = (() => {
       for (const t of stream.getTracks()) t.stop();
     }
   }
+  // The `after` timers waiting (for settle): when each is due, and its function.
+  const timerWaiting = new Map();
   const timer = {
     after: (ms, f) => {
       const id = timerNext++;
-      timers.set(id, setTimeout(() => { timers.delete(id); timerRun(f); }, Math.max(0, Number(ms) || 0)));
+      const wait = Math.max(0, Number(ms) || 0);
+      timerWaiting.set(id, { due: Date.now() + wait, f });
+      timers.set(id, setTimeout(() => { timers.delete(id); timerWaiting.delete(id); timerRun(f); }, wait));
       return id;
+    },
+    // The `after` timers waiting, run now in the order they're due (and the
+    // ones they start); how many ran.
+    settle: () => {
+      let ran = 0;
+      while (timerWaiting.size > 0 && ran < 100000) {
+        let next = null;
+        for (const [id, t] of timerWaiting) if (next === null || t.due < next[1].due) next = [id, t];
+        timerWaiting.delete(next[0]);
+        clearTimeout(timers.get(next[0]));
+        timers.delete(next[0]);
+        ran++;
+        timerRun(next[1].f);
+      }
+      return ran;
     },
     every: (ms, f) => {
       const id = timerNext++;
@@ -2401,6 +2420,7 @@ const __ely = (() => {
     cancel: (id) => {
       const t = timers.get(id);
       if (t !== undefined) { clearTimeout(t); clearInterval(t); timers.delete(id); }
+      timerWaiting.delete(id);
       return null;
     },
   };

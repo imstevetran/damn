@@ -1,7 +1,7 @@
 ---
 title: Tests
 description: spec blocks with it and expect, elysium test, testing UI state and controls
-modules:
+modules: timer
 ---
 
 # Tests
@@ -32,4 +32,5 @@ spec "withTax" {
 - `elysium check app.ely` type-checks without building, and is quicker than a test run. Run it after every change.
 - `elysium check --format short src/` checks a whole folder and gives one line per problem, with a fix where there is one.
 - Specs can try controls without the devices: `input.simulate("pad:A", 1.0)`, then `input.tick(0.016)`.
+- Specs don't wait for timers: `timer.settle()` runs the `timer.after` functions still waiting, in the order they're due, so a spec can check what they did.
 - A spec on its own, without the code it tests, isn't checked.

@@ -146,11 +146,10 @@ fn an_es_module_package_passes_its_own_tests() {
 /// Tests written as tables of cases (`for (var i = 0; i < CASES.length; i++)
 /// generateTest(CASES[i])`, `(test.disabled ? it.skip : it)`), chai's
 /// `assert`, a test file's top for a browser or Node (papaparse's), the
-/// sample files it reads, and mocha's `done` (a test that calls it after a
-/// timer is left out).
+/// sample files it reads, and mocha's `done` (called after a timer too).
 #[test]
 fn tests_written_as_tables_pass() {
-    port_and_test("js-tables", &[("jsTables_test.ely", 9)]);
+    port_and_test("js-tables", &[("jsTables_test.ely", 10)]);
 }
 
 #[test]
