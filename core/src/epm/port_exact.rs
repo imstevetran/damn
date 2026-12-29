@@ -2488,10 +2488,8 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     }
     for (n, f) in &funcs {
         p.arity.insert(n.clone(), fixed_params(f) + methods.contains(n) as usize);
+        // (A method that does, or a constructor: its callers pass the list too.)
         if uses_arguments(f) {
-            if methods.contains(n) {
-                p.unsupported(f.span, "a method that reads `arguments`");
-            }
             p.variadic.insert(n.clone());
         }
     }
@@ -2508,7 +2506,10 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     }
     for class in classes.keys() {
         if let Some((_, f)) = funcs.iter().find(|(n, _)| n == class) {
-            p.arity.insert(format!("{}_new", class), f.params.len());
+            p.arity.insert(format!("{}_new", class), fixed_params(f));
+            if p.variadic.contains(class) {
+                p.variadic.insert(format!("{}_new", class));
+            }
         }
     }
     let mut imported: HashSet<String> = p.imports.iter().filter(|(_, i)| i.lib.throwing.contains(&i.lib.name)).map(|(b, _)| escape_name(b)).collect();
@@ -2624,7 +2625,7 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
         p.constructing = None;
         p.this_scope = false;
         if classes.contains_key(n) {
-            p.constructor(n, f.params.len());
+            p.constructor(n, fixed_params(f));
         }
     }
     // Each `class C {...}`: its methods and its parent, in the table that a
@@ -2670,6 +2671,20 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
         let mut fields = Vec::new();
         for (m, f) in methods {
             let n = p.arity.get(f).copied().unwrap_or(1).max(1);
+            if p.variadic.contains(f) {
+                // `m(...args)` called as JavaScript calls it: room for what
+                // callers pass, and all of it (up to the last given) as a list.
+                let given: Vec<String> = (1..n + 8).map(|i| format!("a{}", i)).collect();
+                let typed: Vec<String> = std::iter::once("this_: Any".to_string()).chain(given.iter().map(|a| format!("{}: Any", a))).collect();
+                let mut call: Vec<String> = vec!["this_".into()];
+                call.extend(given[..n - 1].iter().cloned());
+                call.push("all".into());
+                fields.push(format!(
+                    "{}: ({}) -> {{\n    var all: Any = [{}]\n    while js.compare(all.length, \">\", 0) && js.get(all, all.length - 1) == nil {{\n        js.setLength(all, all.length - 1)\n    }}\n    return {}({})\n}}",
+                    quote(m), typed.join(", "), given.join(", "), f, call.join(", ")
+                ));
+                continue;
+            }
             let names: Vec<String> = (0..n).map(|i| if i == 0 { "this_".to_string() } else { format!("a{}", i) }).collect();
             let typed: Vec<String> = names.iter().map(|a| format!("{}: Any", a)).collect();
             let call = format!("{}({})", f, names.join(", "));
@@ -4085,7 +4100,11 @@ impl Porter {
     /// `new F(...)`: a record of class F that F's body fills in, unless
     /// F returns an object of its own.
     fn constructor(&mut self, class: &str, params: usize) {
-        let names: Vec<String> = (0..params).map(|i| format!("a{}", i)).collect();
+        let mut names: Vec<String> = (0..params).map(|i| format!("a{}", i)).collect();
+        // `constructor(...args)`: every argument as a list, last.
+        if self.variadic.contains(class) {
+            names.push("arguments_".into());
+        }
         let throws = if self.throwing.contains(class) { " throws" } else { "" };
         let typed: Vec<String> = names.iter().map(|n| format!("{}: Any", n)).collect();
         let private = if self.private_funcs.contains(&format!("{}_new", class)) { "private " } else { "" };
@@ -5847,6 +5866,31 @@ impl Porter {
         args
     }
 
+    /// The arguments of method `f` (taking `n`, `this` first) called on
+    /// `target`: one with a `...rest` (or that reads `arguments`) gets
+    /// every argument as a list too, last.
+    fn pass_method(&mut self, f: &str, n: Option<usize>, target: String, args: Vec<String>, span: Span) -> Vec<String> {
+        let variadic = self.variadic.contains(f)
+            || f.split_once('.').is_some_and(|(alias, g)| self.imports.values().any(|i| i.alias == alias && i.lib.variadic.contains(g)));
+        if !variadic {
+            let mut a = vec![target];
+            a.extend(args);
+            return self.pad_with(n, a, span);
+        }
+        let fixed = n.unwrap_or(1).saturating_sub(1);
+        if args.iter().position(|a| a.starts_with("...")).is_some_and(|first| first < fixed) {
+            self.unsupported(span, "a spread argument");
+        }
+        let all = format!("[{}]", args.join(", "));
+        let mut a = vec![target];
+        a.extend(args.into_iter().take(fixed));
+        while a.len() < fixed + 1 {
+            a.push("nil".into());
+        }
+        a.push(all);
+        a
+    }
+
     fn pad_with(&mut self, n: Option<usize>, mut args: Vec<String>, span: Span) -> Vec<String> {
         let n = n.unwrap_or(args.len());
         // Extra arguments that are names or numbers do nothing in JavaScript
@@ -6083,9 +6127,9 @@ impl Porter {
         // `this.m(...)` in a class with the only `m`: that function.
         if matches!(&*m.obj, Expr::This(_)) && !self.inherits {
             if let Some(Some((f, n))) = self.method_of(method) {
-                let mut a = vec![self.expr(&m.obj).0];
-                a.extend(self.args(args));
-                let a = self.pad_with(n, a, span);
+                let target = self.expr(&m.obj).0;
+                let given = if args.iter().any(|a| a.spread.is_some()) { self.spread_args(args) } else { self.args(args) };
+                let a = self.pass_method(&f, n, target, given, span);
                 return (format!("{}({})", f, a.join(", ")), Kind::Any);
             }
         }
@@ -6106,12 +6150,10 @@ impl Porter {
                 self.unsupported(span, &format!("calling `{}` on something worked out inside `?:`, `||` or `&&`", method));
                 return ("nil".into(), Kind::Any);
             };
-            let a = self.args(args);
+            let a = if args.iter().any(|a| a.spread.is_some()) { self.spread_args(args) } else { self.args(args) };
             let mut call = format!("js.method({}, {}, [{}])", target, quote(method), a.join(", "));
             for (class, f, n) in candidates.into_iter().rev() {
-                let mut given = vec![target.clone()];
-                given.extend(a.iter().cloned());
-                let given = self.pad_with(n, given, span);
+                let given = self.pass_method(&f, n, target.clone(), a.clone(), span);
                 call = format!("if js.instanceOf({}, {}) {{ {}({}) }} else {{ {} }}", target, quote(&class), f, given.join(", "), call);
             }
             return (format!("({})", call), Kind::Any);
@@ -6385,13 +6427,18 @@ impl Porter {
         }
         if let Expr::Ident(i) = &*n.callee {
             if let Some((prefix, class)) = self.class_of(&i.sym) {
-                let args = self.args(n.args.as_deref().unwrap_or(&[]));
+                let given = n.args.as_deref().unwrap_or(&[]);
+                let args = if given.iter().any(|a| a.spread.is_some()) { self.spread_args(given) } else { self.args(given) };
                 let f = format!("{}_new", class);
-                let count = match prefix.is_empty() {
-                    true => self.arity.get(&f).copied(),
-                    false => self.imports.get(&*i.sym).map(|imp| &imp.lib).or_else(|| self.picked.get(&*i.sym).map(|(_, lib, _)| lib)).and_then(|lib| lib.arity.get(&f).copied()),
+                let lib = match prefix.is_empty() {
+                    true => None,
+                    false => self.imports.get(&*i.sym).map(|imp| &imp.lib).or_else(|| self.picked.get(&*i.sym).map(|(_, lib, _)| lib)),
                 };
-                let args = self.pad_with(count, args, n.span);
+                let (count, variadic) = match lib {
+                    None => (self.arity.get(&f).copied(), self.variadic.contains(&f)),
+                    Some(lib) => (lib.arity.get(&f).copied(), lib.variadic.contains(&f)),
+                };
+                let args = self.pass(variadic, count, args, n.span);
                 return (format!("{}{}({})", prefix, f, args.join(", ")), Kind::Any);
             }
         }
@@ -6402,8 +6449,9 @@ impl Porter {
                     if imp.lib.classes.contains_key(&*p.sym) && !self.scopes.iter().chain(&self.params).any(|s| s.contains(&*o.sym)) {
                         let (alias, lib) = (imp.alias.clone(), imp.lib.clone());
                         let f = format!("{}_new", p.sym);
-                        let args = self.args(n.args.as_deref().unwrap_or(&[]));
-                        let args = self.pad_with(lib.arity.get(&f).copied(), args, n.span);
+                        let given = n.args.as_deref().unwrap_or(&[]);
+                        let args = if given.iter().any(|a| a.spread.is_some()) { self.spread_args(given) } else { self.args(given) };
+                        let args = self.pass(lib.variadic.contains(&f), lib.arity.get(&f).copied(), args, n.span);
                         return (format!("{}.{}({})", alias, f, args.join(", ")), Kind::Any);
                     }
                 }

@@ -172,6 +172,12 @@ fn template_strings() {
 /// module too.
 /// A module whose export is a variable holding a function, picked when it
 /// loads (semver's `internal/debug.js` is one).
+/// A class whose constructor and methods take `...rest`, called with spreads.
+#[test]
+fn rest_methods_pass_their_tests() {
+    port_and_test("rest-methods", &[("restMethods_test.dn", 2)]);
+}
+
 #[test]
 fn a_held_function_export_passes_its_tests() {
     port_and_test("held-export", &[("heldExport_test.dn", 1)]);
@@ -287,14 +293,14 @@ fn strip_ansi_passes_its_own_tests_with_its_dependency() {
 fn classnames_passes_its_own_tests() {
     // A function reading `arguments` called with `apply`, `o.toString !==
     // Object.prototype.toString`, an object's own toString. Its other entries
-    // (bind.js, dedupe.js) don't port yet, so their tests are left out, not
-    // run against index.js.
+    // (dedupe.js) doesn't port yet, so its tests are left out, not run
+    // against index.js.
     port_and_test("classnames", &[("classnames_index_test.dn", 16)]);
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let work = std::env::temp_dir().join(format!("ely-port-classnames-entries-{}", std::process::id()));
     let out = Command::new(env!("CARGO_BIN_EXE_elysium")).arg("port").arg(root.join("tests/porter/classnames")).arg("-o").arg(&work).output().unwrap();
     let said = String::from_utf8_lossy(&out.stderr);
-    assert!(said.contains("they test bind.js, which doesn't port yet"), "{}", said);
+    assert!(said.contains("they test dedupe.js, which doesn't port yet"), "{}", said);
     assert!(!work.join("classnames_dedupe_test.dn").exists(), "dedupe's tests weren't run against index.js");
     let _ = std::fs::remove_dir_all(&work);
 }
