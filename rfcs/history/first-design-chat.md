@@ -1,3 +1,12 @@
+> **History, not the language as it is.** This is the brainstorm Elysium
+> started from (2024): a conversation about what a human-friendly,
+> AI-friendly language could be. Much of it was never built, or was built
+> differently, and there is no "Elysium 2.0". Elysium today is a working
+> compiler to native code, the web, Flutter, SwiftUI and
+> Jetpack Compose: see the [README](../../README.md), the
+> [language reference](https://elysiumlang.github.io/SYNTAX.md) and the
+> [guide for AI assistants](https://elysiumlang.github.io/ai.md).
+
 Creating a new programming language that is human-friendly, emphasizes freedom, and is AI-friendly requires a focus on simplicity, expressiveness, and clear structure. Below is a conceptual outline for such a language, which we'll call **Elysium**.
 
 ### Elysium: A Human-Friendly Language
