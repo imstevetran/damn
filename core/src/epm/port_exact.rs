@@ -1309,7 +1309,7 @@ fn plain_commonjs(script: &mut Script) {
     };
     // A class's own properties (`static get ANY`, `C.ANY = ANY`) are exports too.
     let is_class = |name: &str| out.iter().any(|s| matches!(s, Stmt::Decl(Decl::Fn(f)) if &*f.ident.sym == name));
-    if let Some(name) = exported.filter(|n| is_function(n) || is_class(n)) {
+    if let Some(name) = exported.clone().filter(|n| is_function(n) || is_class(n)) {
         struct Props(String);
         impl swc_core::ecma::visit::VisitMut for Props {
             // `pluralize.plural = ...`: the export.
@@ -1345,7 +1345,116 @@ fn plain_commonjs(script: &mut Script) {
             props.visit_mut_stmt(s);
         }
     }
+    statics_as_names(&mut out, exported.as_deref());
     script.body = out;
+}
+
+/// The name a class's static `k` has in its module: `C__k`.
+fn static_name(class: &str, k: &str) -> String {
+    format!("{}__{}", class, k)
+}
+
+/// The statics of each class of the module that isn't its export (`static
+/// lex(src) {...}`, `static passThroughHooks = new Set(...)`, lowered to
+/// `C.lex = function ...`): a function or a value of the module, `C__lex`,
+/// that `C.lex` reads and calls, here and in the modules that import C.
+fn statics_as_names(out: &mut Vec<Stmt>, exported: Option<&str>) {
+    use swc_core::ecma::visit::{VisitMut, VisitMutWith};
+    let classes: Vec<String> = out
+        .iter()
+        .filter_map(|s| match s {
+            Stmt::Expr(ExprStmt { expr, .. }) => match &**expr {
+                Expr::Lit(Lit::Str(k)) => k.value.to_string_lossy().strip_prefix(STRICT_CLASS).map(str::to_string),
+                _ => None,
+            },
+            _ => None,
+        })
+        .filter(|c| Some(c.as_str()) != exported)
+        .collect();
+    // `C.k = value` at the top: C's static k.
+    let static_of = |s: &Stmt| -> Option<(String, String)> {
+        let Stmt::Expr(ExprStmt { expr, .. }) = s else { return None };
+        let Expr::Assign(a) = &**expr else { return None };
+        let AssignTarget::Simple(SimpleAssignTarget::Member(m)) = &a.left else { return None };
+        let (Expr::Ident(c), MemberProp::Ident(k)) = (&*m.obj, &m.prop) else { return None };
+        (a.op == AssignOp::Assign && &*k.sym != "prototype" && classes.iter().any(|x| *x == *c.sym)).then(|| (c.sym.to_string(), k.sym.to_string()))
+    };
+    let statics: HashSet<(String, String)> = out.iter().filter_map(static_of).collect();
+    if statics.is_empty() {
+        return;
+    }
+    for s in out.iter_mut() {
+        let Some((c, k)) = static_of(s) else { continue };
+        let Stmt::Expr(ExprStmt { expr, span }) = s else { unreachable!("checked") };
+        let Expr::Assign(a) = &mut **expr else { unreachable!("checked") };
+        let name = Ident::new_no_ctxt(static_name(&c, &k).into(), *span);
+        let value = std::mem::replace(&mut a.right, Box::new(Expr::Invalid(Invalid { span: *span })));
+        *s = match *value {
+            // A static method that doesn't read `this` (the class): a function.
+            Expr::Fn(f) if !uses_this(&f.function) => Stmt::Decl(Decl::Fn(FnDecl { ident: name, declare: false, function: f.function })),
+            value => Stmt::Decl(Decl::Var(Box::new(VarDecl {
+                span: *span,
+                kind: VarDeclKind::Var,
+                decls: vec![VarDeclarator { span: *span, name: Pat::Ident(BindingIdent { id: name, type_ann: None }), init: Some(Box::new(value)), definite: false }],
+                ..Default::default()
+            }))),
+        };
+    }
+    struct Reads<'a>(&'a HashSet<(String, String)>);
+    impl VisitMut for Reads<'_> {
+        fn visit_mut_expr(&mut self, e: &mut Expr) {
+            e.visit_mut_children_with(self);
+            if let Expr::Member(m) = e {
+                if let (Expr::Ident(c), MemberProp::Ident(k)) = (&*m.obj, &m.prop) {
+                    if self.0.contains(&(c.sym.to_string(), k.sym.to_string())) {
+                        *e = Expr::Ident(Ident::new_no_ctxt(static_name(&c.sym, &k.sym).into(), m.span));
+                    }
+                }
+            }
+        }
+        fn visit_mut_simple_assign_target(&mut self, t: &mut SimpleAssignTarget) {
+            t.visit_mut_children_with(self);
+            if let SimpleAssignTarget::Member(m) = t {
+                if let (Expr::Ident(c), MemberProp::Ident(k)) = (&*m.obj, &m.prop) {
+                    if self.0.contains(&(c.sym.to_string(), k.sym.to_string())) {
+                        *t = SimpleAssignTarget::Ident(BindingIdent { id: Ident::new_no_ctxt(static_name(&c.sym, &k.sym).into(), m.span), type_ann: None });
+                    }
+                }
+            }
+        }
+    }
+    let mut reads = Reads(&statics);
+    for s in out.iter_mut() {
+        s.visit_mut_with(&mut reads);
+    }
+    // A class the module exports by name (`exports.C = C`): its statics too,
+    // so a module that imports C reads `C.k` as this one's `C__k`.
+    let named: HashSet<String> = out
+        .iter()
+        .filter_map(|s| match s {
+            Stmt::Expr(ExprStmt { expr, .. }) => named_export(expr).and_then(|(k, v)| matches!(v.unwrap_parens(), Expr::Ident(i) if *i.sym == *k).then_some(k)),
+            _ => None,
+        })
+        .collect();
+    let mut sorted: Vec<&(String, String)> = statics.iter().filter(|(c, _)| named.contains(c)).collect();
+    sorted.sort();
+    for (c, k) in sorted {
+        let n = static_name(c, k);
+        let target = MemberExpr {
+            span: Default::default(),
+            obj: Box::new(Expr::Ident(Ident::new_no_ctxt("exports".into(), Default::default()))),
+            prop: MemberProp::Ident(IdentName::new(n.clone().into(), Default::default())),
+        };
+        out.push(Stmt::Expr(ExprStmt {
+            span: Default::default(),
+            expr: Box::new(Expr::Assign(AssignExpr {
+                span: Default::default(),
+                op: AssignOp::Assign,
+                left: AssignTarget::Simple(SimpleAssignTarget::Member(target)),
+                right: Box::new(Expr::Ident(Ident::new_no_ctxt(n.into(), Default::default()))),
+            })),
+        }));
+    }
 }
 
 fn top_arrows_to_functions(script: &mut Script) {
@@ -5609,6 +5718,9 @@ impl Porter {
         };
         let mut scan = Scan::default();
         stmts.iter().for_each(|s| scan.stmt(s));
+        // A `function` (not a method) that reads `this`: the `this` it's
+        // called with comes first, as `this_` (`js.thisFunction` below).
+        let takes_this = !self.own_method && matches!(e, Expr::Fn(f) if uses_this(&f.function));
         // A `function` that reads `arguments`: room for what callers pass, all of it in a list.
         let reads_arguments = matches!(e, Expr::Fn(f) if uses_arguments(&f.function));
         // `(...args) => ...`: room for what callers pass; `args` is the rest, as a list.
@@ -5680,7 +5792,7 @@ impl Porter {
         // A `function` has a `this` of its own; an arrow function uses the one outside.
         let saved_this = self.this_scope;
         if matches!(e, Expr::Fn(_)) && !std::mem::take(&mut self.own_method) {
-            self.this_scope = false;
+            self.this_scope = takes_this;
         }
         match body {
             Some(BlockStmtOrExpr::Expr(x)) => {
@@ -5700,6 +5812,10 @@ impl Porter {
         self.params.pop();
         self.depth -= 1;
         let inner = std::mem::replace(&mut self.out, saved);
+        if takes_this {
+            names.insert(0, "this_: Any".into());
+            return format!("js.thisFunction(({}) -> {{\n{}{}}})", names.join(", "), inner, "    ".repeat(self.depth));
+        }
         format!("({}) -> {{\n{}{}}}", names.join(", "), inner, "    ".repeat(self.depth))
     }
 
@@ -5749,6 +5865,14 @@ impl Porter {
     }
 
     fn method_call(&mut self, m: &MemberExpr, args: &[ExprOrSpread], span: Span) -> (String, Kind) {
+        // `_Lexer.lex(src)`: the static of a class taken from another module.
+        if let MemberProp::Ident(p) = &m.prop {
+            if let Some((name, Some(n))) = self.imported_static(&m.obj, &p.sym) {
+                let a = self.spread_args(args);
+                let a = self.pass(false, Some(n), a, span);
+                return (format!("{}({})", name, a.join(", ")), Kind::Any);
+            }
+        }
         let MemberProp::Ident(prop) = &m.prop else {
             // `o[key](a)`: the function kept under the key, called (as a
             // record's function is: `o.f(a)`).
@@ -5756,7 +5880,7 @@ impl Porter {
                 let target = self.expr(&m.obj).0;
                 let key = self.expr(&c.expr).0;
                 let a = self.args(args);
-                return (format!("js.invoke(js.get({}, {}), [{}])", target, key, a.join(", ")), Kind::Any);
+                return (format!("js.callField({}, {}, [{}])", target, key, a.join(", ")), Kind::Any);
             }
             self.unsupported(span, "calling a computed method");
             return ("nil".into(), Kind::Any);
@@ -5859,8 +5983,8 @@ impl Porter {
                 } else {
                     format!("[{}]", self.args(&args[1..]).join(", "))
                 };
-                let _ = self.expr(&args[0].expr);
-                return (format!("js.invoke({}, {})", f, list), Kind::Any);
+                let this = self.expr(&args[0].expr).0;
+                return (format!("js.callWith({}, {}, {})", f, this, list), Kind::Any);
             }
         }
         // `f.call(this, a)` of a function of the package: f(a); `f.apply(null, list)`: f called with the list.
@@ -5899,13 +6023,29 @@ impl Porter {
             && !is_array_slice(&m.obj)
         {
             let f = self.expr(&m.obj).0;
-            let _ = self.expr(&args[0].expr);
+            let this = self.expr(&args[0].expr).0;
             let list = if method == "apply" {
                 args.get(1).map(|a| self.expr(&a.expr).0).unwrap_or_else(|| "[]".into())
             } else {
                 format!("[{}]", self.args(&args[1..]).join(", "))
             };
-            return (format!("js.invoke({}, {})", f, list), Kind::Any);
+            return (format!("js.callWith({}, {}, {})", f, this, list), Kind::Any);
+        }
+        // `f.call(self, a)`, `(function () {...}).apply(self, list)` of any
+        // other function value: called with that `this`.
+        if matches!(method, "call" | "apply")
+            && !args.is_empty()
+            && args.iter().all(|a| a.spread.is_none())
+            && matches!(m.obj.unwrap_parens(), Expr::Ident(o) if !self.classes.contains_key(&escape_name(&o.sym)) && !self.arity.contains_key(&escape_name(&o.sym)))
+        {
+            let f = self.expr(&m.obj).0;
+            let this = self.expr(&args[0].expr).0;
+            let list = if method == "apply" {
+                args.get(1).map(|a| self.expr(&a.expr).0).unwrap_or_else(|| "[]".into())
+            } else {
+                format!("[{}]", self.args(&args[1..]).join(", "))
+            };
+            return (format!("js.callWith({}, {}, {})", f, this, list), Kind::Any);
         }
         // `Array.prototype.slice.call(arguments, 1)`.
         if method == "call" && is_array_slice(&m.obj) && !args.is_empty() {
@@ -6173,7 +6313,7 @@ impl Porter {
                 };
                 (
                     format!(
-                        "(if js.get({t}, {m}) == nil {{ js.method({t}, {m}, [{a}]) }} else {{ js.invoke(js.get({t}, {m}), [{a}]) }})",
+                        "(if js.get({t}, {m}) == nil {{ js.method({t}, {m}, [{a}]) }} else {{ js.callField({t}, {m}, [{a}]) }})",
                         t = t,
                         m = quote(m),
                         a = a.join(", ")
@@ -6181,7 +6321,7 @@ impl Porter {
                     Kind::Any,
                 )
             }
-            (m, _) if !BUILT_IN_METHODS.contains(&m) => (format!("js.invoke(js.get({}, {}), [{}])", target, quote(m), a.join(", ")), Kind::Any),
+            (m, _) if !BUILT_IN_METHODS.contains(&m) => (format!("js.callField({}, {}, [{}])", target, quote(m), a.join(", ")), Kind::Any),
             // The rest of text's and lists' methods that take no function.
             ("includes", _) => (format!("js.truthy(js.method({}, \"includes\", [{}]))", target, a.join(", ")), Kind::Bool),
             ("test", 1) => (format!("js.truthy(js.method({}, \"test\", [{}]))", target, a[0]), Kind::Bool),
@@ -6295,7 +6435,28 @@ impl Porter {
         }
     }
 
+    /// `C.k` of a class C taken from another module, whose static k is a
+    /// function or a value there: its name in that module, and whether it's
+    /// a function (with its parameters).
+    fn imported_static(&self, obj: &Expr, k: &str) -> Option<(String, Option<usize>)> {
+        let Expr::Ident(o) = obj else { return None };
+        if self.scopes.iter().chain(&self.params).any(|s| s.contains(&*o.sym)) {
+            return None;
+        }
+        let (alias, lib, f) = self.picked.get(&*o.sym)?;
+        let n = escape_name(&static_name(f, k));
+        if let Some(arity) = lib.arity.get(&n) {
+            return Some((format!("{}.{}", alias, n), Some(*arity)));
+        }
+        lib.values.contains(&n).then(|| (format!("{}.{}", alias, n), None))
+    }
+
     fn member(&mut self, m: &MemberExpr) -> (String, Kind) {
+        if let MemberProp::Ident(p) = &m.prop {
+            if let Some((name, None)) = self.imported_static(&m.obj, &p.sym) {
+                return (name, Kind::Any);
+            }
+        }
         // `Number.POSITIVE_INFINITY` and Number's other constants.
         if let (Expr::Ident(o), MemberProp::Ident(p)) = (&*m.obj, &m.prop) {
             if &*o.sym == "Number" {

@@ -65,6 +65,36 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                 other => thrown(format!("TypeError: {} is not a function", to_str(&other))),
             });
         }
+        // A ported `function` that reads `this`: `f(this, ...args)` becomes a
+        // function called without one (`this` is undefined), and remembered,
+        // so a call on a record or `.call(self, ...)` gives it its `this`.
+        "thisFunction" => {
+            let f = v(0);
+            let inner = f.clone();
+            let g = fun(move |args: Vec<V>| {
+                let mut all = vec![V::Nil];
+                all.extend(args);
+                crate::value::call(&inner, all)
+            });
+            if let V::Fun(rc) = &g {
+                THIS_FUNCTIONS.with(|t| {
+                    let mut t = t.borrow_mut();
+                    t.retain(|(w, _)| w.strong_count() > 0);
+                    t.push((std::rc::Rc::downgrade(rc), f));
+                });
+            }
+            return Some(Ok(g));
+        }
+        // `f.call(self, a)`, `f.apply(self, list)`: a this-function gets `self`.
+        "callWith" => return Some(call_with(&v(0), &v(1), v(2))),
+        // `o.f(a)`, `o[k](a)`: the function under the key, with `o` as its `this`.
+        "callField" => {
+            let f = match get(&v(0), &v(1)) {
+                Ok(f) => f,
+                Err(e) => return Some(Err(e)),
+            };
+            return Some(call_with(&f, &v(0), v(2)));
+        }
         // `new C(a)` for a value C: ported functions are called; anything
         // else isn't a constructor, as JavaScript says.
         "construct" => {
@@ -912,6 +942,32 @@ fn utf16(v: &V) -> std::rc::Rc<Vec<u16>> {
         *c.borrow_mut() = Some((t.clone(), units.clone()));
         units
     })
+}
+
+thread_local! {
+    /// The functions `js.thisFunction` made, each with the function it
+    /// wraps, which takes `this` first.
+    static THIS_FUNCTIONS: std::cell::RefCell<Vec<(std::rc::Weak<Fun>, V)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// `f` called with `self` as its `this` (when it reads one) and `args`.
+fn call_with(f: &V, this: &V, args: V) -> R {
+    let args = match args {
+        V::List(l) => l.borrow().clone(),
+        _ => Vec::new(),
+    };
+    let V::Fun(rc) = f else {
+        return thrown(format!("TypeError: {} is not a function", to_str(f)));
+    };
+    let inner = THIS_FUNCTIONS.with(|t| t.borrow().iter().find(|(w, _)| std::ptr::eq(w.as_ptr(), std::rc::Rc::as_ptr(rc))).map(|(_, f)| f.clone()));
+    match inner {
+        Some(inner) => {
+            let mut all = vec![this.clone()];
+            all.extend(args);
+            crate::value::call(&inner, all)
+        }
+        None => crate::value::call(f, args),
+    }
 }
 
 pub fn get(obj: &V, key: &V) -> R {

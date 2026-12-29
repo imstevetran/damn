@@ -1624,6 +1624,16 @@ const __ely = (() => {
       if (typeof f !== "function") throw new Error("TypeError: " + jsStr(f) + " is not a function");
       return f(...args);
     },
+    // A ported `function` that reads `this`: `f(this, ...args)` becomes a
+    // function called without one, which keeps f for a call that gives one.
+    thisFunction: (f) => {
+      const g = (...args) => f(null, ...args);
+      g[jsThisKey] = f;
+      return g;
+    },
+    // `f.call(self, a)`, `f.apply(self, list)`; `o.f(a)` (callField).
+    callWith: (f, self, args) => jsCallWith(f, self, args),
+    callField: (o, k, args) => jsCallWith(jsm.get(o, k), o, args),
     construct: (f, args) => {
       if (typeof f !== "function") throw new Error("TypeError: " + jsStr(f) + " is not a constructor");
       return f(...args);
@@ -1943,6 +1953,12 @@ const __ely = (() => {
   // child Node process. A failed request gives "" and a note on stderr.
   // An address with what can't be in one encoded ("/houses/Oak Lane"), as url.safe does.
   const jsMatchesKey = Symbol("matches");
+  // What a this-function (js.thisFunction) wraps; `f` called with `self` as its `this`.
+  const jsThisKey = Symbol("this");
+  const jsCallWith = (f, self, args) => {
+    if (typeof f !== "function") throw new Error("TypeError: " + jsStr(f) + " is not a function");
+    return f[jsThisKey] ? f[jsThisKey](self, ...args) : f(...args);
+  };
   const httpSafe = (a) => String(a).replace(/%(?![0-9A-Fa-f]{2})|[^A-Za-z0-9\-._~\/?#:@&=+$,;!'()*\[\]%]/gu, (c) => encodeURIComponent(c));
   // A request's body: a list of numbers is bytes (sent as they are, as
   // application/octet-stream unless a type is given); anything else is text.

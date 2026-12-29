@@ -1,0 +1,9 @@
+{
+  "name": "js-statics",
+  "version": "1.0.0",
+  "description": "Classes with statics, used in their module and in another: a fixture for the porter's tests.",
+  "type": "module",
+  "main": "index.js",
+  "license": "MIT",
+  "scripts": { "test": "node --test" }
+}

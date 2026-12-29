@@ -351,6 +351,20 @@ fn classes_that_extend_classes_pass_their_tests() {
     port_and_test("js-inherit", &[("jsInherit_test.ely", 1)]);
 }
 
+/// Functions that read the `this` they're called with (a record's
+/// function, hooks that wrap each other, `.call` and `.apply`).
+#[test]
+fn functions_that_read_their_this_pass_their_tests() {
+    port_and_test("js-this", &[("jsThis_test.ely", 3)]);
+}
+
+/// Classes with statics (a static and an instance method of one name, a
+/// static value), used in their own module and from another.
+#[test]
+fn class_statics_pass_their_tests() {
+    port_and_test("js-statics", &[("jsStatics_test.ely", 1)]);
+}
+
 #[test]
 fn constructors_written_as_functions_pass_their_tests() {
     port_and_test("js-oldstyle", &[("jsOldstyle_test.ely", 1)]);

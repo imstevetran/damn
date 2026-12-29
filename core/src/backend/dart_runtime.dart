@@ -1670,6 +1670,9 @@ final Map<String, Map<String, Fn>> modules = {
       return <dynamic>[for (var i = 0; i <= m.groupCount; i++) m.group(i)];
     },
     'invoke': (a) => _jsInvoke(_arg(a, 0), (_arg(a, 1) as List?) ?? const []),
+    'thisFunction': (a) => _jsThisFunction(_arg(a, 0)),
+    'callWith': (a) => _jsCallWith(_arg(a, 0), _arg(a, 1), (_arg(a, 2) as List?) ?? const []),
+    'callField': (a) => _jsCallWith(_jsGet(_arg(a, 0), _arg(a, 1)), _arg(a, 0), (_arg(a, 2) as List?) ?? const []),
     'construct': (a) {
       final f = _arg(a, 0);
       if (f is! Function) _jsThrow('TypeError: ${_jsStr(f)} is not a constructor');
@@ -5570,6 +5573,57 @@ double _jsIndexOf(dynamic t, dynamic x, dynamic from) {
   return s.indexOf(_jsStr(x), f.clamp(0, s.length)).toDouble();
 }
 
+/// How many arguments a function takes (up to 10; -1 past that).
+int _jsArity(Function f) {
+  if (f is dynamic Function()) return 0;
+  if (f is dynamic Function(dynamic)) return 1;
+  if (f is dynamic Function(dynamic, dynamic)) return 2;
+  if (f is dynamic Function(dynamic, dynamic, dynamic)) return 3;
+  if (f is dynamic Function(dynamic, dynamic, dynamic, dynamic)) return 4;
+  if (f is dynamic Function(dynamic, dynamic, dynamic, dynamic, dynamic)) return 5;
+  if (f is dynamic Function(dynamic, dynamic, dynamic, dynamic, dynamic, dynamic)) return 6;
+  if (f is dynamic Function(dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic)) return 7;
+  if (f is dynamic Function(dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic)) return 8;
+  if (f is dynamic Function(dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic)) return 9;
+  if (f is dynamic Function(dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic)) return 10;
+  return -1;
+}
+
+/// What a this-function (`js.thisFunction`) wraps: a function taking `this` first.
+final _jsThisOf = Expando<Function>('this');
+
+/// A ported `function` that reads `this` (`f(this, ...args)`), as a
+/// function called without one, which keeps f for a call that gives one.
+dynamic _jsThisFunction(dynamic f) {
+  if (f is! Function) _jsThrow('TypeError: ${_jsStr(f)} is not a function');
+  final n = _jsArity(f) - 1;
+  final Function g;
+  switch (n) {
+    case 0: g = () => f(null);
+    case 1: g = (a) => f(null, a);
+    case 2: g = (a, b) => f(null, a, b);
+    case 3: g = (a, b, c) => f(null, a, b, c);
+    case 4: g = (a, b, c, d) => f(null, a, b, c, d);
+    case 5: g = (a, b, c, d, e) => f(null, a, b, c, d, e);
+    case 6: g = (a, b, c, d, e, h) => f(null, a, b, c, d, e, h);
+    case 7: g = (a, b, c, d, e, h, i) => f(null, a, b, c, d, e, h, i);
+    case 8: g = (a, b, c, d, e, h, i, j) => f(null, a, b, c, d, e, h, i, j);
+    case 9: g = (a, b, c, d, e, h, i, j, k) => f(null, a, b, c, d, e, h, i, j, k);
+    default: return f;
+  }
+  _jsThisOf[g] = f;
+  return g;
+}
+
+/// `f.call(self, a)`, `f.apply(self, list)`, `o.f(a)`: a this-function gets `self`.
+dynamic _jsCallWith(dynamic f, dynamic self, List<dynamic> args) {
+  if (f is Function) {
+    final inner = _jsThisOf[f];
+    if (inner != null) return _jsInvoke(inner, [self, ...args]);
+  }
+  return _jsInvoke(f, args);
+}
+
 /// A call of a function held as `Any`: as JavaScript calls it.
 dynamic callLoose(dynamic f, List<dynamic> args) => _jsInvoke(f, args);
 
@@ -5580,32 +5634,8 @@ dynamic _jsInvoke(dynamic f, List<dynamic> args) {
   if (f is _JsDateMethod) return _jsDateCall(f.date, f.name, args);
   if (f is _JsBound) return _jsInvoke(f.method, [f.self, ...args]);
   if (f is! Function) _jsThrow('TypeError: ${_jsStr(f)} is not a function');
-  final int n;
-  if (f is dynamic Function()) {
-    n = 0;
-  } else if (f is dynamic Function(dynamic)) {
-    n = 1;
-  } else if (f is dynamic Function(dynamic, dynamic)) {
-    n = 2;
-  } else if (f is dynamic Function(dynamic, dynamic, dynamic)) {
-    n = 3;
-  } else if (f is dynamic Function(dynamic, dynamic, dynamic, dynamic)) {
-    n = 4;
-  } else if (f is dynamic Function(dynamic, dynamic, dynamic, dynamic, dynamic)) {
-    n = 5;
-  } else if (f is dynamic Function(dynamic, dynamic, dynamic, dynamic, dynamic, dynamic)) {
-    n = 6;
-  } else if (f is dynamic Function(dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic)) {
-    n = 7;
-  } else if (f is dynamic Function(dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic)) {
-    n = 8;
-  } else if (f is dynamic Function(dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic)) {
-    n = 9;
-  } else if (f is dynamic Function(dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic, dynamic)) {
-    n = 10;
-  } else {
-    return Function.apply(f, args);
-  }
+  final n = _jsArity(f);
+  if (n < 0) return Function.apply(f, args);
   final given = <dynamic>[for (var i = 0; i < n; i++) i < args.length ? args[i] : null];
   return Function.apply(f, given);
 }

@@ -1,0 +1,8 @@
+{
+  "name": "js-this",
+  "version": "1.0.0",
+  "description": "Functions that read the `this` they're called with: a fixture for the porter's tests.",
+  "main": "index.js",
+  "license": "MIT",
+  "scripts": { "test": "tap" }
+}
