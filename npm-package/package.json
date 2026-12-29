@@ -1,6 +1,6 @@
 {
   "name": "damn-lang",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Damn: one programming language for every platform. Write an app, a game or a tool once; compile it to native code, the web (JS, WebGPU), Flutter, SwiftUI and Jetpack Compose. Start with: damn new app my-app",
   "keywords": [
     "damn-lang",

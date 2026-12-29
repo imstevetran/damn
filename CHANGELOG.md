@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.7.0
+
+**Elysium is now Damn.** The language, its files, its command and its site take the new name: `.dn` and `.dnx` files, `damn.json`, the `damn` command, `damn_modules/`, `DAMN_*` settings, the `damn-lang` npm package and https://damnlang.org. Everything of the old name keeps working: `.ely`/`.elyx` files, `elysium.json`, the `elysium` command, `ELYSIUM_*` settings and `npm install -g elysium-lang`, which gets the same releases.
+
+**Install:** `npm install -g damn-lang`, then `damn new app my-app`.
+
+### The new name
+- Files and projects: `.dn` for logic, `.dnx` for UI, `damn.json`; an import of `./x` finds `x.dn` or `x.ely`.
+- `damn agents` replaces the guide Elysium wrote (no second copy), refreshes only the agent files a project has (`--all` writes them all), and `.mcp.json` runs `damn mcp`.
+- Built programs read `DAMN_*` settings on native, Node and Dart.
+- A new logo, animated on the site.
+- The Rust crates are `damn`, `damn-rt` and `damn-web`; the repository is github.com/imstevetran/damn (the old address sends you on).
+
+### New
+- **Several languages:** the `locale` module (messages, plurals, numbers, money and dates the way each language writes them), a web page for each language with links between them, and each region's formats.
+- **Pages for search engines:** head tags per page, the site-root files (`robots.txt`, a sitemap, `_redirects`), and splash pages that tell crawlers the screen they move on to.
+- **React components from npm in web apps** (RFC 0005): `damn add` and `damn compat` handle React packages.
+- **Windows of an app:** `screen.openWindow`, popups that report back, messages between tabs, and `<Float>`.
+- **Files:** a picker, the camera, drop and paste; HTTP with bytes, multipart, and downloads and uploads that resume; `screen.capture` and printing.
+- **Pictures:** read PNG and JPEG, change them, save them.
+- **Devices and networks:** serial ports (also on an ESP32), MIDI, radio receivers, Unix sockets, TLS on an open connection, RSA keys and certificates, `crypto.randomBytes`.
+- **Services:** `--target worker` (a server as a Cloudflare Worker), `server.page`, `app.onError`.
+- **Sign-in** through the browser on computers and Node, and the system's sign-in sheet on phones.
+
+### Porting npm packages
+- TypeScript, packages that ship only a built bundle, ES classes and classes that extend classes, JavaScript written before classes, `this` in plain functions, class statics, and methods and constructors with `...rest`.
+- Ported code gets JavaScript's `Date`, exactly, on every target.
+- Packages' own tests port from mocha, tap and chai, including tests written as tables.
+- Now ported: date-fns, semver, nanoid, papaparse, and marked's tokenizer, lexer and parser.
+
+### Faster
+- Quicker native code for loops, lists of numbers and fields; quicker JavaScript and Dart where the types are known.
+- `damn impact` runs only the tests a change touches; the test suite runs its programs side by side.
+
 ## 0.6.0
 
 Apps get real pages: screens with addresses and a router, the look of a designed site (type, shadows, gradients, Svg, themes and style sheets), forms, sheets and a template gallery. Data gets SQLite, PostgreSQL, big numbers, gzip and caching. 3D gets a modern renderer.
