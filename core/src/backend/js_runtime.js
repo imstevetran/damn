@@ -1461,6 +1461,16 @@ const __ely = (() => {
     if (typeof v === "object") return "[object Object]";
     return String(v);
   };
+  // A match as `exec` gives it: its groups (undefined as null), with
+  // `index`, `input` and `groups` as named fields beside them.
+  const jsMatchList = (m) => {
+    const fix = (g) => (g === undefined ? null : g);
+    const items = Array.from(m, fix);
+    items.index = m.index;
+    items.input = m.input;
+    items.groups = m.groups === undefined ? null : Object.fromEntries(Object.entries(m.groups).map(([k, v]) => [k, fix(v)]));
+    return items;
+  };
   const jsm = {
     typeof: (v) => (v === null || v === undefined ? "undefined" : typeof v === "object" ? "object" : typeof v),
     truthy: (v) => jsTruthy(v),
@@ -1498,9 +1508,12 @@ const __ely = (() => {
     set: (o, k, v) => {
       if (Array.isArray(o)) {
         const i = typeof k === "number" ? k : Number(jsStr(k));
-        if (!(Number.isInteger(i) && i >= 0)) throw new Error("can't set '" + jsStr(k) + "' on a list");
-        while (o.length < i) o.push(null);
-        o[i] = v;
+        // (A named field, as `tokens.links = {}`: beside the items, as in JavaScript.)
+        if (!(Number.isInteger(i) && i >= 0)) o[jsStr(k)] = v;
+        else {
+          while (o.length < i) o.push(null);
+          o[i] = v;
+        }
       } else if (o !== null && typeof o === "object" && !isJsNull(o)) {
         // (`__proto__` is a key like the others, as on the other targets.)
         if (jsStr(k) === "__proto__") Object.defineProperty(o, "__proto__", { value: v, writable: true, enumerable: true, configurable: true });
@@ -1621,7 +1634,7 @@ const __ely = (() => {
     round: (v) => Math.floor(jsNum(v) + 0.5),
     exec: (pattern, flags, text) => {
       const m = new RegExp(jsStr(pattern), jsStr(flags).replace(/[gy]/g, "")).exec(jsStr(text));
-      return m ? Array.from(m, (g) => (g === undefined ? null : g)) : null;
+      return m ? jsMatchList(m) : null;
     },
     invoke: (f, args) => {
       if (typeof f !== "function") throw new Error("TypeError: " + jsStr(f) + " is not a function");
@@ -1657,9 +1670,12 @@ const __ely = (() => {
       state.lastIndex = re.lastIndex;
       if (!m) return null;
       state.index = m.index;
-      return Array.from(m, (g) => (g === undefined ? null : g));
+      return jsMatchList(m);
     },
     replace: (text, pattern, flags, replacement) =>
+      // (An object with its own `replace`, as `edit(re).replace(/x/, y)`: that.)
+      text !== null && typeof text === "object" && typeof text.replace === "function" && Object.getPrototypeOf(text) === Object.prototype
+        ? jsCallWith(text.replace, text, [jsm.regex(pattern, flags), replacement]) :
       jsStr(text).replace(new RegExp(jsStr(pattern), jsStr(flags).replace(/y/g, "")), jsStr(replacement)),
     toFixed: (x, digits) => jsNum(x).toFixed(jsNum(digits) || 0),
     parseInt: (text, radix) => parseInt(jsStr(text), radix === null || radix === undefined ? undefined : jsNum(radix)),
@@ -1731,6 +1747,8 @@ const __ely = (() => {
       }
       const own = jsClassMethod(t, n);
       if (own !== undefined) return own(t, ...args);
+      // An object's own function (`obj.replace(a, b)` on `{replace: ...}`).
+      if (t !== null && typeof t === "object" && !Array.isArray(t) && Object.getPrototypeOf(t) === Object.prototype && typeof t[n] === "function") return jsCallWith(t[n], t, args);
       if (isJsDate(t)) return jsDateCall(t, n, args);
       if (n === "localeCompare") { const [a, b] = [jsStr(t), jsStr(args[0])]; return a < b ? -1 : a > b ? 1 : 0; }
       // A port's `new Set()` and `new Map()`: JavaScript's own.
@@ -1749,7 +1767,10 @@ const __ely = (() => {
       // nil is JavaScript's undefined (a missing argument), js.nullValue() its null.
       const given = args.map((a) => (a === null ? undefined : isJsNull(a) ? null : typeof a === "function" ? (...xs) => a(...xs.map(nil)) : a));
       const r = f.apply(t, given);
-      if (Array.isArray(r) && (n === "match" || n === "exec" || n === "split")) return Array.from(r, nil);
+      if (Array.isArray(r) && (n === "match" || n === "exec" || n === "split")) {
+        // (A match keeps its `index`, `input` and `groups`, as named fields beside its items.)
+        return r.index !== undefined ? jsMatchList(r) : Array.from(r, nil);
+      }
       return r === undefined ? null : r === null && n !== "match" && n !== "exec" ? { __js: "null" } : r;
     },
     regex: (pattern, flags) => new RegExp(jsStr(pattern), flags === null || flags === undefined ? "" : jsStr(flags)),

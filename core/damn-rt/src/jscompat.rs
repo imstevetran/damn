@@ -120,6 +120,11 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "dateParse" => V::Float(crate::jsdate::parse(&to_str(&v(0)))),
         "regexState" => rec(vec![("lastIndex", V::Float(0.0)), ("index", V::Float(0.0))]),
         "execFrom" => return Some(exec_from(&v(0), &to_str(&v(1)), &to_str(&v(2)), &to_str(&v(3)))),
+        // (An object with its own `replace`, as `edit(re).replace(/x/, y)`: that.)
+        "replace" if matches!(v(0), V::Rec(_)) && matches!(get(&v(0), &s("replace")), Ok(V::Fun(_))) => {
+            let re = regex_value(&to_str(&v(1)), &to_str(&v(2)));
+            return Some(method(&v(0), "replace", &[re, v(3)]));
+        }
         "replace" => return Some(replace(&to_str(&v(0)), &to_str(&v(1)), &to_str(&v(2)), &to_str(&v(3)))),
         "nullValue" => null(),
         "get" => return Some(get(&v(0), &v(1))),
@@ -1005,7 +1010,7 @@ pub fn get(obj: &V, key: &V) -> R {
         V::List(items) => match index(key) {
             Some(i) => items.borrow().get(i).cloned().unwrap_or(V::Nil),
             None if to_str(key) == "length" => V::Float(items.borrow().len() as f64),
-            None => V::Nil,
+            None => list_field(items, &to_str(key)).unwrap_or(V::Nil),
         },
         V::Str(_) => match index(key) {
             Some(i) => utf16(obj).get(i).map(|u| string(String::from_utf16_lossy(&[*u]))).unwrap_or(V::Nil),
@@ -1038,6 +1043,38 @@ pub fn get(obj: &V, key: &V) -> R {
 }
 
 /// `obj[key] = value`: a list grows to take it.
+thread_local! {
+    /// The named fields a port gives a list (`tokens.links`, a match's
+    /// `index`), by the list's address. (A list's Weak keeps its address
+    /// from being reused; dead ones are dropped as the table grows.)
+    static LIST_FIELDS: std::cell::RefCell<(std::collections::HashMap<usize, (std::rc::Weak<std::cell::RefCell<Vec<V>>>, Vec<(String, V)>)>, usize)> = std::cell::RefCell::new((std::collections::HashMap::new(), 64));
+}
+
+fn list_field(items: &std::rc::Rc<std::cell::RefCell<Vec<V>>>, key: &str) -> Option<V> {
+    LIST_FIELDS.with(|l| {
+        let l = l.borrow();
+        let (_, fields) = l.0.get(&(std::rc::Rc::as_ptr(items) as usize))?;
+        fields.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
+    })
+}
+
+fn set_list_field(items: &std::rc::Rc<std::cell::RefCell<Vec<V>>>, key: &str, value: V) {
+    LIST_FIELDS.with(|l| {
+        let mut l = l.borrow_mut();
+        let (table, limit) = &mut *l;
+        let at = std::rc::Rc::as_ptr(items) as usize;
+        if !table.contains_key(&at) && table.len() >= *limit {
+            table.retain(|_, (w, _)| w.strong_count() > 0);
+            *limit = (table.len() * 2).max(64);
+        }
+        let (_, fields) = table.entry(at).or_insert_with(|| (std::rc::Rc::downgrade(items), Vec::new()));
+        match fields.iter_mut().find(|(k, _)| k == key) {
+            Some((_, v)) => *v = value,
+            None => fields.push((key.to_string(), value)),
+        }
+    });
+}
+
 pub fn set(obj: &V, key: &V, value: V) -> R {
     match obj {
         V::List(items) => match index(key) {
@@ -1048,7 +1085,8 @@ pub fn set(obj: &V, key: &V, value: V) -> R {
                 }
                 items[i] = value.clone();
             }
-            None => return panic(format!("can't set '{}' on a list", to_str(key))),
+            // A named field, as `tokens.links = {}`: beside the items, as in JavaScript.
+            None => set_list_field(items, &to_str(key), value.clone()),
         },
         V::Rec(r) => {
             let k = to_str(key);
@@ -1372,6 +1410,12 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
         all.extend(a.iter().cloned());
         return crate::value::call(&m, all);
     }
+    // An object's own function (`obj.replace(a, b)` on `{replace: ...}`).
+    if let V::Rec(_) = t {
+        if let Ok(f @ V::Fun(_)) = get(t, &s(name)) {
+            return call_with(&f, t, crate::value::list(a.to_vec()));
+        }
+    }
     if crate::jsdate::time_of(t).is_some() {
         return crate::jsdate::method(t, name, a);
     }
@@ -1694,10 +1738,24 @@ fn index_of(target: &V, x: &V, from: &V) -> f64 {
 fn exec(pattern: &str, flags: &str, text: &str) -> R {
     let r = regex(pattern, flags)?;
     Ok(match r.captures(text) {
-        Ok(Some(c)) => list(c.iter().map(|g| g.map(|m| s(m.as_str())).unwrap_or(V::Nil)).collect()),
+        Ok(Some(c)) => match_list(&r, &c, text),
         Ok(None) => V::Nil,
         Err(e) => return panic(format!("the regular expression /{}/ failed: {}", pattern, e)),
     })
+}
+
+/// A match as `exec` gives it: its groups, with `index`, `input` and
+/// `groups` (the named ones, or nil) as named fields beside them.
+fn match_list(r: &fancy_regex::Regex, c: &fancy_regex::Captures<'_, str>, text: &str) -> V {
+    let items = list(c.iter().map(|g| g.map(|m| s(m.as_str())).unwrap_or(V::Nil)).collect());
+    if let V::List(l) = &items {
+        let start = c.get(0).map(|m| m.start()).unwrap_or(0);
+        set_list_field(l, "index", V::Float(text[..start].encode_utf16().count() as f64));
+        set_list_field(l, "input", s(text));
+        let named: Vec<(&str, V)> = r.capture_names().flatten().map(|n| (n, c.name(n).map(|m| s(m.as_str())).unwrap_or(V::Nil))).collect();
+        set_list_field(l, "groups", if named.is_empty() { V::Nil } else { rec(named) });
+    }
+    items
 }
 
 /// `re.exec(text)` for a regular expression with `g` or `y`: from
@@ -1731,7 +1789,7 @@ fn exec_from(state: &V, pattern: &str, flags: &str, text: &str) -> R {
             let m = c.get(0).expect("a match has group 0");
             set(state, &s("lastIndex"), V::Float(units(m.end())))?;
             set(state, &s("index"), V::Float(units(m.start())))?;
-            Ok(list(c.iter().map(|g| g.map(|m| s(m.as_str())).unwrap_or(V::Nil)).collect()))
+            Ok(match_list(&r, &c, text))
         }
         None => {
             set(state, &s("lastIndex"), V::Float(0.0))?;

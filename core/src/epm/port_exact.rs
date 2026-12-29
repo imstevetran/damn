@@ -61,11 +61,21 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
     // The main file and every file it requires, each its own module.
     let mut modules = Modules { dir: lib_dir.clone(), package: name.clone(), done: HashMap::new(), stack: Vec::new(), code: Vec::new(), outlines: HashMap::new(), outlining: 0, left_out: Vec::new(), inherits: false, left_out_funcs: Vec::new() };
     modules.inherits = package_inherits(&lib_dir);
+    ARRAY_FIELDS.with(|a| a.borrow_mut().clear());
+    LEFT_OUT_ASYNC.with(|l| l.borrow_mut().clear());
     let lib = modules.port(&main, &name);
     if let Some((root, _)) = &unpacked {
         let _ = std::fs::remove_dir_all(root);
     }
     let lib = lib?;
+    ARRAY_FIELDS.with(|a| a.borrow_mut().clear());
+    let left_async: Vec<String> = LEFT_OUT_ASYNC.with(|l| std::mem::take(&mut *l.borrow_mut()));
+    if !left_async.is_empty() {
+        eprintln!("  Left out {} of the package's async parts (async functions and Promise calls aren't ported yet; they throw when they run):", left_async.len());
+        for a in &left_async {
+            eprintln!("    {}", a);
+        }
+    }
     if !modules.left_out_funcs.is_empty() {
         eprintln!("  Left out {} of the package's functions (they use a browser's or Node's own API, and throw when called):", modules.left_out_funcs.len());
         for f in &modules.left_out_funcs {
@@ -301,7 +311,174 @@ fn parse(source: &str, label: &str) -> Result<(Script, Arc<SourceMap>)> {
     script.visit_mut_with(&mut ShortCircuits(0));
     script.visit_mut_with(&mut LogicalAssigns);
     script.visit_mut_with(&mut PrivateNames);
+    ArrayFields::gather(&script);
+    let mut left = AsyncLeftOut { cm: cm.clone(), label: label.to_string(), places: Vec::new() };
+    script.visit_mut_with(&mut left);
+    if !left.places.is_empty() {
+        // One function that throws, which every left-out part calls.
+        let stub = format!("function {}(what) {{ throw new Error(what + \" isn't ported yet: a ported package doesn't run async code\"); }}", ASYNC_STUB);
+        let fm = cm.new_source_file(FileName::Custom(label.to_string()).into(), stub);
+        let mut parser = Parser::new(syntax, StringInput::from(&*fm), None);
+        if let Ok(decl) = parser.parse_script() {
+            script.body.splice(0..0, decl.body);
+        }
+        LEFT_OUT_ASYNC.with(|l| l.borrow_mut().extend(left.places));
+    }
     Ok((script, cm))
+}
+
+const ASYNC_STUB: &str = "damnAsyncNotPorted";
+
+thread_local! {
+    /// Names given an array that also get named fields (`this.tokens = []`,
+    /// then `this.tokens.links = {}`), in any file of the package being ported.
+    static ARRAY_FIELDS: std::cell::RefCell<HashSet<String>> = std::cell::RefCell::new(HashSet::new());
+}
+
+/// The names (`tokens`) of arrays a package gives named fields, as
+/// JavaScript lets it: their fields are read and set through `js.get` and
+/// `js.set`, which keep them beside the list.
+struct ArrayFields {
+    arrays: HashSet<String>,
+    fielded: HashSet<String>,
+}
+
+impl ArrayFields {
+    fn name_of(e: &Expr) -> Option<String> {
+        match e.unwrap_parens() {
+            Expr::Ident(i) => Some(i.sym.to_string()),
+            Expr::Member(m) => match &m.prop {
+                MemberProp::Ident(p) => Some(p.sym.to_string()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn gather(script: &Script) {
+        use swc_core::ecma::visit::VisitWith;
+        let mut f = ArrayFields { arrays: HashSet::new(), fielded: HashSet::new() };
+        script.visit_with(&mut f);
+        let both: Vec<String> = f.arrays.intersection(&f.fielded).cloned().collect();
+        ARRAY_FIELDS.with(|a| a.borrow_mut().extend(both));
+    }
+
+    /// Whether `obj.prop` is a named field of such an array.
+    fn holds(obj: &Expr, prop: &MemberProp) -> bool {
+        let MemberProp::Ident(p) = prop else { return false };
+        if &*p.sym == "length" {
+            return false;
+        }
+        Self::name_of(obj).is_some_and(|n| ARRAY_FIELDS.with(|a| a.borrow().contains(&n)))
+    }
+}
+
+impl swc_core::ecma::visit::Visit for ArrayFields {
+    fn visit_assign_expr(&mut self, a: &AssignExpr) {
+        use swc_core::ecma::visit::VisitWith;
+        if let AssignTarget::Simple(t) = &a.left {
+            let target = match t {
+                SimpleAssignTarget::Ident(i) => Some(i.id.sym.to_string()),
+                SimpleAssignTarget::Member(m) => Self::name_of(&Expr::Member(m.clone())),
+                _ => None,
+            };
+            if let (Some(n), Expr::Array(_)) = (&target, a.right.unwrap_parens()) {
+                self.arrays.insert(n.clone());
+            }
+            if let SimpleAssignTarget::Member(m) = t {
+                if matches!(&m.prop, MemberProp::Ident(p) if &*p.sym != "length") {
+                    if let Some(n) = Self::name_of(&m.obj) {
+                        self.fielded.insert(n);
+                    }
+                }
+            }
+        }
+        a.visit_children_with(self);
+    }
+
+    fn visit_var_declarator(&mut self, d: &VarDeclarator) {
+        use swc_core::ecma::visit::VisitWith;
+        if let (Pat::Ident(i), Some(init)) = (&d.name, &d.init) {
+            if matches!(init.unwrap_parens(), Expr::Array(_)) {
+                self.arrays.insert(i.id.sym.to_string());
+            }
+        }
+        d.visit_children_with(self);
+    }
+}
+
+thread_local! {
+    /// The async parts the last port left out (`file:line: what`), for its report.
+    static LEFT_OUT_ASYNC: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// An async function or arrow, and a call of `Promise.resolve`, `reject`,
+/// `all` and the like: ported as a call that throws, saying so, so the rest
+/// of the package (marked's synchronous parse, say) ports and runs exactly.
+/// A generator is left as it is (and refused).
+struct AsyncLeftOut {
+    cm: Arc<SourceMap>,
+    label: String,
+    places: Vec<String>,
+}
+
+impl AsyncLeftOut {
+    fn throwing(&mut self, span: Span, what: &str) -> Expr {
+        let line = self.cm.lookup_char_pos(span.lo).line;
+        let text = format!("{} ({}:{})", what, self.label, line);
+        self.places.push(format!("{}:{}: {}", self.label, line, what));
+        Expr::Call(CallExpr {
+            span,
+            callee: Callee::Expr(Box::new(Expr::Ident(Ident::new_no_ctxt(ASYNC_STUB.into(), span)))),
+            args: vec![ExprOrSpread { spread: None, expr: Box::new(Expr::Lit(Lit::Str(Str { span, value: text.into(), raw: None }))) }],
+            ..Default::default()
+        })
+    }
+
+    fn body(&mut self, span: Span, what: &str) -> BlockStmt {
+        let call = self.throwing(span, what);
+        BlockStmt { span, stmts: vec![Stmt::Return(ReturnStmt { span, arg: Some(Box::new(call)) })], ..Default::default() }
+    }
+}
+
+impl swc_core::ecma::visit::VisitMut for AsyncLeftOut {
+    fn visit_mut_function(&mut self, f: &mut Function) {
+        if f.is_async && !f.is_generator {
+            f.is_async = false;
+            f.body = Some(self.body(f.span, "an async function"));
+            return;
+        }
+        use swc_core::ecma::visit::VisitMutWith;
+        f.visit_mut_children_with(self);
+    }
+
+    fn visit_mut_arrow_expr(&mut self, a: &mut ArrowExpr) {
+        if a.is_async && !a.is_generator {
+            a.is_async = false;
+            a.body = Box::new(BlockStmtOrExpr::BlockStmt(self.body(a.span, "an async function")));
+            return;
+        }
+        use swc_core::ecma::visit::VisitMutWith;
+        a.visit_mut_children_with(self);
+    }
+
+    fn visit_mut_expr(&mut self, e: &mut Expr) {
+        if let Expr::Call(c) = e {
+            if let Callee::Expr(callee) = &c.callee {
+                if let Expr::Member(m) = &**callee {
+                    if let (Expr::Ident(o), MemberProp::Ident(p)) = (&*m.obj, &m.prop) {
+                        if &*o.sym == "Promise" && matches!(&*p.sym, "resolve" | "reject" | "all" | "allSettled" | "race" | "any") {
+                            let what = format!("Promise.{}", p.sym);
+                            *e = self.throwing(c.span, &what);
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        use swc_core::ecma::visit::VisitMutWith;
+        e.visit_mut_children_with(self);
+    }
 }
 
 /// A test whose `||`, `&&`, `??` or `?:` has a change (or a call before `?.`)
@@ -3486,7 +3663,10 @@ impl Scan {
                 let mut inner = Scan::default();
                 t.block.stmts.iter().for_each(|s| inner.stmt(s));
                 if t.handler.is_none() {
-                    self.throws |= inner.throws;
+                    // (Its port passes what was thrown on, in a `catch` that
+                    // throws it again: the function throws, whatever the
+                    // `try` calls.)
+                    self.throws = true;
                     self.calls.extend(inner.calls);
                 }
                 self.assigned.extend(inner.assigned);
@@ -4038,7 +4218,8 @@ impl Porter {
                 Pat::Ident(i) => {
                     let n = escape_name(&i.id.sym);
                     // A parameter can't be changed in Damn: change a copy.
-                    if scan.assigned.contains(&*i.id.sym) || scan.declared.contains(&i.id.sym.to_string()) {
+                    // (A closure inside that changes it too: `obj = { set: (v) => { name = v } }`.)
+                    if scan.assigned.contains(&*i.id.sym) || scan.declared.contains(&i.id.sym.to_string()) || f.body.as_ref().is_some_and(|b| assigned_anywhere(b, &i.id.sym)) {
                         params.push(format!("{}_: Any", n));
                         copies.push(format!("var {}: Any = {}_", n, n));
                     } else {
@@ -4859,6 +5040,14 @@ impl Porter {
             }
         }
         let obj = self.expr(&m.obj).0;
+        if ArrayFields::holds(&m.obj, &m.prop) {
+            let key = quote(&string_key(&m.prop).expect("an identifier"));
+            let current = format!("js.get({}, {})", obj, key);
+            let value = self.expr(&a.right).0;
+            let value = self.compound(a, &current, value);
+            self.line(&format!("js.set({}, {}, {})", obj, key, value));
+            return;
+        }
         match &m.prop {
             MemberProp::Ident(p) if &*p.sym == "length" && a.op == AssignOp::Assign => {
                 let value = self.expr(&a.right).0;
@@ -5004,6 +5193,18 @@ impl Porter {
                 n if self.imports.contains_key(n) => {
                     let i = &self.imports[n];
                     (format!("{}.{}", i.alias, i.lib.name), Kind::Any)
+                }
+                // A class taken from another module, as a value (`Parser =
+                // _Parser`): a function that makes one, which `new` of the
+                // value calls.
+                n if self.picked.get(n).is_some_and(|(_, lib, f)| lib.classes.contains_key(f) && lib.arity.contains_key(&format!("{}_new", f)) && !lib.variadic.contains(&format!("{}_new", f)))
+                    && !self.scopes.iter().chain(&self.params).any(|s| s.contains(n)) =>
+                {
+                    let (alias, lib, f) = self.picked[n].clone();
+                    let k = lib.arity[&format!("{}_new", f)];
+                    let names: Vec<String> = (0..k).map(|i| format!("a{}", i)).collect();
+                    let typed: Vec<String> = names.iter().map(|a| format!("{}: Any", a)).collect();
+                    (format!("(({}) -> {{ return {}.{}_new({}) }})", typed.join(", "), alias, f, names.join(", ")), Kind::Any)
                 }
                 // A function of the package used as a value: a lambda that calls it.
                 n if self.arity.contains_key(&escape_name(n)) && !self.scopes.iter().chain(&self.params).any(|s| s.contains(n)) => (self.callback(e, 0), Kind::Any),
@@ -5257,8 +5458,32 @@ impl Porter {
         }
     }
 
+    /// `C.prototype`, for a class C of the package: C's name.
+    fn prototype_of(&self, e: &Expr) -> Option<String> {
+        let Expr::Member(m) = e.unwrap_parens() else { return None };
+        let (Expr::Ident(c), MemberProp::Ident(p)) = (&*m.obj, &m.prop) else { return None };
+        (&*p.sym == "prototype").then(|| self.class_of(&c.sym).map(|(_, class)| class)).flatten()
+    }
+
     fn binary(&mut self, b: &BinExpr) -> (String, Kind) {
         use BinaryOp::*;
+        // `Object.getPrototypeOf(x) === C.prototype`: x was made as a C
+        // itself (not as a class that extends C).
+        if matches!(b.op, EqEqEq | NotEqEq | EqEq | NotEq) {
+            for (a, c) in [(&b.left, &b.right), (&b.right, &b.left)] {
+                let Some(class) = self.prototype_of(c) else { continue };
+                let Expr::Call(call) = a.unwrap_parens() else { continue };
+                let Callee::Expr(callee) = &call.callee else { continue };
+                let Expr::Member(m) = &**callee else { continue };
+                let is_get = matches!((&*m.obj, &m.prop), (Expr::Ident(o), MemberProp::Ident(f)) if &*o.sym == "Object" && &*f.sym == "getPrototypeOf");
+                if !is_get || call.args.len() != 1 || call.args[0].spread.is_some() {
+                    continue;
+                }
+                let v = self.expr(&call.args[0].expr).0;
+                let op = if matches!(b.op, EqEqEq | EqEq) { "==" } else { "!=" };
+                return (format!("(js.typeof({v}) == \"object\" && !js.nullish({v}) && js.get({v}, \"__class\") {op} {})", quote(&class)), Kind::Bool);
+            }
+        }
         // `str.constructor === Date`: whether it's one of JavaScript's own
         // (whose values have no class above it).
         if matches!(b.op, EqEqEq | NotEqEq | EqEq | NotEq) {
@@ -6058,11 +6283,12 @@ impl Porter {
                 return (format!("js.invoke({}, {})", f, list), Kind::Any);
             }
         }
-        // `ext[name].call({ parser: this }, token)`: a function read from a
-        // record, called with the arguments (a ported function keeps the
-        // `this` it was made with, as one held in a variable does above).
+        // `ext[name].call({ parser: this }, token)`, `fns.add.call(d, x)`: a
+        // function read from a record, called with that `this` and the
+        // arguments (a ported function keeps the `this` it was made with, as
+        // one held in a variable does above).
         if matches!(method, "call" | "apply")
-            && matches!(&*m.obj, Expr::Member(inner) if matches!(&inner.prop, MemberProp::Computed(_)) && pure(&inner.obj))
+            && matches!(&*m.obj, Expr::Member(inner) if matches!(&inner.prop, MemberProp::Computed(_) | MemberProp::Ident(_)) && pure(&inner.obj))
             && !args.is_empty()
             && !is_array_slice(&m.obj)
         {
@@ -6235,6 +6461,11 @@ impl Porter {
                     return (format!("js.arrayFrom({}, {})", a[0], a.get(1).cloned().unwrap_or_else(|| "nil".into())), Kind::Any)
                 }
                 ("Object", "create") if a.len() == 1 && matches!(&*args[0].expr, Expr::Lit(Lit::Null(_))) => return ("{}".into(), Kind::Any),
+                // `Object.create(C.prototype)`: an empty C, its methods C's.
+                ("Object", "create") if a.len() == 1 && self.prototype_of(&args[0].expr).is_some() => {
+                    let class = self.prototype_of(&args[0].expr).expect("checked");
+                    return (format!("{{\"__class\": {}}}", quote(&class)), Kind::Any);
+                }
                 ("JSON", "stringify") if a.len() == 1 => return (format!("json.stringify({})", a[0]), Kind::Str),
                 ("JSON", "parse") if a.len() == 1 => return (format!("json.parse({})", a[0]), Kind::Any),
                 ("Math" | "JSON" | "Object" | "Array" | "Number" | "String", _) => {
@@ -6486,6 +6717,26 @@ impl Porter {
     /// `C.k` of a class C taken from another module, whose static k is a
     /// function or a value there: its name in that module, and whether it's
     /// a function (with its parameters).
+    /// `C.prototype` and a method of class C (one that doesn't take every
+    /// argument as a list): the function and how many it takes, `this` first.
+    fn prototype_method(&self, proto: &Expr, method: &str) -> Option<(String, usize)> {
+        let Expr::Member(pm) = proto.unwrap_parens() else { return None };
+        let (Expr::Ident(c), MemberProp::Ident(p)) = (&*pm.obj, &pm.prop) else { return None };
+        if &*p.sym != "prototype" || self.scopes.iter().chain(&self.params).any(|s| s.contains(&*c.sym)) {
+            return None;
+        }
+        let (prefix, class) = self.class_of(&c.sym)?;
+        if prefix.is_empty() {
+            let f = format!("{}_{}", class, escape_name(method));
+            let n = *self.arity.get(&f)?;
+            return (!self.variadic.contains(&f)).then_some((f, n));
+        }
+        let lib = self.picked.get(&*c.sym).map(|(_, lib, _)| lib).or_else(|| self.imports.get(&*c.sym).map(|i| &i.lib))?;
+        let f = lib.classes.get(&class)?.get(method)?;
+        let n = *lib.arity.get(f)?;
+        (!lib.variadic.contains(f)).then(|| (format!("{}{}", prefix, f), n))
+    }
+
     fn imported_static(&self, obj: &Expr, k: &str) -> Option<(String, Option<usize>)> {
         let Expr::Ident(o) = obj else { return None };
         if self.scopes.iter().chain(&self.params).any(|s| s.contains(&*o.sym)) {
@@ -6500,9 +6751,54 @@ impl Porter {
     }
 
     fn member(&mut self, m: &MemberExpr) -> (String, Kind) {
+        if ArrayFields::holds(&m.obj, &m.prop) {
+            let obj = self.expr(&m.obj).0;
+            return (format!("js.get({}, {})", obj, quote(&string_key(&m.prop).expect("an identifier"))), Kind::Any);
+        }
         if let MemberProp::Ident(p) = &m.prop {
-            if let Some((name, None)) = self.imported_static(&m.obj, &p.sym) {
-                return (name, Kind::Any);
+            match self.imported_static(&m.obj, &p.sym) {
+                Some((name, None)) => return (name, Kind::Any),
+                // `_Lexer.lex` as a value: a function that calls the static.
+                Some((name, Some(n))) => {
+                    let names: Vec<String> = (0..n).map(|i| format!("a{}", i)).collect();
+                    let typed: Vec<String> = names.iter().map(|a| format!("{}: Any", a)).collect();
+                    return (format!("(({}) -> {{ return {}({}) }})", typed.join(", "), name, names.join(", ")), Kind::Any);
+                }
+                None => {}
+            }
+            // `C.prototype` as a value (`const proto = C.prototype;
+            // proto.parse`): C's own methods, each a function that takes the
+            // `this` it's called with.
+            if &*p.sym == "prototype" {
+                if let Expr::Ident(c) = &*m.obj {
+                    if let Some((prefix, class)) = self.class_of(&c.sym).filter(|(prefix, _)| prefix.is_empty()) {
+                        let _ = prefix;
+                        let mut own: Vec<(String, String)> = self
+                            .method_classes
+                            .iter()
+                            .flat_map(|(method, fs)| fs.iter().filter(|(k, _)| *k == class).map(move |(_, f)| (method.clone(), f.clone())))
+                            .filter(|(_, f)| self.arity.contains_key(f) && !self.variadic.contains(f))
+                            .collect();
+                        own.sort();
+                        let fields: Vec<String> = own
+                            .iter()
+                            .map(|(method, f)| {
+                                let n = self.arity[f].max(1);
+                                let names: Vec<String> = (0..n).map(|i| if i == 0 { "this_".to_string() } else { format!("a{}", i) }).collect();
+                                let typed: Vec<String> = names.iter().map(|a| format!("{}: Any", a)).collect();
+                                format!("{}: js.thisFunction(({}) -> {{ return {}({}) }})", quote(method), typed.join(", "), f, names.join(", "))
+                            })
+                            .collect();
+                        return (format!("{{{}}}", fields.join(", ")), Kind::Any);
+                    }
+                }
+            }
+            // `C.prototype.m` as a value: C's method, a function that takes
+            // the `this` it's called with (`fns.emStrong.call(lexer, src)`).
+            if let Some((f, n)) = self.prototype_method(&m.obj, &p.sym) {
+                let names: Vec<String> = (0..n.max(1)).map(|i| if i == 0 { "this_".to_string() } else { format!("a{}", i) }).collect();
+                let typed: Vec<String> = names.iter().map(|a| format!("{}: Any", a)).collect();
+                return (format!("js.thisFunction(({}) -> {{ return {}({}) }})", typed.join(", "), f, names.join(", ")), Kind::Any);
             }
         }
         // `Number.POSITIVE_INFINITY` and Number's other constants.
@@ -6541,6 +6837,11 @@ impl Porter {
                 if let Some(state) = self.exec_states.get(&*o.sym) {
                     return (format!("js.number(js.get({}, \"index\"))", state), Kind::Num);
                 }
+            }
+            // `match.index`, `.input` and `.groups` of what `exec` gave,
+            // read from beside its items.
+            if matches!(&*p.sym, "index" | "input" | "groups") && self.match_results.contains(&*o.sym) {
+                return (format!("js.get({}, {})", escape_name(&o.sym), quote(&p.sym)), Kind::Any);
             }
             // `err.message` in a `catch`: the exception's message.
             if &*p.sym == "message" && self.caught.contains(&escape_name(&o.sym)) {
@@ -8872,6 +9173,30 @@ fn without_optional(o: &OptChainExpr, tests: &mut Vec<Expr>) -> Expr {
             Expr::Call(CallExpr { span: c.span, ctxt: c.ctxt, callee: Callee::Expr(Box::new(callee)), args: c.args.clone(), type_args: None })
         }
     }
+}
+
+/// Whether a variable is assigned or stepped anywhere in a body, the
+/// closures in it included.
+fn assigned_anywhere(body: &BlockStmt, name: &str) -> bool {
+    use swc_core::ecma::visit::{Visit, VisitWith};
+    struct Find<'a>(&'a str, bool);
+    impl Visit for Find<'_> {
+        fn visit_assign_expr(&mut self, a: &AssignExpr) {
+            if matches!(&a.left, AssignTarget::Simple(SimpleAssignTarget::Ident(i)) if &*i.id.sym == self.0) {
+                self.1 = true;
+            }
+            a.visit_children_with(self);
+        }
+        fn visit_update_expr(&mut self, u: &UpdateExpr) {
+            if matches!(&*u.arg, Expr::Ident(i) if &*i.sym == self.0) {
+                self.1 = true;
+            }
+            u.visit_children_with(self);
+        }
+    }
+    let mut f = Find(name, false);
+    body.visit_with(&mut f);
+    f.1
 }
 
 /// Safe to work out twice: calls nothing and changes nothing.

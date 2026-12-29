@@ -1,0 +1,8 @@
+{
+  "name": "proto-parts",
+  "version": "1.0.0",
+  "description": "A test fixture for damn port: prototypes as values, arrays with named fields, exec's index and groups, an object's own replace, and async parts left out.",
+  "main": "index.js",
+  "license": "MIT",
+  "scripts": { "test": "mocha" }
+}

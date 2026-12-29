@@ -179,6 +179,11 @@ fn rest_methods_pass_their_tests() {
 }
 
 #[test]
+fn prototypes_array_fields_and_left_out_async_pass_their_tests() {
+    port_and_test("proto-parts", &[("protoParts_test.dn", 6)]);
+}
+
+#[test]
 fn a_held_function_export_passes_its_tests() {
     port_and_test("held-export", &[("heldExport_test.dn", 1)]);
 }

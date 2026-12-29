@@ -1667,7 +1667,7 @@ final Map<String, Map<String, Fn>> modules = {
       final re = RegExp(_jsStr(_arg(a, 0)), caseSensitive: !flags.contains('i'), multiLine: flags.contains('m'), dotAll: flags.contains('s'), unicode: flags.contains('u') || flags.contains('v'));
       final m = re.firstMatch(_jsStr(_arg(a, 2)));
       if (m == null) return null;
-      return <dynamic>[for (var i = 0; i <= m.groupCount; i++) m.group(i)];
+      return _jsMatchList(m, _jsStr(_arg(a, 2)));
     },
     'invoke': (a) => _jsInvoke(_arg(a, 0), (_arg(a, 1) as List?) ?? const []),
     'thisFunction': (a) => _jsThisFunction(_arg(a, 0)),
@@ -1706,9 +1706,12 @@ final Map<String, Map<String, Fn>> modules = {
       }
       state['lastIndex'] = m.end.toDouble();
       state['index'] = m.start.toDouble();
-      return <dynamic>[for (var i = 0; i <= m.groupCount; i++) m.group(i)];
+      return _jsMatchList(m, text);
     },
-    'replace': (a) => _jsReplace(_jsStr(_arg(a, 0)), _jsStr(_arg(a, 1)), _jsStr(_arg(a, 2)), _jsStr(_arg(a, 3))),
+    // (An object with its own `replace`, as `edit(re).replace(/x/, y)`: that.)
+    'replace': (a) => _arg(a, 0) is Map && (_arg(a, 0) as Map)['replace'] is Function
+        ? _jsCallWith((_arg(a, 0) as Map)['replace'], _arg(a, 0), [<String, dynamic>{'__re': true, 'source': _jsStr(_arg(a, 1)), 'flags': _jsStr(_arg(a, 2)), 'lastIndex': 0.0, 'index': 0.0}, _arg(a, 3)])
+        : _jsReplace(_jsStr(_arg(a, 0)), _jsStr(_arg(a, 1)), _jsStr(_arg(a, 2)), _jsStr(_arg(a, 3))),
     'toFixed': (a) {
       final x = _jsNum(_arg(a, 0));
       final d = _jsNum(_arg(a, 1));
@@ -5188,7 +5191,7 @@ dynamic _jsGet(dynamic o, dynamic k) {
   if (o is List) {
     final i = _jsIndex(k);
     if (i != null) return i < o.length ? o[i] : null;
-    return _jsStr(k) == 'length' ? o.length.toDouble() : null;
+    return _jsStr(k) == 'length' ? o.length.toDouble() : _jsListFields[o]?[_jsStr(k)];
   }
   if (o is String) {
     final i = _jsIndex(k);
@@ -5210,10 +5213,30 @@ dynamic _jsGet(dynamic o, dynamic k) {
   return null;
 }
 
+/// The named fields a port gives a list (`tokens.links`).
+final _jsListFields = Expando<Map<String, dynamic>>('fields');
+
+/// A match as `exec` gives it: its groups, with `index`, `input` and
+/// `groups` (the named ones, or null) as named fields beside them.
+List<dynamic> _jsMatchList(RegExpMatch m, String text) {
+  final items = <dynamic>[for (var i = 0; i <= m.groupCount; i++) m.group(i)];
+  final names = m.groupNames.toList();
+  _jsListFields[items] = <String, dynamic>{
+    'index': m.start.toDouble(),
+    'input': text,
+    'groups': names.isEmpty ? null : <String, dynamic>{for (final n in names) n: m.namedGroup(n)},
+  };
+  return items;
+}
+
 dynamic _jsSet(dynamic o, dynamic k, dynamic v) {
   if (o is List) {
     final i = _jsIndex(k);
-    if (i == null) throw Exception("can't set '${_jsStr(k)}' on a list");
+    if (i == null) {
+      // A named field, as `tokens.links = {}`: beside the items, as in JavaScript.
+      (_jsListFields[o] ??= <String, dynamic>{})[_jsStr(k)] = v;
+      return v;
+    }
     while (o.length <= i) {
       o.add(null);
     }
@@ -5413,6 +5436,8 @@ dynamic _jsMethod(dynamic t, String name, List a) {
   }
   final ofClass = _jsClassMethod(t, name);
   if (ofClass != null) return _jsInvoke(ofClass, [t, ...a]);
+  // An object's own function (`obj.replace(a, b)` on `{replace: ...}`).
+  if (t is Map && t[name] is Function) return _jsCallWith(t[name], t, a);
   if (t is _JsCollection) return _jsCollectionMethod(t, name, a);
   if (_isJsDate(t)) return _jsDateCall(t, name, a);
   final v = (int i) => i < a.length ? a[i] : null;
@@ -5425,7 +5450,7 @@ dynamic _jsMethod(dynamic t, String name, List a) {
       found = modules['js']!['execFrom']!(<dynamic>[t, pattern, flags, text]);
     } else {
       final m = _jsRegExp(pattern, flags).firstMatch(text);
-      found = m == null ? null : <dynamic>[for (var i = 0; i <= m.groupCount; i++) m.group(i)];
+      found = m == null ? null : _jsMatchList(m, text);
     }
     if (name == 'exec') return found;
     if (name == 'test') return found != null;
