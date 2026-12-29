@@ -47,11 +47,25 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
     let main = if dir.join(main).is_file() { dir.join(main) } else { dir.join(format!("{}.js", main.trim_end_matches(".js"))) };
     let source = std::fs::read_to_string(&main).map_err(|e| fail(format!("couldn't read {}: {}", main.display(), e)))?;
 
-    let _ = source;
+    // A package that ships only a minified bundle, with a source map that
+    // holds its own sources (TypeScript, often): those are ported instead.
+    let unpacked = original_sources(dir, &main, &source);
+    let bundle = canonical(&main);
+    let (lib_dir, main) = match &unpacked {
+        Some((root, entry)) => {
+            eprintln!("  {} was built from the sources in its source map: porting those ({}).", file_label(&main, dir), file_label(entry, root));
+            (root.clone(), entry.clone())
+        }
+        None => (dir.to_path_buf(), main),
+    };
     // The main file and every file it requires, each its own module.
-    let mut modules = Modules { dir: dir.to_path_buf(), package: name.clone(), done: HashMap::new(), stack: Vec::new(), code: Vec::new(), outlines: HashMap::new(), outlining: 0, left_out: Vec::new(), inherits: false, left_out_funcs: Vec::new() };
-    modules.inherits = package_inherits(dir);
-    let lib = modules.port(&main, &name)?;
+    let mut modules = Modules { dir: lib_dir.clone(), package: name.clone(), done: HashMap::new(), stack: Vec::new(), code: Vec::new(), outlines: HashMap::new(), outlining: 0, left_out: Vec::new(), inherits: false, left_out_funcs: Vec::new() };
+    modules.inherits = package_inherits(&lib_dir);
+    let lib = modules.port(&main, &name);
+    if let Some((root, _)) = &unpacked {
+        let _ = std::fs::remove_dir_all(root);
+    }
+    let lib = lib?;
     if !modules.left_out_funcs.is_empty() {
         eprintln!("  Left out {} of the package's functions (they use a browser's or Node's own API, and throw when called):", modules.left_out_funcs.len());
         for f in &modules.left_out_funcs {
@@ -80,6 +94,11 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
             if !js || file == canonical(test) || !file.starts_with(canonical(dir)) || tests.iter().any(|t| canonical(t) == file) {
                 continue;
             }
+            // The minified bundle the library was ported from the sources of.
+            if unpacked.is_some() && file == bundle {
+                found.insert(spec, lib.clone());
+                continue;
+            }
             let module = modules.module_for(&file);
             match modules.port(&file, &module) {
                 Ok(l) => {
@@ -92,7 +111,7 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
             }
         }
         requires.push(found);
-        let other = other_entry(&text, test, dir, &package, &main);
+        let other = other_entry(&text, test, dir, &package, if unpacked.is_some() { &bundle } else { &main });
         libs.push(match other {
             Some(file) => {
                 let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
@@ -264,6 +283,9 @@ pub fn test_files(dir: &Path, manifest: &serde_json::Value) -> Vec<PathBuf> {
 // ---------------------------------------------------------------- parsing
 
 fn parse(source: &str, label: &str) -> Result<(Script, Arc<SourceMap>)> {
+    // TypeScript is ported as the JavaScript it runs as (its lines kept).
+    let stripped = if super::strip_types::is_typescript(label) { Some(super::strip_types::strip_types(source, label)?) } else { None };
+    let source = stripped.as_deref().unwrap_or(source);
     // An ES module (`import`, `export`) is ported as the CommonJS it means.
     let converted = esm_to_cjs(source, label)?;
     let source = converted.as_deref().unwrap_or(source);
@@ -271,11 +293,136 @@ fn parse(source: &str, label: &str) -> Result<(Script, Arc<SourceMap>)> {
     let fm = cm.new_source_file(FileName::Custom(label.to_string()).into(), source.to_string());
     let syntax = Syntax::Es(EsSyntax { allow_return_outside_function: true, ..Default::default() });
     let mut parser = Parser::new(syntax, StringInput::from(&*fm), None);
-    let script = parser.parse_script().map_err(|e| {
+    let mut script = parser.parse_script().map_err(|e| {
         let line = cm.lookup_char_pos(e.span().lo).line;
         CompileError::new(format!("{}:{}: this JavaScript doesn't parse: {}", label, line, e.kind().msg()))
     })?;
+    use swc_core::ecma::visit::VisitMutWith;
+    script.visit_mut_with(&mut LogicalAssigns);
+    script.visit_mut_with(&mut PrivateNames);
     Ok((script, cm))
+}
+
+/// A class's `#name` (a field or a method, and `this.#name`) as a property
+/// of its own, `__private_name`, which nothing outside the class names.
+struct PrivateNames;
+
+impl PrivateNames {
+    fn key(n: &PrivateName, span: swc_core::common::Span) -> IdentName {
+        IdentName::new(format!("__private_{}", n.name).into(), span)
+    }
+}
+
+impl swc_core::ecma::visit::VisitMut for PrivateNames {
+    fn visit_mut_class_member(&mut self, m: &mut ClassMember) {
+        use swc_core::ecma::visit::VisitMutWith;
+        m.visit_mut_children_with(self);
+        match m {
+            ClassMember::PrivateProp(p) => {
+                *m = ClassMember::ClassProp(ClassProp {
+                    span: p.span,
+                    key: PropName::Ident(Self::key(&p.key, p.span)),
+                    value: p.value.take(),
+                    type_ann: None,
+                    is_static: p.is_static,
+                    decorators: Vec::new(),
+                    accessibility: None,
+                    is_abstract: false,
+                    is_optional: false,
+                    is_override: false,
+                    readonly: false,
+                    declare: false,
+                    definite: false,
+                });
+            }
+            ClassMember::PrivateMethod(p) => {
+                *m = ClassMember::Method(ClassMethod {
+                    span: p.span,
+                    key: PropName::Ident(Self::key(&p.key, p.span)),
+                    function: p.function.clone(),
+                    kind: p.kind,
+                    is_static: p.is_static,
+                    accessibility: None,
+                    is_abstract: false,
+                    is_optional: false,
+                    is_override: false,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    fn visit_mut_member_prop(&mut self, p: &mut MemberProp) {
+        if let MemberProp::PrivateName(n) = p {
+            *p = MemberProp::Ident(Self::key(n, n.span));
+        }
+    }
+}
+
+/// `x ??= v`, `x ||= v`, `x &&= v` as the `if` they mean: `if (x == null) x = v`
+/// (v worked out only then). One whose value is used as a declaration's
+/// (`const last = frame.last ??= f()`) is that `if`, then the declaration
+/// reading `frame.last`. Elsewhere it stays, and isn't ported.
+struct LogicalAssigns;
+
+impl LogicalAssigns {
+    /// `x ??= v` (x a name or a member of names): the `if` statement.
+    fn as_if(a: &AssignExpr) -> Option<(Stmt, Expr)> {
+        let test_op = match a.op {
+            AssignOp::NullishAssign | AssignOp::OrAssign | AssignOp::AndAssign => a.op,
+            _ => return None,
+        };
+        let target: Expr = match &a.left {
+            AssignTarget::Simple(SimpleAssignTarget::Ident(i)) => Expr::Ident(i.id.clone()),
+            AssignTarget::Simple(SimpleAssignTarget::Member(m)) if pure(&m.obj) && !matches!(&m.prop, MemberProp::Computed(c) if !pure(&c.expr)) => Expr::Member(m.clone()),
+            _ => return None,
+        };
+        let span = a.span;
+        let test = match test_op {
+            AssignOp::NullishAssign => Expr::Bin(BinExpr { span, op: BinaryOp::EqEq, left: Box::new(target.clone()), right: Box::new(Expr::Lit(Lit::Null(Null { span }))) }),
+            AssignOp::OrAssign => Expr::Unary(UnaryExpr { span, op: UnaryOp::Bang, arg: Box::new(target.clone()) }),
+            _ => target.clone(),
+        };
+        let assign = Expr::Assign(AssignExpr { span, op: AssignOp::Assign, left: a.left.clone(), right: a.right.clone() });
+        let then = Stmt::Expr(ExprStmt { span, expr: Box::new(assign) });
+        Some((Stmt::If(IfStmt { span, test: Box::new(test), cons: Box::new(then), alt: None }), target))
+    }
+}
+
+impl swc_core::ecma::visit::VisitMut for LogicalAssigns {
+    fn visit_mut_stmts(&mut self, stmts: &mut Vec<Stmt>) {
+        use swc_core::ecma::visit::VisitMutWith;
+        let mut out = Vec::with_capacity(stmts.len());
+        for mut s in std::mem::take(stmts) {
+            s.visit_mut_with(self);
+            match &mut s {
+                Stmt::Expr(ExprStmt { expr, .. }) => {
+                    if let Expr::Assign(a) = &**expr {
+                        if let Some((stmt, _)) = Self::as_if(a) {
+                            out.push(stmt);
+                            continue;
+                        }
+                    }
+                }
+                Stmt::Decl(Decl::Var(v)) if v.decls.len() == 1 => {
+                    if let Some(Expr::Assign(a)) = v.decls[0].init.as_deref().map(Expr::unwrap_parens) {
+                        if let Some((stmt, target)) = Self::as_if(a) {
+                            out.push(stmt);
+                            v.decls[0].init = Some(Box::new(target));
+                        }
+                    }
+                }
+                _ => {}
+            }
+            out.push(s);
+        }
+        *stmts = out;
+    }
+
+    fn visit_mut_module_items(&mut self, items: &mut Vec<ModuleItem>) {
+        use swc_core::ecma::visit::VisitMutWith;
+        items.visit_mut_children_with(self);
+    }
 }
 
 /// An ES module as CommonJS, keeping every line where it was (so problems
@@ -291,7 +438,15 @@ fn esm_to_cjs(source: &str, label: &str) -> Result<Option<String>> {
     let cm: Arc<SourceMap> = Default::default();
     let fm = cm.new_source_file(FileName::Custom(label.to_string()).into(), source.to_string());
     let mut parser = Parser::new(Syntax::Es(EsSyntax::default()), StringInput::from(&*fm), None);
-    let Ok(module) = parser.parse_module() else { return Ok(None) };
+    let module = match parser.parse_module() {
+        Ok(m) => m,
+        // TypeScript is a module: say why it doesn't parse once its types are out.
+        Err(e) if super::strip_types::is_typescript(label) => {
+            let line = cm.lookup_char_pos(e.span().lo).line;
+            return Err(CompileError::new(format!("{}:{}: this doesn't parse once its types are taken out: {}", label, line, e.kind().msg())));
+        }
+        Err(_) => return Ok(None),
+    };
     let has_esm = module.body.iter().any(|i| matches!(i, ModuleItem::ModuleDecl(_)));
     if !has_esm {
         return Ok(None);
@@ -393,7 +548,28 @@ fn esm_to_cjs(source: &str, label: &str) -> Result<Option<String>> {
                 edits.push((at(e.span.lo), at(e.span.hi), out.join(" ") + lines_of(text(e.span)).as_str()));
             }
             ModuleDecl::ExportNamed(e) if e.type_only => edits.push((at(e.span.lo), at(e.span.hi), lines_of(text(e.span)))),
-            ModuleDecl::ExportNamed(e) => return Err(fail(e.span, "`export { ... } from` (passing on another module's names)")),
+            // `export { a as b, c } from './x.js'`: another module's names, passed on.
+            ModuleDecl::ExportNamed(e) => {
+                let src = e.src.as_ref().expect("an export with a source");
+                let mut out = vec![format!("var __reexport{} = require({});", edits.len(), quote(src))];
+                let from = format!("__reexport{}", edits.len());
+                for spec in &e.specifiers {
+                    let name = |x: &ModuleExportName| match x {
+                        ModuleExportName::Ident(i) => i.sym.to_string(),
+                        ModuleExportName::Str(s) => s.value.to_string_lossy().to_string(),
+                    };
+                    match spec {
+                        ExportSpecifier::Named(n) => {
+                            let orig = name(&n.orig);
+                            let exported = n.exported.as_ref().map(name).unwrap_or_else(|| orig.clone());
+                            out.push(if exported == "default" { format!("module.exports = {}.{};", from, orig) } else { format!("module.exports.{} = {}.{};", exported, from, orig) });
+                        }
+                        ExportSpecifier::Namespace(n) => out.push(format!("module.exports.{} = {};", name(&n.name), from)),
+                        ExportSpecifier::Default(_) => return Err(fail(e.span, "this kind of export")),
+                    }
+                }
+                edits.push((at(e.span.lo), at(e.span.hi), out.join(" ") + lines_of(text(e.span)).as_str()));
+            }
             ModuleDecl::ExportAll(e) => return Err(fail(e.span, "`export * from`")),
             other => return Err(fail(other.span(), "this kind of import or export")),
         }
@@ -1244,10 +1420,96 @@ fn other_entry(text: &str, test: &Path, dir: &Path, package: &str, main: &Path) 
 }
 
 fn file_at(base: &Path) -> Option<PathBuf> {
-    [base.to_path_buf(), base.with_extension("js"), PathBuf::from(format!("{}.js", base.display())), base.join("index.js")]
+    // TypeScript's own `import './rules'` is `rules.ts` (or `rules/index.ts`).
+    [
+        base.to_path_buf(),
+        base.with_extension("js"),
+        PathBuf::from(format!("{}.js", base.display())),
+        PathBuf::from(format!("{}.ts", base.display())),
+        base.join("index.js"),
+        base.join("index.ts"),
+    ]
         .into_iter()
         .find(|p| p.is_file())
         .map(|p| canonical(&p))
+}
+
+/// A main file built from other sources (minified, its lines thousands of
+/// characters long, or compiled from TypeScript) whose source map
+/// (`main.js.map`, or its `sourceMappingURL`) holds every source it was
+/// built from, each the package's own: those sources written out as a
+/// package of their own, in a folder of the system's temporary files, and
+/// the one the bundle was built from (named as the bundle is:
+/// `marked.esm.js` is `marked.ts`, or else its last source).
+fn original_sources(dir: &Path, main: &Path, source: &str) -> Option<(PathBuf, PathBuf)> {
+    let longest = source.lines().map(str::len).max().unwrap_or(0);
+    let minified = longest > 5000 || (source.len() > 20000 && source.lines().count() * 300 < source.len());
+    let tail = source.trim_end().lines().last().unwrap_or("");
+    let named = tail.strip_prefix("//# sourceMappingURL=").or_else(|| tail.strip_prefix("//@ sourceMappingURL=")).map(str::trim).filter(|u| !u.starts_with("data:"));
+    let map_path = match named {
+        Some(u) => main.parent()?.join(u),
+        None => PathBuf::from(format!("{}.map", main.display())),
+    };
+    let map: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&map_path).ok()?).ok()?;
+    let sources = map["sources"].as_array()?;
+    let contents = map["sourcesContent"].as_array()?;
+    if sources.is_empty() || sources.len() != contents.len() || contents.iter().any(|c| !c.is_string()) {
+        return None;
+    }
+    // Other packages bundled in: not the package's own sources to port.
+    let names: Vec<&str> = sources.iter().filter_map(|s| s.as_str()).collect();
+    if names.iter().any(|n| n.contains("node_modules")) {
+        return None;
+    }
+    let typescript = names.iter().any(|n| super::strip_types::is_typescript(n));
+    if !minified && !typescript {
+        return None;
+    }
+    let root = std::env::temp_dir().join(format!("ely-sources-{}-{}", std::process::id(), main.file_stem()?.to_string_lossy()));
+    let _ = std::fs::remove_dir_all(&root);
+    let main_dir = main.parent()?.strip_prefix(dir).ok()?.to_path_buf();
+    let source_root = map["sourceRoot"].as_str().unwrap_or("");
+    let mut written = Vec::new();
+    for (s, c) in sources.iter().zip(contents) {
+        let s = format!("{}{}", source_root, s.as_str()?);
+        let s = s.trim_start_matches("webpack://").trim_start_matches("file://");
+        // Its path from the package's folder, kept inside the new one.
+        let mut parts: Vec<String> = main_dir.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect();
+        for part in s.split('/') {
+            match part {
+                "" | "." => {}
+                ".." => {
+                    parts.pop();
+                }
+                p => parts.push(p.to_string()),
+            }
+        }
+        if parts.is_empty() {
+            return None;
+        }
+        let path = root.join(parts.join("/"));
+        std::fs::create_dir_all(path.parent()?).ok()?;
+        std::fs::write(&path, c.as_str()?).ok()?;
+        written.push(path);
+    }
+    // The package's manifest and license go with them (`main`: the source).
+    let stem = main.file_name()?.to_string_lossy().split('.').next()?.to_string();
+    let entry = written.iter().find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().split('.').next() == Some(stem.as_str()))).or(written.last())?.clone();
+    let mut manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("package.json")).ok()?).ok()?;
+    let rel = entry.strip_prefix(&root).ok()?.display().to_string();
+    manifest["main"] = serde_json::Value::String(format!("./{}", rel));
+    if let Some(m) = manifest.as_object_mut() {
+        m.remove("exports");
+        m.remove("module");
+    }
+    std::fs::write(root.join("package.json"), serde_json::to_string_pretty(&manifest).ok()?).ok()?;
+    for f in std::fs::read_dir(dir).ok()?.flatten() {
+        let n = f.file_name().to_string_lossy().to_uppercase();
+        if n.starts_with("LICENSE") || n.starts_with("LICENCE") || n.starts_with("COPYING") {
+            let _ = std::fs::copy(f.path(), root.join(f.file_name()));
+        }
+    }
+    Some((canonical(&root), canonical(&entry)))
 }
 
 /// The `name` in a folder's `package.json`.
@@ -4157,6 +4419,37 @@ impl Porter {
         }
     }
 
+    /// `f()?.x`: what `?.` tests, worked out once into a name first, when
+    /// it calls something (inner `?.`s first: `m.get(k)?.at(-1)?.code`).
+    fn lower_optional(&mut self, o: &OptChainExpr) -> OptChainExpr {
+        let mut o = o.clone();
+        let optional = o.optional;
+        let is_call = matches!(&*o.base, OptChainBase::Call(_));
+        let target: &mut Box<Expr> = match &mut *o.base {
+            OptChainBase::Member(m) => &mut m.obj,
+            OptChainBase::Call(c) => &mut c.callee,
+        };
+        if let Expr::OptChain(inner) = &**target {
+            let inner = self.lower_optional(inner);
+            *target = Box::new(Expr::OptChain(inner));
+        }
+        // A method's `this` stays with it: `a.b?.()` isn't split.
+        let is_method = is_call && matches!(&**target, Expr::Member(_));
+        if optional && !pure(target) && !is_method {
+            let (v, _) = self.expr(target);
+            self.fresh += 1;
+            let t = format!("tested{}", self.fresh);
+            self.line(&format!("var {}: Any = {}", t, v));
+            let span = target.span();
+            *target = Box::new(Expr::Ident(Ident::new_no_ctxt(t.as_str().into(), span)));
+            // A name of this scope (so it's read as itself).
+            if let Some(scope) = self.scopes.last_mut() {
+                scope.insert(t);
+            }
+        }
+        o
+    }
+
     /// `x op= v`: the new value of x.
     fn compound(&mut self, a: &AssignExpr, target: &str, value: String) -> String {
         let bit = |op: &str| format!("js.bit({}, {}, {})", target, quote(op), value);
@@ -4418,6 +4711,15 @@ impl Porter {
             }
             // `a?.b`, `a?.m(x)`: nothing (undefined) when `a` is null or undefined.
             Expr::OptChain(o) => {
+                // `stack.pop()?.code`: the call runs once, into a name, first
+                // (not inside `?:`, `||` or `&&`, where it might not run).
+                let lowered;
+                let o = if self.branch == 0 {
+                    lowered = self.lower_optional(o);
+                    &lowered
+                } else {
+                    o
+                };
                 let mut tests = Vec::new();
                 let plain = without_optional(o, &mut tests);
                 if !tests.iter().all(pure) {
@@ -4813,6 +5115,10 @@ impl Porter {
                     // `Symbol('SemVer ANY')`: a value equal only to itself.
                     "Symbol" if !self.scopes.iter().chain(&self.params).any(|s| s.contains("Symbol")) => return (format!("unique.create({})", one(&args)), Kind::Any),
                     "isNaN" => return (format!("js.isNaN({})", one(&args)), Kind::Bool),
+                    // `encodeURI(href)`, `encodeURIComponent(q)`: UTF-8, %XX.
+                    "encodeURI" | "encodeURIComponent" if args.len() == 1 && !self.scopes.iter().chain(&self.params).any(|s| s.contains(n)) => {
+                        return (format!("js.encodeUri(js.str({}), {})", args[0], n == "encodeURIComponent"), Kind::Str);
+                    }
                     // `setTimeout(self.resume, 3)`: later, through the program's timers.
                     "setTimeout" if !args.is_empty() && !self.scopes.iter().chain(&self.params).any(|s| s.contains("setTimeout")) && !self.arity.contains_key("setTimeout") => {
                         let ms = args.get(1).cloned().unwrap_or_else(|| "0".into());
@@ -5477,6 +5783,8 @@ impl Porter {
                 ("Array", "isArray") if a.len() == 1 => return (format!("js.isArray({})", a[0]), Kind::Bool),
                 // `String.fromCharCode(a, b)`: text from UTF-16 code units.
                 ("String", "fromCharCode") => return (format!("js.fromCharCode([{}])", a.join(", ")), Kind::Str),
+                // `String.fromCodePoint(n)`: text from code points (past U+FFFF too).
+                ("String", "fromCodePoint") => return (format!("js.fromCodePoint([{}])", a.join(", ")), Kind::Str),
                 // `Array.from(set)`, `Array.from({length: n}, (_, i) => ...)`.
                 ("Array", "from") if (1..=2).contains(&a.len()) => {
                     return (format!("js.arrayFrom({}, {})", a[0], a.get(1).cloned().unwrap_or_else(|| "nil".into())), Kind::Any)
@@ -5550,6 +5858,10 @@ impl Porter {
             ("trim", 0) => (string("trim", &[]), Kind::Str),
             ("startsWith", 1) => (string("startsWith", &a), Kind::Bool),
             ("endsWith", 1) => (string("endsWith", &a), Kind::Bool),
+            // `s.startsWith(x, at)`: from `at` on (as substring, clamped);
+            // `s.endsWith(x, end)`: the text before `end`.
+            ("startsWith", 2) => (format!("string.startsWith(js.substring({}, {}, nil), {})", target, a[1], a[0]), Kind::Bool),
+            ("endsWith", 2) => (format!("string.endsWith(js.substring({}, 0, {}), {})", target, a[1], a[0]), Kind::Bool),
             ("toString", 0) => (format!("js.toString({})", target), Kind::Any),
             // `d.valueOf()`: a date's time, anything else itself.
             ("valueOf", 0) if !target.contains('(') => (format!("(if js.builtInstanceOf({t}, \"Date\") {{ js.number({t}) }} else {{ {t} }})", t = target), Kind::Any),
@@ -5638,9 +5950,11 @@ impl Porter {
         }
         // `new Set(items)`, `new Map(pairs)`: JavaScript's collections.
         if let Expr::Ident(i) = &*n.callee {
-            if matches!(&*i.sym, "Set" | "Map") && n.args.as_ref().is_none_or(|a| a.len() <= 1) {
+            // (A WeakMap or WeakSet is one too: keyed by its objects, by identity
+            // as a Map is, only it doesn't let them go before it does.)
+            if matches!(&*i.sym, "Set" | "Map" | "WeakSet" | "WeakMap") && n.args.as_ref().is_none_or(|a| a.len() <= 1) {
                 let args = self.args(n.args.as_deref().unwrap_or(&[]));
-                let kind = if &*i.sym == "Set" { "set" } else { "map" };
+                let kind = if matches!(&*i.sym, "Set" | "WeakSet") { "set" } else { "map" };
                 return (format!("js.collection({}, {})", quote(kind), args.first().cloned().unwrap_or_else(|| "nil".into())), Kind::Any);
             }
         }

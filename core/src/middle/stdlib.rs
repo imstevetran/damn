@@ -284,6 +284,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     // `Math.clz32(x)`: the zero bits in front of x as a 32-bit number.
     ("js", "clz32", "(Any) -> Float"),
     ("js", "fromCharCode", "([Any]) -> String"),
+    ("js", "fromCodePoint", "([Any]) -> String"),
+    ("js", "encodeUri", "(String, Bool) -> String"),
     ("js", "hasKey", "(Any, Any) -> Bool"),
     ("js", "merge", "(Any) -> Any"),
     ("js", "search", "(Any, Any, Any) -> Float"),

@@ -1504,6 +1504,8 @@ final Map<String, Map<String, Fn>> modules = {
     },
     'collection': (a) => _jsCollection(_jsStr(_arg(a, 0)), _arg(a, 1)),
     'fromCharCode': (a) => String.fromCharCodes([for (final c in (_arg(a, 0) as List)) _jsNum(c).isFinite ? _jsNum(c).toInt() & 0xFFFF : 0]),
+    'fromCodePoint': (a) => String.fromCharCodes([for (final c in (_arg(a, 0) as List)) _jsCodePoint(c)]),
+    'encodeUri': (a) => _jsEncodeUri(_arg(a, 0) as String, _arg(a, 1) == true),
     'fillRandom': (a) {
       final xs = _arg(a, 0) as List;
       final n = xs.length;
@@ -6144,6 +6146,31 @@ void _timerRun(dynamic f) {
   }
   uiRedraw?.call();
 }
+/// `String.fromCodePoint`'s code point (one out of range is U+FFFD).
+int _jsCodePoint(dynamic c) {
+  final n = _jsNum(c);
+  return n.isFinite && n >= 0 && n <= 0x10FFFF && n == n.truncateToDouble() ? n.toInt() : 0xFFFD;
+}
+
+/// JavaScript's encodeURI (or encodeURIComponent): UTF-8 bytes as %XX,
+/// except the characters it keeps.
+String _jsEncodeUri(String s, bool component) {
+  const always = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()";
+  final keep = component ? always : "$always;,/?:@&=+\$#";
+  final out = StringBuffer();
+  for (final r in s.runes) {
+    final ch = String.fromCharCode(r);
+    if (r < 128 && keep.contains(ch)) {
+      out.write(ch);
+    } else {
+      for (final b in cv.utf8.encode(ch)) {
+        out.write('%${b.toRadixString(16).toUpperCase().padLeft(2, '0')}');
+      }
+    }
+  }
+  return out.toString();
+}
+
 /// Numbers from 0 to 255 as bytes (a number past that keeps its lowest 8 bits).
 Uint8List _bytesOf(dynamic v) => Uint8List.fromList(v is List ? [for (final n in v) (n as num).toInt() & 255] : const <int>[]);
 

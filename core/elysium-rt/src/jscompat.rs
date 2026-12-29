@@ -196,6 +196,38 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             }
             _ => string(String::new()),
         },
+        // `String.fromCodePoint`: a code point out of range is U+FFFD.
+        "fromCodePoint" => match v(0) {
+            V::List(xs) => string(
+                xs.borrow()
+                    .iter()
+                    .map(|x| {
+                        let n = number(x);
+                        if n.is_finite() && n >= 0.0 && n.fract() == 0.0 { char::from_u32(n as u32).unwrap_or('\u{FFFD}') } else { '\u{FFFD}' }
+                    })
+                    .collect(),
+            ),
+            _ => string(String::new()),
+        },
+        // encodeURI (or encodeURIComponent): UTF-8 bytes as %XX, but for the
+        // characters it keeps.
+        "encodeUri" => {
+            let text = to_str(&v(0));
+            let component = matches!(v(1), V::Bool(true));
+            let mut out = String::new();
+            for c in text.chars() {
+                let keep = c.is_ascii_alphanumeric() || "-_.!~*'()".contains(c) || (!component && ";,/?:@&=+$#".contains(c));
+                if keep {
+                    out.push(c);
+                } else {
+                    let mut buf = [0u8; 4];
+                    for b in c.encode_utf8(&mut buf).bytes() {
+                        out.push_str(&format!("%{:02X}", b));
+                    }
+                }
+            }
+            string(out)
+        }
         "fillRandom" => {
             let xs = v(0);
             if let V::List(items) = &xs {

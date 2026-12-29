@@ -1,0 +1,9 @@
+{
+  "name": "ts-bundle",
+  "version": "1.0.0",
+  "description": "A test fixture for elysium port: a TypeScript package that ships only its compiled bundle, with a source map holding its sources (types, re-exports, ??=, ?. after a call, WeakMap, fromCodePoint, encodeURI).",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "license": "MIT",
+  "scripts": { "test": "mocha tests/words.js" }
+}

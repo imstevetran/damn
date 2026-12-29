@@ -11,4 +11,5 @@ pub mod port_py;
 pub mod publish;
 pub mod review;
 pub mod share;
+pub mod strip_types;
 pub mod update;

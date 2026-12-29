@@ -1713,6 +1713,8 @@ const __ely = (() => {
       return f === null || f === undefined ? items : items.map((v, i) => { const r = f(v, i); return r === undefined ? null : r; });
     },
     fromCharCode: (codes) => String.fromCharCode(...codes.map((c) => Number(c))),
+    fromCodePoint: (codes) => String.fromCodePoint(...codes.map((c) => Number(c))),
+    encodeUri: (s, component) => (component ? encodeURIComponent(s) : encodeURI(s)),
     fillRandom: (xs, from, to) => {
       const n = xs.length, a = from == null ? 0 : Math.max(0, Math.min(n, Math.trunc(Number(from)))), b = to == null ? n : Math.max(a, Math.min(n, Math.trunc(Number(to))));
       const bytes = new Uint8Array(b - a);

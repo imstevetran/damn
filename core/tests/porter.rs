@@ -152,6 +152,15 @@ fn tests_written_as_tables_pass() {
     port_and_test("js-tables", &[("jsTables_test.ely", 10)]);
 }
 
+/// A TypeScript package that ships only its compiled bundle: its sources come
+/// from the source map, lose their types, and port (re-exports, `??=`, `?.`
+/// after a call, `#private`, WeakMap, fromCodePoint, encodeURI, startsWith at
+/// a place); the tests require the bundle.
+#[test]
+fn typescript_from_its_source_map_passes() {
+    port_and_test("ts-bundle", &[("tsBundle_test.ely", 8)]);
+}
+
 #[test]
 fn package_shapes_and_loops_pass_their_tests() {
     port_and_test("js-shapes", &[("jsShapes_test.ely", 13)]);
