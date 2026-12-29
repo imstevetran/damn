@@ -402,18 +402,21 @@ fn screens_at_real_paths() {
         dir.join("app.test.js"),
         r##"export const address = "/house/3";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Up to 5 seconds: a busy computer can take longer than a smooth scroll.
+const until = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await wait(50); };
 export default async (t) => {
   const at = () => t.texts().find((s) => s.startsWith("At "));
+  const top = () => Math.round(document.querySelector('[data-ely-anchor="plans"]').getBoundingClientRect().top);
   t.eq(at(), "At /house/3 -", "the path is the address's own");
   const links = [...document.querySelectorAll("a.ely-link")];
   t.eq(links.map((a) => a.getAttribute("href")), ["/house/3", "/#plans"], "real hrefs");
   links[1].click();
-  await wait(900);
+  await until(() => location.hash === "#plans" && top() === 0);
   t.eq([location.pathname, location.hash], ["/", "#plans"], "a section is the hash");
   t.eq(at(), "At / plans", "nav.section()");
-  t.eq(Math.round(document.querySelector('[data-ely-anchor="plans"]').getBoundingClientRect().top), 0, "scrolled to it");
+  t.eq(top(), 0, "scrolled to it");
   history.back();
-  await wait(300);
+  await until(() => at() === "At /house/3 -");
   t.eq(at(), "At /house/3 -", "Back");
 };
 "##,
