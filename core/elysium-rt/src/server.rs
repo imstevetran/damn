@@ -1107,7 +1107,7 @@ mod tests {
         assert_eq!(text_of(&field(&req, "body")), "hello");
         assert_eq!(text_of(&field(&field(&req, "query"), "x")), "1");
         assert!(parse_request(b"\r\n\r\n").is_err());
-        assert_eq!(parse_request_within(b"POST / HTTP/1.1\r\ncontent-length: 11\r\n\r\n", 10).unwrap_err(), Refused::TooLarge);
+        assert!(matches!(parse_request_within(b"POST / HTTP/1.1\r\ncontent-length: 11\r\n\r\n", 10), Err(Refused::TooLarge)));
         assert!(parse_request(b"GET / HTTP/1.1\r\ncontent-length: x\r\n\r\n").is_err());
     }
 
