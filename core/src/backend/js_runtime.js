@@ -1318,6 +1318,33 @@ const __ely = (() => {
     },
   };
 
+  // The language of a page of a site in several languages: its folder
+  // (example.com/es/), when it's one of those elysium.json's `languages`
+  // lists (the page's <meta name="ely-languages">); nil at the root.
+  let pageLang;
+  const pageLanguage = () => {
+    if (pageLang !== undefined) return pageLang;
+    pageLang = null;
+    if (isNode || typeof document === "undefined" || typeof document.querySelector !== "function" || typeof location === "undefined") return pageLang;
+    const m = document.querySelector('meta[name="ely-languages"]');
+    if (!m || !m.content) return pageLang;
+    const langs = m.content.split(" ").filter(Boolean);
+    const p = document.querySelector('meta[name="ely-paths"]');
+    const base = p && p.content && p.content !== "1" ? p.content.replace(/\/+$/, "") : "";
+    const segs = (location.pathname || "/").split("/").filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
+    let at;
+    if (p) {
+      // With real paths: the folder right under the site's own.
+      const under = base.split("/").filter(Boolean).length;
+      at = segs[under];
+    } else {
+      // Screens in the hash: the folder the page is in.
+      if (segs.length && /\.html?$/.test(segs[segs.length - 1])) segs.pop();
+      at = segs[segs.length - 1];
+    }
+    if (at != null && langs.includes(at)) pageLang = at;
+    return pageLang;
+  };
   const env = {
     // In a Worker, its variables and secrets (wrangler.toml's [vars],
     // `wrangler secret put`); a binding that isn't text (a KV namespace) isn't one.
@@ -1333,7 +1360,8 @@ const __ely = (() => {
     languages: () => {
       if (!isNode && typeof navigator !== "undefined") {
         const ls = navigator.languages && navigator.languages.length ? navigator.languages : navigator.language ? [navigator.language] : [];
-        return [...new Set(ls.map(String))];
+        const own = pageLanguage();
+        return [...new Set([...(own ? [own] : []), ...ls.map(String)])];
       }
       const out = [];
       if (isNode && process.env) {
@@ -2499,9 +2527,13 @@ const __ely = (() => {
   const navPaths = !!navPathsMeta;
   // ui.browser.base ("/docs/"): the folder the site is served from; its
   // screens' paths are under it (example.com/docs/house/3 is "/house/3").
-  const navBase = navPathsMeta && navPathsMeta.content && navPathsMeta.content !== "1" ? navPathsMeta.content.replace(/\/+$/, "") : "";
+  // A page of a site in several languages (example.com/es/): its screens
+  // are under its language's folder too.
+  const navBase = (navPathsMeta && navPathsMeta.content && navPathsMeta.content !== "1" ? navPathsMeta.content.replace(/\/+$/, "") : "") + (navPaths && pageLanguage() ? "/" + pageLanguage() : "");
   const navUnder = (p) => (navBase && (p === navBase || p.startsWith(navBase + "/")) ? p.slice(navBase.length) || "/" : p);
-  const navAddress = (to, section) => (navPaths ? navBase : "#") + to + (section ? "#" + section : "");
+  // (A language's page has <base href> at the site's root: its hash
+  // addresses keep the page's own path.)
+  const navAddress = (to, section) => (navPaths ? navBase : (pageLanguage() ? location.pathname + location.search : "") + "#") + to + (section ? "#" + section : "");
   const navHashSection = () => (navPaths ? decodeURI(location.hash || "").slice(1) || null : navSplit(decodeURI(location.hash || "")).section);
   // (The address's own is read when the UI first asks, not as the page
   // loads: a first draw that doesn't read the address is the same for all.)

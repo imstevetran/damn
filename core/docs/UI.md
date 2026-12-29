@@ -340,6 +340,8 @@ What search engines, link previews and analytics read goes in `ui.browser.head`,
 
 The page then has its description, a canonical link, Open Graph and Twitter card tags (their title is the page's, their address the canonical one, and a picture of the project is copied beside the page), the JSON-LD file as structured data, and Google Analytics' and Microsoft Clarity's tags. The public folder's files are copied as they are; one the build writes itself (`index.html`, `app.js`) is refused.
 
+A site in several languages lists them in elysium.json, its default first: `"languages": ["en", "es"]`. The web build then writes a page for each: the default at the site's root and the others in their own folders (`example.com/es/`). Each page is drawn in its language and has its own `<html lang>`. Its title and description are the messages' `page.title` and `page.description` (in `messages/es.json`), else the app's own. With a `canonical` address, each page has its own canonical address and hreflang links to the others, so search engines show each visitor the page in their language. The screens of a language's page are under its folder (`example.com/es/house/3`), and `nav.path()` is still `"/house/3"` there, with `locale.current()` `"es"`. The root page follows the visitor's browser language.
+
 ```elysium
 component Notes {
     state notes: [String] = []

@@ -2440,88 +2440,169 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
         fs::copy(p, dir.join(name)).map_err(|e| error::CompileError::new(format!("elysium.json: the launch picture {}: {}", p.display(), e)))?;
     }
     let (launch_style, launch) = launch_screen(&program, &title, picture.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()));
-    // The app's first draw, in the page itself: what shows while the code
-    // loads, the same as what the app then draws, so a splash doesn't move.
-    // Left out (the launch screen shows instead) without Node, or when that
-    // draw read the window's size or saved storage, which differ by visitor.
-    let (first, for_crawlers) = first_draw(&dir.join("app.js"));
-    let (head_extra, app_div, launch, title) = match first {
-        Some(d) => {
-            // The UI runtime's own style goes when the app draws (it adds its
-            // own); a named one (the theme's) the app finds and keeps.
-            let mut css: String = d.head.iter().map(|(id, css)| {
-                let css = css.replace("</", "<\\/");
-                if id.is_empty() { format!("<style data-ely-pre>{}</style>", css) } else { format!("<style id=\"{}\">{}</style>", escape_html(id), css) }
-            }).collect();
-            // The font files the first draw uses load with the page, so its
-            // text doesn't move when they come.
-            css.push_str(&first_draw_fonts(file, &format!("{}{}", css, d.html)));
-            let div = format!("<div id=\"app\" class=\"{}\">{}</div>", escape_html(&d.cls), d.html);
-            // A screen other than the first one's address: its own draw is
-            // different, so the launch screen shows instead until the code has loaded.
-            let (launch, check) = if d.address {
-                (
-                    launch.replacen("<div id=\"ely-launch\"", "<div id=\"ely-launch\" hidden", 1),
-                    format!(
-                        "\n<script>{{const p=decodeURI({}).replace(/\\/+$/,\"\");if(p&&p!==\"/\"){{document.getElementById(\"app\").textContent=\"\";document.getElementById(\"ely-launch\").hidden=false}}}}</script>",
-                        if paths { format!("location.pathname.slice({})", base.len() - 1) } else { "location.hash.slice(1).replace(/#.*$/,\"\")".to_string() }
-                    ),
-                )
-            } else {
-                (String::new(), String::new())
-            };
-            let title = if d.title.is_empty() { title } else { d.title.clone() };
-            (css, format!("{}{}", div, check), launch, title)
+    // elysium.json's `languages`, more than one: a page for each, the first
+    // at the site's root and the others in their folders (example.com/es/),
+    // each drawn in its language, with its title and description from the
+    // messages' `page.title` and `page.description`, and links between them.
+    let languages: Vec<String> = project.as_ref().map(|(_, m)| m.languages.clone()).unwrap_or_default();
+    let several = languages.len() > 1;
+    let messages: serde_json::Value = if several { serde_json::from_str(&super::imports::messages_json(file)?).unwrap_or_default() } else { serde_json::Value::Null };
+    if let Some((root, m)) = &project {
+        if let Some(public) = &m.ui.browser.public {
+            copy_public(&root.join(public), dir)?;
         }
-        None => (String::new(), "<div id=\"app\"></div>".to_string(), launch, title),
-    };
-    // A first draw that read the window's size isn't shown (a visitor's
-    // differs), but its text is what the page says: in <noscript>, for the
-    // search engines and AI crawlers that don't run the page's code.
-    let app_div = match for_crawlers {
-        Some(html) if !html.trim().is_empty() => format!("{}\n<noscript>{}</noscript>", app_div, html),
-        _ => app_div,
-    };
-    // ui.browser.head: description, canonical address, link previews,
-    // structured data and analytics; ui.browser.public: files at the root.
-    let seo = match &project {
-        Some((root, m)) => {
-            if let Some(public) = &m.ui.browser.public {
-                copy_public(&root.join(public), dir)?;
-            }
-            match &m.ui.browser.head {
-                Some(h) => page_head(root, h, &title, &m.name, dir)?,
-                None => String::new(),
-            }
-        }
-        None => String::new(),
-    };
-    let html = format!(
-        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{}\n<title>{}</title>{}\n<style>{}</style>{}{}\n</head>\n<body>\n{}\n{}\n{}<script type=\"module\" src=\"./app.js?v={}\"></script>\n<script type=\"module\">{}</script>\n</body>\n</html>\n",
-        if paths { format!("\n<base href=\"{}\">\n<meta name=\"ely-paths\" content=\"{}\">", base, base) } else { String::new() },
-        escape_html(&title),
-        seo,
-        launch_style,
-        head_extra,
-        npm_head,
-        launch,
-        app_div,
-        npm_script,
-        app_version,
-        // After app.js (modules run in order): the app has drawn, so the launch screen fades out.
-        "const l=document.getElementById(\"ely-launch\");if(l){l.style.opacity=\"0\";setTimeout(()=>l.remove(),260)}"
-    );
-    let index = dir.join("index.html");
-    write_file(&index, &html)?;
-    // A host serves the page at any path: GitHub Pages and others serve
-    // 404.html for a path with no file, Netlify and Cloudflare Pages read
-    // _redirects. (Other hosts: send every path without a file to index.html.)
-    if paths {
-        write_file(&dir.join("404.html"), &html)?;
-        write_file(&dir.join("_redirects"), &format!("{}*  {}index.html  200\n", base, base))?;
+    }
+    let pages: Vec<(String, Option<String>)> = if several {
+        languages.iter().enumerate().map(|(k, l)| (l.clone(), (k > 0).then(|| l.clone()))).collect()
     } else {
-        for old in ["404.html", "_redirects"] {
-            let _ = fs::remove_file(dir.join(old));
+        vec![(languages.first().cloned().unwrap_or_else(|| "en".to_string()), None)]
+    };
+    for (_, folder) in &pages {
+        if let Some(f) = folder {
+            if f.is_empty() || !f.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') || BUILT_FILES.contains(&f.as_str()) {
+                return Err(error::CompileError::new(format!("elysium.json: languages has {:?}, which can't be a folder of the site: give a language tag such as \"es\" or \"pt-BR\"", f)));
+            }
+        }
+    }
+    let (launch_all, title_all) = (launch, title);
+    let mut index = dir.join("index.html");
+    for (lang, folder) in &pages {
+        let page_dir = match folder {
+            Some(f) => {
+                let d = dir.join(f);
+                fs::create_dir_all(&d).map_err(|e| error::CompileError::new(format!("couldn't make {}: {}", d.display(), e)))?;
+                d
+            }
+            None => dir.to_path_buf(),
+        };
+        let page_base = match folder {
+            Some(f) => format!("{}{}/", base, f),
+            None => base.clone(),
+        };
+        // A message of this language's (`page.title` as a key, or a path).
+        let said = |key: &str| -> Option<String> {
+            let book = &messages["messages"][lang.as_str()];
+            if let Some(t) = book[key].as_str() {
+                return Some(t.to_string());
+            }
+            let mut at = book;
+            for part in key.split('.') {
+                at = &at[part];
+            }
+            at.as_str().map(String::from)
+        };
+        let launch = launch_all.clone();
+        let title = said("page.title").unwrap_or_else(|| title_all.clone());
+        // The app's first draw, in the page itself: what shows while the code
+        // loads, the same as what the app then draws, so a splash doesn't move.
+        // Left out (the launch screen shows instead) without Node, or when that
+        // draw read the window's size or saved storage, which differ by visitor.
+        let (first, for_crawlers) = first_draw(&dir.join("app.js"), several.then_some(lang.as_str()));
+        let (head_extra, app_div, launch, title) = match first {
+            Some(d) => {
+                // The UI runtime's own style goes when the app draws (it adds its
+                // own); a named one (the theme's) the app finds and keeps.
+                let mut css: String = d.head.iter().map(|(id, css)| {
+                    let css = css.replace("</", "<\\/");
+                    if id.is_empty() { format!("<style data-ely-pre>{}</style>", css) } else { format!("<style id=\"{}\">{}</style>", escape_html(id), css) }
+                }).collect();
+                // The font files the first draw uses load with the page, so its
+                // text doesn't move when they come.
+                css.push_str(&first_draw_fonts(file, &format!("{}{}", css, d.html)));
+                let div = format!("<div id=\"app\" class=\"{}\">{}</div>", escape_html(&d.cls), d.html);
+                // A screen other than the first one's address: its own draw is
+                // different, so the launch screen shows instead until the code has loaded.
+                let (launch, check) = if d.address {
+                    (
+                        launch.replacen("<div id=\"ely-launch\"", "<div id=\"ely-launch\" hidden", 1),
+                        format!(
+                            "\n<script>{{const p=decodeURI({}).replace(/\\/+$/,\"\");if(p&&p!==\"/\"){{document.getElementById(\"app\").textContent=\"\";document.getElementById(\"ely-launch\").hidden=false}}}}</script>",
+                            if paths { format!("location.pathname.slice({})", page_base.len() - 1) } else { "location.hash.slice(1).replace(/#.*$/,\"\")".to_string() }
+                        ),
+                    )
+                } else {
+                    (String::new(), String::new())
+                };
+                let title = if d.title.is_empty() { title } else { d.title.clone() };
+                (css, format!("{}{}", div, check), launch, title)
+            }
+            None => (String::new(), "<div id=\"app\"></div>".to_string(), launch, title),
+        };
+        // A first draw that read the window's size isn't shown (a visitor's
+        // differs), but its text is what the page says: in <noscript>, for the
+        // search engines and AI crawlers that don't run the page's code.
+        let app_div = match for_crawlers {
+            Some(html) if !html.trim().is_empty() => format!("{}\n<noscript>{}</noscript>", app_div, html),
+            _ => app_div,
+        };
+        // ui.browser.head: description, canonical address, link previews,
+        // structured data and analytics; ui.browser.public: files at the root.
+        let seo = match &project {
+            Some((root, m)) => match &m.ui.browser.head {
+                Some(h) => {
+                    // This language's description and address.
+                    let mut h = h.clone();
+                    if let Some(d) = said("page.description") {
+                        h.description = Some(d);
+                    }
+                    let home = h.canonical.as_deref().map(str::trim).filter(|c| !c.is_empty()).map(|c| format!("{}/", c.trim_end_matches('/')));
+                    if let (Some(f), Some(c)) = (folder, &home) {
+                        h.canonical = Some(format!("{}{}/", c, f));
+                    }
+                    let mut tags = page_head(root, &h, &title, &m.name, dir)?;
+                    if several {
+                        tags.push_str(&format!("\n<meta property=\"og:locale\" content=\"{}\">", escape_html(&lang.replace('-', "_"))));
+                        // Each language's page, for the search engines (their
+                        // addresses must be whole: with a canonical one).
+                        if let Some(c) = &home {
+                            for (k, l) in languages.iter().enumerate() {
+                                let href = if k == 0 { c.clone() } else { format!("{}{}/", c, l) };
+                                tags.push_str(&format!("\n<link rel=\"alternate\" hreflang=\"{}\" href=\"{}\">", escape_html(l), escape_html(&href)));
+                            }
+                            tags.push_str(&format!("\n<link rel=\"alternate\" hreflang=\"x-default\" href=\"{}\">", escape_html(c)));
+                        }
+                    }
+                    tags
+                }
+                None => String::new(),
+            },
+            None => String::new(),
+        };
+        let html = format!(
+            "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{}{}\n<title>{}</title>{}\n<style>{}</style>{}{}\n</head>\n<body>\n{}\n{}\n{}<script type=\"module\" src=\"./app.js?v={}\"></script>\n<script type=\"module\">{}</script>\n</body>\n</html>\n",
+            escape_html(lang),
+            // A language's folder finds the site's files at its root.
+            if paths { format!("\n<base href=\"{}\">\n<meta name=\"ely-paths\" content=\"{}\">", base, base) } else if folder.is_some() { "\n<base href=\"../\">".to_string() } else { String::new() },
+            if several { format!("\n<meta name=\"ely-languages\" content=\"{}\">", escape_html(&languages[1..].join(" "))) } else { String::new() },
+            escape_html(&title),
+            seo,
+            launch_style,
+            head_extra,
+            npm_head,
+            launch,
+            app_div,
+            npm_script,
+            app_version,
+            // After app.js (modules run in order): the app has drawn, so the launch screen fades out.
+            "const l=document.getElementById(\"ely-launch\");if(l){l.style.opacity=\"0\";setTimeout(()=>l.remove(),260)}"
+        );
+        let page = page_dir.join("index.html");
+        write_file(&page, &html)?;
+        if folder.is_none() {
+            index = page;
+            // A host serves the page at any path: GitHub Pages and others serve
+            // 404.html for a path with no file, Netlify and Cloudflare Pages read
+            // _redirects. (Other hosts: send every path without a file to index.html.)
+            if paths {
+                write_file(&dir.join("404.html"), &html)?;
+                let mut rules: String = pages.iter().filter_map(|(_, f)| f.as_ref()).map(|f| format!("{}{}/*  {}{}/index.html  200\n", base, f, base, f)).collect();
+                rules.push_str(&format!("{}*  {}index.html  200\n", base, base));
+                write_file(&dir.join("_redirects"), &rules)?;
+            } else {
+                for old in ["404.html", "_redirects"] {
+                    let _ = fs::remove_file(dir.join(old));
+                }
+            }
         }
     }
     Ok(index)
@@ -2540,11 +2621,11 @@ struct FirstDraw {
 /// gives its first draw: nil without Node, when it fails, or when that draw
 /// read what differs between visitors (the window's size, saved storage).
 /// A draw that read the window's size gives its markup still, for crawlers.
-fn first_draw(app_js: &Path) -> (Option<FirstDraw>, Option<String>) {
+fn first_draw(app_js: &Path, lang: Option<&str>) -> (Option<FirstDraw>, Option<String>) {
     if std::env::var_os("ELYSIUM_NO_PRERENDER").is_some() {
         return (None, None);
     }
-    let Some(v) = prerender(app_js) else { return (None, None) };
+    let Some(v) = prerender(app_js, lang) else { return (None, None) };
     if v["ok"] != true {
         return (None, None);
     }
@@ -2568,9 +2649,13 @@ fn first_draw(app_js: &Path) -> (Option<FirstDraw>, Option<String>) {
 }
 
 /// What prerender.js says of the built app.js on Node (None without Node).
-fn prerender(app_js: &Path) -> Option<serde_json::Value> {
+fn prerender(app_js: &Path, lang: Option<&str>) -> Option<serde_json::Value> {
     use std::io::Write;
-    let mut child = Command::new("node")
+    let mut node = Command::new("node");
+    if let Some(l) = lang {
+        node.env("ELY_PRERENDER_LANG", l);
+    }
+    let mut child = node
         .arg("-")
         .arg(app_js)
         .stdin(std::process::Stdio::piped())
@@ -2583,11 +2668,14 @@ fn prerender(app_js: &Path) -> Option<serde_json::Value> {
     serde_json::from_slice(&out.stdout).ok()
 }
 
+/// The files a web build writes at the site's root.
+const BUILT_FILES: [&str; 8] = ["index.html", "404.html", "_redirects", "app.js", "app.js.map", "npm.js", "npm.css", "gpu"];
+
 /// elysium.json's `ui.browser.public`: its files, as they are, at the
 /// page's root (`robots.txt`, `sitemap.xml`, `llms.txt`). The build's own
 /// files (`index.html`, `app.js`...) can't be among them.
 fn copy_public(from: &Path, to: &Path) -> error::Result<()> {
-    const BUILT: [&str; 8] = ["index.html", "404.html", "_redirects", "app.js", "app.js.map", "npm.js", "npm.css", "gpu"];
+    const BUILT: [&str; 8] = BUILT_FILES;
     if !from.is_dir() {
         return Err(error::CompileError::new(format!("elysium.json: ui.browser.public names {}, which isn't a folder", from.display())));
     }

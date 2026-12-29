@@ -216,6 +216,59 @@ fn a_page_can_be_kept_to_its_own_site() {
 
 /// elysium.json `ui.browser.head` and `ui.browser.public`: what search
 /// engines, link previews and analytics read, and files at the site's root.
+/// A site in several languages: a page for each (the first at the root,
+/// the others in their folders), drawn in its language, with its title,
+/// description and address, and links to the others for search engines.
+#[test]
+fn a_site_has_a_page_for_each_language() {
+    let dir = std::env::temp_dir().join(format!("ely-js-langs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("messages")).unwrap();
+    std::fs::write(dir.join("messages/en.json"), r#"{"page": {"title": "Corner Shop", "description": "Fresh bread"}, "hello": "Hello"}"#).unwrap();
+    std::fs::write(dir.join("messages/es.json"), r#"{"page": {"title": "La tienda", "description": "Pan fresco"}, "hello": "Hola"}"#).unwrap();
+    std::fs::write(dir.join("app.elyx"), "component App {\n    render {\n        <Text>{locale.t(\"hello\") + \" \" + locale.number(1234.5)}</Text>\n    }\n}\n").unwrap();
+    std::fs::write(
+        dir.join("elysium.json"),
+        r#"{"name": "Shop", "version": "0.1.0", "entry": "app.elyx", "languages": ["en", "es"], "ui": {"browser": {"paths": true, "head": {"description": "A shop", "canonical": "https://shop.example.com"}}}}"#,
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.elyx", "-o", "out"]).current_dir(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let links = [
+        r#"<link rel="alternate" hreflang="en" href="https://shop.example.com/">"#,
+        r#"<link rel="alternate" hreflang="es" href="https://shop.example.com/es/">"#,
+        r#"<link rel="alternate" hreflang="x-default" href="https://shop.example.com/">"#,
+        r#"<meta name="ely-languages" content="es">"#,
+    ];
+    let page = |path: &str, tags: &[&str], drawn: &str| {
+        let html = std::fs::read_to_string(dir.join(path)).unwrap();
+        for tag in tags.iter().chain(links.iter()) {
+            assert!(html.contains(tag), "{} isn't in {}:\n{}", tag, path, html);
+        }
+        // Drawn in its language (where Node is, to draw it).
+        if html.contains("class=\"ely-text\"") {
+            assert!(html.contains(drawn), "{} isn't drawn in {}:\n{}", drawn, path, html);
+        }
+    };
+    page(
+        "out/index.html",
+        &[r#"<html lang="en">"#, "<title>Corner Shop</title>", r#"<meta name="description" content="Fresh bread">"#, r#"<link rel="canonical" href="https://shop.example.com">"#, r#"<meta property="og:locale" content="en">"#],
+        "Hello 1,234.5",
+    );
+    page(
+        "out/es/index.html",
+        &[r#"<html lang="es">"#, "<title>La tienda</title>", r#"<meta name="description" content="Pan fresco">"#, r#"<link rel="canonical" href="https://shop.example.com/es/">"#, r#"<meta property="og:locale" content="es">"#, r#"<base href="/">"#],
+        "Hola 1234,5",
+    );
+    assert_eq!(std::fs::read_to_string(dir.join("out/_redirects")).unwrap(), "/es/*  /es/index.html  200\n/*  /index.html  200\n");
+    // A language that can't be a folder is refused.
+    std::fs::write(dir.join("messages/app.js.json"), "{}").unwrap();
+    std::fs::write(dir.join("elysium.json"), r#"{"name": "Shop", "version": "0.1.0", "entry": "app.elyx", "languages": ["en", "app.js"]}"#).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.elyx", "-o", "out"]).current_dir(&dir).output().unwrap();
+    assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains("can't be a folder of the site"), "{}", String::from_utf8_lossy(&out.stderr));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_page_has_its_head_tags_and_root_files() {
     let dir = std::env::temp_dir().join(format!("ely-js-head-{}", std::process::id()));

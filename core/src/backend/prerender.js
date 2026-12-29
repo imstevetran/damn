@@ -201,7 +201,9 @@ const media = (q) => { reads.screen = true; return { matches: false, media: q, a
 const noop = () => {};
 const win = {
   document, location, history, localStorage: storage,
-  navigator: { userAgent: "elysium-prerender", language: "en", languages: ["en"], onLine: true },
+  // The page's language (ELY_PRERENDER_LANG: a site in several languages
+  // draws each page in its own).
+  navigator: { userAgent: "elysium-prerender", language: process.env.ELY_PRERENDER_LANG || "en", languages: [process.env.ELY_PRERENDER_LANG || "en"], onLine: true },
   get innerWidth() { reads.screen = true; return W; },
   get innerHeight() { reads.screen = true; return H; },
   get devicePixelRatio() { reads.screen = true; return 1; },
