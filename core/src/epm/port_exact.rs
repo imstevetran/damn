@@ -49,8 +49,14 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
 
     let _ = source;
     // The main file and every file it requires, each its own module.
-    let mut modules = Modules { dir: dir.to_path_buf(), package: name.clone(), done: HashMap::new(), stack: Vec::new(), code: Vec::new(), outlines: HashMap::new(), outlining: 0 };
+    let mut modules = Modules { dir: dir.to_path_buf(), package: name.clone(), done: HashMap::new(), stack: Vec::new(), code: Vec::new(), outlines: HashMap::new(), outlining: 0, left_out: Vec::new() };
     let lib = modules.port(&main, &name)?;
+    if !modules.left_out.is_empty() {
+        eprintln!("  Left out {} of the package's modules (what they use isn't ported yet):", modules.left_out.len());
+        for m in &modules.left_out {
+            eprintln!("    {}", m);
+        }
+    }
     // A test that imports another entry of the package (`../dedupe.js`,
     // `classnames/bind`) tests that file: it's ported too, as `<name>_<file>`.
     let tests = test_files(dir, &manifest);
@@ -410,6 +416,250 @@ fn esm_to_cjs(source: &str, label: &str) -> Result<Option<String>> {
 ///   becomes A (the browser's and AMD's ways are left out);
 /// - `module.exports = e, module.exports.clsx = e` becomes two statements;
 /// - `module.exports = { parse, stringify: encode }` becomes one named export each.
+/// `export * from './x'`, as TypeScript and Babel write it in CommonJS:
+/// `var _i = require('./x'); Object.keys(_i).forEach(function (key) { ...
+/// Object.defineProperty(exports, key, { get: function () { return _i[key] } }) })`.
+/// The loops go; the names they export everything of come back.
+fn star_exports(script: &mut Script) -> Vec<String> {
+    fn of(s: &Stmt) -> Option<String> {
+        let Stmt::Expr(ExprStmt { expr, .. }) = s else { return None };
+        let Expr::Call(c) = &**expr else { return None };
+        let Callee::Expr(f) = &c.callee else { return None };
+        let Expr::Member(each) = &**f else { return None };
+        if !matches!(&each.prop, MemberProp::Ident(p) if &*p.sym == "forEach") || c.args.len() != 1 {
+            return None;
+        }
+        let Expr::Call(keys) = &*each.obj else { return None };
+        let Callee::Expr(k) = &keys.callee else { return None };
+        let is_keys = matches!(&**k, Expr::Member(m) if matches!(&*m.obj, Expr::Ident(o) if &*o.sym == "Object") && matches!(&m.prop, MemberProp::Ident(p) if &*p.sym == "keys"));
+        let Some(Expr::Ident(module)) = keys.args.first().map(|a| &*a.expr) else { return None };
+        // The loop defines each key on `exports`, read from the module.
+        let Expr::Fn(f) = &*c.args[0].expr else { return None };
+        let body = f.function.body.as_ref()?;
+        let defines = body.stmts.iter().any(|s| {
+            let Stmt::Expr(ExprStmt { expr, .. }) = s else { return false };
+            let Expr::Call(d) = &**expr else { return false };
+            matches!(&d.callee, Callee::Expr(e) if matches!(&**e, Expr::Member(m) if matches!(&*m.obj, Expr::Ident(o) if &*o.sym == "Object") && matches!(&m.prop, MemberProp::Ident(p) if &*p.sym == "defineProperty")))
+                && matches!(d.args.first().map(|a| &*a.expr), Some(Expr::Ident(e)) if &*e.sym == "exports")
+        });
+        (is_keys && defines).then(|| module.sym.to_string())
+    }
+    let mut found = Vec::new();
+    script.body.retain(|s| match of(s) {
+        Some(m) => {
+            found.push(m);
+            false
+        }
+        None => true,
+    });
+    found
+}
+
+/// What TypeScript and Babel write when they compile a module to CommonJS,
+/// as it was written: `exports.a = exports.b = void 0;` (names declared
+/// before they're set) goes, and `(0, m.f)(a)` (calling f without `this`)
+/// is `m.f(a)`.
+fn compiled_commonjs(script: &mut Script) {
+    use swc_core::ecma::visit::{VisitMut, VisitMutWith};
+    let is_exports_member = |e: &Expr| matches!(e, Expr::Member(m) if matches!(&*m.obj, Expr::Ident(i) if &*i.sym == "exports") && matches!(m.prop, MemberProp::Ident(_)));
+    // `exports.a = exports.b = void 0`: every target an export, the value `void 0`.
+    fn declares_only(e: &Expr, is_export: &dyn Fn(&Expr) -> bool) -> bool {
+        match e.unwrap_parens() {
+            Expr::Assign(a) if a.op == AssignOp::Assign => {
+                let AssignTarget::Simple(SimpleAssignTarget::Member(m)) = &a.left else { return false };
+                is_export(&Expr::Member(m.clone())) && (matches!(&*a.right, Expr::Unary(u) if u.op == UnaryOp::Void) || declares_only(&a.right, is_export))
+            }
+            _ => false,
+        }
+    }
+    // `Object.defineProperty(exports, "k", { enumerable: true, get: function () { return E } })`
+    // (`export { k } from './x'`): `exports.k = E`, once the module's requires
+    // have run (the getter is read later).
+    fn getter_export(s: &Stmt) -> Option<Stmt> {
+        let Stmt::Expr(ExprStmt { expr, span }) = s else { return None };
+        let Expr::Call(c) = &**expr else { return None };
+        let Callee::Expr(f) = &c.callee else { return None };
+        let is_define = matches!(&**f, Expr::Member(m) if matches!(&*m.obj, Expr::Ident(o) if &*o.sym == "Object") && matches!(&m.prop, MemberProp::Ident(p) if &*p.sym == "defineProperty"));
+        let [target, key, desc] = c.args.as_slice() else { return None };
+        if !is_define || !matches!(&*target.expr, Expr::Ident(e) if &*e.sym == "exports") {
+            return None;
+        }
+        let Expr::Lit(Lit::Str(key)) = &*key.expr else { return None };
+        let Expr::Object(o) = &*desc.expr else { return None };
+        let mut got = None;
+        for p in &o.props {
+            let PropOrSpread::Prop(p) = p else { return None };
+            match &**p {
+                Prop::KeyValue(kv) if matches!(&kv.key, PropName::Ident(k) if &*k.sym == "enumerable") => {}
+                Prop::KeyValue(kv) if matches!(&kv.key, PropName::Ident(k) if &*k.sym == "get") => {
+                    let Expr::Fn(g) = &*kv.value else { return None };
+                    let [Stmt::Return(ReturnStmt { arg: Some(e), .. })] = g.function.body.as_ref()?.stmts.as_slice() else { return None };
+                    got = Some(e.clone());
+                }
+                Prop::Method(m) if matches!(&m.key, PropName::Ident(k) if &*k.sym == "get") => {
+                    let [Stmt::Return(ReturnStmt { arg: Some(e), .. })] = m.function.body.as_ref()?.stmts.as_slice() else { return None };
+                    got = Some(e.clone());
+                }
+                _ => return None,
+            }
+        }
+        let target = MemberExpr {
+            span: *span,
+            obj: Box::new(Expr::Ident(Ident::new_no_ctxt("exports".into(), *span))),
+            prop: MemberProp::Ident(IdentName::new(key.value.to_string_lossy().into_owned().into(), *span)),
+        };
+        Some(Stmt::Expr(ExprStmt { span: *span, expr: Box::new(Expr::Assign(AssignExpr { span: *span, op: AssignOp::Assign, left: AssignTarget::Simple(SimpleAssignTarget::Member(target)), right: got? })) }))
+    }
+    let mut body = Vec::new();
+    let mut later = Vec::new();
+    for s in std::mem::take(&mut script.body) {
+        if let Some(set) = getter_export(&s) {
+            later.push(set);
+            continue;
+        }
+        if let Stmt::Expr(ExprStmt { expr, .. }) = &s {
+            if declares_only(expr, &is_exports_member) {
+                continue;
+            }
+            // `exports.format = exports.formatDate = format`: each name its own export.
+            let mut targets = Vec::new();
+            let mut e = expr.unwrap_parens();
+            while let Expr::Assign(a) = e {
+                let AssignTarget::Simple(SimpleAssignTarget::Member(m)) = &a.left else { break };
+                if a.op != AssignOp::Assign || !is_exports_member(&Expr::Member(m.clone())) {
+                    break;
+                }
+                targets.push((a.span, a.left.clone()));
+                e = a.right.unwrap_parens();
+            }
+            if targets.len() > 1 && matches!(e, Expr::Ident(_)) {
+                for (span, left) in targets.into_iter().rev() {
+                    body.push(Stmt::Expr(ExprStmt { span, expr: Box::new(Expr::Assign(AssignExpr { span, op: AssignOp::Assign, left, right: Box::new(e.clone()) })) }));
+                }
+                continue;
+            }
+        }
+        body.push(s);
+    }
+    body.extend(later);
+    script.body = body;
+    // `Math.trunc` as a value: `(x) => Math.trunc(x)`; `Math[k]`: the one
+    // named k (`k === "floor" ? (x) => Math.floor(x) : ...`), for the Math
+    // functions of one number that port.
+    const ONE_NUMBER: &[&str] = &[
+        "abs", "acos", "asin", "atan", "ceil", "clz32", "cos", "exp", "floor", "log", "log10", "log2", "round", "sign", "sin", "sqrt", "tan", "trunc",
+    ];
+    fn math_function(name: &str, span: Span) -> Expr {
+        let x = Ident::new_no_ctxt("x".into(), span);
+        let f = MemberExpr { span, obj: Box::new(Expr::Ident(Ident::new_no_ctxt("Math".into(), span))), prop: MemberProp::Ident(IdentName::new(name.into(), span)) };
+        let call = CallExpr { span, callee: Callee::Expr(Box::new(Expr::Member(f))), args: vec![ExprOrSpread { spread: None, expr: Box::new(Expr::Ident(x.clone())) }], ..Default::default() };
+        Expr::Paren(ParenExpr {
+            span,
+            expr: Box::new(Expr::Arrow(ArrowExpr {
+                span,
+                params: vec![Pat::Ident(BindingIdent { id: x, type_ann: None })],
+                body: Box::new(BlockStmtOrExpr::Expr(Box::new(Expr::Call(call)))),
+                ..Default::default()
+            })),
+        })
+    }
+    struct MathValues;
+    impl VisitMut for MathValues {
+        fn visit_mut_expr(&mut self, e: &mut Expr) {
+            // A call (`Math.floor(x)`) stays as it is.
+            if let Expr::Call(c) = e {
+                if let Callee::Expr(f) = &mut c.callee {
+                    if let Expr::Member(m) = &mut **f {
+                        m.obj.visit_mut_with(self);
+                        if let MemberProp::Computed(k) = &mut m.prop {
+                            k.expr.visit_mut_with(self);
+                        }
+                    } else {
+                        f.visit_mut_with(self);
+                    }
+                }
+                c.args.visit_mut_with(self);
+                return;
+            }
+            e.visit_mut_children_with(self);
+            let Expr::Member(m) = &*e else { return };
+            if !matches!(&*m.obj, Expr::Ident(i) if &*i.sym == "Math") {
+                return;
+            }
+            let span = m.span;
+            match &m.prop {
+                MemberProp::Ident(p) if ONE_NUMBER.contains(&&*p.sym) => *e = math_function(&p.sym, span),
+                MemberProp::Computed(k) if matches!(&*k.expr, Expr::Ident(_)) => {
+                    let undefined = Expr::Unary(UnaryExpr { span, op: UnaryOp::Void, arg: Box::new(Expr::Lit(Lit::Num(Number { span, value: 0.0, raw: None }))) });
+                    *e = ONE_NUMBER.iter().rev().fold(undefined, |rest, name| {
+                        let test = Expr::Bin(BinExpr { span, op: BinaryOp::EqEqEq, left: k.expr.clone(), right: Box::new(Expr::Lit(Lit::Str(Str { span, value: (*name).into(), raw: None }))) });
+                        Expr::Cond(CondExpr { span, test: Box::new(test), cons: Box::new(math_function(name, span)), alt: Box::new(rest) })
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
+    script.visit_mut_with(&mut MathValues);
+    struct Calls;
+    impl VisitMut for Calls {
+        // `f.bind(null, a)`: `((b0) => (r0, r1, r2, r3) => f(b0, r0, r1, r2, r3))(a)`,
+        // a function that calls f with a first, a worked out once, as bind
+        // does (and the arguments f doesn't take left out).
+        fn visit_mut_expr(&mut self, e: &mut Expr) {
+            e.visit_mut_children_with(self);
+            // `(0, m.f)` anywhere (`(0, m.f).bind(...)` too): `m.f`.
+            if let Expr::Paren(p) = &*e {
+                if let Expr::Seq(q) = &*p.expr {
+                    if q.exprs.len() == 2 && matches!(&*q.exprs[0], Expr::Lit(Lit::Num(_))) && matches!(&*q.exprs[1], Expr::Member(_) | Expr::Ident(_)) {
+                        *e = (*q.exprs[1]).clone();
+                        self.visit_mut_expr(e);
+                        return;
+                    }
+                }
+            }
+            let Expr::Call(c) = &*e else { return };
+            let Callee::Expr(callee) = &c.callee else { return };
+            let Expr::Member(m) = &**callee else { return };
+            if !matches!(&m.prop, MemberProp::Ident(p) if &*p.sym == "bind") || !matches!(c.args.first().map(|a| &*a.expr), Some(Expr::Lit(Lit::Null(_)))) || c.args.iter().any(|a| a.spread.is_some()) || !matches!(&*m.obj, Expr::Ident(_) | Expr::Member(_)) {
+                return;
+            }
+            let span = c.span;
+            let ident = |n: String| Ident::new_no_ctxt(n.into(), span);
+            let bound: Vec<Ident> = (0..c.args.len() - 1).map(|k| ident(format!("bound{}", k))).collect();
+            let given: Vec<Ident> = (0..4).map(|k| ident(format!("r{}", k))).collect();
+            let call_args: Vec<ExprOrSpread> = bound.iter().chain(&given).map(|b| ExprOrSpread { spread: None, expr: Box::new(Expr::Ident(b.clone())) }).collect();
+            let inner = Expr::Arrow(ArrowExpr {
+                span,
+                params: given.iter().map(|g| Pat::Ident(BindingIdent { id: g.clone(), type_ann: None })).collect(),
+                body: Box::new(BlockStmtOrExpr::Expr(Box::new(Expr::Call(CallExpr { span, callee: Callee::Expr(m.obj.clone()), args: call_args, ..Default::default() })))),
+                ..Default::default()
+            });
+            let outer = Expr::Arrow(ArrowExpr {
+                span,
+                params: bound.iter().map(|b| Pat::Ident(BindingIdent { id: b.clone(), type_ann: None })).collect(),
+                body: Box::new(BlockStmtOrExpr::Expr(Box::new(inner))),
+                ..Default::default()
+            });
+            let args = c.args[1..].to_vec();
+            *e = Expr::Call(CallExpr { span, callee: Callee::Expr(Box::new(Expr::Paren(ParenExpr { span, expr: Box::new(outer) }))), args, ..Default::default() });
+        }
+        fn visit_mut_call_expr(&mut self, c: &mut CallExpr) {
+            if let Callee::Expr(f) = &mut c.callee {
+                if let Expr::Paren(p) = &**f {
+                    if let Expr::Seq(q) = &*p.expr {
+                        if q.exprs.len() == 2 && matches!(&*q.exprs[0], Expr::Lit(Lit::Num(_))) {
+                            *f = q.exprs[1].clone();
+                        }
+                    }
+                }
+            }
+            c.visit_mut_children_with(self);
+        }
+    }
+    script.visit_mut_with(&mut Calls);
+}
+
 fn plain_commonjs(script: &mut Script) {
     fn mentions_module(s: &impl swc_core::ecma::visit::VisitWith<Finder>) -> bool {
         let mut f = Finder(false);
@@ -756,6 +1006,8 @@ pub struct Library {
     classes: HashMap<String, HashMap<String, String>>,
     /// Those written as `class C {...}`: called without `new`, they throw.
     strict_classes: HashSet<String>,
+    /// Its functions that aren't exported (helpers).
+    private: HashSet<String>,
 }
 
 /// The library's files, ported each into its own module.
@@ -771,6 +1023,9 @@ struct Modules {
     outlines: HashMap<PathBuf, Rc<Library>>,
     /// Inside such a first pass: its problems and code don't count.
     outlining: usize,
+    /// Modules an `export *` left out, each with why: they use what isn't
+    /// ported yet (`Intl`), and the rest of the package stands without them.
+    left_out: Vec<String>,
 }
 
 impl Modules {
@@ -789,7 +1044,7 @@ impl Modules {
                 return Ok(lib.clone());
             }
             if self.outlining > 0 {
-                return Ok(Rc::new(Library { module: module.to_string(), name: String::new(), values: HashSet::new(), variadic: HashSet::new(), arity: HashMap::new(), throwing: HashSet::new(), classes: HashMap::new(), strict_classes: HashSet::new() }));
+                return Ok(Rc::new(Library { module: module.to_string(), name: String::new(), values: HashSet::new(), variadic: HashSet::new(), arity: HashMap::new(), throwing: HashSet::new(), classes: HashMap::new(), strict_classes: HashSet::new(), private: HashSet::new() }));
             }
             let (done, code) = (self.done.clone(), self.code.len());
             self.outlining += 1;
@@ -820,6 +1075,7 @@ impl Modules {
                 throwing: HashSet::new(),
                 classes: HashMap::new(),
                 strict_classes: HashSet::new(),
+                private: HashSet::new(),
             });
             self.done.insert(file.to_path_buf(), lib.clone());
             self.code.push((module.to_string(), label, format!("var value: Any = json.parse({})\n", quote(source.trim_end())), package));
@@ -977,6 +1233,10 @@ fn prototype_of(e: &Expr) -> Option<String> {
 /// export), constructors with prototype methods, and the files it requires.
 fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, name: &str) -> Result<(Library, String)> {
     let (mut script, cm) = parse(source, label)?;
+    let everything_of = star_exports(&mut script);
+    let mut left_out_stars: HashSet<String> = HashSet::new();
+    compiled_commonjs(&mut script);
+    destructured_declarations(&mut script);
     exports_as_value(&mut script);
     plain_commonjs(&mut script);
     top_arrows_to_functions(&mut script);
@@ -1039,13 +1299,30 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     p.package_classes = package_classes;
     let module = name.to_string();
 
+    // The module's own variables that aren't functions (`const a = 60`):
+    // `exports.b = a` exports a value, not a function.
+    let variables: HashSet<String> = script
+        .body
+        .iter()
+        .filter_map(|s| match s {
+            Stmt::Decl(Decl::Var(v)) => Some(v),
+            _ => None,
+        })
+        .flat_map(|v| &v.decls)
+        .filter(|d| !matches!(d.init.as_deref(), Some(Expr::Fn(_) | Expr::Arrow(_))) && !d.init.as_deref().is_some_and(mentions_require_call))
+        .filter_map(|d| match &d.name {
+            Pat::Ident(i) => Some(i.id.sym.to_string()),
+            _ => None,
+        })
+        .collect();
     // The functions, and which one is the export.
     let mut value_exports: Vec<Stmt> = Vec::new();
     let mut funcs: Vec<(String, &Function)> = Vec::new();
     let mut rest: Vec<&Stmt> = Vec::new();
     let mut export = name.to_string();
     // `exports.parse = parse`: a module of functions (with or without a main one).
-    let mut named = false;
+    // (`export * from './x'` names what it exports, too.)
+    let mut named = !everything_of.is_empty();
     let mut classes: HashMap<String, HashMap<String, String>> = HashMap::new();
     let mut aliases: Vec<(String, String, String)> = Vec::new();
     let mut forward: Option<Rc<Library>> = None;
@@ -1094,7 +1371,20 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
                         continue;
                     };
                     let module = modules.module_for(&target);
-                    let lib = modules.port(&target, &module)?;
+                    let star = matches!(&d.name, Pat::Ident(i) if everything_of.iter().any(|b| *b == *i.id.sym));
+                    let lib = match modules.port(&target, &module) {
+                        Ok(lib) => lib,
+                        // `export * from './intlFormat'`, which can't be ported: left out.
+                        Err(e) if star => {
+                            let why = e.message.lines().skip(1).map(str::trim).find(|l| !l.is_empty()).unwrap_or(e.message.lines().next().unwrap_or("")).to_string();
+                            modules.left_out.push(format!("{} ({})", spec.trim_start_matches("./"), why));
+                            if let Pat::Ident(i) = &d.name {
+                                left_out_stars.insert(i.id.sym.to_string());
+                            }
+                            continue;
+                        }
+                        Err(e) => return Err(e),
+                    };
                     let alias = escape_name(&format!("m_{}", identifier_for(&spec.replace(['.', '/'], "_"))));
                     if !imports_code.contains(&format!(" as {}\n", alias)) {
                         let _ = writeln!(imports_code, "import \"./{}.ely\" as {}", lib.module, alias);
@@ -1214,6 +1504,12 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
                 (Some(other), _) => p.unsupported(other.span(), "an export that isn't a function"),
                 // `module.exports.parse = parse`: every function is the module's.
                 // `module.exports.is = typeis`: `is` too.
+                // `exports.minutesInHour = secondsInMinute`: a variable's value, under a name of its own.
+                (None, Some((key, Expr::Ident(f)))) if key != &*f.sym && (variables.contains(&*f.sym) || p.values.contains(&escape_name(&f.sym))) => {
+                    named = true;
+                    p.values.insert(escape_name(&key));
+                    rest.push(stmt)
+                }
                 (None, Some((key, Expr::Ident(f)))) => {
                     named = true;
                     if key != &*f.sym {
@@ -1313,7 +1609,29 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     // Each: the function's name here, the one it calls, its parameters,
     // whether it takes the rest as a list, and the name it may throw as there.
     let mut forwards: Vec<(String, String, usize, bool, bool)> = Vec::new();
+    // `export * from './addDays'`: each function and value that module exports.
     let mut forwarded_values: Vec<(String, String)> = Vec::new();
+    for binding in everything_of.iter().filter(|b| !left_out_stars.contains(*b)) {
+        let Some(imp) = p.imports.get(binding.as_str()) else {
+            p.unsupported(script.span, &format!("exporting everything of `{}`, which isn't a module of the package", binding));
+            continue;
+        };
+        let (alias, lib) = (imp.alias.clone(), imp.lib.clone());
+        if !lib.classes.is_empty() {
+            p.unsupported(script.span, &format!("exporting everything of `{}`, which has a class", binding));
+        }
+        let mut names: Vec<&String> = lib.arity.keys().filter(|f| !lib.private.contains(*f)).collect();
+        names.sort();
+        for f in names {
+            forwards.push((f.clone(), format!("{}.{}", alias, f), lib.arity[f], lib.variadic.contains(f), lib.throwing.contains(f)));
+        }
+        let mut values: Vec<&String> = lib.values.iter().collect();
+        values.sort();
+        for v in values {
+            forwarded_values.push((v.clone(), format!("{}.{}", alias, v)));
+            p.values.insert(v.clone());
+        }
+    }
     for (key, binding) in &forwarded {
         let imp = &p.imports[binding.as_str()];
         let (alias, lib) = (imp.alias.clone(), imp.lib.clone());
@@ -1492,7 +1810,7 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
         }
     }
     let code = if imports_code.is_empty() { p.out } else { format!("{}\n{}", imports_code, p.out) };
-    Ok((Library { module, name: name.to_string(), values: p.values, variadic: p.variadic, arity: p.arity, throwing: p.throwing, classes, strict_classes: p.strict_classes }, code))
+    Ok((Library { module, name: name.to_string(), values: p.values, variadic: p.variadic, arity: p.arity, throwing: p.throwing, classes, strict_classes: p.strict_classes, private: p.private_funcs }, code))
 }
 
 
@@ -1522,6 +1840,136 @@ fn balanced(s: &str) -> bool {
         }
     }
     depth == 0
+}
+
+/// `const { a, b = 0, c: d } = e` and `const [x, , y = 1] = e`: a variable
+/// for the value, then one for each name, read from it (a default where the
+/// value has nothing there, as JavaScript's `undefined`). A pattern with a
+/// rest (`...others`) stays as it is, and is refused.
+fn destructured_declarations(script: &mut Script) {
+    use swc_core::ecma::visit::{VisitMut, VisitMutWith};
+    struct Expand(usize);
+    fn plain(p: &Pat) -> bool {
+        match p {
+            Pat::Ident(_) => true,
+            Pat::Assign(a) => plain(&a.left),
+            Pat::Object(o) => o.props.iter().all(|p| match p {
+                ObjectPatProp::KeyValue(kv) => matches!(kv.key, PropName::Ident(_) | PropName::Str(_) | PropName::Num(_)) && plain(&kv.value),
+                ObjectPatProp::Assign(_) => true,
+                ObjectPatProp::Rest(_) => false,
+            }),
+            // (`[first, ...others]`: the rest last, a name.)
+            Pat::Array(a) => a.elems.iter().enumerate().all(|(k, e)| match e {
+                Some(Pat::Rest(r)) => k + 1 == a.elems.len() && matches!(&*r.arg, Pat::Ident(_)),
+                e => e.as_ref().is_none_or(plain),
+            }),
+            _ => false,
+        }
+    }
+    impl Expand {
+        fn bind(&mut self, pat: &Pat, value: Expr, out: &mut Vec<VarDeclarator>) {
+            let span = value.span();
+            let decl = |name: Pat, init: Expr| VarDeclarator { span, name, init: Some(Box::new(init)), definite: false };
+            let with_default = |value: Expr, default: &Expr| {
+                let undefined = Expr::Unary(UnaryExpr { span, op: UnaryOp::Void, arg: Box::new(Expr::Lit(Lit::Num(Number { span, value: 0.0, raw: None }))) });
+                Expr::Cond(CondExpr {
+                    span,
+                    test: Box::new(Expr::Bin(BinExpr { span, op: BinaryOp::EqEqEq, left: Box::new(value.clone()), right: Box::new(undefined) })),
+                    cons: Box::new(default.clone()),
+                    alt: Box::new(value),
+                })
+            };
+            match pat {
+                Pat::Ident(_) => out.push(decl(pat.clone(), value)),
+                Pat::Assign(a) => {
+                    let v = with_default(value, &a.right);
+                    self.bind(&a.left, v, out)
+                }
+                Pat::Object(_) | Pat::Array(_) => {
+                    // The value, once.
+                    let held = match &value {
+                        Expr::Ident(_) => value,
+                        _ => {
+                            self.0 += 1;
+                            let name = Ident::new_no_ctxt(format!("destructured{}", self.0).into(), span);
+                            out.push(decl(Pat::Ident(BindingIdent { id: name.clone(), type_ann: None }), value));
+                            Expr::Ident(name)
+                        }
+                    };
+                    let read = |prop: MemberProp| Expr::Member(MemberExpr { span, obj: Box::new(held.clone()), prop });
+                    if let Pat::Object(o) = pat {
+                        for p in &o.props {
+                            match p {
+                                ObjectPatProp::KeyValue(kv) => {
+                                    let prop = match &kv.key {
+                                        PropName::Ident(i) => MemberProp::Ident(i.clone()),
+                                        key => MemberProp::Computed(ComputedPropName { span, expr: Box::new(match key {
+                                            PropName::Str(s) => Expr::Lit(Lit::Str(s.clone())),
+                                            PropName::Num(n) => Expr::Lit(Lit::Num(n.clone())),
+                                            _ => unreachable!("checked"),
+                                        }) }),
+                                    };
+                                    self.bind(&kv.value, read(prop), out);
+                                }
+                                ObjectPatProp::Assign(a) => {
+                                    let v = read(MemberProp::Ident(IdentName::new(a.key.id.sym.clone(), span)));
+                                    let v = match &a.value {
+                                        Some(d) => with_default(v, d),
+                                        None => v,
+                                    };
+                                    out.push(decl(Pat::Ident(a.key.clone()), v));
+                                }
+                                ObjectPatProp::Rest(_) => unreachable!("checked"),
+                            }
+                        }
+                    } else if let Pat::Array(a) = pat {
+                        for (k, e) in a.elems.iter().enumerate() {
+                            // `...others`: the items from here on (`list.slice(k)`).
+                            if let Some(Pat::Rest(r)) = e {
+                                let slice = MemberExpr { span, obj: Box::new(held.clone()), prop: MemberProp::Ident(IdentName::new("slice".into(), span)) };
+                                let at = Expr::Lit(Lit::Num(Number { span, value: k as f64, raw: None }));
+                                let call = Expr::Call(CallExpr { span, callee: Callee::Expr(Box::new(Expr::Member(slice))), args: vec![ExprOrSpread { spread: None, expr: Box::new(at) }], ..Default::default() });
+                                out.push(decl((*r.arg).clone(), call));
+                                continue;
+                            }
+                            let Some(e) = e else { continue };
+                            let index = Expr::Lit(Lit::Num(Number { span, value: k as f64, raw: None }));
+                            self.bind(e, read(MemberProp::Computed(ComputedPropName { span, expr: Box::new(index) })), out);
+                        }
+                    }
+                }
+                _ => unreachable!("checked"),
+            }
+        }
+    }
+    impl VisitMut for Expand {
+        fn visit_mut_var_decl(&mut self, v: &mut VarDecl) {
+            v.visit_mut_children_with(self);
+            // (`const { a } = require('./x')` is an import, read as one.)
+            let expands = |d: &VarDeclarator| matches!(d.name, Pat::Object(_) | Pat::Array(_)) && d.init.as_deref().is_some_and(|i| !mentions_require_call(i)) && plain(&d.name);
+            if !v.decls.iter().any(expands) {
+                return;
+            }
+            let mut out = Vec::new();
+            for d in std::mem::take(&mut v.decls) {
+                match &d.init {
+                    Some(init) if expands(&d) => self.bind(&d.name, (**init).clone(), &mut out),
+                    _ => out.push(d),
+                }
+            }
+            v.decls = out;
+        }
+        // A loop's own variables are its business (`for (const [k, v] of xs)`).
+        fn visit_mut_for_of_stmt(&mut self, f: &mut ForOfStmt) {
+            f.right.visit_mut_with(self);
+            f.body.visit_mut_with(self);
+        }
+        fn visit_mut_for_in_stmt(&mut self, f: &mut ForInStmt) {
+            f.right.visit_mut_with(self);
+            f.body.visit_mut_with(self);
+        }
+    }
+    script.visit_mut_with(&mut Expand(0));
 }
 
 /// `module.exports = []` and then `module.exports.push(x)` (the export used as
@@ -1602,7 +2050,8 @@ fn module_export(e: &Expr) -> Option<&Expr> {
 
 /// `module.exports.key = X` or `exports.key = X`: key and X.
 fn named_export(e: &Expr) -> Option<(String, &Expr)> {
-    let Expr::Assign(a) = e else { return None };
+    // (`const x = (exports.x = 7)`, as TypeScript writes it, too.)
+    let Expr::Assign(a) = e.unwrap_parens() else { return None };
     let AssignTarget::Simple(SimpleAssignTarget::Member(m)) = &a.left else { return None };
     let MemberProp::Ident(key) = &m.prop else { return None };
     let on_exports = match &*m.obj {
@@ -3626,6 +4075,17 @@ impl Porter {
             UnaryOp::Plus => (format!("js.number({})", self.expr(&u.arg).0), Kind::Num),
             // `~x` is `x ^ -1` (on 32 bits, as JavaScript's bit operators).
             UnaryOp::Tilde => (format!("js.bit({}, \"^\", -1)", self.expr(&u.arg).0), Kind::Num),
+            // `delete o[k]`, `delete o.k`: the key taken out.
+            UnaryOp::Delete if matches!(&*u.arg, Expr::Member(m) if matches!(m.prop, MemberProp::Ident(_) | MemberProp::Computed(_))) => {
+                let Expr::Member(m) = &*u.arg else { unreachable!("checked") };
+                let obj = self.expr(&m.obj).0;
+                let key = match &m.prop {
+                    MemberProp::Ident(p) => quote(&p.sym),
+                    MemberProp::Computed(c) => self.expr(&c.expr).0,
+                    _ => unreachable!("checked"),
+                };
+                (format!("js.deleteKey({}, {})", obj, key), Kind::Bool)
+            }
             // `void 0`, TypeScript's undefined: nothing.
             UnaryOp::Void if matches!(&*u.arg, Expr::Lit(_)) => ("nil".into(), Kind::Any),
             _ => {
@@ -3775,6 +4235,17 @@ impl Porter {
         out
     }
 
+    /// The arguments, a spread one (`...xs`) written `...xs`: for a list of
+    /// them all (`js.invoke(f, [a, ...xs])`) or `pass`, which checks it.
+    fn spread_args(&mut self, args: &[ExprOrSpread]) -> Vec<String> {
+        args.iter()
+            .map(|a| {
+                let e = self.expr(&a.expr).0;
+                if a.spread.is_some() { format!("...js.arrayFrom({}, nil)", e) } else { e }
+            })
+            .collect()
+    }
+
     fn call(&mut self, c: &CallExpr) -> (String, Kind) {
         let Callee::Expr(callee) = &c.callee else {
             self.unsupported(c.span, "this call");
@@ -3787,8 +4258,13 @@ impl Porter {
             }
             Expr::Ident(i) => {
                 let n = &*i.sym;
-                let args = self.args(&c.args);
+                let spread = c.args.iter().any(|a| a.spread.is_some());
+                let args = if spread { self.spread_args(&c.args) } else { self.args(&c.args) };
                 let one = |a: &Vec<String>| a.first().cloned().unwrap_or_else(|| "nil".into());
+                if spread && (matches!(n, "String" | "Number" | "Boolean" | "parseFloat" | "parseInt" | "isFinite" | "Symbol" | "isNaN") || self.builtins.contains_key(n) || self.class_of(n).is_some() || self.deep_equal.contains(n)) {
+                    self.unsupported(c.span, "a spread argument");
+                    return ("nil".into(), Kind::Any);
+                }
                 match n {
                     "String" if c.args.len() == 1 && c.args[0].spread.is_none() => {
                         let is_pure = pure(&c.args[0].expr);
@@ -4135,6 +4611,14 @@ impl Porter {
     /// The arguments for a function taking `n`; one that reads `arguments`
     /// gets them all as a list too, last.
     fn pass(&mut self, variadic: bool, n: Option<usize>, mut args: Vec<String>, span: Span) -> Vec<String> {
+        // `f(a, ...xs)`: only into the rest of a function that takes one, after
+        // the arguments it names.
+        if let Some(first) = args.iter().position(|a| a.starts_with("...")) {
+            if !variadic || n.is_none_or(|n| first < n) {
+                self.unsupported(span, "a spread argument");
+                return args;
+            }
+        }
         if !variadic {
             return self.pad_with(n, args, span);
         }
@@ -4147,6 +4631,12 @@ impl Porter {
 
     fn pad_with(&mut self, n: Option<usize>, mut args: Vec<String>, span: Span) -> Vec<String> {
         let n = n.unwrap_or(args.len());
+        // Extra arguments that are names or numbers do nothing in JavaScript
+        // (they're worked out and not used), so they go.
+        let plain = |a: &String| a.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') || a == "nil";
+        if args.len() > n && args[n..].iter().all(plain) {
+            args.truncate(n);
+        }
         if args.len() > n {
             self.unsupported(span, "passing more arguments than the function takes");
         }
@@ -4158,6 +4648,14 @@ impl Porter {
 
     fn method_call(&mut self, m: &MemberExpr, args: &[ExprOrSpread], span: Span) -> (String, Kind) {
         let MemberProp::Ident(prop) = &m.prop else {
+            // `o[key](a)`: the function kept under the key, called (as a
+            // record's function is: `o.f(a)`).
+            if let MemberProp::Computed(c) = &m.prop {
+                let target = self.expr(&m.obj).0;
+                let key = self.expr(&c.expr).0;
+                let a = self.args(args);
+                return (format!("js.invoke(js.get({}, {}), [{}])", target, key, a.join(", ")), Kind::Any);
+            }
             self.unsupported(span, "calling a computed method");
             return ("nil".into(), Kind::Any);
         };
@@ -4294,7 +4792,7 @@ impl Porter {
                 if !lib.arity.contains_key(&f) {
                     self.unsupported(span, &format!("`{}`, which the module doesn't have", method));
                 }
-                let a = self.args(args);
+                let a = self.spread_args(args);
                 let a = self.pass(lib.variadic.contains(&f), lib.arity.get(&f).copied(), a, span);
                 return (format!("{}.{}({})", alias, f, a.join(", ")), Kind::Any);
             }
@@ -4362,7 +4860,7 @@ impl Porter {
             let a = self.args(args);
             return (format!("js.typedArray(js.arrayFrom({}, {}))", a[0], a.get(1).cloned().unwrap_or_else(|| "nil".into())), Kind::Any);
         }
-        if let Some(o) = m.obj.as_ident().filter(|o| matches!(&*o.sym, "Math" | "JSON" | "Object" | "Array" | "Number" | "String" | "Date")) {
+        if let Some(o) = m.obj.as_ident().filter(|o| matches!(&*o.sym, "Math" | "JSON" | "Object" | "Array" | "Number" | "String" | "Date" | "Symbol")) {
             let a = self.args(args);
             let math = |f: &str| format!("math.{}({})", f, a.join(", "));
             match (&*o.sym, method) {
@@ -4374,6 +4872,9 @@ impl Porter {
                 ("Math", "max") if a.len() == 2 => return (math("max"), Kind::Num),
                 ("Math", "min") if a.len() == 2 => return (math("min"), Kind::Num),
                 ("Math", "round") => return (format!("js.round({})", a.join(", ")), Kind::Num),
+                // `Symbol.for('k')`: the one symbol of that name, here a text
+                // no program writes.
+                ("Symbol", "for") if a.len() == 1 => return (format!("js.add(\"@@symbol:\", {})", a[0]), Kind::Any),
                 // JavaScript's Date: `Date.now()`, `Date.UTC(y, m, d)`, `Date.parse(text)`.
                 ("Date", "now") => return ("js.dateNow()".into(), Kind::Num),
                 ("Date", "UTC") => return (format!("js.dateUTC([{}])", a.join(", ")), Kind::Num),
@@ -4436,9 +4937,13 @@ impl Porter {
             let a = self.args(args);
             return (format!("js.method({}, \"split\", [{}])", target, a.join(", ")), Kind::Any);
         }
-        if matches!(method, "map" | "filter" | "every" | "some" | "forEach") && args.len() == 1 {
+        if matches!(method, "map" | "filter" | "every" | "some" | "forEach" | "find" | "findIndex") && args.len() == 1 {
             let f = self.callback(&args[0].expr, 3);
-            let kind = if matches!(method, "every" | "some") { Kind::Bool } else { Kind::Any };
+            let kind = match method {
+                "every" | "some" => Kind::Bool,
+                "findIndex" => Kind::Num,
+                _ => Kind::Any,
+            };
             return (format!("js.{}({}, {})", method, target, f), kind);
         }
         // `xs.reduce((sum, x) => sum + x, 0)`, with or without its start.
@@ -4570,6 +5075,13 @@ impl Porter {
         if is_date {
             let args = self.args(n.args.as_deref().unwrap_or(&[]));
             return (format!("js.date([{}])", args.join(", ")), Kind::Any);
+        }
+        // `new C(0)` for a variable or parameter C (a constructor passed in).
+        if let Expr::Ident(i) = &*n.callee {
+            if self.scopes.iter().chain(&self.params).any(|s| s.contains(&*i.sym)) {
+                let args = self.args(n.args.as_deref().unwrap_or(&[]));
+                return (format!("js.construct({}, [{}])", escape_name(&i.sym), args.join(", ")), Kind::Any);
+            }
         }
         // `new Array(n)`: a list of n empty places.
         if matches!(&*n.callee, Expr::Ident(i) if &*i.sym == "Array") && n.args.as_ref().is_some_and(|a| a.len() == 1) {
@@ -4767,7 +5279,11 @@ impl Porter {
                     let value = self.expr(&kv.value).0;
                     fields.push(format!("{}: {}", quote(&key), value));
                 }
-                Prop::Shorthand(i) => fields.push(format!("{}: {}", quote(&i.sym), escape_name(&i.sym))),
+                // `{ ordinalNumber }`: the name's value, as `{ ordinalNumber: ordinalNumber }`.
+                Prop::Shorthand(i) => {
+                    let value = self.expr(&Expr::Ident(i.clone())).0;
+                    fields.push(format!("{}: {}", quote(&i.sym), value))
+                }
                 // `{ record(a) { ... } }`: a function kept in the object (no `this`).
                 Prop::Method(m) if !m.function.is_async && !m.function.is_generator && !uses_this(&m.function) => {
                     let key = match &m.key {
@@ -6514,7 +7030,7 @@ mod tests {
 
     /// Port one file's source, as the package's only module.
     fn port_source(source: &str, name: &str) -> Result<(Rc<Library>, String)> {
-        let mut modules = Modules { dir: PathBuf::from("."), package: name.into(), done: HashMap::new(), stack: Vec::new(), code: Vec::new(), outlines: HashMap::new(), outlining: 0 };
+        let mut modules = Modules { dir: PathBuf::from("."), package: name.into(), done: HashMap::new(), stack: Vec::new(), code: Vec::new(), outlines: HashMap::new(), outlining: 0, left_out: Vec::new() };
         let (lib, code) = port_library(&mut modules, Path::new("./index.js"), source, "index.js", name)?;
         Ok((Rc::new(lib), code))
     }

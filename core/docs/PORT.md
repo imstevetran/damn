@@ -41,6 +41,22 @@ checks written at the top of a file, outside any test, are ported too;
 a check tap makes that the port can't say (`t.match(found, {shape})`)
 leaves that test out.
 
+A package compiled from TypeScript or by Babel (date-fns is one) ports
+as it was written: its `exports.a = exports.b = void 0` header,
+`const x = (exports.x = 7)`, calls written `(0, m.f)(a)`, re-exports
+(`Object.defineProperty(exports, "k", { get ... })`) and `export *` (the
+`Object.keys(m).forEach(...)` loop). A module that an `export *` brings
+in but that can't be ported yet (one using `Intl`, say) is left out, and
+`elysium add` names it and says why; the rest of the package works
+without it. Destructuring (`const { a = 0, b: c } = o`,
+`const [x, , ...rest] = list`), `f.bind(null, a)`, `xs.find(f)`,
+`f(a, ...list)` into a function's `...rest`, `Math.trunc` or `Math[name]`
+as a value, `delete o[k]`, `o[key](a)` and `Symbol.for(name)` port too.
+
+The `TypeError`s and `RangeError`s JavaScript throws (`5 is not a
+function`, `Invalid time value`) are exceptions in ported code on every
+target: a `catch` catches them, with the same message.
+
 JavaScript's `Date` is ported exactly: `new Date(...)` (from parts, a
 number or text), `Date.now()`, `Date.UTC(...)` and `Date.parse(text)`,
 every `get` and `set` method (local and UTC), `getTimezoneOffset`,

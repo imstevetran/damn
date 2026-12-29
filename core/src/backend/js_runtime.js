@@ -1452,6 +1452,11 @@ const __ely = (() => {
     keys: (o) => Object.keys(o).filter((k) => k !== "__class"),
     filter: (xs, f) => xs.filter((x, i) => jsTruthy(f(x, i, xs))),
     every: (xs, f) => xs.every((x, i) => jsTruthy(f(x, i, xs))),
+    find: (xs, f) => {
+      const v = xs.find((x, i) => jsTruthy(f(x, i, xs)));
+      return v === undefined ? null : v;
+    },
+    findIndex: (xs, f) => xs.findIndex((x, i) => jsTruthy(f(x, i, xs))),
     some: (xs, f) => xs.some((x, i) => jsTruthy(f(x, i, xs))),
     forEach: (xs, f) => (xs.forEach((x, i) => f(x, i, xs)), null),
     sort: (xs, f) => {
@@ -1539,6 +1544,10 @@ const __ely = (() => {
       if (typeof f !== "function") throw new Error("TypeError: " + jsStr(f) + " is not a function");
       return f(...args);
     },
+    construct: (f, args) => {
+      if (typeof f !== "function") throw new Error("TypeError: " + jsStr(f) + " is not a constructor");
+      return f(...args);
+    },
     regexState: () => ({ lastIndex: 0, index: 0 }),
     // `new Date(...)`, `Date.now()`, `Date.UTC(...)`, `Date.parse(text)`.
     date: (args) => {
@@ -1596,7 +1605,7 @@ const __ely = (() => {
     typeTag: (v) => Object.prototype.toString.call(v === undefined ? null : v),
     // `xs.reduce(f, start)` (start is [] when not given) and `reduceRight`.
     reduce: (xs, f, start, right) => {
-      if (!Array.isArray(xs)) throw new TypeError(jsStr(xs) + ".reduce is not a function");
+      if (!Array.isArray(xs)) throw new Error("TypeError: " + jsStr(xs) + ".reduce is not a function");
       const g = (acc, x, i, all) => f(acc, x, i, all);
       return start.length ? (right ? xs.reduceRight(g, start[0]) : xs.reduce(g, start[0])) : right ? xs.reduceRight(g) : xs.reduce(g);
     },
@@ -1641,6 +1650,16 @@ const __ely = (() => {
       return out;
     },
     // `key in object`, `object.hasOwnProperty(key)`.
+    deleteKey: (o, k) => {
+      if (o === null || o === undefined) throw new Error("TypeError: Cannot convert undefined or null to object (deleting '" + jsStr(k) + "')");
+      if (typeof o !== "object") return true;
+      if (Array.isArray(o)) {
+        const i = jsStr(k);
+        if (/^(0|[1-9][0-9]*)$/.test(i) && Number(i) < o.length) o[Number(i)] = null;
+        return true;
+      }
+      return delete o[jsStr(k)];
+    },
     hasKey: (o, k) => {
       if (o === null || o === undefined || isJsNull(o) || typeof o !== "object") throw new Error("TypeError: Cannot use 'in' operator to search for '" + jsStr(k) + "' in " + jsStr(o));
       return Object.prototype.hasOwnProperty.call(o, jsStr(k));

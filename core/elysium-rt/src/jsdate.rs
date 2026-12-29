@@ -493,7 +493,7 @@ fn year_text(y: f64) -> String {
 /// `date.toISOString()`.
 pub fn iso(t: f64) -> Result<String, Ctl> {
     if t.is_nan() {
-        return panic("RangeError: Invalid time value");
+        return crate::jscompat::thrown("RangeError: Invalid time value");
     }
     let y = year_from_time(t);
     let year = if (0.0..=9999.0).contains(&y) { format!("{:04}", y as i64) } else if y < 0.0 { format!("-{:06}", -y as i64) } else { format!("+{:06}", y as i64) };
@@ -653,7 +653,7 @@ pub fn method(d: &V, name: &str, a: &[V]) -> R {
                 sec_from_time(t) as i64
             )
         })),
-        other => panic(format!("TypeError: date.{} is not a function", other)),
+        other => crate::jscompat::thrown(format!("TypeError: date.{} is not a function", other)),
     }
 }
 

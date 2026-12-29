@@ -35,6 +35,10 @@ class Panic implements Exception {
   String toString() => message;
 }
 
+/// JavaScript's `TypeError` and `RangeError` in ported code: exceptions that
+/// `catch` catches, with the message the other targets give.
+Never _jsThrow(String message) => throw Thrown(createException(message));
+
 /// An Elysium `throw` of any value.
 class Thrown implements Exception {
   final dynamic value;
@@ -1439,6 +1443,8 @@ final Map<String, Map<String, Fn>> modules = {
     'filter': (a) => _jsEach('filter', _arg(a, 0) as List, _arg(a, 1) as Function),
     'every': (a) => _jsEach('every', _arg(a, 0) as List, _arg(a, 1) as Function),
     'some': (a) => _jsEach('some', _arg(a, 0) as List, _arg(a, 1) as Function),
+    'find': (a) => _jsEach('find', _arg(a, 0) as List, _arg(a, 1) as Function),
+    'findIndex': (a) => _jsEach('findIndex', _arg(a, 0) as List, _arg(a, 1) as Function),
     'forEach': (a) => _jsEach('forEach', _arg(a, 0) as List, _arg(a, 1) as Function),
     'sort': (a) => _jsSort(_arg(a, 0) as List, _arg(a, 1)),
     'push': (a) {
@@ -1467,6 +1473,18 @@ final Map<String, Map<String, Fn>> modules = {
       }
       return out;
     },
+    'deleteKey': (a) {
+      final o = _arg(a, 0);
+      final k = _jsStr(_arg(a, 1));
+      if (o == null) _jsThrow("TypeError: Cannot convert undefined or null to object (deleting '$k')");
+      if (o is Map) {
+        o.remove(k);
+      } else if (o is List) {
+        final i = int.tryParse(k);
+        if (i != null && i >= 0 && i.toString() == k && i < o.length) o[i] = null;
+      }
+      return true;
+    },
     'hasKey': (a) {
       final o = _arg(a, 0);
       final k = _jsStr(_arg(a, 1));
@@ -1479,7 +1497,7 @@ final Map<String, Map<String, Fn>> modules = {
       if (v is List) return <dynamic>[...v];
       if (v is String) return <dynamic>[for (final r in v.runes) String.fromCharCode(r)];
       if (v is _JsCollection) return _jsCollectionList(v);
-      throw Exception('TypeError: ${_jsStr(v)} is not iterable');
+      _jsThrow('TypeError: ${_jsStr(v)} is not iterable');
     },
     'collection': (a) => _jsCollection(_jsStr(_arg(a, 0)), _arg(a, 1)),
     'fromCharCode': (a) => String.fromCharCodes([for (final c in (_arg(a, 0) as List)) _jsNum(c).isFinite ? _jsNum(c).toInt() & 0xFFFF : 0]),
@@ -1624,6 +1642,11 @@ final Map<String, Map<String, Fn>> modules = {
       return <dynamic>[for (var i = 0; i <= m.groupCount; i++) m.group(i)];
     },
     'invoke': (a) => _jsInvoke(_arg(a, 0), (_arg(a, 1) as List?) ?? const []),
+    'construct': (a) {
+      final f = _arg(a, 0);
+      if (f is! Function) _jsThrow('TypeError: ${_jsStr(f)} is not a constructor');
+      return _jsInvoke(f, (_arg(a, 1) as List?) ?? const []);
+    },
     'regexState': (a) => <String, dynamic>{'lastIndex': 0.0, 'index': 0.0},
     // `new Date(...)`, `Date.now()`, `Date.UTC(...)`, `Date.parse(text)`.
     'date': (a) => _jsDateNew((_arg(a, 0) as List?) ?? const []),
@@ -1744,7 +1767,7 @@ final Map<String, Map<String, Fn>> modules = {
     },
     'reduce': (a) {
       final xs = _arg(a, 0);
-      if (xs is! List) throw Exception('TypeError: ${_jsStr(xs)}.reduce is not a function');
+      if (xs is! List) _jsThrow('TypeError: ${_jsStr(xs)}.reduce is not a function');
       final f = _arg(a, 1) as Function;
       final start = _arg(a, 2) as List;
       final right = _arg(a, 3) == true;
@@ -1755,12 +1778,12 @@ final Map<String, Map<String, Fn>> modules = {
       if (start.isNotEmpty) {
         acc = start[0];
       } else {
-        if (items.isEmpty) throw Exception('TypeError: Reduce of empty array with no initial value');
+        if (items.isEmpty) _jsThrow('TypeError: Reduce of empty array with no initial value');
         acc = items[order[0]];
         k = 1;
       }
       for (; k < order.length; k++) {
-        acc = f(acc, items[order[k]], order[k].toDouble(), xs);
+        acc = _jsInvoke(f, [acc, items[order[k]], order[k].toDouble(), xs]);
       }
       return acc;
     },
@@ -1794,7 +1817,7 @@ final Map<String, Map<String, Fn>> modules = {
     'map': (a) {
       final xs = _arg(a, 0) as List;
       final f = _arg(a, 1) as Function;
-      return <dynamic>[for (var i = 0; i < xs.length; i++) f(xs[i], i, xs)];
+      return <dynamic>[for (var i = 0; i < xs.length; i++) _jsInvoke(f, [xs[i], i, xs])];
     },
   },
   'json': {
@@ -5089,7 +5112,7 @@ dynamic _jsCollectionMethod(_JsCollection c, String name, List a) {
       }
       return null;
   }
-  throw Exception('TypeError: $name is not a function');
+  _jsThrow('TypeError: $name is not a function');
 }
 
 dynamic _jsGet(dynamic o, dynamic k) {
@@ -5145,11 +5168,14 @@ dynamic _jsEach(String name, List xs, Function f) {
   final items = List<dynamic>.of(xs);
   final kept = <dynamic>[];
   for (var i = 0; i < items.length; i++) {
-    final r = _jsTruthy(f(items[i], i.toDouble(), xs));
+    final r = _jsTruthy(_jsInvoke(f, [items[i], i.toDouble(), xs]));
     if (name == 'filter' && r) kept.add(items[i]);
     if (name == 'every' && !r) return false;
     if (name == 'some' && r) return true;
+    if (name == 'find' && r) return items[i];
+    if (name == 'findIndex' && r) return i.toDouble();
   }
+  if (name == 'findIndex') return -1.0;
   if (name == 'filter') return kept;
   if (name == 'every') return true;
   if (name == 'some') return false;
@@ -5281,7 +5307,7 @@ dynamic _jsMethod(dynamic t, String name, List a) {
     }
     if (name == 'exec') return found;
     if (name == 'test') return found != null;
-    throw Exception('TypeError: $name is not a function');
+    _jsThrow('TypeError: $name is not a function');
   }
   if (t is String && const ['replace', 'replaceAll', 'match', 'search', 'split'].contains(name)) {
     final parts = _jsRegexParts(v(0));
@@ -5359,9 +5385,9 @@ dynamic _jsMethod(dynamic t, String name, List a) {
         return removed;
       }
     }
-    throw Exception('TypeError: $name is not a function');
+    _jsThrow('TypeError: $name is not a function');
   }
-  if (t is! String) throw Exception('TypeError: $name is not a function');
+  if (t is! String) _jsThrow('TypeError: $name is not a function');
   String pad(bool start) {
     final want = _jsInt(v(0));
     final fill = v(1) == null ? ' ' : _jsStr(v(1));
@@ -5393,7 +5419,7 @@ dynamic _jsMethod(dynamic t, String name, List a) {
     case 'padEnd': return pad(false);
     case 'repeat': {
       final n = _jsNum(v(0));
-      if (n < 0 || n.isInfinite) throw Exception('RangeError: Invalid count value');
+      if (n < 0 || n.isInfinite) _jsThrow('RangeError: Invalid count value');
       return t * n.toInt();
     }
     case 'trimStart':
@@ -5419,7 +5445,7 @@ dynamic _jsMethod(dynamic t, String name, List a) {
       return (c < 0 ? -1 : c > 0 ? 1 : 0).toDouble();
     }
   }
-  throw Exception('TypeError: $name is not a function');
+  _jsThrow('TypeError: $name is not a function');
 }
 
 double _jsIndexOf(dynamic t, dynamic x, dynamic from) {
@@ -5444,7 +5470,7 @@ dynamic callLoose(dynamic f, List<dynamic> args) => _jsInvoke(f, args);
 dynamic _jsInvoke(dynamic f, List<dynamic> args) {
   // A date's method keeps every argument it's given (`d.setHours(h, m)`).
   if (f is _JsDateMethod) return _jsDateCall(f.date, f.name, args);
-  if (f is! Function) panic('TypeError: ${_jsStr(f)} is not a function');
+  if (f is! Function) _jsThrow('TypeError: ${_jsStr(f)} is not a function');
   final int n;
   if (f is dynamic Function()) {
     n = 0;
@@ -7329,7 +7355,7 @@ String _p(double x, int n) => x.toInt().toString().padLeft(n, '0');
 String _dYearText(double y) => y < 0 ? '-${_p(-y, 6)}' : _p(y, 4);
 
 String _jsDateIsoText(double t) {
-  if (t.isNaN) throw Exception('RangeError: Invalid time value');
+  if (t.isNaN) _jsThrow('RangeError: Invalid time value');
   final y = _dYearFromTime(t);
   final year = y >= 0 && y <= 9999 ? _p(y, 4) : y < 0 ? '-${_p(-y, 6)}' : '+${_p(y, 6)}';
   return '$year-${_p(_dMonthFromTime(t) + 1, 2)}-${_p(_dDateFromTime(t), 2)}T${_p(_dHour(t), 2)}:${_p(_dMin(t), 2)}:${_p(_dSec(t), 2)}.${_p(_dMs(t), 3)}Z';
@@ -7452,5 +7478,5 @@ dynamic _jsDateCall(Map d, String name, List a) {
     case 'toGMTString':
       return t.isNaN ? 'Invalid Date' : '${_jsDays[_dWeekDay(t).toInt()]}, ${_p(_dDateFromTime(t), 2)} ${_jsMonths[_dMonthFromTime(t).toInt()]} ${_dYearText(_dYearFromTime(t))} ${_p(_dHour(t), 2)}:${_p(_dMin(t), 2)}:${_p(_dSec(t), 2)} GMT';
   }
-  throw Exception('TypeError: date.$name is not a function');
+  _jsThrow('TypeError: date.$name is not a function');
 }

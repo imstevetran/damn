@@ -277,3 +277,8 @@ fn built_in_classes_and_object_assign_port() {
 fn dates_pass_their_tests() {
     port_and_test("js-dates", &[("jsDates_test.ely", 3)]);
 }
+
+#[test]
+fn compiled_typescript_passes_its_tests() {
+    port_and_test("js-compiled", &[("jsCompiled_test.ely", 2)]);
+}

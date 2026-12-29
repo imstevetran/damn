@@ -62,7 +62,19 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             };
             return Some(match v(0) {
                 f @ V::Fun(_) => crate::value::call(&f, args),
-                other => panic(format!("TypeError: {} is not a function", to_str(&other))),
+                other => thrown(format!("TypeError: {} is not a function", to_str(&other))),
+            });
+        }
+        // `new C(a)` for a value C: ported functions are called; anything
+        // else isn't a constructor, as JavaScript says.
+        "construct" => {
+            let args = match v(1) {
+                V::List(l) => l.borrow().clone(),
+                _ => Vec::new(),
+            };
+            return Some(match v(0) {
+                f @ V::Fun(_) => crate::value::call(&f, args),
+                other => thrown(format!("TypeError: {} is not a constructor", to_str(&other))),
             });
         }
         // `new Date(...)`, `Date.now()`, `Date.UTC(...)`, `Date.parse(text)`.
@@ -99,7 +111,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             V::Str(t) => list((0..t.encode_utf16().count()).map(|i| string(i.to_string())).collect()),
             other => return Some(panic(format!("Object.keys needs an object, got {}", type_of(&other)))),
         },
-        "filter" | "every" | "some" | "forEach" => return Some(each(name, &v(0), &v(1))),
+        "filter" | "every" | "some" | "forEach" | "find" | "findIndex" => return Some(each(name, &v(0), &v(1))),
         "sort" => return Some(sort(&v(0), &v(1))),
         "push" => match v(0) {
             V::List(items) => {
@@ -156,8 +168,24 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             match v(0) {
                 V::Rec(r) => V::Bool(k != "__class" && r.borrow().iter().any(|(n, _)| **n == *k)),
                 V::List(items) => V::Bool(k == "length" || k.parse::<usize>().is_ok_and(|i| i < items.borrow().len() && i.to_string() == k)),
-                other => return Some(panic(format!("TypeError: Cannot use 'in' operator to search for '{}' in {}", k, to_str(&other)))),
+                other => return Some(thrown(format!("TypeError: Cannot use 'in' operator to search for '{}' in {}", k, to_str(&other)))),
             }
+        }
+        // `delete o[k]`: the key gone from a record (a list's item left
+        // empty, as nil); true, as JavaScript gives for what it can delete.
+        "deleteKey" => {
+            let k = to_str(&v(1));
+            match v(0) {
+                V::Rec(r) => r.borrow_mut().retain(|(n, _)| **n != *k),
+                V::List(items) => {
+                    if let Some(item) = k.parse::<usize>().ok().filter(|i| i.to_string() == k).and_then(|i| items.borrow_mut().get_mut(i).map(|x| std::mem::replace(x, V::Nil))) {
+                        drop(item);
+                    }
+                }
+                V::Nil => return Some(thrown(format!("TypeError: Cannot convert undefined or null to object (deleting '{}')", k))),
+                _ => {}
+            }
+            V::Bool(true)
         }
         // What `for ... of` goes through: a list's items, text's characters.
         "collection" => collection(&to_str(&v(0)), &v(1)),
@@ -240,7 +268,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             }
             V::List(items) => list(items.borrow().clone()),
             V::Str(t) => list(t.chars().map(|c| string(c.to_string())).collect()),
-            other => return Some(panic(format!("TypeError: {} is not iterable", to_str(&other)))),
+            other => return Some(thrown(format!("TypeError: {} is not iterable", to_str(&other)))),
         },
         "method" => {
             let args = match v(2) {
@@ -644,6 +672,51 @@ thread_local! {
     static REGEXES: std::cell::RefCell<std::collections::HashMap<(String, String), std::rc::Rc<fancy_regex::Regex>>> = Default::default();
 }
 
+/// JavaScript's `TypeError` and `RangeError`: exceptions, which `catch`
+/// catches, as JavaScript's code does (a `catch` around `new C()` that
+/// isn't a constructor). The message is the same as on the other targets.
+pub fn thrown<T>(message: impl Into<String>) -> Result<T, Ctl> {
+    Err(Ctl::Thrown(V::Exc(std::rc::Rc::new(crate::value::Exc { message: message.into(), stack: String::new() }))))
+}
+
+/// JavaScript's `[^]` (any character) as `[\s\S]`, and `[]` (none) as `(?!)`,
+/// which Rust's regular expressions write that way.
+fn js_classes(pattern: &str) -> String {
+    let mut out = String::with_capacity(pattern.len());
+    let mut chars = pattern.chars().peekable();
+    let mut in_class = false;
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                out.push(c);
+                if let Some(n) = chars.next() {
+                    out.push(n);
+                }
+            }
+            '[' if !in_class => {
+                let rest: String = chars.clone().take(2).collect();
+                if rest.starts_with("^]") {
+                    chars.next();
+                    chars.next();
+                    out.push_str("[\\s\\S]");
+                } else if rest.starts_with(']') {
+                    chars.next();
+                    out.push_str("(?!)");
+                } else {
+                    in_class = true;
+                    out.push(c);
+                }
+            }
+            ']' if in_class => {
+                in_class = false;
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 /// A JavaScript regular expression (lookaround included), compiled once.
 fn regex(pattern: &str, flags: &str) -> Result<std::rc::Rc<fancy_regex::Regex>, Ctl> {
     let key = (pattern.to_string(), flags.to_string());
@@ -651,6 +724,7 @@ fn regex(pattern: &str, flags: &str) -> Result<std::rc::Rc<fancy_regex::Regex>, 
         return Ok(r);
     }
     let inline: String = ['i', 'm', 's'].into_iter().filter(|f| flags.contains(*f)).collect();
+    let pattern = &js_classes(pattern);
     let full = if inline.is_empty() { pattern.to_string() } else { format!("(?{}){}", inline, pattern) };
     // JavaScript has no size limit; patterns with long counted repeats
     // (semver's `\d{0,256}`) need more room than the default 10 MB.
@@ -814,7 +888,7 @@ pub fn set(obj: &V, key: &V, value: V) -> R {
 /// `list.filter(f)`, `every`, `some`, `forEach`: f gets (item, index, list).
 /// `xs.reduce(f, start)` (start: `[]` when not given) and `reduceRight`.
 fn reduce(xs: &V, f: &V, start: &V, right: bool) -> R {
-    let V::List(items) = xs else { return panic(format!("TypeError: {}.reduce is not a function", to_str(xs))) };
+    let V::List(items) = xs else { return thrown(format!("TypeError: {}.reduce is not a function", to_str(xs))) };
     let items: Vec<V> = items.borrow().clone();
     let order: Vec<usize> = if right { (0..items.len()).rev().collect() } else { (0..items.len()).collect() };
     let given = match start {
@@ -825,7 +899,7 @@ fn reduce(xs: &V, f: &V, start: &V, right: bool) -> R {
         Some(s) => (s, 0),
         None => match order.first() {
             Some(&i) => (items[i].clone(), 1),
-            None => return panic("TypeError: Reduce of empty array with no initial value".to_string()),
+            None => return thrown("TypeError: Reduce of empty array with no initial value"),
         },
     };
     for &i in &order[skip..] {
@@ -844,10 +918,13 @@ fn each(name: &str, xs: &V, f: &V) -> R {
             "filter" if r => kept.push(x.clone()),
             "every" if !r => return Ok(V::Bool(false)),
             "some" if r => return Ok(V::Bool(true)),
+            "find" if r => return Ok(x.clone()),
+            "findIndex" if r => return Ok(V::Float(i as f64)),
             _ => {}
         }
     }
     Ok(match name {
+        "findIndex" => V::Float(-1.0),
         "filter" => list(kept),
         "every" => V::Bool(true),
         "some" => V::Bool(false),
@@ -1053,7 +1130,7 @@ fn collection_method(t: &V, is_set: bool, items: &std::rc::Rc<std::cell::RefCell
             }
             V::Nil
         }
-        _ => return panic(format!("TypeError: {} is not a function", name)),
+        _ => return thrown(format!("TypeError: {} is not a function", name)),
     })
 }
 
@@ -1072,7 +1149,7 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
         return Ok(match name {
             "exec" => found,
             "test" => V::Bool(!matches!(found, V::Nil)),
-            _ => return panic(format!("TypeError: {} is not a function", name)),
+            _ => return thrown(format!("TypeError: {} is not a function", name)),
         });
     }
     if matches!(t, V::Str(_)) && matches!(name, "replace" | "replaceAll" | "match" | "search" | "split") {
@@ -1184,10 +1261,10 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
                 let removed: Vec<V> = b.splice(start..start + count, a.iter().skip(2).cloned()).collect();
                 list(removed)
             }
-            _ => return panic(format!("TypeError: {} is not a function", name)),
+            _ => return thrown(format!("TypeError: {} is not a function", name)),
         });
     }
-    let V::Str(_) = t else { return panic(format!("TypeError: {} is not a function", name)) };
+    let V::Str(_) = t else { return thrown(format!("TypeError: {} is not a function", name)) };
     let text = to_str(t);
     let units: Vec<u16> = text.encode_utf16().collect();
     let from_units = |u: &[u16]| String::from_utf16_lossy(u);
@@ -1249,7 +1326,7 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
                 std::cmp::Ordering::Greater => 1.0,
             })
         }
-        _ => return panic(format!("TypeError: {} is not a function", name)),
+        _ => return thrown(format!("TypeError: {} is not a function", name)),
     })
 }
 
