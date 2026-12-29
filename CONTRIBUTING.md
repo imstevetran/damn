@@ -32,6 +32,8 @@ scripts/test-fast.sh                       # everything, the test programs side 
 ../target/debug/elysium fmt --check examples   # examples stay formatted
 ```
 
+The porter's tests skip a package that already passed with the same `elysium` binary and the same package files, so a rerun with an unchanged compiler takes seconds; `ELY_PORT_CACHE=0` runs them all again.
+
 ## Where things are
 
 [How the compiler works](core/docs/architecture.md) follows one program from its source to each platform, file by file.

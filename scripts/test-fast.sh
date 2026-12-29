@@ -13,6 +13,10 @@
 # Each program's output goes to target/test-fast/<name>.log. It ends with each
 # program's result and time, and exits non-zero if any failed. The times are
 # kept in target/test-fast/times, so the next run starts the slowest first.
+#
+# The porter's tests remember the packages that passed and don't port them
+# again until the elysium binary or the package changes (a rerun after a
+# flake or a docs fix skips them): ELY_PORT_CACHE=0 ports them all again.
 set -uo pipefail
 
 jobs=""

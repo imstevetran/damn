@@ -15,9 +15,55 @@ fn port_and_test(name: &str, files: &[(&str, usize)]) {
     port_folder_and_test("tests/porter", name, files)
 }
 
+/// A key for one package's port and test run: the elysium binary itself
+/// (so any change to the compiler, the porter or the runtimes), the
+/// package's files, the tests expected, and the targets installed.
+fn run_key(dir: &Path, files: &[(&str, usize)], targets: &[&str]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    static BINARY: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    let binary = *BINARY.get_or_init(|| {
+        let mut h = std::hash::DefaultHasher::new();
+        std::fs::read(env!("CARGO_BIN_EXE_elysium")).unwrap_or_default().hash(&mut h);
+        h.finish()
+    });
+    fn walk(dir: &Path, h: &mut std::hash::DefaultHasher) {
+        let mut entries: Vec<_> = std::fs::read_dir(dir).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+        entries.sort();
+        for p in entries {
+            p.file_name().hash(h);
+            if p.is_dir() {
+                walk(&p, h);
+            } else {
+                std::fs::read(&p).unwrap_or_default().hash(h);
+            }
+        }
+    }
+    let mut h = std::hash::DefaultHasher::new();
+    binary.hash(&mut h);
+    walk(dir, &mut h);
+    files.hash(&mut h);
+    targets.hash(&mut h);
+    h.finish()
+}
+
 /// The same for a package in `tests/<folder>/<name>` (Python's are in `tests/porter_py`).
+/// A run that passed is remembered (in the test build's own temporary
+/// folder) and not done again until the binary or the package changes:
+/// `ELY_PORT_CACHE=0` does it every time.
 fn port_folder_and_test(folder: &str, name: &str, files: &[(&str, usize)]) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut installed = vec!["native"];
+    if has("node") {
+        installed.push("js");
+    }
+    if has("dart") {
+        installed.push("dart");
+    }
+    let cache = std::env::var("ELY_PORT_CACHE").map_or(true, |v| v != "0");
+    let passed = Path::new(env!("CARGO_TARGET_TMPDIR")).join("port-passed").join(format!("{}-{}-{:016x}", folder.replace('/', "_"), name, run_key(&root.join(folder).join(name), files, &installed)));
+    if cache && passed.is_file() {
+        return;
+    }
     let work = std::env::temp_dir().join(format!("ely-port-{}-{}", name, std::process::id()));
     let elysium = env!("CARGO_BIN_EXE_elysium");
     let out = Command::new(elysium).arg("port").arg(root.join(folder).join(name)).arg("-o").arg(&work).output().unwrap();
@@ -26,14 +72,7 @@ fn port_folder_and_test(folder: &str, name: &str, files: &[(&str, usize)]) {
         assert!(work.join(file).is_file(), "{} was ported", file);
     }
 
-    let mut targets = vec!["native"];
-    if has("node") {
-        targets.push("js");
-    }
-    if has("dart") {
-        targets.push("dart");
-    }
-    for target in targets {
+    for target in installed {
         for (file, tests) in files {
             let run = Command::new(elysium).args(["test", "--target", target]).arg(work.join(file)).output().unwrap();
             let text = String::from_utf8_lossy(&run.stdout).to_string() + &String::from_utf8_lossy(&run.stderr);
@@ -42,6 +81,10 @@ fn port_folder_and_test(folder: &str, name: &str, files: &[(&str, usize)]) {
         }
     }
     let _ = std::fs::remove_dir_all(&work);
+    if cache {
+        let _ = std::fs::create_dir_all(passed.parent().unwrap());
+        let _ = std::fs::write(&passed, "");
+    }
 }
 
 /// A Python package (two modules, a class with a base and a property, its
