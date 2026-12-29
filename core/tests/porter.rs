@@ -143,6 +143,14 @@ fn an_es_module_package_passes_its_own_tests() {
 /// functions, `for ... of` and `for ... in`, an options object with
 /// defaults, regular expressions kept in a list or built with `new RegExp`,
 /// a replacement function, `in`, `**`, `~` and text's built-in methods.
+/// Tests written as tables of cases (`for (var i = 0; i < CASES.length; i++)
+/// generateTest(CASES[i])`, `(test.disabled ? it.skip : it)`), chai's
+/// `assert`, and a test file's top for a browser or Node (papaparse's).
+#[test]
+fn tests_written_as_tables_pass() {
+    port_and_test("js-tables", &[("jsTables_test.ely", 7)]);
+}
+
 #[test]
 fn package_shapes_and_loops_pass_their_tests() {
     port_and_test("js-shapes", &[("jsShapes_test.ely", 13)]);

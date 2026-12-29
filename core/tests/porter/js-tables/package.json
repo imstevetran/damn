@@ -1,0 +1,8 @@
+{
+  "name": "js-tables",
+  "version": "1.0.0",
+  "description": "A test fixture for elysium port: tests written as tables of cases (a loop makes a test of each row), with chai's assert, and a top that runs in a browser or in Node.",
+  "main": "tables.js",
+  "license": "MIT",
+  "scripts": { "test": "mocha tests/cases.js" }
+}

@@ -3108,6 +3108,9 @@ struct Porter {
     this_scope: bool,
     /// The function's `var`s, declared at its top (JavaScript's scope).
     scopes: Vec<HashSet<String>>,
+    /// A test table's row a test names (`test`), given a name of its own in
+    /// the test instead of written out wherever it's used.
+    rows: HashSet<String>,
     /// The parameters of the functions we're in.
     params: Vec<HashSet<String>>,
     /// `var hasOwn = Object.prototype.hasOwnProperty`: name → `Object.hasOwnProperty`.
@@ -3205,6 +3208,7 @@ impl Porter {
             classes: HashMap::new(),
             this_scope: false,
             scopes: Vec::new(),
+            rows: HashSet::new(),
             params: Vec::new(),
             post: Vec::new(),
             branch: 0,
@@ -4082,6 +4086,18 @@ impl Porter {
                 self.expectation(check);
                 return;
             }
+            // Another of assert's checks (chai's `assert.isObject`): the test
+            // is left out, not ported as a method of nothing.
+            if let Expr::Call(CallExpr { callee: Callee::Expr(f), span, .. }) = e {
+                if let Expr::Member(m) = &**f {
+                    if let (Expr::Ident(o), MemberProp::Ident(p)) = (&*m.obj, &m.prop) {
+                        if &*o.sym == "assert" && self.is_global(&m.obj, "assert") {
+                            self.unsupported(*span, &format!("the check `assert.{}`", p.sym));
+                            return;
+                        }
+                    }
+                }
+            }
         }
         match e {
             Expr::Seq(q) => q.exprs.iter().for_each(|e| self.expr_stmt(e)),
@@ -4234,7 +4250,7 @@ impl Porter {
     fn expr(&mut self, e: &Expr) -> (String, Kind) {
         match e {
             Expr::Lit(l) => self.lit(l),
-            Expr::Ident(i) if self.lookup(&i.sym).is_some() => {
+            Expr::Ident(i) if !self.rows.contains(&*i.sym) && self.lookup(&i.sym).is_some() => {
                 let (e, vis) = self.lookup(&i.sym).expect("checked");
                 let saved = std::mem::replace(&mut self.visible, vis);
                 let r = self.expr(&e);
@@ -5905,6 +5921,7 @@ fn port_tests_in(source: &str, label: &str, lib: &Rc<Library>, required: &HashMa
     p.package_classes = classes.to_vec();
     let mut stmts = script.body.clone();
     tap_tests(&mut stmts);
+    as_node_runs(&mut stmts);
     let mut body = Vec::new();
     for s in &stmts {
         p.requires(s, &mut body);
@@ -5957,6 +5974,218 @@ fn port_tests_in(source: &str, label: &str, lib: &Rc<Library>, required: &HashMa
         }
     }
     Ok(format!("{}\n{}", header, p.out))
+}
+
+/// The top of a test file written for both a browser and Node, as Node runs
+/// it: `if (typeof module !== 'undefined') { chai = require('chai') }` is
+/// its branch for Node, `try { new XMLHttpRequest(); XHR = true } catch (e) {}`
+/// (a browser's API, which Node hasn't) does nothing, `var chai;` declares
+/// what a `require` gives, and `var assert = chai.assert` is chai's own.
+fn as_node_runs(body: &mut Vec<Stmt>) {
+    let mut out: Vec<Stmt> = Vec::new();
+    let mut queue: Vec<Stmt> = std::mem::take(body).into_iter().rev().collect();
+    while let Some(s) = queue.pop() {
+        match &s {
+            Stmt::If(i) if node_value(&i.test).is_some() => {
+                let branch = if node_value(&i.test).unwrap_or(false) { Some(&*i.cons) } else { i.alt.as_deref() };
+                let stmts = match branch {
+                    Some(Stmt::Block(b)) => b.stmts.clone(),
+                    Some(other) => vec![other.clone()],
+                    None => vec![],
+                };
+                queue.extend(stmts.into_iter().rev());
+            }
+            Stmt::Try(t) if t.finalizer.is_none() && t.handler.as_ref().is_some_and(|h| h.body.stmts.is_empty()) && throws_in_node(&t.block.stmts) => {}
+            // `(typeof window !== "undefined" ? describe : describe.skip)(...)`.
+            Stmt::Expr(ExprStmt { expr, span }) => {
+                let mut s2 = s.clone();
+                if let Expr::Call(c) = &**expr {
+                    if let Callee::Expr(callee) = &c.callee {
+                        if let Expr::Paren(ParenExpr { expr: inner, .. }) = &**callee {
+                            if let Expr::Cond(cond) = &**inner {
+                                if let Some(v) = node_value(&cond.test) {
+                                    let mut call = c.clone();
+                                    call.callee = Callee::Expr(if v { cond.cons.clone() } else { cond.alt.clone() });
+                                    s2 = Stmt::Expr(ExprStmt { span: *span, expr: Box::new(Expr::Call(call)) });
+                                }
+                            }
+                        }
+                    }
+                }
+                out.push(s2)
+            }
+            _ => out.push(s),
+        }
+    }
+    // What `x = require(...)` gives: its `var x;` goes, and `x.assert` is chai's.
+    let mut required_names: HashSet<String> = HashSet::new();
+    let mut frameworks: HashSet<String> = HashSet::new();
+    for s in &out {
+        if let Stmt::Expr(ExprStmt { expr, .. }) = s {
+            if let Expr::Assign(a) = &**expr {
+                if let (AssignTarget::Simple(SimpleAssignTarget::Ident(i)), Some(what)) = (&a.left, required(&a.right)) {
+                    required_names.insert(i.id.sym.to_string());
+                    if FRAMEWORKS.contains(&what.as_str()) {
+                        frameworks.insert(i.id.sym.to_string());
+                    }
+                }
+            }
+        }
+        if let Stmt::Decl(Decl::Var(v)) = s {
+            for d in &v.decls {
+                if let (Pat::Ident(i), Some(what)) = (&d.name, d.init.as_deref().and_then(required)) {
+                    if FRAMEWORKS.contains(&what.as_str()) {
+                        frameworks.insert(i.id.sym.to_string());
+                    }
+                }
+            }
+        }
+    }
+    out.retain(|s| {
+        let Stmt::Decl(Decl::Var(v)) = s else { return true };
+        let declares_required = v.decls.iter().all(|d| d.init.is_none() && matches!(&d.name, Pat::Ident(i) if required_names.contains(&*i.id.sym)));
+        let frameworks_own = v.decls.iter().all(|d| {
+            matches!(d.init.as_deref(), Some(Expr::Member(m)) if matches!((&*m.obj, &m.prop), (Expr::Ident(o), MemberProp::Ident(p))
+                if frameworks.contains(&*o.sym) && matches!(&*p.sym, "assert" | "expect") && matches!(&d.name, Pat::Ident(n) if n.id.sym == p.sym)))
+        });
+        !declares_required && !frameworks_own
+    });
+    *body = out;
+}
+
+/// A test about where the file runs (`typeof module !== 'undefined' &&
+/// module.exports`, `typeof window === 'undefined'`), as it is in Node.
+fn node_value(e: &Expr) -> Option<bool> {
+    fn text(e: &Expr) -> Option<String> {
+        match e {
+            Expr::Lit(Lit::Str(s)) => Some(s.value.to_atom_lossy().to_string()),
+            Expr::Paren(p) => text(&p.expr),
+            Expr::Unary(u) if u.op == UnaryOp::TypeOf => match &*u.arg {
+                Expr::Ident(i) => Some(
+                    match &*i.sym {
+                        "module" | "exports" | "process" | "global" | "globalThis" => "object",
+                        "require" => "function",
+                        "window" | "document" | "self" | "navigator" | "importScripts" | "XMLHttpRequest" | "FileReaderSync" => "undefined",
+                        _ => return None,
+                    }
+                    .to_string(),
+                ),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+    match e {
+        Expr::Paren(p) => node_value(&p.expr),
+        Expr::Unary(u) if u.op == UnaryOp::Bang => node_value(&u.arg).map(|v| !v),
+        Expr::Bin(b) if matches!(b.op, BinaryOp::EqEqEq | BinaryOp::EqEq | BinaryOp::NotEqEq | BinaryOp::NotEq) => {
+            let same = text(&b.left)? == text(&b.right)?;
+            Some(same == matches!(b.op, BinaryOp::EqEqEq | BinaryOp::EqEq))
+        }
+        Expr::Bin(b) if b.op == BinaryOp::LogicalAnd => Some(node_value(&b.left)? && node_value(&b.right)?),
+        Expr::Bin(b) if b.op == BinaryOp::LogicalOr => Some(node_value(&b.left)? || node_value(&b.right)?),
+        // `module.exports`: there in Node.
+        Expr::Member(m) if matches!((&*m.obj, &m.prop), (Expr::Ident(o), MemberProp::Ident(p)) if &*o.sym == "module" && &*p.sym == "exports") => Some(true),
+        _ => None,
+    }
+}
+
+/// Does the first of these statements that does something use a browser's
+/// own API (so in Node it throws before the rest runs)?
+fn throws_in_node(stmts: &[Stmt]) -> bool {
+    struct Browser(bool);
+    impl swc_core::ecma::visit::Visit for Browser {
+        fn visit_ident(&mut self, i: &Ident) {
+            if matches!(&*i.sym, "XMLHttpRequest" | "FileReaderSync" | "FileReader" | "Worker" | "document" | "window" | "navigator" | "importScripts") {
+                self.0 = true;
+            }
+        }
+    }
+    use swc_core::ecma::visit::VisitWith;
+    stmts.first().is_some_and(|s| {
+        let mut b = Browser(false);
+        s.visit_with(&mut b);
+        b.0
+    }) || stmts.iter().take_while(|s| !matches!(s, Stmt::Expr(ExprStmt { expr, .. }) if matches!(&**expr, Expr::Assign(_)))).any(|s| {
+        let mut b = Browser(false);
+        s.visit_with(&mut b);
+        b.0
+    })
+}
+
+/// `for (var i = 0; i < CASES.length; i++) { generateTest(CASES[i]) }` over
+/// a table written out in the tests: its body once for each row, `CASES[i]`
+/// being that row and `i` its number.
+fn unrolled(f: &ForStmt, known_array: impl Fn(&Expr) -> Option<Vec<Expr>>) -> Option<Vec<Stmt>> {
+    let Some(VarDeclOrExpr::VarDecl(v)) = &f.init else { return None };
+    let [d] = v.decls.as_slice() else { return None };
+    let Pat::Ident(name) = &d.name else { return None };
+    let i = name.id.sym.to_string();
+    if !matches!(d.init.as_deref(), Some(Expr::Lit(Lit::Num(n))) if n.value == 0.0) {
+        return None;
+    }
+    let Some(Expr::Bin(test)) = f.test.as_deref() else { return None };
+    if test.op != BinaryOp::Lt || !matches!(&*test.left, Expr::Ident(l) if *l.sym == *i) {
+        return None;
+    }
+    let Expr::Member(len) = &*test.right else { return None };
+    if !matches!(&len.prop, MemberProp::Ident(p) if &*p.sym == "length") {
+        return None;
+    }
+    let Expr::Ident(table) = &*len.obj else { return None };
+    match f.update.as_deref() {
+        Some(Expr::Update(u)) if u.op == UpdateOp::PlusPlus && matches!(&*u.arg, Expr::Ident(x) if *x.sym == *i) => {}
+        _ => return None,
+    }
+    let rows = known_array(&len.obj)?;
+    let stmts = match &*f.body {
+        Stmt::Block(b) => b.stmts.clone(),
+        other => vec![other.clone()],
+    };
+    struct Row<'a> {
+        i: &'a str,
+        table: &'a str,
+        row: &'a Expr,
+        k: usize,
+    }
+    impl swc_core::ecma::visit::VisitMut for Row<'_> {
+        fn visit_mut_expr(&mut self, e: &mut Expr) {
+            if let Expr::Member(m) = e {
+                if let (Expr::Ident(t), MemberProp::Computed(c)) = (&*m.obj, &m.prop) {
+                    if &*t.sym == self.table && matches!(&*c.expr, Expr::Ident(x) if &*x.sym == self.i) {
+                        // `CASES[3]`: the row, by its number.
+                        let _ = self.row;
+                        let mut at = m.clone();
+                        at.prop = MemberProp::Computed(ComputedPropName {
+                            span: c.span,
+                            expr: Box::new(Expr::Lit(Lit::Num(Number { span: c.span, value: self.k as f64, raw: None }))),
+                        });
+                        *e = Expr::Member(at);
+                        return;
+                    }
+                }
+            }
+            if let Expr::Ident(x) = e {
+                if &*x.sym == self.i {
+                    *e = Expr::Lit(Lit::Num(Number { span: x.span, value: self.k as f64, raw: None }));
+                    return;
+                }
+            }
+            use swc_core::ecma::visit::VisitMutWith;
+            e.visit_mut_children_with(self);
+        }
+    }
+    let mut out = Vec::new();
+    for (k, row) in rows.iter().enumerate() {
+        let mut r = Row { i: &i, table: &table.sym, row, k };
+        for s in &stmts {
+            let mut s = s.clone();
+            use swc_core::ecma::visit::VisitMutWith;
+            s.visit_mut_with(&mut r);
+            out.push(s);
+        }
+    }
+    Some(out)
 }
 
 /// tap's tests (`const t = require('tap')`, `const { test } = require('tap')`):
@@ -6445,8 +6674,26 @@ fn suite_kind(s: &Stmt) -> Option<&'static str> {
             (Expr::Ident(o), MemberProp::Ident(p)) if matches!(&*o.sym, "it" | "describe" | "specify" | "context") && &*p.sym == "skip" => Some("skip"),
             _ => None,
         },
+        Expr::Paren(p) => match &*p.expr {
+            Expr::Cond(c) if is_test_fn(&c.cons) && is_test_fn(&c.alt) => Some("it"),
+            _ => None,
+        },
         _ => None,
     }
+}
+
+/// `it` or `it.skip` (and `test`, `specify`).
+fn is_test_fn(e: &Expr) -> bool {
+    match e {
+        Expr::Ident(i) => matches!(&*i.sym, "it" | "test" | "specify"),
+        Expr::Member(m) => matches!((&*m.obj, &m.prop), (Expr::Ident(o), MemberProp::Ident(p)) if matches!(&*o.sym, "it" | "test" | "specify") && matches!(&*p.sym, "skip" | "only")),
+        _ => false,
+    }
+}
+
+/// Does this function write tests (`it(...)`) but no `describe`s?
+fn writes_tests(f: &Function) -> bool {
+    f.body.as_ref().is_some_and(|b| b.stmts.iter().any(|s| matches!(suite_kind(s), Some("it" | "skip")))) && !writes_suites(f)
 }
 
 fn call_args(s: &Stmt) -> &[ExprOrSpread] {
@@ -6617,6 +6864,33 @@ impl Porter {
                 };
                 Known::Bool(same == (b.op == BinaryOp::EqEqEq))
             }
+            // `test.description`, of a record written out in the tests (a
+            // field it hasn't is undefined).
+            Expr::Member(MemberExpr { obj, prop: MemberProp::Ident(p), .. }) => {
+                let (record, vis) = self.record_value(obj)?;
+                let saved = std::mem::replace(&mut self.visible, vis);
+                let mut v = Some(Known::Undefined);
+                for prop in &record.props {
+                    let PropOrSpread::Prop(prop) = prop else {
+                        v = None;
+                        break;
+                    };
+                    let (key, value) = match &**prop {
+                        Prop::KeyValue(kv) => (prop_key(&kv.key), Some(&*kv.value)),
+                        Prop::Shorthand(i) => (Some(i.sym.to_string()), None),
+                        _ => (None, None),
+                    };
+                    if key.as_deref() == Some(&*p.sym) {
+                        v = match value {
+                            Some(x) => self.known(x),
+                            None => None,
+                        };
+                        break;
+                    }
+                }
+                self.visible = saved;
+                v?
+            }
             // `test[0]` of an array written out in the tests.
             Expr::Member(m) => {
                 let MemberProp::Computed(c) = &m.prop else { return None };
@@ -6630,6 +6904,36 @@ impl Porter {
             }
             _ => return None,
         })
+    }
+
+    /// The record literal an expression stands for while porting, and where it was written.
+    fn record_value(&mut self, e: &Expr) -> Option<(ObjectLit, Scope)> {
+        match e {
+            Expr::Object(o) => Some((o.clone(), self.visible)),
+            Expr::Paren(p) => self.record_value(&p.expr),
+            // `CASES[3]`, of a table written out in the tests.
+            Expr::Member(MemberExpr { obj, prop: MemberProp::Computed(c), .. }) => {
+                let Some(Known::Num(i)) = self.known(&c.expr) else { return None };
+                // A table of the file's own (`var CASES = [...]` at its top) or one in reach.
+                let (items, at) = match self.array_value(obj) {
+                    Some(found) => found,
+                    None => (self.known_array(obj)?, None),
+                };
+                let item = items.get(i as usize)?.clone();
+                let saved = std::mem::replace(&mut self.visible, at);
+                let v = self.record_value(&item);
+                self.visible = saved;
+                v
+            }
+            Expr::Ident(i) => {
+                let (bound, vis) = self.lookup(&i.sym)?;
+                let saved = std::mem::replace(&mut self.visible, vis);
+                let v = self.record_value(&bound);
+                self.visible = saved;
+                v.map(|(o, at)| (o, at.or(vis)))
+            }
+            _ => None,
+        }
     }
 
     /// The array literal an expression stands for while porting, and where it was written.
@@ -6674,6 +6978,51 @@ impl Porter {
                 }
                 if is_directive(expr) {
                     continue;
+                }
+            }
+            // `function generateTest(test) { it(test.description, ...) }` in
+            // a `describe`: expanded where it's called.
+            if let Stmt::Decl(Decl::Fn(f)) = &s {
+                if writes_suites(&f.function) || writes_tests(&f.function) || returned_test(&f.function).is_some() {
+                    self.helpers.insert(f.ident.sym.to_string(), (*f.function).clone());
+                    continue;
+                }
+            }
+            if let Stmt::For(f) = &s {
+                self.visible = vis;
+                if let Some(stmts) = unrolled(f, |e| self.known_array(e)) {
+                    queue.extend(stmts.into_iter().rev().map(|s| (s, vis)));
+                    continue;
+                }
+            }
+            if let Stmt::Expr(ExprStmt { expr, .. }) = &s {
+                // `generateTest(row)`, a helper that writes only tests: its
+                // tests join this spec.
+                if let Some((f, args)) = self.helper_call(expr) {
+                    if writes_tests(&f) {
+                        let at = self.frame(&f, &args, vis);
+                        for b in f.body.iter().flat_map(|b| b.stmts.iter()).rev() {
+                            queue.push((b.clone(), Some(at)));
+                        }
+                        continue;
+                    }
+                }
+                // `(test.disabled ? it.skip : it)(title, fn)`: the one it is.
+                if let Expr::Call(c) = &**expr {
+                    if let Callee::Expr(callee) = &c.callee {
+                        if let Expr::Paren(ParenExpr { expr: inner, .. }) = &**callee {
+                            if let Expr::Cond(cond) = &**inner {
+                                self.visible = vis;
+                                if let Some(k) = self.known(&cond.test) {
+                                    let chosen = if k.truthy() { cond.cons.clone() } else { cond.alt.clone() };
+                                    let mut call = c.clone();
+                                    call.callee = Callee::Expr(chosen);
+                                    queue.push((Stmt::Expr(ExprStmt { span: c.span, expr: Box::new(Expr::Call(call)) }), vis));
+                                    continue;
+                                }
+                            }
+                        }
+                    }
                 }
             }
             // `if (test[0] !== test[1]) { it(...) }` with a test known while porting.
@@ -6979,6 +7328,51 @@ impl Porter {
         self.line(&format!("feat {} {{", quote(&title.text())));
         self.depth += 1;
         let saved_this = std::mem::replace(&mut self.this_scope, true);
+        // `generateTest(CASES[i])`'s `test`: the row, once.
+        let mut rows = HashSet::new();
+        {
+            struct Names(HashSet<String>);
+            impl swc_core::ecma::visit::Visit for Names {
+                fn visit_ident(&mut self, i: &Ident) {
+                    self.0.insert(i.sym.to_string());
+                }
+            }
+            use swc_core::ecma::visit::VisitWith;
+            let mut used = Names(HashSet::new());
+            body.iter().for_each(|b| b.visit_with(&mut used));
+            let mut names: Vec<String> = used.0.into_iter().collect();
+            names.sort();
+            self.visible = at;
+            for n in names {
+                if self.rows.contains(&n) {
+                    continue;
+                }
+                let Some((value, vis)) = self.lookup(&n) else { continue };
+                if !matches!(value.unwrap_parens(), Expr::Object(_) | Expr::Array(_) | Expr::Member(MemberExpr { prop: MemberProp::Computed(_), .. })) {
+                    continue;
+                }
+                // A row of a table that didn't port as a value (its rows hold
+                // functions): the row written out, which a test can port.
+                let mut value = value;
+                if let Expr::Member(MemberExpr { obj, prop: MemberProp::Computed(c), .. }) = value.unwrap_parens() {
+                    if let (Expr::Ident(t), Expr::Lit(Lit::Num(k))) = (&**obj, &*c.expr) {
+                        if self.unavailable.contains(&*t.sym) {
+                            if let Some(row) = self.known_array(obj).and_then(|rows| rows.get(k.value as usize).cloned()) {
+                                value = row;
+                            }
+                        }
+                    }
+                }
+                let saved = std::mem::replace(&mut self.visible, vis);
+                let (v, _) = self.expr(&value);
+                self.visible = saved;
+                self.line(&format!("let {}: Any = {}", escape_name(&n), v));
+                rows.insert(n);
+            }
+        }
+        self.scopes.push(rows.iter().map(|n| escape_name(n)).collect());
+        let all_rows: HashSet<String> = rows.iter().cloned().chain(self.rows.iter().cloned()).collect();
+        let outer_rows = std::mem::replace(&mut self.rows, all_rows);
         let start = self.out.len();
         for (stmts, v, _) in setups.iter().filter(|s| !s.2) {
             self.visible = *v;
@@ -7001,6 +7395,8 @@ impl Porter {
             self.out.insert_str(start, &format!("{}var this_: Any = {{}}\n", indent));
         }
         self.this_scope = saved_this;
+        self.rows = outer_rows;
+        self.scopes.pop();
         self.depth -= 1;
         self.line("}");
     }
@@ -7128,6 +7524,31 @@ impl Porter {
                 let (a, _) = self.expr(x.subject);
                 let (b, _) = self.expr(&x.args[0].expr);
                 self.line(&format!("expect {}js.truthy(js.method({}, \"includes\", [{}]))", not, a, b));
+            }
+            // chai's `include(a, b)`: text or a list that has b, or a record
+            // with b's fields (`nested`: `"a.b"` is the field b of the field a).
+            "include" | "nestedInclude" if x.args.len() == 1 => {
+                let (a, _) = self.expr(x.subject);
+                let (b, _) = self.expr(&x.args[0].expr);
+                self.fresh += 1;
+                let (va, vb, ok) = (format!("whole{}", self.fresh), format!("part{}", self.fresh), format!("has{}", self.fresh));
+                self.line(&format!("let {}: Any = {}", va, a));
+                self.line(&format!("let {}: Any = {}", vb, b));
+                self.line(&format!("var {} = true", ok));
+                self.line(&format!("if js.typeof({}) == \"string\" || js.isArray({}) {{", va, va));
+                self.line(&format!("    {} = js.truthy(js.method({}, \"includes\", [{}]))", ok, va, vb));
+                self.line("} else {");
+                self.line(&format!("    for k in js.iterate(js.keys({})) {{", vb));
+                if x.assertion == "nestedInclude" {
+                    self.line(&format!("        var at: Any = {}", va));
+                    self.line("        for part in js.str(k).split(\".\") { at = js.get(at, part) }");
+                    self.line(&format!("        if at != js.get({}, k) {{ {} = false }}", vb, ok));
+                } else {
+                    self.line(&format!("        if js.get({}, k) != js.get({}, k) {{ {} = false }}", va, vb, ok));
+                }
+                self.line("    }");
+                self.line("}");
+                self.line(&format!("expect {}{}", not, ok));
             }
             "length" if x.args.len() == 1 => {
                 let (a, _) = self.expr(x.subject);
@@ -7313,6 +7734,17 @@ fn assertion(e: &Expr) -> Option<Expectation<'_>> {
         "doesNotThrow" => ("throws", true, 1),
         "match" => ("match", false, 2),
         "doesNotMatch" => ("match", true, 2),
+        // chai's `assert`.
+        "isOk" => ("ok", false, 1),
+        "isNotOk" => ("ok", true, 1),
+        "isNull" => ("null", false, 1),
+        "isNotNull" => ("null", true, 1),
+        "isUndefined" => ("undefined", false, 1),
+        "isDefined" => ("undefined", true, 1),
+        "deepInclude" | "include" => ("include", false, 2),
+        "notDeepInclude" | "notInclude" => ("include", true, 2),
+        "deepNestedInclude" | "nestedInclude" => ("nestedInclude", false, 2),
+        "notDeepNestedInclude" | "notNestedInclude" => ("nestedInclude", true, 2),
         _ => return None,
     };
     if args.len() < values || args.len() > values + 1 {
@@ -7771,5 +8203,15 @@ mod tests {
         assert!(code.contains("var xs: Any = js.slice(arguments_, 1, nil)"), "{}", code);
         assert!(code.contains("return tally(a, [a, b, a])"), "{}", code);
         assert!(lib.values.contains("seen") && lib.arity.get("count") == Some(&2), "{:?} {:?}", lib.values, lib.arity);
+    }
+}
+
+/// A record key written out: `name`, `"name"` or `1`.
+fn prop_key(k: &PropName) -> Option<String> {
+    match k {
+        PropName::Ident(i) => Some(i.sym.to_string()),
+        PropName::Str(s) => Some(s.value.to_atom_lossy().to_string()),
+        PropName::Num(n) => Some(Known::Num(n.value).text()),
+        _ => None,
     }
 }
