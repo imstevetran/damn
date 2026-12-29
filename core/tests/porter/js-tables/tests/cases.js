@@ -6,6 +6,8 @@ if (typeof module !== 'undefined' && module.exports) {
 }
 
 var assert = chai.assert;
+var fs = require('fs');
+var SAMPLE = fs.readFileSync(__dirname + '/sample.csv', 'utf8');
 
 var XHR_ENABLED = false;
 try {
@@ -37,6 +39,12 @@ var SPLIT_TESTS = [
 		expected: { data: [['1', '2']], meta: { header: ['x', 'y'] } }
 	},
 	{
+		description: "Reads a page",
+		disabled: !XHR_ENABLED,
+		input: 'a',
+		expected: { data: [['a']] }
+	},
+	{
 		description: "Not written yet",
 		disabled: true,
 		input: '"a,b"',
@@ -56,6 +64,12 @@ describe('Split Tests', function() {
 	for (var i = 0; i < SPLIT_TESTS.length; i++) {
 		generateTest(SPLIT_TESTS[i]);
 	}
+
+	it('Splits a sample file', function() {
+		var result = Tables.split(SAMPLE, { header: true });
+		assert.deepEqual(result.meta.header, ['name', 'size']);
+		assert.deepEqual(result.data, [['ash', '3'], ['elm', '5']]);
+	});
 
 	it('Empty text has no rows', function() {
 		var result = Tables.split('');
@@ -82,6 +96,21 @@ var CUSTOM_TESTS = [
 		}
 	}
 ];
+
+describe('Callbacks', function() {
+	it('Calls back with what it split', function(done) {
+		[Tables.split('a,b')].forEach(function(result) {
+			assert.deepEqual(result.data, [['a', 'b']]);
+			done();
+		});
+	});
+
+	it('Calls back later', function(done) {
+		setTimeout(function() {
+			done();
+		}, 10);
+	});
+});
 
 describe('Custom Tests', function() {
 	function generateTest(test) {

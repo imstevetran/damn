@@ -129,7 +129,8 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
         let mut classes: Vec<(String, Rc<Library>)> = modules.done.values().filter(|l| !l.classes.is_empty()).map(|l| (format!("c_{}", identifier_for(&l.module)), l.clone())).collect();
         classes.sort_by(|a, b| a.0.cmp(&b.0));
         classes.dedup_by(|a, b| a.0 == b.0);
-        let code = match port_tests_in(&text, &file_label(test, dir), lib, required, &classes) {
+        let files = TestFiles { here: test.parent().map(Path::to_path_buf), package: Some(dir.to_path_buf()) };
+        let code = match port_tests_in(&text, &file_label(test, dir), lib, required, &classes, &files) {
             Ok(code) => code,
             Err(e) => {
                 let first = e.message.lines().take(3).collect::<Vec<_>>().join("\n    ");
@@ -3135,6 +3136,9 @@ struct Porter {
     hoisted: HashSet<String>,
     /// In the tests: names bound to an array written out (`var types = [...]`).
     arrays: HashMap<String, Vec<Expr>>,
+    /// `var XHR_ENABLED = false` at the top of a test file, never changed:
+    /// a value known while porting.
+    top_known: HashMap<String, Expr>,
     /// Counter for names the port makes up (`threw1`, ...).
     fresh: usize,
     /// The loops we're in: what a `continue` runs first (a `for`'s update).
@@ -3220,6 +3224,7 @@ impl Porter {
             regexes: HashMap::new(),
             hoisted: HashSet::new(),
             arrays: HashMap::new(),
+            top_known: HashMap::new(),
             exec_states: HashMap::new(),
             deep_equal: HashSet::new(),
             assert_names: HashMap::new(),
@@ -5901,14 +5906,96 @@ impl Porter {
 /// Port mocha + expect.js (or node's assert) tests into `spec` / `feat` blocks.
 #[cfg(test)]
 fn port_tests(source: &str, label: &str, lib: &Rc<Library>) -> Result<String> {
-    port_tests_in(source, label, lib, &HashMap::new(), &[])
+    port_tests_in(source, label, lib, &HashMap::new(), &[], &TestFiles::default())
+}
+
+/// Where a test file is (its folder) and the package it's in: the sample
+/// files it reads (`fs.readFileSync(__dirname + '/sample.csv', 'utf8')`)
+/// are written into the port.
+#[derive(Default)]
+struct TestFiles {
+    here: Option<PathBuf>,
+    package: Option<PathBuf>,
+}
+
+/// `fs.readFileSync(__dirname + '/sample.csv', 'utf8')` (or
+/// `path.join(__dirname, 'sample.csv')`) of a small text file of the
+/// package: its text, read while porting (on every target the same).
+fn sample_files(body: &mut [Stmt], files: &TestFiles) {
+    let (Some(here), Some(package)) = (&files.here, &files.package) else { return };
+    struct Samples<'a> {
+        here: &'a Path,
+        package: PathBuf,
+    }
+    fn text(e: &Expr) -> Option<String> {
+        match e {
+            Expr::Lit(Lit::Str(s)) => Some(s.value.to_atom_lossy().to_string()),
+            Expr::Tpl(t) if t.exprs.is_empty() => t.quasis.first().and_then(|q| q.cooked.as_ref()).map(|c| c.to_atom_lossy().to_string()),
+            _ => None,
+        }
+    }
+    fn is_dirname(e: &Expr) -> bool {
+        matches!(e, Expr::Ident(i) if &*i.sym == "__dirname")
+    }
+    impl Samples<'_> {
+        /// The file a path written in the tests names, under the test's folder.
+        fn file(&self, e: &Expr) -> Option<PathBuf> {
+            let relative = match e {
+                Expr::Bin(b) if b.op == BinaryOp::Add && is_dirname(&b.left) => text(&b.right)?,
+                Expr::Call(CallExpr { callee: Callee::Expr(f), args, .. })
+                    if args.len() >= 2
+                        && is_dirname(&args[0].expr)
+                        && matches!(&**f, Expr::Member(m) if matches!((&*m.obj, &m.prop), (Expr::Ident(o), MemberProp::Ident(p)) if &*o.sym == "path" && matches!(&*p.sym, "join" | "resolve"))) =>
+                {
+                    let mut parts = Vec::new();
+                    for a in &args[1..] {
+                        parts.push(text(&a.expr)?);
+                    }
+                    parts.join("/")
+                }
+                _ => return None,
+            };
+            let path = self.here.join(relative.trim_start_matches('/')).canonicalize().ok()?;
+            path.starts_with(&self.package).then_some(path)
+        }
+    }
+    impl swc_core::ecma::visit::VisitMut for Samples<'_> {
+        fn visit_mut_expr(&mut self, e: &mut Expr) {
+            use swc_core::ecma::visit::VisitMutWith;
+            e.visit_mut_children_with(self);
+            let Expr::Call(c) = e else { return };
+            let Callee::Expr(f) = &c.callee else { return };
+            let reads = matches!(&**f, Expr::Member(m) if matches!((&*m.obj, &m.prop), (Expr::Ident(o), MemberProp::Ident(p)) if &*o.sym == "fs" && &*p.sym == "readFileSync"));
+            let as_text = match c.args.get(1).map(|a| &*a.expr) {
+                Some(e @ Expr::Lit(Lit::Str(_))) => matches!(text(e).as_deref(), Some("utf8" | "utf-8")),
+                Some(Expr::Object(o)) => o.props.iter().any(|p| matches!(p, PropOrSpread::Prop(p) if matches!(&**p, Prop::KeyValue(kv) if prop_key(&kv.key).as_deref() == Some("encoding") && matches!(text(&kv.value).as_deref(), Some("utf8" | "utf-8"))))),
+                _ => false,
+            };
+            if !reads || !as_text || c.args.len() != 2 {
+                return;
+            }
+            let Some(path) = self.file(&c.args[0].expr) else { return };
+            if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(u64::MAX) > 256 * 1024 {
+                return;
+            }
+            let Ok(contents) = std::fs::read_to_string(&path) else { return };
+            *e = Expr::Lit(Lit::Str(Str::from(swc_core::atoms::Atom::from(contents.as_str()))));
+        }
+    }
+    let Ok(package) = package.canonicalize() else { return };
+    let here = here.canonicalize().unwrap_or_else(|_| here.clone());
+    let mut v = Samples { here: &here, package };
+    use swc_core::ecma::visit::VisitMutWith;
+    for s in body.iter_mut() {
+        s.visit_mut_with(&mut v);
+    }
 }
 
 /// A test file, `lib` the library it tests, `required` the package's other
 /// files it requires (by what it writes: `../../functions/gt`) and `classes`
 /// the package's modules with classes (by the alias they'd be imported as):
 /// a method of one, called in the tests, is theirs.
-fn port_tests_in(source: &str, label: &str, lib: &Rc<Library>, required: &HashMap<String, Rc<Library>>, classes: &[(String, Rc<Library>)]) -> Result<String> {
+fn port_tests_in(source: &str, label: &str, lib: &Rc<Library>, required: &HashMap<String, Rc<Library>>, classes: &[(String, Rc<Library>)], files: &TestFiles) -> Result<String> {
     let (script, cm) = parse(source, label)?;
     let mut p = Porter::new(cm, label);
     p.file_bound = bound_names(&script);
@@ -5922,6 +6009,7 @@ fn port_tests_in(source: &str, label: &str, lib: &Rc<Library>, required: &HashMa
     let mut stmts = script.body.clone();
     tap_tests(&mut stmts);
     as_node_runs(&mut stmts);
+    sample_files(&mut stmts, files);
     let mut body = Vec::new();
     for s in &stmts {
         p.requires(s, &mut body);
@@ -5951,6 +6039,37 @@ fn port_tests_in(source: &str, label: &str, lib: &Rc<Library>, required: &HashMa
     }
     for (n, f) in &ported {
         p.function(n, f);
+    }
+    // The file's own values that nothing changes: known while porting.
+    {
+        struct Changed(HashSet<String>);
+        impl swc_core::ecma::visit::Visit for Changed {
+            fn visit_assign_expr(&mut self, a: &AssignExpr) {
+                if let AssignTarget::Simple(SimpleAssignTarget::Ident(i)) = &a.left {
+                    self.0.insert(i.id.sym.to_string());
+                }
+                use swc_core::ecma::visit::VisitWith;
+                a.visit_children_with(self);
+            }
+            fn visit_update_expr(&mut self, u: &UpdateExpr) {
+                if let Expr::Ident(i) = &*u.arg {
+                    self.0.insert(i.sym.to_string());
+                }
+            }
+        }
+        use swc_core::ecma::visit::VisitWith;
+        let mut changed = Changed(HashSet::new());
+        rest.iter().for_each(|s| s.visit_with(&mut changed));
+        for s in &rest {
+            let Stmt::Decl(Decl::Var(v)) = s else { continue };
+            for d in &v.decls {
+                if let (Pat::Ident(i), Some(init @ Expr::Lit(Lit::Bool(_) | Lit::Num(_) | Lit::Str(_) | Lit::Null(_)))) = (&d.name, d.init.as_deref()) {
+                    if !changed.0.contains(&*i.id.sym) {
+                        p.top_known.insert(i.id.sym.to_string(), init.clone());
+                    }
+                }
+            }
+        }
     }
     let items: Vec<(Stmt, Scope)> = rest.into_iter().map(|s| (s.clone(), None)).collect();
     p.suite(&items, &[], &[]);
@@ -6706,6 +6825,96 @@ fn call_args(s: &Stmt) -> &[ExprOrSpread] {
     }
 }
 
+/// mocha's `function (done) { ... }`: its statements, with `done()` setting
+/// a flag the test checks at its end (`done(error)` keeps the error), so a
+/// test whose callback never runs fails. `done` used another way: none.
+fn with_done(e: &Expr) -> Option<Vec<Stmt>> {
+    let (param, stmts) = match e {
+        Expr::Fn(f) if f.function.params.len() == 1 => (&f.function.params[0].pat, f.function.body.as_ref()?.stmts.clone()),
+        Expr::Arrow(a) if a.params.len() == 1 => match &*a.body {
+            BlockStmtOrExpr::BlockStmt(b) => (&a.params[0], b.stmts.clone()),
+            BlockStmtOrExpr::Expr(x) => (&a.params[0], vec![Stmt::Expr(ExprStmt { span: a.span, expr: x.clone() })]),
+        },
+        _ => return None,
+    };
+    let Pat::Ident(name) = param else { return None };
+    let done = name.id.sym.to_string();
+    let span = name.id.span;
+    let ident = |n: &str| Expr::Ident(Ident::new_no_ctxt(n.into(), span));
+    struct Done<'a> {
+        name: &'a str,
+        other: bool,
+    }
+    impl swc_core::ecma::visit::VisitMut for Done<'_> {
+        fn visit_mut_expr(&mut self, e: &mut Expr) {
+            if let Expr::Call(c) = e {
+                if matches!(&c.callee, Callee::Expr(f) if matches!(&**f, Expr::Ident(i) if &*i.sym == self.name)) && c.args.len() <= 1 {
+                    let span = c.span;
+                    let set = |target: &str, value: Expr| {
+                        Expr::Assign(AssignExpr {
+                            span,
+                            op: AssignOp::Assign,
+                            left: AssignTarget::Simple(SimpleAssignTarget::Ident(BindingIdent { id: Ident::new_no_ctxt(target.into(), span), type_ann: None })),
+                            right: Box::new(value),
+                        })
+                    };
+                    let mut exprs = vec![Box::new(set("doneCalled", Expr::Lit(Lit::Bool(Bool { span, value: true }))))];
+                    if let Some(a) = c.args.first() {
+                        let mut arg = (*a.expr).clone();
+                        arg.visit_mut_with(self);
+                        exprs.push(Box::new(set("doneError", arg)));
+                    }
+                    // A statement of its own (`done();`): its statements.
+                    *e = if exprs.len() == 1 { *exprs.pop().expect("one") } else { Expr::Seq(SeqExpr { span, exprs }) };
+                    return;
+                }
+            }
+            if matches!(e, Expr::Ident(i) if &*i.sym == self.name) {
+                self.other = true;
+            }
+            use swc_core::ecma::visit::VisitMutWith;
+            e.visit_mut_children_with(self);
+        }
+    }
+    use swc_core::ecma::visit::VisitMutWith;
+    let mut v = Done { name: &done, other: false };
+    let mut body = stmts;
+    for s in body.iter_mut() {
+        s.visit_mut_with(&mut v);
+    }
+    if v.other {
+        return None;
+    }
+    let var = |n: &str, init: Option<Expr>| {
+        Stmt::Decl(Decl::Var(Box::new(VarDecl {
+            span,
+            kind: VarDeclKind::Var,
+            decls: vec![VarDeclarator { span, name: Pat::Ident(BindingIdent { id: Ident::new_no_ctxt(n.into(), span), type_ann: None }), init: init.map(Box::new), definite: false }],
+            ..Default::default()
+        })))
+    };
+    let check = |method: &str, arg: Expr| {
+        Stmt::Expr(ExprStmt {
+            span,
+            expr: Box::new(Expr::Call(CallExpr {
+                span,
+                callee: Callee::Expr(Box::new(Expr::Member(MemberExpr {
+                    span,
+                    obj: Box::new(ident("assert")),
+                    prop: MemberProp::Ident(IdentName::new(method.into(), span)),
+                }))),
+                args: vec![ExprOrSpread { spread: None, expr: Box::new(arg) }],
+                ..Default::default()
+            })),
+        })
+    };
+    let mut out = vec![var("doneCalled", Some(Expr::Lit(Lit::Bool(Bool { span, value: false })))), var("doneError", Some(Expr::Lit(Lit::Null(Null { span }))))];
+    out.extend(body);
+    out.push(check("ok", ident("doneCalled")));
+    out.push(check("isNull", ident("doneError")));
+    Some(out)
+}
+
 /// The statements of a function written there with no parameters.
 fn body_of(e: &Expr) -> Option<Vec<Stmt>> {
     match e {
@@ -6810,13 +7019,18 @@ impl Porter {
             Expr::Lit(Lit::Bool(b)) => Known::Bool(b.value),
             Expr::Lit(Lit::Null(_)) => Known::Null,
             Expr::Ident(i) if &*i.sym == "undefined" => Known::Undefined,
-            Expr::Ident(i) => {
-                let (e, vis) = self.lookup(&i.sym)?;
-                let saved = std::mem::replace(&mut self.visible, vis);
-                let v = self.known(&e);
-                self.visible = saved;
-                v?
-            }
+            Expr::Ident(i) => match self.lookup(&i.sym) {
+                Some((e, vis)) => {
+                    let saved = std::mem::replace(&mut self.visible, vis);
+                    let v = self.known(&e);
+                    self.visible = saved;
+                    v?
+                }
+                None => {
+                    let e = self.top_known.get(&*i.sym)?.clone();
+                    self.known(&e)?
+                }
+            },
             Expr::Paren(p) => self.known(&p.expr)?,
             // `` `generates ${n} IDs` ``, of values known while porting.
             Expr::Tpl(t) => {
@@ -7311,7 +7525,8 @@ impl Porter {
         };
         let Some(test) = args.get(1) else { return };
         // The body, and how far down it sees.
-        let (body, at) = match body_of(&test.expr) {
+        let waits = body_of(&test.expr).is_none() && with_done(&test.expr).is_some();
+        let (body, at) = match body_of(&test.expr).or_else(|| with_done(&test.expr)) {
             Some(b) => (b, vis),
             None => match self.helper_call(&test.expr) {
                 Some((f, a)) if returned_test(&f).is_some() => {
@@ -7328,6 +7543,7 @@ impl Porter {
         self.line(&format!("feat {} {{", quote(&title.text())));
         self.depth += 1;
         let saved_this = std::mem::replace(&mut self.this_scope, true);
+        let whole = self.out.len();
         // `generateTest(CASES[i])`'s `test`: the row, once.
         let mut rows = HashSet::new();
         {
@@ -7389,6 +7605,11 @@ impl Porter {
             for st in stmts {
                 self.test_stmt(st);
             }
+        }
+        // `done()` from a timer's function runs after the test has ended:
+        // a test the port can't wait for yet.
+        if waits && (self.out[whole..].contains("timer.after(") || self.out[whole..].contains("timer.every(")) {
+            self.unsupported(s.span(), "a test that calls `done` after a timer");
         }
         if self.out[start..].contains("this_") {
             let indent = "    ".repeat(self.depth);
