@@ -1,5 +1,5 @@
 languages: ["en", "es", "ru"], default en
-[en] The corner shop
+[en-US] The corner shop
 Hello, Ana!
 Your cart is empty
 1 item in your cart
@@ -9,7 +9,7 @@ Your cart is empty
 You run this shop / Welcome, shopper
 You came 1st, You came 22nd, You came 13th
 Write {name} to fill in a name, and it's done
-[es] La tienda de la esquina
+[es-MX] La tienda de la esquina
 ¡Hola, Ana!
 Tu carrito está vacío
 1 artículo en tu carrito

@@ -13,11 +13,15 @@ const proc = spawn(chrome, [
   `--user-data-dir=${profile}`, "about:blank",
 ], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const deadline = Date.now() + 30000;
+let deadline = Date.now() + 30000;
 let result = "(no page)";
 try {
+  // Chrome can be slow to start while the rest of the suite runs: it has
+  // its own time, and the page its 30 seconds after.
   const portFile = join(profile, "DevToolsActivePort");
-  while (!existsSync(portFile) && Date.now() < deadline) await sleep(100);
+  const started = Date.now() + 90000;
+  while (!existsSync(portFile) && Date.now() < started) await sleep(100);
+  deadline = Date.now() + 30000;
   const port = readFileSync(portFile, "utf8").split("\n")[0];
   let target;
   while (!target && Date.now() < deadline) {

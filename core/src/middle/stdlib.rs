@@ -133,6 +133,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("datetime", "minute", "(Int) -> Int"),
     ("datetime", "second", "(Int) -> Int"),
     ("datetime", "weekday", "(Int) -> Int"),
+    ("datetime", "offset", "(Int) -> Int"),
     ("datetime", "nextRun", "(String, Int) -> Int?"),
     ("share", "file", "(String, [Int]) -> String?"),
     // Text or a link to another app: the share sheet (a phone, a browser

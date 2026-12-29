@@ -1,0 +1,18 @@
+// Numbers, money and dates the way each language writes them, the same on
+// every target (setZone(0) shows times in UTC, whatever the computer's zone).
+
+func main() {
+    locale.setZone(0)
+    let when = 1767640020          // 2026-01-05 19:07 UTC, a Monday
+    for lang in ["en", "en-GB", "es", "fr", "de", "pt-BR", "ru", "ja", "zh", "ko", "vi", "en-IN"] {
+        locale.set(lang)
+        print(lang + ": " + locale.number(1234567.891) + " | " + locale.number(1234) + " | " + locale.fixed(-0.5, 2) + " | " + locale.percent(0.256, 1))
+        print("  " + locale.currency(1234.5, "USD") + " | " + locale.currency(-99.999, "EUR") + " | " + locale.currency(1500, "JPY"))
+        print("  " + locale.date(when, "short") + " | " + locale.date(when, "medium") + " | " + locale.date(when, "long"))
+        print("  " + locale.date(when, "full") + " | " + locale.time(when))
+    }
+    locale.set("en")
+    print(locale.date(0, "long") + " | " + locale.date(951782400, "long") + " | " + locale.date(-86400, "long"))
+    locale.setZone(-300)
+    print(locale.date(when, "medium") + " " + locale.time(when))
+}

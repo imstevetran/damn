@@ -967,6 +967,7 @@ const __ely = (() => {
     minute: (t) => D(t).getMinutes(),
     second: (t) => D(t).getSeconds(),
     weekday: (t) => D(t).getDay(),
+    offset: (t) => -D(t).getTimezoneOffset(),
     // When a schedule runs next after `from`: an interval from then, a clock
     // schedule at its next local time; nil for one it doesn't understand.
     nextRun: (spec, from) => (cronOf(spec) !== null ? nextRun(spec, from) : intervalKnown(spec) ? from + Math.round(intervalMs(spec) / 1000) : null),

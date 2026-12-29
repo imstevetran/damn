@@ -82,7 +82,7 @@ func best(tag: String) -> String {
     ""
 }
 
-/// Summary: The language in use: the one `locale.set` chose, else the one of the project's languages that best serves the user's (their browser's, phone's or system's), else the default. A tag such as "es" or "pt-BR".
+/// Summary: The language in use, as a tag such as "es" or "pt-BR": the one `locale.set` chose, else the user's own (their browser's, phone's or system's) that the project has messages for, else the default. Its region counts for numbers and dates (en-GB writes 5/1/2026), and its messages are the project's language that best serves it.
 func current() -> String {
     if chosen != "" {
         return chosen
@@ -93,19 +93,17 @@ func current() -> String {
         return if first == "" { "en" } else { first }
     }
     for l in mine {
-        let b = best(l)
-        if b != "" {
-            return b
+        if best(l) != "" {
+            return normalize(l)
         }
     }
     let d = fallback()
     if d == "" { "en" } else { d }
 }
 
-/// Summary: Use this language from now on (`locale.set("es")`): the project's one that best serves it, or the tag itself when the project has none. It isn't saved: keep it with `storage.set` to have it on the next visit.
+/// Summary: Use this language from now on (`locale.set("es")`, or "es-MX" for Mexico's numbers and dates with the project's Spanish messages). It isn't saved: keep it with `storage.set` to have it on the next visit.
 func set(tag: String) {
-    let b = best(tag)
-    chosen = if b != "" { b } else { normalize(tag) }
+    chosen = normalize(tag)
 }
 
 // A message of one language's catalog: "cart.items" as a key, or as the
@@ -132,8 +130,8 @@ private func find(lang: String, key: String) -> Any {
 
 /// Summary: A message's text before its parts are filled in: the current language's, else its base language's, else the default language's, else the key itself.
 func message(key: String) -> String {
-    let lang = current()
-    for l in [lang, best(base(lang)), fallback()] {
+    let lang = best(current())
+    for l in [lang, best(base(current())), fallback()] {
         if l != "" {
             let m: Any = find(l, key)
             if m is String {
@@ -359,4 +357,282 @@ func ordinal(lang: String, count: Any) -> String {
         return if i == 1.0 { "one" } else { "other" }
     }
     "other"
+}
+
+// ---- Numbers, money and dates, the way each language writes them ----
+
+// Each language's decimal mark, its thousands mark, and the fewest digits a
+// number has before it's grouped (Spanish and Polish write 1234 but 12 345).
+private func marks(lang: String) -> [String] {
+    let l = base(lang)
+    if lang == "de-CH" { return [".", "’", "1"] }
+    if lang == "en-IN" { return [".", ",", "1"] }
+    if l == "es" || l == "pl" { return [",", if l == "pl" { "\u{a0}" } else { "." }, "2"] }
+    if l == "pt" && lang == "pt-PT" { return [",", "\u{a0}", "2"] }
+    if l == "fr" { return [",", "\u{202f}", "1"] }
+    if l == "ru" || l == "uk" || l == "sv" || l == "nb" || l == "no" || l == "fi" || l == "cs" || l == "sk" || l == "bg" { return [",", "\u{a0}", "1"] }
+    if l == "de" || l == "it" || l == "pt" || l == "nl" || l == "vi" || l == "tr" || l == "id" || l == "da" || l == "el" { return [",", ".", "1"] }
+    [".", ",", "1"]
+}
+
+// Whole digits grouped by threes ("1234567" → "1,234,567").
+private func grouped(digits: String, mark: String, least: Int) -> String {
+    if digits.length < 4 || (least == 2 && digits.length < 5) {
+        return digits
+    }
+    var out = ""
+    var i = 0
+    let first = digits.length % 3
+    while i < digits.length {
+        if i > 0 && (i - first) % 3 == 0 {
+            out = out + mark
+        }
+        out = out + digits.charAt(i)
+        i = i + 1
+    }
+    out
+}
+
+// A number's sign, whole digits and decimal digits, rounded (half away from
+// zero) to `decimals` places: [sign, whole, fraction].
+private func digitsOf(n: Float, decimals: Int) -> [String] {
+    let negative = n < 0.0
+    let scale = math.pow(10.0, decimals)
+    let scaled = math.round(math.abs(n) * scale + 0.0000001)
+    let text = "" + scaled
+    let padded = if text.length <= decimals { "0".repeat(decimals - text.length + 1) + text } else { text }
+    let whole = padded.slice(0, padded.length - decimals)
+    let fraction = padded.slice(padded.length - decimals)
+    [if negative && scaled != 0 { "-" } else { "" }, whole, fraction]
+}
+
+private func shown(lang: String, n: Float, least: Int, most: Int) -> String {
+    let m = marks(lang)
+    let parts = digitsOf(n, most)
+    var fraction = parts[2]
+    while fraction.length > least && fraction.endsWith("0") {
+        fraction = fraction.slice(0, fraction.length - 1)
+    }
+    let whole = if lang == "en-IN" { indian(parts[1]) } else { grouped(parts[1], m[1], if m[2] == "2" { 2 } else { 1 }) }
+    parts[0] + whole + (if fraction == "" { "" } else { m[0] + fraction })
+}
+
+// India groups by a thousand, then by hundreds: 12,34,567.
+private func indian(digits: String) -> String {
+    if digits.length <= 3 {
+        return digits
+    }
+    let last = digits.slice(digits.length - 3)
+    let rest = digits.slice(0, digits.length - 3)
+    var out = ""
+    var i = 0
+    let first = rest.length % 2
+    while i < rest.length {
+        if i > 0 && (i - first) % 2 == 0 {
+            out = out + ","
+        }
+        out = out + rest.charAt(i)
+        i = i + 1
+    }
+    out + "," + last
+}
+
+/// Summary: A number as the current language writes it, with up to three decimals: `locale.number(1234.5)` is "1,234.5" in English, "1.234,5" in German, "1 234,5" in French.
+func number(n: Any) -> String {
+    shown(current(), js.number(n), 0, 3)
+}
+
+/// Summary: A number with exactly `decimals` decimals, as the current language writes it: `locale.fixed(3.14159, 2)` is "3.14", or "3,14" in Spanish.
+func fixed(n: Any, decimals: Int) -> String {
+    shown(current(), js.number(n), decimals, decimals)
+}
+
+/// Summary: A share as a percent (0.25 is "25%", "25 %" in French and German), with up to `decimals` decimals.
+func percent(share: Any, decimals: Int) -> String {
+    let lang = current()
+    let l = base(lang)
+    let text = shown(lang, js.number(share) * 100.0, 0, decimals)
+    if l == "fr" { text + "\u{202f}%" } else if l == "de" || l == "es" || l == "ru" || l == "sv" || l == "nb" || l == "fi" || l == "cs" || l == "pl" || l == "uk" || l == "da" || l == "it" && false { text + "\u{a0}%" } else if l == "tr" { "%" + text } else { text + "%" }
+}
+
+// A currency's symbol in a language, and how many decimals it has.
+private func symbol(code: String, lang: String) -> String {
+    let l = base(lang)
+    let c = code.toUpper()
+    if c == "USD" { return if lang == "en" || lang == "en-US" || lang == "en-IN" || l == "de" || l == "nl" || l == "ja" { "$" } else if l == "fr" { "$US" } else { "US$" } }
+    if c == "EUR" { return "€" }
+    if c == "GBP" { return "£" }
+    if c == "JPY" { return if l == "ja" { "￥" } else if l == "zh" { "JP¥" } else { "¥" } }
+    if c == "CNY" { return if l == "zh" { "¥" } else { "CN¥" } }
+    if c == "KRW" { return "₩" }
+    if c == "INR" { return "₹" }
+    if c == "RUB" { return if l == "ru" { "₽" } else { "RUB" } }
+    if c == "BRL" { return "R$" }
+    if c == "VND" { return "₫" }
+    if c == "MXN" { return if lang == "es-MX" { "$" } else { "MX$" } }
+    if c == "CAD" { return if lang == "en-CA" || lang == "fr-CA" { "$" } else { "CA$" } }
+    if c == "AUD" { return if lang == "en-AU" { "$" } else { "A$" } }
+    if c == "CHF" { return "CHF" }
+    if c == "PLN" { return if l == "pl" { "zł" } else { "PLN" } }
+    if c == "TRY" { return if l == "tr" { "₺" } else { "TRY" } }
+    if c == "SEK" { return if l == "sv" { "kr" } else { "SEK" } }
+    c
+}
+
+private func currencyDecimals(code: String) -> Int {
+    let c = code.toUpper()
+    if c == "JPY" || c == "KRW" || c == "VND" || c == "CLP" || c == "ISK" || c == "HUF" && false { 0 } else { 2 }
+}
+
+/// Summary: An amount of money as the current language writes it: `locale.currency(1234.5, "USD")` is "$1,234.50" in English, "1234,50 US$" in Spanish, "1.234,50 €" in German for "EUR"; yen and won have no decimals.
+func currency(amount: Any, code: String) -> String {
+    let lang = current()
+    let l = base(lang)
+    let n = js.number(amount)
+    let d = currencyDecimals(code)
+    let text = shown(lang, math.abs(n), d, d)
+    let sign = if n < 0.0 && digitsOf(n, d)[0] == "-" { "-" } else { "" }
+    let s = symbol(code, lang)
+    let spaced = s.length > 1 && s != "US$" && s != "R$" && s != "CA$" && s != "A$" && s != "MX$" && s != "JP¥" && s != "CN¥" && s != "$US"
+    if l == "en" || l == "ja" || l == "zh" || l == "ko" || l == "tr" {
+        return sign + s + (if spaced { "\u{a0}" } else { "" }) + text
+    }
+    if (l == "pt" && lang != "pt-PT") || l == "nl" {
+        return sign + s + "\u{a0}" + text
+    }
+    if lang == "es-MX" || lang == "es-US" {
+        return sign + s + text
+    }
+    sign + text + "\u{a0}" + s
+}
+
+// The minutes east of UTC dates are shown in: setZone's, else the computer's.
+var zoneMinutes = -100000
+
+/// Summary: Show dates and times this many minutes east of UTC (`locale.setZone(0)` for UTC, `-300` for New York in winter) instead of the computer's or browser's time zone.
+func setZone(minutes: Int) {
+    zoneMinutes = minutes
+}
+
+// [year, month 1-12, day, hour, minute, weekday 0-6 from Sunday] of a Unix
+// time in the zone (Howard Hinnant's days-to-civil, so every target agrees).
+private func parts(seconds: Int) -> [Int] {
+    let offset = if zoneMinutes == -100000 { datetime.offset(seconds) } else { zoneMinutes }
+    let t = seconds + offset * 60
+    let days = math.floor(t / 86400.0)
+    let inDay = t - days * 86400
+    let z = days + 719468
+    let era = math.floor(z / 146097.0)
+    let doe = z - era * 146097
+    let yoe = math.floor((doe - math.floor(doe / 1460.0) + math.floor(doe / 36524.0) - math.floor(doe / 146096.0)) / 365.0)
+    let doy = doe - (365 * yoe + math.floor(yoe / 4.0) - math.floor(yoe / 100.0))
+    let mp = math.floor((5 * doy + 2) / 153.0)
+    let day = doy - math.floor((153 * mp + 2) / 5.0) + 1
+    let month = if mp < 10 { mp + 3 } else { mp - 9 }
+    let year = yoe + era * 400 + (if month <= 2 { 1 } else { 0 })
+    let weekday = ((days % 7) + 11) % 7
+    [year, month, day, math.floor(inDay / 3600.0), math.floor((inDay % 3600) / 60.0), weekday]
+}
+
+private func two(n: Int) -> String {
+    if n < 10 { "0" + n } else { "" + n }
+}
+
+private func names(lang: String, kind: String) -> [String] {
+    let l = base(lang)
+    if kind == "months" {
+        if l == "es" { return ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"] }
+        if l == "fr" { return ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"] }
+        if l == "de" { return ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"] }
+        if l == "it" { return ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"] }
+        if l == "pt" { return ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"] }
+        if l == "nl" { return ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"] }
+        if l == "ru" { return ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"] }
+        return ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    }
+    if kind == "short" {
+        if l == "es" { return ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"] }
+        if l == "fr" { return ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."] }
+        if l == "de" { return ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."] }
+        if l == "it" { return ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"] }
+        if l == "pt" { return ["jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."] }
+        if l == "nl" { return ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"] }
+        if l == "ru" { return ["янв.", "февр.", "мар.", "апр.", "мая", "июн.", "июл.", "авг.", "сент.", "окт.", "нояб.", "дек."] }
+        return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    }
+    if l == "es" { return ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"] }
+    if l == "fr" { return ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"] }
+    if l == "de" { return ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"] }
+    if l == "it" { return ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"] }
+    if l == "pt" { return ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"] }
+    if l == "nl" { return ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"] }
+    if l == "ru" { return ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"] }
+    if l == "ja" { return ["日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"] }
+    if l == "zh" { return ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"] }
+    if l == "ko" { return ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"] }
+    if l == "vi" { return ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"] }
+    ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+}
+
+/// Summary: A date as the current language writes it, in `style` "short" (1/5/26), "medium" (Jan 5, 2026), "long" (January 5, 2026) or "full" (Monday, January 5, 2026); `seconds` is a Unix time, shown in the computer's time zone (or setZone's).
+func date(seconds: Int, style: String) -> String {
+    let lang = current()
+    let l = base(lang)
+    let p = parts(seconds)
+    let y = p[0]
+    let m = p[1]
+    let d = p[2]
+    let yy = two(y % 100)
+    let month = names(lang, "months")[m - 1]
+    let mon = names(lang, "short")[m - 1]
+    let wd = names(lang, "days")[p[5]]
+    let s = if style == "short" || style == "medium" || style == "long" || style == "full" { style } else { "medium" }
+    if l == "ja" {
+        return if s == "short" || s == "medium" { "" + y + "/" + two(m) + "/" + two(d) } else { "" + y + "年" + m + "月" + d + "日" + (if s == "full" { wd } else { "" }) }
+    }
+    if l == "zh" {
+        return if s == "short" { "" + y + "/" + m + "/" + d } else { "" + y + "年" + m + "月" + d + "日" + (if s == "full" { wd } else { "" }) }
+    }
+    if l == "ko" {
+        return if s == "short" { yy + ". " + m + ". " + d + "." } else if s == "medium" { "" + y + ". " + m + ". " + d + "." } else { "" + y + "년 " + m + "월 " + d + "일" + (if s == "full" { " " + wd } else { "" }) }
+    }
+    if l == "vi" {
+        return if s == "short" { "" + d + "/" + m + "/" + yy } else if s == "medium" { "" + d + " thg " + m + ", " + y } else { (if s == "full" { wd + ", " } else { "" }) + d + " tháng " + m + ", " + y }
+    }
+    if l == "es" {
+        return if s == "short" { "" + d + "/" + m + "/" + yy } else if s == "medium" { "" + d + " " + mon + " " + y } else { (if s == "full" { wd + ", " } else { "" }) + d + " de " + month + " de " + y }
+    }
+    if l == "pt" {
+        return if s == "short" { two(d) + "/" + two(m) + "/" + y } else if s == "medium" { "" + d + " de " + mon + " de " + y } else { (if s == "full" { wd + ", " } else { "" }) + d + " de " + month + " de " + y }
+    }
+    if l == "fr" || l == "it" || l == "nl" {
+        let sep = if l == "nl" { "-" } else { "/" }
+        return if s == "short" { two(d) + sep + two(m) + sep + (if l == "it" { yy } else { "" + y }) } else if s == "medium" { "" + d + " " + mon + " " + y } else { (if s == "full" { wd + " " } else { "" }) + d + " " + month + " " + y }
+    }
+    if l == "de" {
+        return if s == "short" { two(d) + "." + two(m) + "." + yy } else if s == "medium" { two(d) + "." + two(m) + "." + y } else { (if s == "full" { wd + ", " } else { "" }) + d + ". " + month + " " + y }
+    }
+    if l == "ru" {
+        return if s == "short" { two(d) + "." + two(m) + "." + y } else if s == "medium" { "" + d + " " + mon + " " + y + " г." } else { (if s == "full" { wd + ", " } else { "" }) + d + " " + month + " " + y + " г." }
+    }
+    if l == "en" && lang != "en-US" && lang != "en" && lang != "en-CA" {
+        return if s == "short" { two(d) + "/" + two(m) + "/" + y } else if s == "medium" { "" + d + " " + mon + " " + y } else { (if s == "full" { wd + " " } else { "" }) + d + " " + month + " " + y }
+    }
+    if s == "short" { "" + m + "/" + d + "/" + yy } else if s == "medium" { mon + " " + d + ", " + y } else { (if s == "full" { wd + ", " } else { "" }) + month + " " + d + ", " + y }
+}
+
+/// Summary: A time of day as the current language writes it: "3:07 PM" in American English, "15:07" in most languages, "오후 3:07" in Korean.
+func time(seconds: Int) -> String {
+    let lang = current()
+    let l = base(lang)
+    let p = parts(seconds)
+    let h = p[3]
+    let twelve = if h % 12 == 0 { 12 } else { h % 12 }
+    if lang == "en" || lang == "en-US" || lang == "en-CA" || lang == "en-AU" || lang == "en-IN" {
+        return "" + twelve + ":" + two(p[4]) + (if h < 12 { " AM" } else { " PM" })
+    }
+    if l == "ko" {
+        return (if h < 12 { "오전 " } else { "오후 " }) + twelve + ":" + two(p[4])
+    }
+    (if l == "ja" || l == "zh" { "" + h } else { two(h) }) + ":" + two(p[4])
 }

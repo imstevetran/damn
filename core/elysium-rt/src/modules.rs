@@ -513,6 +513,8 @@ fn datetime(name: &str, a: &[V]) -> Option<R> {
         "minute" => part(|d| d.minute() as i64),
         "second" => part(|d| d.second() as i64),
         "weekday" => part(|d| d.weekday().num_days_from_sunday() as i64),
+        // Minutes east of UTC of the computer's time zone at that time.
+        "offset" => secs(&arg(a, 0)).map(|n| V::Int(crate::host::tz_offset_secs(n) as i64 / 60)),
         "nextRun" => {
             let from = match arg(a, 1) {
                 V::Int(n) => n,

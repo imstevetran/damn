@@ -1350,6 +1350,7 @@ final Map<String, Map<String, Fn>> modules = {
     'minute': (a) => _d(a[0]).minute,
     'second': (a) => _d(a[0]).second,
     'weekday': (a) => _d(a[0]).weekday % 7,
+    'offset': (a) => _d(a[0]).timeZoneOffset.inMinutes,
     'nextRun': (a) => nextRunAny('${a[0]}', (a[1] as num).toInt()),
     'format': (a) {
       final d = _d(a[0]);
