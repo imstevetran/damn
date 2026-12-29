@@ -63,6 +63,27 @@ parent runs the subclass's `m`, a method read as a value
 true for a subclass's objects. Not yet: `super.m()`, and static members
 passed down to a subclass.
 
+Code written before classes ports too: a constructor that is a function
+(`function Parser(config) { this.parse = function (input) {...} }`), its
+functions set on `this` (each keeps that object as its `this`),
+`Base.call(this, config)` to run another constructor on the same object,
+`B.prototype = Object.create(A.prototype)` for B extending A, and a
+helper that uses `this`, called as `replaceConfig.call(this, config)`.
+A package wrapped for every loader (UMD: `define`, `module.exports`, a
+browser global) ports as Node loads it. When it returns a record of its
+functions (`var Papa = {}; Papa.parse = CsvToJson; return Papa`), those are
+what the port offers: `papaparse.parse(text, config)`,
+`papaparse.unparse(rows, nil)`, and `papaparse.Parser_new(config)` for
+`new Papa.Parser(config)`.
+
+A function that needs a browser's or Node's own API (`new XMLHttpRequest()`,
+`FileReader`, `Worker`, `Blob`, `require('stream')`, a stream's
+`.on('data', ...)`) is left out: the port has it, and calling it throws an
+error that says what it needed. The rest of the package stands without it,
+and `elysium add` lists what was left out. `typeof window`, `typeof self`
+and a name nothing defines (`typeof PAPA_BROWSER_CONTEXT`) are
+`"undefined"`, as on Node.
+
 The `TypeError`s and `RangeError`s JavaScript throws (`5 is not a
 function`, `Invalid time value`) are exceptions in ported code on every
 target: a `catch` catches them, with the same message.

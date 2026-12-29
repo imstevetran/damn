@@ -287,3 +287,8 @@ fn compiled_typescript_passes_its_tests() {
 fn classes_that_extend_classes_pass_their_tests() {
     port_and_test("js-inherit", &[("jsInherit_test.ely", 1)]);
 }
+
+#[test]
+fn constructors_written_as_functions_pass_their_tests() {
+    port_and_test("js-oldstyle", &[("jsOldstyle_test.ely", 1)]);
+}

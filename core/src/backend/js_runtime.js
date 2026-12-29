@@ -1419,7 +1419,8 @@ const __ely = (() => {
       if (o === null || o === undefined) throw new Error("Cannot read properties of undefined (reading '" + jsStr(k) + "')");
       if (isJsNull(o)) throw new Error("Cannot read properties of null (reading '" + jsStr(k) + "')");
       // A value's prototype: a port never changes one, so an empty record.
-      if (jsStr(k) === "__proto__") return {};
+      // (One it holds as its own key, an object with no prototype's: that.)
+      if (jsStr(k) === "__proto__") return Object.prototype.hasOwnProperty.call(o, "__proto__") ? o["__proto__"] : {};
       // A date's methods, read as values (`d.getTime`, then called).
       if (isJsDate(o)) {
         const n = jsStr(k);
@@ -1451,7 +1452,9 @@ const __ely = (() => {
         while (o.length < i) o.push(null);
         o[i] = v;
       } else if (o !== null && typeof o === "object" && !isJsNull(o)) {
-        o[jsStr(k)] = v;
+        // (`__proto__` is a key like the others, as on the other targets.)
+        if (jsStr(k) === "__proto__") Object.defineProperty(o, "__proto__", { value: v, writable: true, enumerable: true, configurable: true });
+        else o[jsStr(k)] = v;
       } else {
         throw new Error("Cannot set properties of " + (isJsNull(o) ? "null" : "undefined") + " (setting '" + jsStr(k) + "')");
       }

@@ -141,6 +141,13 @@ pub fn cell(v: V) -> Cellv {
     Rc::new(RefCell::new(v))
 }
 
+/// The value in such a local. (Read here, so no borrow of it outlives the
+/// read: `f(x, g())`, where g's closure changes x, would find x borrowed.)
+#[inline]
+pub fn read_cell(c: &Cellv) -> V {
+    c.borrow().clone()
+}
+
 /// Argument `i` of a call (nil when the caller passed fewer).
 pub fn arg(a: &[V], i: usize) -> V {
     a.get(i).cloned().unwrap_or(V::Nil)
@@ -977,6 +984,9 @@ pub fn get_field_r(t: &V, f: &str) -> R {
         V::Res(r) if f == "value" => Ok(if r.ok { r.value.clone() } else { V::Nil }),
         V::Res(r) if f == "error" => Ok(if r.ok { V::Nil } else { r.value.clone() }),
         V::Uniq(u) if f == "description" => Ok(u.description.clone()),
+        // A field of a Bool or a number, read through `Any`: nil, as on the
+        // web (`flag.length` there is undefined), so every target agrees.
+        V::Bool(_) | V::Int(_) | V::Float(_) => Ok(V::Nil),
         other => panic(format!("a {} has no `{}`", type_name(other), f)),
     }
 }

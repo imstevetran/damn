@@ -398,6 +398,9 @@ dynamic member(dynamic t, String f, dynamic Function(dynamic) get) {
   }
   if (t is Unique && f == 'description') return t.description;
   if (t is Obj) return get(t);
+  // A field of a Bool or a number, read through `Any`: nil, as on the web
+  // (`flag.length` there is undefined), so every target agrees.
+  if (t is bool || t is num) return null;
   panic("a ${typeName(t)} has no `$f`");
 }
 
@@ -5141,7 +5144,8 @@ dynamic _jsGet(dynamic o, dynamic k) {
   if (o == null) throw Exception("Cannot read properties of undefined (reading '${_jsStr(k)}')");
   if (_isJsNull(o)) throw Exception("Cannot read properties of null (reading '${_jsStr(k)}')");
   // A value's prototype: a port never changes one, so an empty record.
-  if (_jsStr(k) == '__proto__') return <String, dynamic>{};
+  // (One it holds as its own key, an object with no prototype's: that.)
+  if (_jsStr(k) == '__proto__' && !(o is Map && o.containsKey('__proto__'))) return <String, dynamic>{};
   // `x.constructor` of a value that isn't a record: a function, as in JavaScript.
   if (_jsStr(k) == 'constructor' && o is! Map) return () => null;
   if (o is List) {

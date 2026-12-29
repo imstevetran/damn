@@ -1,0 +1,8 @@
+{
+  "name": "js-oldstyle",
+  "version": "1.0.0",
+  "description": "Constructors written as functions, the way JavaScript was written before classes: a fixture for the porter's tests.",
+  "main": "oldstyle.js",
+  "license": "MIT",
+  "scripts": { "test": "tap" }
+}

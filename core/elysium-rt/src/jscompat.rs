@@ -771,6 +771,13 @@ fn js_classes(pattern: &str) -> String {
                 in_class = false;
                 out.push(c);
             }
+            // `[.*+?^${}()|[\]\\]`: a `[` in a class is itself in JavaScript,
+            // and `&&` and `~~` are too (in Rust's they're set operations).
+            '[' => out.push_str("\\["),
+            '&' | '~' if in_class && chars.peek() == Some(&c) => {
+                out.push('\\');
+                out.push(c);
+            }
             _ => out.push(c),
         }
     }
@@ -891,7 +898,8 @@ pub fn get(obj: &V, key: &V) -> R {
         return Ok(if to_str(key) == "size" { V::Float((items.borrow().len() / if is_set { 1 } else { 2 }) as f64) } else { V::Nil });
     }
     // A value's prototype: a port never changes one, so an empty record.
-    if !matches!(obj, V::Nil) && !is_null(obj) && to_str(key) == "__proto__" {
+    // (One it holds as its own key, an object with no prototype's: that.)
+    if !matches!(obj, V::Nil) && !is_null(obj) && to_str(key) == "__proto__" && !matches!(obj, V::Rec(r) if r.borrow().iter().any(|(k, _)| &**k == "__proto__")) {
         return Ok(crate::value::rec(vec![]));
     }
     // `x.constructor` of a value that isn't a record: a function, as in JavaScript.

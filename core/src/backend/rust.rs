@@ -1629,7 +1629,7 @@ impl<'a> RustEmitter<'a> {
             if let Some(t) = l.s {
                 return format!("{}({})", t.wrap(), l.rust);
             }
-            return if l.cell { format!("{}.borrow().clone()", l.rust) } else { format!("{}.clone()", l.rust) };
+            return if l.cell { format!("read_cell(&{})", l.rust) } else { format!("{}.clone()", l.rust) };
         }
         if let Some(fields) = &self.class_fields {
             if fields.contains(name) {
