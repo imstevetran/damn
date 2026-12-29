@@ -327,6 +327,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("dict", "free", "(Dict) -> Nil"),
     // env
     // process: run another program and get what it printed
+    ("process", "exit", "(Int) -> Nil"),
     ("process", "run", "(String, [String], String?=, Num=) -> {code: Int, out: String, err: String}"),
     ("env", "get", "(String) -> String?"),
     ("env", "has", "(String) -> Bool"),

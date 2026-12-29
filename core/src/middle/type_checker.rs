@@ -5353,7 +5353,7 @@ mod tests {
         assert_err("func f() -> Bool { set.has(set.create(), \"a\") == \"true\" }", "comparing Bool with String is always false");
         assert_err("func f() { fs.readFil(\"a\") }", "`fs` has no function `readFil`");
         // Every built-in module is checked, so a misspelling is caught before the program runs.
-        assert_err("func f() { process.exit(1) }", "`process` has no function `exit`. It has: run");
+        assert_err("func f() { process.kill(1) }", "`process` has no function `kill`. It has: exit, run");
         assert_err("func f() { http.teleport(\"a\") }", "`http` has no function `teleport`");
         assert_err("func f() { gpio.digitalWrite(1, true) }", "`gpio` has no function `digitalWrite`");
         assert!(check_src("func f() { auth.setRoles(\"u\", \"a\", \"b\")\n print(auth.listTenants().length) }").is_ok());

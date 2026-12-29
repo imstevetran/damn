@@ -1114,6 +1114,18 @@ thread_local! {
 /// given) and return `{code, out, err}`. `code` is -1 when it couldn't start
 /// or took too long; `err` then says why.
 fn process(name: &str, a: &[V]) -> Option<R> {
+    // `process.exit(code)`: what was printed goes out, then the program stops.
+    if name == "exit" {
+        use std::io::Write as _;
+        let code = match a.first() {
+            Some(V::Int(n)) => *n as i32,
+            Some(V::Float(f)) => *f as i32,
+            _ => 0,
+        };
+        let _ = std::io::stdout().flush();
+        let _ = std::io::stderr().flush();
+        std::process::exit(code);
+    }
     if name != "run" {
         return None;
     }

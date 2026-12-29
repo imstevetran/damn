@@ -1,0 +1,487 @@
+/// Summary: Command-line programs with subcommands (`git remote add`), flags and options, help written from them, and shell completion for bash, zsh and fish. The same on every target; no import.
+
+/// Summary: A flag (`--verbose`, `-v`) or an option that takes a value (`--out file`, `-o file`).
+class Opt {
+    /// Summary: Its long name, without the dashes.
+    let name: String
+    /// Summary: Its one-letter name, or "" for none.
+    let short: String
+    /// Summary: What it does, for the help.
+    let about: String
+    /// Summary: Whether it takes a value (an option), not true or false (a flag).
+    let takes: Bool
+    /// Summary: An option's value when it isn't given, or nil.
+    let fallback: String?
+}
+
+/// Summary: A word the command takes in order (`<file>`).
+class Arg {
+    /// Summary: Its name, as the help and the parsed result call it.
+    let name: String
+    /// Summary: What it is, for the help.
+    let about: String
+    /// Summary: Whether it must be given.
+    let required: Bool
+    /// Summary: Whether it takes every word left (a list).
+    let many: Bool
+}
+
+/// Summary: What parse found: the command reached, its flags, options and arguments, and any problem.
+class Parsed {
+    /// Summary: The subcommands reached, by name, with spaces ("remote add"); "" for the program itself.
+    let command: String
+    /// Summary: Each flag (true or false) and option (its text, or nil) by name, the commands' above it included.
+    let values: Any
+    /// Summary: Each argument by name: its text (or nil), or a list for one that takes the rest.
+    let given: Any
+    /// Summary: What was wrong with the words (an unknown option, a missing argument), or nil.
+    let problem: String?
+    /// Summary: Whether -h or --help was given.
+    let wantsHelp: Bool
+    /// Summary: The help of the command reached.
+    let help: String
+
+    /// Summary: Whether a flag was given (false when it wasn't, or with --no-name).
+    func flag(name: String) -> Bool {
+        let v = js.get(values, name)
+        v == true
+    }
+
+    /// Summary: An option's value: what was given, else its default, else nil.
+    func option(name: String) -> String? {
+        let v = js.get(values, name)
+        if v == nil || v == true || v == false { nil } else { "" + v }
+    }
+
+    /// Summary: An argument's text, or nil when it wasn't given.
+    func arg(name: String) -> String? {
+        let v = js.get(given, name)
+        if v == nil { nil } else { "" + v }
+    }
+
+    /// Summary: The words of the argument that takes the rest (empty when none came).
+    func rest(name: String) -> [String] {
+        let v = js.get(given, name)
+        var out: [String] = []
+        if v != nil {
+            let items: [String] = v
+            for w in items {
+                out.push(w)
+            }
+        }
+        out
+    }
+}
+
+/// Summary: A program, or one of its subcommands: its flags, options, arguments and subcommands.
+class Command {
+    /// Summary: Its name, as it's typed.
+    let name: String
+    /// Summary: What it does, for the help.
+    let about: String
+    /// Summary: The names from the program down to it ("git remote add").
+    let path: String
+    /// Summary: Its flags and options.
+    var opts: [Opt]
+    /// Summary: Its arguments, in order.
+    var params: [Arg]
+    /// Summary: Its subcommands.
+    var subs: [Command]
+    /// Summary: The command above it, nil for the program.
+    var parent: Command?
+
+    /// Summary: Add a flag (true when given, `--no-name` for false); short is one letter or "". Gives the command, to add more.
+    func flag(name: String, short: String, about: String) -> Command {
+        opts.push(Opt(name, short, about, false, nil))
+        this
+    }
+
+    /// Summary: Add an option that takes a value (`--out file`, `--out=file`, `-o file`), with its value when it isn't given (or nil). Gives the command.
+    func option(name: String, short: String, about: String, fallback: String?) -> Command {
+        opts.push(Opt(name, short, about, true, fallback))
+        this
+    }
+
+    /// Summary: Add an argument that must be given. Gives the command.
+    func arg(name: String, about: String) -> Command {
+        params.push(Arg(name, about, true, false))
+        this
+    }
+
+    /// Summary: Add an argument that may be left out. Gives the command.
+    func optionalArg(name: String, about: String) -> Command {
+        params.push(Arg(name, about, false, false))
+        this
+    }
+
+    /// Summary: Add an argument that takes every word left (none or more). Gives the command.
+    func restArgs(name: String, about: String) -> Command {
+        params.push(Arg(name, about, false, true))
+        this
+    }
+
+    /// Summary: Add a subcommand and give it, to add its own flags, arguments and subcommands.
+    func command(name: String, about: String) -> Command {
+        let sub = Command(name, about, path + " " + name, [], [], [], this)
+        subs.push(sub)
+        sub
+    }
+
+    /// Summary: The help: what it does, how to call it, its subcommands, arguments and options.
+    func help() -> String {
+        var out = path + (if about == "" { "" } else { ": " + about })
+        out = out + "\n\nUsage: " + usage() + "\n"
+        if subs.length > 0 {
+            var rows: [[String]] = []
+            for s in subs {
+                rows.push([s.name, s.about])
+            }
+            out = out + "\nCommands:\n" + table(rows)
+        }
+        if params.length > 0 {
+            var rows: [[String]] = []
+            for a in params {
+                rows.push([argLabel(a), a.about])
+            }
+            out = out + "\nArguments:\n" + table(rows)
+        }
+        var rows: [[String]] = []
+        for o in visibleOpts() {
+            let names = if o.short == "" { "    --" + o.name } else { "-" + o.short + ", --" + o.name }
+            let label = if o.takes { names + " <" + o.name + ">" } else { names }
+            let about = if o.fallback != nil { o.about + " (default: " + (o.fallback ?? "") + ")" } else { o.about }
+            rows.push([label, about])
+        }
+        rows.push(["-h, --help", "Show this help"])
+        out = out + "\nOptions:\n" + table(rows)
+        if subs.length > 0 {
+            out = out + "\nRun '" + path + " <command> --help' for a command's own help.\n"
+        }
+        out
+    }
+
+    /// Summary: The one-line way to call it: `todo add [options] <text>`.
+    func usage() -> String {
+        var u = path
+        if subs.length > 0 {
+            u = u + " <command>"
+        }
+        u = u + " [options]"
+        for a in params {
+            u = u + " " + argLabel(a)
+        }
+        u
+    }
+
+    /// Summary: Its flags and options and those of the commands above it, nearest first.
+    func visibleOpts() -> [Opt] {
+        var out: [Opt] = []
+        for o in opts {
+            out.push(o)
+        }
+        var up = parent
+        while up != nil {
+            let c: Command = up ?? this
+            for o in c.opts {
+                if out.find((x) -> x.name == o.name) == nil {
+                    out.push(o)
+                }
+            }
+            up = c.parent
+        }
+        out
+    }
+
+    /// Summary: Read the program's words (`env.args()`): the subcommand they reach, its flags, options and arguments, or what's wrong with them.
+    func parse(words: [String]) -> Parsed {
+        var at: Command = this
+        var values = {}
+        var positional: [String] = []
+        var problem: String? = nil
+        var wantsHelp = false
+        var onlyWords = false
+        var i = 0
+        while i < words.length {
+            let w = words[i]
+            i = i + 1
+            if problem != nil {
+                // (The first problem is the one told.)
+            } else if onlyWords {
+                positional.push(w)
+            } else if w == "--" {
+                onlyWords = true
+            } else if w == "-h" || w == "--help" {
+                wantsHelp = true
+            } else if w.startsWith("--") {
+                let body = w.substring(2, w.length)
+                let eq = body.indexOf("=")
+                let key = if eq >= 0 { body.substring(0, eq) } else { body }
+                let o = findLong(at, key)
+                let negated = if o == nil && key.startsWith("no-") { findLong(at, key.substring(3, key.length)) } else { nil }
+                if o != nil {
+                    let opt: Opt = o ?? Opt("", "", "", false, nil)
+                    if opt.takes {
+                        if eq >= 0 {
+                            values[opt.name] = body.substring(eq + 1, body.length)
+                        } else if i < words.length {
+                            values[opt.name] = words[i]
+                            i = i + 1
+                        } else {
+                            problem = "--" + opt.name + " needs a value"
+                        }
+                    } else if eq >= 0 {
+                        problem = "--" + opt.name + " is a flag: it doesn't take a value"
+                    } else {
+                        values[opt.name] = true
+                    }
+                } else if negated != nil && !(negated ?? Opt("", "", "", true, nil)).takes {
+                    values[(negated ?? Opt("", "", "", false, nil)).name] = false
+                } else {
+                    problem = "there's no option --" + key + suggest(key, at.visibleOpts().map((x) -> x.name), "--")
+                }
+            } else if w.startsWith("-") && w.length > 1 {
+                var j = 1
+                while j < w.length && problem == nil {
+                    let letter = w.substring(j, j + 1)
+                    j = j + 1
+                    let o = findShort(at, letter)
+                    if letter == "h" && o == nil {
+                        wantsHelp = true
+                    } else if o == nil {
+                        problem = "there's no option -" + letter
+                    } else {
+                        let opt: Opt = o ?? Opt("", "", "", false, nil)
+                        if opt.takes {
+                            if j < w.length {
+                                values[opt.name] = w.substring(j, w.length)
+                            } else if i < words.length {
+                                values[opt.name] = words[i]
+                                i = i + 1
+                            } else {
+                                problem = "-" + letter + " needs a value"
+                            }
+                            j = w.length
+                        } else {
+                            values[opt.name] = true
+                        }
+                    }
+                }
+            } else {
+                let sub = if positional.length == 0 { at.subs.find((s) -> s.name == w) } else { nil }
+                if sub != nil {
+                    at = sub ?? at
+                } else if at.subs.length > 0 && at.params.length == 0 {
+                    problem = "there's no command '" + w + "' in " + at.path + suggest(w, at.subs.map((s) -> s.name), "")
+                } else {
+                    positional.push(w)
+                }
+            }
+        }
+        // Defaults: a flag not given is false, an option its fallback.
+        for o in at.visibleOpts() {
+            if js.get(values, o.name) == nil {
+                if o.takes {
+                    values[o.name] = o.fallback
+                } else {
+                    values[o.name] = false
+                }
+            }
+        }
+        var given = {}
+        var k = 0
+        for a in at.params {
+            if a.many {
+                var restWords: [String] = []
+                while k < positional.length {
+                    restWords.push(positional[k])
+                    k = k + 1
+                }
+                given[a.name] = restWords
+            } else if k < positional.length {
+                given[a.name] = positional[k]
+                k = k + 1
+            } else {
+                given[a.name] = nil
+                if a.required && problem == nil && !wantsHelp {
+                    problem = at.path + " needs <" + a.name + ">"
+                }
+            }
+        }
+        if k < positional.length && problem == nil {
+            problem = "'" + positional[k] + "' is one word too many for " + at.path
+        }
+        if problem == nil && !wantsHelp && at.subs.length > 0 && at.params.length == 0 && at.parent == nil && positional.length == 0 && at.opts.length == 0 && words.length == 0 {
+            wantsHelp = true
+        }
+        let command = if at.path == path { "" } else { at.path.substring(path.length + 1, at.path.length) }
+        Parsed(command, values, given, problem, wantsHelp, at.help())
+    }
+
+    /// Summary: Parse the words, as parse does; with -h or --help, print the help and stop the program; with a problem, print it and how to get help, and stop with exit code 2.
+    func run(words: [String]) -> Parsed {
+        let p = parse(words)
+        if p.wantsHelp {
+            print(p.help)
+            process.exit(0)
+        }
+        if p.problem != nil {
+            console.error((p.problem ?? "") + "\nRun '" + path + (if p.command == "" { "" } else { " " + p.command }) + " --help' to see how to call it.")
+            process.exit(2)
+        }
+        p
+    }
+
+    /// Summary: A script that completes the program's subcommands and options as they're typed: "bash", "zsh" or "fish". Save it where the shell loads completions (or `source` it).
+    func completion(shell: String) -> String {
+        let prog = name
+        let fn = "_" + prog.replaceAll("-", "_") + "_complete"
+        if shell == "fish" {
+            var out = "# Completion for " + prog + " (fish). Save it as ~/.config/fish/completions/" + prog + ".fish\n"
+            out = out + fishLines(this, prog)
+            return out
+        }
+        var cases = ""
+        for c in allCommands(this) {
+            var said: [String] = []
+            for s in c.subs {
+                said.push(s.name)
+            }
+            for o in c.visibleOpts() {
+                said.push("--" + o.name)
+            }
+            said.push("--help")
+            cases = cases + "        \"" + c.path + "\") words=\"" + said.join(" ") + "\" ;;\n"
+        }
+        var out = if shell == "zsh" { "#compdef " + prog + "\n# Completion for " + prog + " (zsh). Add `source <this file>` to ~/.zshrc.\n(( $+functions[compdef] )) || { autoload -U +X compinit && compinit }\nautoload -U +X bashcompinit && bashcompinit\n" } else { "# Completion for " + prog + " (bash). Add `source <this file>` to ~/.bashrc.\n" }
+        out = out + fn + "() {\n"
+        out = out + "    local cur=\"${COMP_WORDS[COMP_CWORD]}\" path=\"" + prog + "\" i words\n"
+        out = out + "    for ((i = 1; i < COMP_CWORD; i++)); do\n"
+        out = out + "        case \"${COMP_WORDS[i]}\" in -*) ;; *) case \" $(" + fn + "_subs \"$path\") \" in *\" ${COMP_WORDS[i]} \"*) path=\"$path ${COMP_WORDS[i]}\" ;; esac ;; esac\n"
+        out = out + "    done\n"
+        out = out + "    case \"$path\" in\n" + cases + "        *) words=\"\" ;;\n    esac\n"
+        out = out + "    COMPREPLY=($(compgen -W \"$words\" -- \"$cur\"))\n}\n"
+        var subCases = ""
+        for c in allCommands(this) {
+            if c.subs.length > 0 {
+                subCases = subCases + "        \"" + c.path + "\") echo \"" + c.subs.map((s) -> s.name).join(" ") + "\" ;;\n"
+            }
+        }
+        out = out + fn + "_subs() {\n    case \"$1\" in\n" + subCases + "    esac\n}\n"
+        out = out + "complete -F " + fn + " " + prog + "\n"
+        out
+    }
+}
+
+/// Summary: A program's command line: its name (as it's typed) and what it does. Add flags, options, arguments and subcommands to it, then parse or run env.args().
+func app(name: String, about: String) -> Command {
+    Command(name, about, name, [], [], [], nil)
+}
+
+/// Summary: How an argument shows in the help: <name>, [name] or [name...].
+func argLabel(a: Arg) -> String {
+    if a.many { "[" + a.name + "...]" } else if a.required { "<" + a.name + ">" } else { "[" + a.name + "]" }
+}
+
+/// Summary: Rows of two columns, the second lined up.
+func table(rows: [[String]]) -> String {
+    var wide = 0
+    for r in rows {
+        if r[0].length > wide {
+            wide = r[0].length
+        }
+    }
+    var out = ""
+    for r in rows {
+        var cell = r[0]
+        while cell.length < wide {
+            cell = cell + " "
+        }
+        out = out + (if r[1] == "" { "  " + r[0] } else { "  " + cell + "  " + r[1] }) + "\n"
+    }
+    out
+}
+
+/// Summary: The option of a command (or of one above it) with this long name.
+func findLong(c: Command, key: String) -> Opt? {
+    c.visibleOpts().find((o) -> o.name == key)
+}
+
+/// Summary: The option of a command (or of one above it) with this letter.
+func findShort(c: Command, letter: String) -> Opt? {
+    c.visibleOpts().find((o) -> o.short == letter)
+}
+
+/// Summary: The command and every subcommand under it.
+func allCommands(c: Command) -> [Command] {
+    var out: [Command] = [c]
+    for s in c.subs {
+        for d in allCommands(s) {
+            out.push(d)
+        }
+    }
+    out
+}
+
+/// Summary: fish's complete lines for a command and those under it.
+func fishLines(c: Command, prog: String) -> String {
+    let names = c.path.split(" ")
+    let condition = if names.length == 1 { "__fish_use_subcommand" } else { "__fish_seen_subcommand_from " + names[names.length - 1] }
+    var out = ""
+    for s in c.subs {
+        out = out + "complete -c " + prog + " -f -n '" + condition + "' -a " + s.name + " -d " + quoteFish(s.about) + "\n"
+    }
+    for o in c.opts {
+        let short = if o.short == "" { "" } else { " -s " + o.short }
+        let takes = if o.takes { " -r" } else { "" }
+        let when = if names.length == 1 { "" } else { " -n '" + condition + "'" }
+        out = out + "complete -c " + prog + when + " -l " + o.name + short + takes + " -d " + quoteFish(o.about) + "\n"
+    }
+    for s in c.subs {
+        out = out + fishLines(s, prog)
+    }
+    out
+}
+
+/// Summary: Text in single quotes for fish.
+func quoteFish(t: String) -> String {
+    "'" + t.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'"
+}
+
+/// Summary: " (did you mean X?)" for the closest known name, or "".
+func suggest(word: String, known: [String], prefix: String) -> String {
+    var best = ""
+    var bestDistance = 1000
+    for k in known {
+        let d = distance(word, k)
+        if d < bestDistance {
+            bestDistance = d
+            best = k
+        }
+    }
+    if best != "" && bestDistance <= 2 && bestDistance < word.length { " (did you mean " + prefix + best + "?)" } else { "" }
+}
+
+/// Summary: How many letters to change, add or take away to turn a into b (Levenshtein).
+func distance(a: String, b: String) -> Int {
+    var row: [Int] = []
+    var j = 0
+    while j <= b.length {
+        row.push(j)
+        j = j + 1
+    }
+    var i = 1
+    while i <= a.length {
+        var prev = row[0]
+        row[0] = i
+        var k = 1
+        while k <= b.length {
+            let cost = if a.substring(i - 1, i) == b.substring(k - 1, k) { 0 } else { 1 }
+            let here = row[k]
+            row[k] = (row[k] + 1).min(row[k - 1] + 1).min(prev + cost)
+            prev = here
+            k = k + 1
+        }
+        i = i + 1
+    }
+    row[b.length]
+}

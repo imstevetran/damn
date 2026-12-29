@@ -1168,6 +1168,15 @@ Task spawnTask(Function f, List<dynamic> args, Function init) {
   return Task(path, TaskMailbox(toTask.path), TaskMailbox(fromTask.path));
 }
 
+/// Stops the program with a code, once what it printed has gone out.
+Never _exitNow(int code) {
+  try {
+    io.stdout.flush();
+    io.stderr.flush();
+  } catch (_) {}
+  io.exit(code);
+}
+
 Future<void> _finish() async {
   if (!exitWhenDone) return;
   // The program waits for its timers (timer.after), as Node does.
@@ -1994,6 +2003,8 @@ final Map<String, Map<String, Fn>> modules = {
   // Run another program: {code, out, err}; code -1 when it couldn't start
   // or took longer than its time limit (seconds).
   'process': {
+    // `process.exit(code)`: what was printed goes out, then the program stops.
+    'exit': (a) => _exitNow(a.isNotEmpty && a[0] is num ? (a[0] as num).toInt() : 0),
     'run': (a) {
       final cmd = '${a[0]}';
       final args = [for (final x in (a.length > 1 && a[1] is List ? a[1] as List : const [])) x is String ? x : show(x)];

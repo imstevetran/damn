@@ -263,6 +263,26 @@ A settings menu rebinds with `input.rebind("jump", [input.nextPress() ?? "Space"
 the devices: `input.simulate("pad:A", 1.0)`, then `input.tick(0.016)` for
 the next frame.
 
+A command-line tool with subcommands: `cli` (no import) reads the words,
+writes the help (`-h`), says what's wrong with a bad line (and stops with
+code 2), and makes shell completion (`app.completion("zsh")`).
+`process.exit(code)` stops a program with an exit code.
+
+```elysium
+func main() {
+    let app = cli.app("todo", "Keep a to-do list")
+    app.flag("verbose", "v", "Say what it does")
+    app.command("add", "Add an item").arg("text", "What to do").option("due", "d", "When it's due", nil)
+    app.command("done", "Tick items off").restArgs("ids", "Their numbers")
+    let p = app.run(env.args())
+    if p.command == "add" {
+        print("added " + (p.arg("text") ?? "") + ", due " + (p.option("due") ?? "whenever"))
+    } else if p.command == "done" {
+        print("done: " + p.rest("ids").join(", "))
+    }
+}
+```
+
 A web service (`damn new server my-api`):
 
 ```elysium

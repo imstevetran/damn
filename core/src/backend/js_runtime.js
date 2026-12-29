@@ -1305,6 +1305,12 @@ const __ely = (() => {
   // Run another program (Node only): `{code, out, err}`; code -1 when it
   // couldn't start or took longer than timeoutSeconds.
   const processMod = {
+    // `process.exit(code)`: what was printed goes out (it's written at once), then the program stops.
+    exit: (code) => {
+      if (!isNode) panic("process.exit stops a program on a computer: a page can't stop");
+      flush();
+      process.exit(Number(code) | 0);
+    },
     run: (cmd, args, input, timeoutSeconds) => {
       if (!isNode) panic("process.run runs programs on a computer: in a page, ask a server to");
       const cp = nodeRequire("child_process");

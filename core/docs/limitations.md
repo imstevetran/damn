@@ -32,8 +32,6 @@ on [Discord](https://discord.gg/b2jmJ65ep5) or in an issue.
 
 - 3D is simple: shapes, glTF and OBJ models, a few lights, shadows on the
   ground and animated glTF models. No scene editor, physics or particles.
-- Radio controllers (an RC transmitter's receiver: CRSF, SBUS, iBus, PPM)
-  aren't read yet; they're the next step of the `input` module.
 - A text field in a game's menus (`game.ui`) takes typing, a paste and a
   phone's keyboard, but it has no caret to move, no selection and no
   right-click menu: it adds at the end and Backspace takes from the end.
@@ -51,8 +49,6 @@ on [Discord](https://discord.gg/b2jmJ65ep5) or in an issue.
 
 - Debug builds have dev tools (the step bar; on the web, the inspector),
   but there's no step-by-step debugger yet.
-- `env.flags()` reads options, but there's nothing like cobra or clap for
-  nested subcommands, generated help and shell completion.
 - A UI app is built on the desktop it's for (Flutter's rule): a macOS app
   on a Mac, a Windows app on Windows. Games and command-line programs
   cross-build for Windows from any computer.
