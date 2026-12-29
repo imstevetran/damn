@@ -30,7 +30,7 @@ fn the_memcache_client_gives_the_same_answers_on_every_target() {
     let mut failures = Vec::new();
     for t in targets {
         let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
-            .args(["run", "--target", t, "tests/memcache/client.ely"])
+            .args(["run", "--target", t, "tests/memcache/client.dn"])
             .env("MEMCACHED", &address)
             .current_dir(root)
             .output()

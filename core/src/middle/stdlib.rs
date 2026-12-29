@@ -331,7 +331,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("env", "get", "(String) -> String?"),
     ("env", "has", "(String) -> Bool"),
     ("env", "set", "(String, String) -> Nil"),
-    // the program's arguments (`elysium run app.ely -- a b`, or a built program's)
+    // the program's arguments (`damn run app.dn -- a b`, or a built program's)
     ("env", "args", "() -> [String]"),
     ("env", "languages", "() -> [String]"),
     // the arguments as a record: {"_": [plain ones], "name": "value" or true/false}

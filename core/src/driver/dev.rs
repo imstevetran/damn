@@ -1,4 +1,4 @@
-//! `elysium dev app.elyx`: build, serve and rebuild on every save.
+//! `damn dev app.dnx`: build, serve and rebuild on every save.
 //!
 //! On the web the page reloads itself when a new build is ready (live
 //! reload), keeping the program's top-level variables (a game's camera, its
@@ -79,7 +79,7 @@ pub fn dev(file: &PathBuf, env: &str, target: &str) -> error::Result<()> {
             dev_native(file, env)
         }
         other => Err(CompileError::new(format!(
-            "`elysium dev` works for the web and for apps on Flutter (--target web, flutter, ios, android, or a desktop app). For {other}, use `elysium run --target {other}`"
+            "`damn dev` works for the web and for apps on Flutter (--target web, flutter, ios, android, or a desktop app). For {other}, use `damn run --target {other}`"
         ))),
     }
 }
@@ -193,7 +193,7 @@ fn dev_flutter(file: &PathBuf, env: &str, target: &str) -> error::Result<()> {
 
 fn dev_web(file: &PathBuf, env: &str) -> error::Result<()> {
     let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "app".into());
-    // Named after the file's whole path: two projects' app.elyx (or a test's)
+    // Named after the file's whole path: two projects' app.dnx (or a test's)
     // must not build into one folder, or one dev server serves the other.
     let place = {
         use std::hash::{Hash, Hasher};
@@ -234,7 +234,7 @@ fn dev_web(file: &PathBuf, env: &str) -> error::Result<()> {
     build(&shared);
     if lock_build(&shared) == 0 {
         // Nothing to serve yet: wait for a save that builds.
-        eprintln!("Fix the error and save; `elysium dev` is watching.");
+        eprintln!("Fix the error and save; `damn dev` is watching.");
     }
 
     let listener = (8090..8190)

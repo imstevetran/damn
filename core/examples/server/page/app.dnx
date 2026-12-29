@@ -1,0 +1,12 @@
+// The page the server in server.dn carries inside itself.
+
+component App {
+    state notes = 0
+
+    render {
+        <Column spacing={8} padding={16}>
+            <Text heading={1}>"Notes"</Text>
+            <Text>"Notes kept: " + notes</Text>
+        </Column>
+    }
+}

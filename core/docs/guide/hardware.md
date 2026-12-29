@@ -9,7 +9,7 @@ modules: gpio, i2c, spi, serial
 - A `hardware` kind lists its figures, with units, and how to read them; it usually comes from the package that drives the hardware.
 - A function that can't run without the hardware says `needs`.
 - Its callers check with `when has`, which also gives the device's real figures.
-- What the whole app needs goes in `elysium.json` (`"needs": {"gps": {"accuracy": "<= 10 m"}}`).
+- What the whole app needs goes in `damn.json` (`"needs": {"gps": {"accuracy": "<= 10 m"}}`).
 
 ```elysium
 /// Summary: A GPS receiver: how close its fixes are, and how often they come.
@@ -37,11 +37,11 @@ func main() {
 }
 ```
 
-- A function that `needs` something can be called only inside a `when has` for it, unless `elysium.json` promises it.
-- `elysium hardware Esp32S3` prints a device's profile.
-- With `ELYSIUM_DEVICE=Esp32S3`, `elysium check app.ely` refuses a program the device can't run.
+- A function that `needs` something can be called only inside a `when has` for it, unless `damn.json` promises it.
+- `damn hardware Esp32S3` prints a device's profile.
+- With `ELYSIUM_DEVICE=Esp32S3`, `damn check app.dn` refuses a program the device can't run.
 - Boards:
   - A Pi uses its pins through Linux's GPIO device.
-  - An ESP32 gets an Arduino sketch: `elysium run --target arduino --port /dev/ttyUSB0 blink.ely`.
-  - `ELYSIUM_GPIO=sim elysium run blink.ely` runs without the board and prints the pin changes.
+  - An ESP32 gets an Arduino sketch: `damn run --target arduino --port /dev/ttyUSB0 blink.dn`.
+  - `ELYSIUM_GPIO=sim elysium run blink.dn` runs without the board and prints the pin changes.
 - `gpio`, `i2c`, `spi` and `serial` talk to the hardware. There are no bit operators, so use `bits.*`.

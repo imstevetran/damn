@@ -15,7 +15,7 @@ pub struct BuildOptions {
     pub board: Option<String>,
     pub port: Option<String>,
     /// A web page's screens at real paths (Some(true)) or in the hash
-    /// (Some(false)), over elysium.json's ui.browser.paths.
+    /// (Some(false)), over damn.json's ui.browser.paths.
     pub paths: Option<bool>,
     /// The folder a web page is served from (over ui.browser.base).
     pub base: Option<String>,

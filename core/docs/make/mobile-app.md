@@ -17,7 +17,7 @@ description: "Write a mobile app once in Elysium and build it as a Flutter app f
 > alone is fine. Elysium's edge is one language that also covers the native
 > widgets, the web and games.
 >
-> **Missing a library?** `elysium add <npm package>` ports it to Elysium on
+> **Missing a library?** `damn add <npm package>` ports it to Elysium on
 > the spot (when its license allows), so the project never has to leave the
 > language.
 
@@ -27,9 +27,9 @@ description: "Write a mobile app once in Elysium and build it as a Flutter app f
 npm install -g elysium-lang
 elysium new app my-app
 cd my-app
-elysium dev src/app.elyx                    # in the browser while you work
-elysium run --target swiftui src/app.elyx   # native iOS, in the Simulator (needs Xcode)
-elysium run --target compose src/app.elyx   # native Android (needs the Android SDK)
+elysium dev src/app.dnx                    # in the browser while you work
+elysium run --target swiftui src/app.dnx   # native iOS, in the Simulator (needs Xcode)
+elysium run --target compose src/app.dnx   # native Android (needs the Android SDK)
 ```
 
 ```elysium
@@ -49,13 +49,13 @@ component App {
 
 | | Flutter | Native widgets |
 | --- | --- | --- |
-| Command | `elysium build --target flutter src/app.elyx -o build/app` | `--target swiftui`, `--target compose`, `--target xcode` |
+| Command | `damn build --target flutter src/app.dnx -o build/app` | `--target swiftui`, `--target compose`, `--target xcode` |
 | Looks | The same on every platform | Each phone's own: iOS controls, Material 3 on Android |
 | Also runs on | macOS, Windows, Linux | macOS (`--target swiftui-macos`) |
 | How | Elysium compiles to Dart and Flutter widgets | Your app compiles to native code; a fixed SwiftUI/Compose host draws its views |
 | Store | Flutter's usual iOS and Android builds | An Xcode project to sign and archive; an Android Studio project |
 
-Set it once in `elysium.json` (`"ui": {"mobile": {"target": "native"}}`)
+Set it once in `damn.json` (`"ui": {"mobile": {"target": "native"}}`)
 and `--target ios` and `--target android` follow it.
 
 ## What's included
@@ -63,8 +63,8 @@ and `--target ios` and `--target android` follow it.
 - Components with `state`, props and events. Lists with `for`, conditions with `if`. TextField, Button, Checkbox, Switch, Slider, Image, Card, Row, Column, Stack, ScrollView, Screen.
 - **Time travel** in development builds: step back through every change to the app's state.
 - HTTP requests, files, JSON, dates, regex, auth helpers (`http`, `fs`, `json`, `datetime`, `auth`).
-- Any npm library with an open-source license, ported on the spot with `elysium add`, so it runs on phones too.
-- Specs for the logic: `elysium test src/app.elyx`.
+- Any npm library with an open-source license, ported on the spot with `damn add`, so it runs on phones too.
+- Specs for the logic: `damn test src/app.dnx`.
 - `AGENTS.md` and friends in the project, so your AI assistant writes Elysium.
 
 ## Compared with the usual choices
@@ -75,7 +75,7 @@ and `--target ios` and `--target android` follow it.
 | Each phone's own native widgets | Yes (SwiftUI, Compose) | No (draws its own) | Yes | Yes |
 | The same code as a web app | Yes (the DOM) | Yes (canvas) | Partly (React Native Web) | Partly |
 | Games in the same language | Yes | Through Flame | No | No |
-| Ecosystem size | Small, but `elysium add` ports npm packages on the spot | Large | Large | Medium |
+| Ecosystem size | Small, but `damn add` ports npm packages on the spot | Large | Large | Medium |
 
 **Choose Elysium** when you want one language for the app, its website and
 maybe a game, with a choice of native widgets or Flutter. **Choose Flutter

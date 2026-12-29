@@ -1,4 +1,4 @@
-// tests/screens/captured.elyx in the browser: screen.capture gives a PNG of
+// tests/screens/captured.dnx in the browser: screen.capture gives a PNG of
 // the page, with the red square pinned at its top left.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export default async (t) => {

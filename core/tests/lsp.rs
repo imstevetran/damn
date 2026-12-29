@@ -1,4 +1,4 @@
-//! `elysium lsp`: an editor's conversation with the language server, as
+//! `damn lsp`: an editor's conversation with the language server, as
 //! VS Code has it.
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -61,7 +61,7 @@ fn an_editor_sees_problems_as_they_are_typed() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let dir = dir.canonicalize().unwrap();
-    let file = dir.join("app.ely");
+    let file = dir.join("app.dn");
     // On disk: fine. In the editor (unsaved): a mistake on line 3.
     std::fs::write(&file, "func main() {\n    print(1)\n}\n").unwrap();
     let uri = uri_of(&file);
@@ -118,9 +118,9 @@ fn an_editor_completes_and_finds_names() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let dir = dir.canonicalize().unwrap();
-    std::fs::write(dir.join("shapes.ely"), "/// Summary: The area of a square.\nfunc area(side: Float) -> Float {\n    side * side\n}\n").unwrap();
-    let app = dir.join("app.ely");
-    let text = "import \"shapes.ely\"\n\nlet size = 2.0\n\nfunc main() {\n    print(area(size))\n    game.\n}\n";
+    std::fs::write(dir.join("shapes.dn"), "/// Summary: The area of a square.\nfunc area(side: Float) -> Float {\n    side * side\n}\n").unwrap();
+    let app = dir.join("app.dn");
+    let text = "import \"shapes.dn\"\n\nlet size = 2.0\n\nfunc main() {\n    print(area(size))\n    game.\n}\n";
     std::fs::write(&app, text).unwrap();
     let uri = uri_of(&app);
     let mut editor = Editor::start();
@@ -145,9 +145,9 @@ fn an_editor_completes_and_finds_names() {
     let items = ask(&mut editor, 3, "textDocument/completion", 5, 4);
     let labels: Vec<&str> = items["items"].as_array().unwrap().iter().map(|i| i["label"].as_str().unwrap()).collect();
     assert!(labels.contains(&"area") && labels.contains(&"size") && labels.contains(&"game") && labels.contains(&"func"), "{:?}", labels);
-    // `area` goes to shapes.ely, line 2 (from 0: 1).
+    // `area` goes to shapes.dn, line 2 (from 0: 1).
     let at = ask(&mut editor, 4, "textDocument/definition", 5, 12);
-    assert!(at["uri"].as_str().unwrap().ends_with("shapes.ely"), "{}", at);
+    assert!(at["uri"].as_str().unwrap().ends_with("shapes.dn"), "{}", at);
     assert_eq!(at["range"]["start"]["line"], 1, "{}", at);
     // `size` goes to its let.
     let at = ask(&mut editor, 5, "textDocument/definition", 5, 17);
@@ -178,8 +178,8 @@ fn the_vscode_client_marks_problems() {
     assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
 }
 
-/// A file's URI as an editor writes it: file:///home/x/a.ely, or
-/// file:///C:/Users/x/a.ely on Windows.
+/// A file's URI as an editor writes it: file:///home/x/a.dn, or
+/// file:///C:/Users/x/a.dn on Windows.
 fn uri_of(path: &std::path::Path) -> String {
     let text = path.to_string_lossy();
     // Without Windows' \\?\ prefix (a canonical path's).

@@ -35,8 +35,8 @@ fn examples_run_natively_with_the_same_output() {
     let failures: Vec<String> = at_once(&files, 4, |out_file| -> Option<String> {
         let name = out_file.file_stem().unwrap().to_string_lossy().to_string();
         // An app may be written with tags (`.elyx`).
-        let example = root.join("examples").join(format!("{}.ely", name));
-        let example = if example.exists() { example } else { example.with_extension("elyx") };
+        let example = root.join("examples").join(format!("{}.dn", name));
+        let example = if example.exists() { example } else { example.with_extension("dnx") };
         // A UI app on the desktop opens a window (decision 27); the Flutter
         // tests check those.
         let source = std::fs::read_to_string(&example).unwrap_or_default();
@@ -89,8 +89,8 @@ fn specs_pass_natively() {
         let run = Command::new(env!("CARGO_BIN_EXE_elysium"))
             .args(["test", "--target", "native"])
             .arg({
-                let e = root.join("examples").join(format!("{}.ely", name));
-                if e.exists() { e } else { e.with_extension("elyx") }
+                let e = root.join("examples").join(format!("{}.dn", name));
+                if e.exists() { e } else { e.with_extension("dnx") }
             })
             .output()
             .expect("run elysium test");
@@ -110,7 +110,7 @@ fn core_module_is_called_from_dart() {
     let work = std::env::temp_dir().join(format!("ely-core-lib-{}", std::process::id()));
     let build = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "lib"])
-        .arg(root.join("examples/shop/pricing.ely"))
+        .arg(root.join("examples/shop/pricing.dn"))
         .arg("-o")
         .arg(&work)
         .output()
@@ -137,7 +137,7 @@ fn core_module_is_called_from_dart() {
 fn core_module_signatures_carry_only_data() {
     let dir = std::env::temp_dir().join(format!("ely-core-bad-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("bad.ely");
+    let file = dir.join("bad.dn");
     std::fs::write(&file, "class Cart {\n    let total: Float\n}\n\nfunc price(c: Cart) -> Float {\n    c.total\n}\n").unwrap();
     let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "lib"]).arg(&file).output().unwrap();
     let err = String::from_utf8_lossy(&build.stderr).to_string();
@@ -161,7 +161,7 @@ fn core_module_runs_as_wasm() {
     let work = std::env::temp_dir().join(format!("ely-core-wasm-{}", std::process::id()));
     let build = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "wasm32"])
-        .arg(root.join("examples/shop/pricing.ely"))
+        .arg(root.join("examples/shop/pricing.dn"))
         .arg("-o")
         .arg(&work)
         .output()
@@ -220,7 +220,7 @@ fn a_game_hands_over_a_picture_of_its_frame() {
     let work = std::env::temp_dir().join(format!("ely-snapshot-{}", std::process::id()));
     std::fs::create_dir_all(&work).unwrap();
     let exe = work.join(if cfg!(windows) { "game.exe" } else { "game" });
-    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).arg("build").arg(root.join("examples/game/snapshot.ely")).arg("-o").arg(&exe).output().unwrap();
+    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).arg("build").arg(root.join("examples/game/snapshot.dn")).arg("-o").arg(&exe).output().unwrap();
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let run = Command::new(&exe).current_dir(&work).env("ELYSIUM_GAME_CAPTURE", work.join("shot.bmp")).env("ELYSIUM_GAME_FRAMES", "3").output().unwrap();
     let err = String::from_utf8_lossy(&run.stderr).to_string();
@@ -290,7 +290,7 @@ fn game_draws_pictures() {
 
 #[test]
 fn game_plays_videos() {
-    // examples/game/movie.ely: red for a second, then blue, at 80,60 160×120,
+    // examples/game/movie.dn: red for a second, then blue, at 80,60 160×120,
     // with a bar below that turns green when it ends. Frames are 1/60 s.
     let video = |frames| capture("game/movie", frames, 320, 240).map(|px| (px(160, 120), px(82, 194)));
     let Some((red, bar)) = video(30) else { return };
@@ -370,7 +370,7 @@ fn a_3d_scene_draws_with_depth_and_a_hud() {
 }
 
 /// game.rotate, game.translate, game.scaleBy, game.push/pop and game.mesh
-/// (examples/game3d/roof.ely): a gable roof of two tilted boxes, triangles
+/// (examples/game3d/roof.dn): a gable roof of two tilted boxes, triangles
 /// for its gable ends, and a chimney a stretched cube.
 #[test]
 fn shapes_turn_and_meshes_draw() {
@@ -391,7 +391,7 @@ fn shapes_turn_and_meshes_draw() {
     assert!(px(290, 240).0 > px(380, 240).0 + 30, "{:?} {:?}", px(290, 240), px(380, 240));
 }
 
-/// game.preload and game.loaded (examples/game3d/loaded.ely): a model and a
+/// game.preload and game.loaded (examples/game3d/loaded.dn): a model and a
 /// picture of the assets are ready, a missing model isn't.
 #[test]
 fn models_and_pictures_say_when_they_have_loaded() {
@@ -402,7 +402,7 @@ fn models_and_pictures_say_when_they_have_loaded() {
     let work = std::env::temp_dir().join(format!("ely-loaded-{}", std::process::id()));
     std::fs::create_dir_all(&work).unwrap();
     let exe = work.join(if cfg!(windows) { "loaded.exe" } else { "loaded" });
-    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).arg("build").arg(root.join("examples/game3d/loaded.ely")).arg("-o").arg(&exe).output().unwrap();
+    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).arg("build").arg(root.join("examples/game3d/loaded.dn")).arg("-o").arg(&exe).output().unwrap();
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let run = Command::new(&exe).current_dir(&work).output().unwrap();
     let _ = std::fs::remove_dir_all(&work);
@@ -492,7 +492,7 @@ fn animated_models_follow_their_bones() {
     assert_eq!(wave(300, 130), start(300, 130), "it hasn't moved yet");
 }
 
-/// examples/game3d/viewport.ely: game.viewport puts the 3D in the left
+/// examples/game3d/viewport.dn: game.viewport puts the 3D in the left
 /// 320 x 320: the ground, far bigger than the view, stops at its edge, the
 /// cube is in its middle (not the game's), and the 2D panel is beside it.
 #[test]
@@ -555,8 +555,8 @@ fn capture_with(name: &str, frames: u32, w: usize, h: usize, vars: &[(&str, &str
     // Not in the temp folder itself, so the build copies the assets as a
     // kept build would.
     let exe = work.join(if cfg!(windows) { "game.exe" } else { "game" });
-    let source = root.join(format!("examples/{}.ely", name));
-    let source = if source.is_file() { source } else { source.with_extension("elyx") };
+    let source = root.join(format!("examples/{}.dn", name));
+    let source = if source.is_file() { source } else { source.with_extension("dnx") };
     let build = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .arg("build")
         .arg(source)
@@ -593,7 +593,7 @@ fn ui_apps_build_for_this_desktop() {
     let other = if cfg!(target_os = "windows") { "linux" } else { "windows" };
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", other])
-        .arg(root.join("examples/todo_app.elyx"))
+        .arg(root.join("examples/todo_app.dnx"))
         .output()
         .unwrap();
     assert!(!out.status.success());
@@ -618,7 +618,7 @@ fn windows_programs_are_cross_built_and_need_only_windows() {
     let exe = work.join("starminer.exe");
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "windows"])
-        .arg(root.join("examples/starminer/starminer.ely"))
+        .arg(root.join("examples/starminer/starminer.dn"))
         .arg("-o")
         .arg(&exe)
         .output()
@@ -637,7 +637,7 @@ fn windows_programs_are_cross_built_and_need_only_windows() {
     let _ = std::fs::remove_dir_all(&work);
 }
 
-/// elysium.json `"windows": {"console": false}`: the .exe is a Windows GUI
+/// damn.json `"windows": {"console": false}`: the .exe is a Windows GUI
 /// program, which opens no console window when it's double-clicked.
 #[test]
 fn windows_programs_can_open_no_console() {
@@ -651,12 +651,12 @@ fn windows_programs_can_open_no_console() {
     }
     let work = std::env::temp_dir().join(format!("ely-quiet-{}", std::process::id()));
     std::fs::create_dir_all(&work).unwrap();
-    std::fs::write(work.join("elysium.json"), r#"{"name": "quiet", "version": "0.1.0", "windows": {"console": false}}"#).unwrap();
-    std::fs::write(work.join("app.ely"), "func main() {\n    let r = process.run(\"cmd\", [\"/c\", \"echo hi\"])\n    print(r.out)\n}\n").unwrap();
+    std::fs::write(work.join("damn.json"), r#"{"name": "quiet", "version": "0.1.0", "windows": {"console": false}}"#).unwrap();
+    std::fs::write(work.join("app.dn"), "func main() {\n    let r = process.run(\"cmd\", [\"/c\", \"echo hi\"])\n    print(r.out)\n}\n").unwrap();
     let exe = work.join("quiet.exe");
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "windows"])
-        .arg(work.join("app.ely"))
+        .arg(work.join("app.dn"))
         .arg("-o")
         .arg(&exe)
         .output()
@@ -673,7 +673,7 @@ fn webgpu_builds_games_only() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "webgpu"])
-        .arg(root.join("examples/hello.ely"))
+        .arg(root.join("examples/hello.dn"))
         .output()
         .unwrap();
     assert!(!out.status.success());
@@ -944,7 +944,7 @@ fn an_added_light_casts_shadows_on_a_wall() {
 }
 
 /// A light given {"shadows": false} casts none: where the warm light's
-/// shadow of the ball fell on the wall (light_shadows.ely), the wall is lit
+/// shadow of the ball fell on the wall (light_shadows.dn), the wall is lit
 /// as it is beside it.
 #[test]
 fn a_fill_light_casts_no_shadow() {
@@ -997,7 +997,7 @@ fn certificates_are_made_and_chain_to_their_root() {
     std::fs::create_dir_all(&out).unwrap();
     let run = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["run", "--target", "native"])
-        .arg(root.join("examples/certificates.ely"))
+        .arg(root.join("examples/certificates.dn"))
         .env("OUT", &out)
         .output()
         .unwrap();
@@ -1028,7 +1028,7 @@ fn sign_in_on(target: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut child = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["run", "--target", target])
-        .arg(root.join("tests/signin/signin.ely"))
+        .arg(root.join("tests/signin/signin.dn"))
         .env("ELYSIUM_BROWSER", "print")
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -1072,7 +1072,7 @@ fn reads_and_writes_a_serial_port() {
         return;
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let program = [env!("CARGO_BIN_EXE_elysium"), "run", "--target", "native", root.join("tests/serial/serial.ely").to_str().unwrap()].join("\u{1f}");
+    let program = [env!("CARGO_BIN_EXE_elysium"), "run", "--target", "native", root.join("tests/serial/serial.dn").to_str().unwrap()].join("\u{1f}");
     // rc.crsfChannelsFrame([0.5, -0.25])
     let frame = "200,24,22,112,197,24,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,160";
     let out = Command::new("python3").arg("-I").arg(root.join("tests/serial/pty.py")).args([program.as_str(), frame, "115200"]).output().expect("run python3");

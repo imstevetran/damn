@@ -8,15 +8,15 @@ use crate::error;
 use crate::manifest::{self, Manifest};
 use crate::update;
 
-/// Run `elysium install`.
-/// Resolves dependencies from the project's elysium.json, queries the EPM registry,
+/// Run `damn install`.
+/// Resolves dependencies from the project's damn.json, queries the EPM registry,
 /// downloads packages into elysium_modules/, and generates ellysium.lock.
 pub fn cmd_install(pkg_opt: Option<&str>) -> error::Result<()> {
     let cwd = std::env::current_dir()
         .map_err(|e| error::CompileError::new(format!("Cannot get current directory: {}", e)))?;
 
     let root = manifest::find_project_root(&cwd).ok_or_else(|| {
-        error::CompileError::new("No elysium.json found in current or parent directories")
+        error::CompileError::new("No damn.json found in current or parent directories")
     })?;
 
     let manifest_path = crate::epm::manifest::project_file(&root);
@@ -26,7 +26,7 @@ pub fn cmd_install(pkg_opt: Option<&str>) -> error::Result<()> {
         .map_err(|e| error::CompileError::new(format!("Cannot parse {}: {}", manifest_path.display(), e)))?;
 
     if manifest.dependencies.is_empty() {
-        println!("No dependencies in elysium.json.");
+        println!("No dependencies in damn.json.");
         return Ok(());
     }
 

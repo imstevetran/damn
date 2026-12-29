@@ -1,9 +1,9 @@
-//! `elysium impact`: what a change touches. From git's record of the lines
+//! `damn impact`: what a change touches. From git's record of the lines
 //! that changed, the declarations they are in (functions, methods,
 //! components, classes, enums, specs), then everything that uses those,
 //! directly or through others, across the project's files, and the specs
 //! among them. A coding agent reads it to know what to look at again and
-//! which tests to run; `elysium test --changed` runs just those specs.
+//! which tests to run; `damn test --changed` runs just those specs.
 //!
 //! It errs on the safe side: a change outside any declaration (an import,
 //! a top-level variable, the theme) counts as a change to every
@@ -280,7 +280,7 @@ pub fn impact(files: &[PathBuf], since: &str) -> error::Result<Impact> {
     Ok(Impact { changed: changed.into_iter().filter(|d| d.kind != "spec").collect(), affected: affected_d.into_iter().filter(|d| d.kind != "spec").collect(), specs, files: other_files })
 }
 
-/// `elysium impact`, written short (a line per file) or as JSON.
+/// `damn impact`, written short (a line per file) or as JSON.
 pub fn command(paths: &[PathBuf], since: &str, format: &str) -> error::Result<()> {
     let files = crate::driver::source_files(paths);
     let found = impact(&files, since)?;

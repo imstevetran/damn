@@ -1144,14 +1144,14 @@ class Change {
 }
 
 // ==== Recorded sessions ====
-// `elysium run --record session.json` runs a debug build that prints each
+// `damn run --record session.json` runs a debug build that prints each
 // change as one line; the tool keeps them in the file. A test puts the app
 // back in that state with `elysiumReplay(file)` from main.dart.
 
-/// Recording for `elysium run --record`.
+/// Recording for `damn run --record`.
 const bool _recording = bool.fromEnvironment('ELYSIUM_RECORD');
 
-/// Prints change `n` for `elysium run --record`, in pieces short enough that
+/// Prints change `n` for `damn run --record`, in pieces short enough that
 /// a phone's log keeps each whole: `elysium-record <n> <piece>/<pieces> <text>`.
 /// A change merged into the last one (typing) is printed again with its number.
 void _print(int n, String json) {

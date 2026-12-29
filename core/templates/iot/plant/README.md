@@ -3,14 +3,14 @@
 A plant waterer, made with Elysium from the `iot/plant` template: it reads
 a soil moisture sensor, waters in short doses when the soil is dry, never
 pours more than a day's limit, and lights an LED when its tank may be
-empty. One file, `src/main.ely`, runs on a Raspberry Pi and on an ESP32.
+empty. One file, `src/main.dn`, runs on a Raspberry Pi and on an ESP32.
 
 ## Run it
 
-    ELYSIUM_GPIO=sim elysium run src/main.ely               # without a board: pin changes printed
-    elysium run src/main.ely                                # on a Raspberry Pi
-    elysium run --target arduino --port /dev/ttyUSB0 src/main.ely   # on an ESP32: build, upload, show its output
-    elysium test src/main.ely                               # the specs
+    ELYSIUM_GPIO=sim elysium run src/main.dn               # without a board: pin changes printed
+    elysium run src/main.dn                                # on a Raspberry Pi
+    elysium run --target arduino --port /dev/ttyUSB0 src/main.dn   # on an ESP32: build, upload, show its output
+    elysium test src/main.dn                               # the specs
 
 ## Wire it
 

@@ -1,4 +1,4 @@
-// tests/screens/game_fill.elyx in the browser: a Game growing in a stretched
+// tests/screens/game_fill.dnx in the browser: a Game growing in a stretched
 // Row fills the window's height, beside a 300-wide side column.
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 export default async (t) => {

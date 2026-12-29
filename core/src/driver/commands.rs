@@ -14,8 +14,8 @@ use crate::test_runner;
 
 use super::source::read_source;
 
-/// Where `elysium test` looks with no path: the folder of the project's
-/// entry (elysium.json), else `src/`, else the current folder.
+/// Where `damn test` looks with no path: the folder of the project's
+/// entry (damn.json), else `src/`, else the current folder.
 pub fn default_test_dir() -> PathBuf {
     let entry = std::fs::read_to_string(crate::epm::manifest::project_file(std::path::Path::new(".")))
         .ok()
@@ -27,7 +27,7 @@ pub fn default_test_dir() -> PathBuf {
     if PathBuf::from("src").is_dir() {
         return PathBuf::from("src");
     }
-    if PathBuf::from("core/examples").is_dir() && !PathBuf::from("elysium.json").exists() {
+    if PathBuf::from("core/examples").is_dir() && !PathBuf::from("damn.json").exists() {
         return PathBuf::from("core/examples/"); // the Elysium repository's own
     }
     PathBuf::from(".")
@@ -110,7 +110,7 @@ pub fn cmd_test(path: &Option<PathBuf>, dry_run: bool, env: &str, target: &str, 
             Ok(0) => {}
             Ok(_) => all_passed = false,
             Err(e) => {
-                // With its place, as `elysium check` shows it.
+                // With its place, as `damn check` shows it.
                 eprintln!("  Error: {}", e.message);
                 eprint!("{}", e.place());
                 all_passed = false;
@@ -306,7 +306,7 @@ pub fn port_js_file(file: &PathBuf, output: &Option<PathBuf>, lang: &Option<Stri
     port_js::port_js_file(file.as_path(), output.as_ref().map(|p| p.as_path()), lang)
 }
 
-/// `elysium fmt`: format the Elysium files in `paths` (files or folders;
+/// `damn fmt`: format the Elysium files in `paths` (files or folders;
 /// the current folder when none), or with `check` only say which aren't.
 pub fn format_paths(paths: &[PathBuf], check: bool) -> error::Result<()> {
     let roots = if paths.is_empty() { vec![PathBuf::from(".")] } else { paths.to_vec() };
@@ -337,7 +337,7 @@ pub fn format_paths(paths: &[PathBuf], check: bool) -> error::Result<()> {
             println!("not formatted: {}", f);
         }
         if !changed.is_empty() {
-            return Err(error::CompileError::new(format!("{} file{} not formatted (run `elysium fmt`)", changed.len(), if changed.len() == 1 { "" } else { "s" })));
+            return Err(error::CompileError::new(format!("{} file{} not formatted (run `damn fmt`)", changed.len(), if changed.len() == 1 { "" } else { "s" })));
         }
     } else if !changed.is_empty() {
         println!("Formatted {} file{}.", changed.len(), if changed.len() == 1 { "" } else { "s" });

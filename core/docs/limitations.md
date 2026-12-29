@@ -15,7 +15,7 @@ on [Discord](https://discord.gg/b2jmJ65ep5) or in an issue.
   and Node, where it is a JavaScript number. Past that the program stops
   (`whole number too big: ...`) instead of giving a wrong answer, so it
   stops sooner there.
-- **A young registry.** Many npm packages port with `elysium add` on the
+- **A young registry.** Many npm packages port with `damn add` on the
   spot, but not all: see [Porting JavaScript](PORT.md) for what the porter
   doesn't handle yet (for example `export * from`).
 

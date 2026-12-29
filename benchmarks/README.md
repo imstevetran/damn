@@ -5,9 +5,9 @@ Six small programs, each built for native code, Node and Dart with
 The runner is written in Elysium.
 
 ```sh
-elysium run benchmarks/run.ely                          # the table
-elysium run benchmarks/run.ely -- --save now.json        # and the numbers
-elysium run benchmarks/run.ely -- --compare before.json  # fails when a program runs clearly slower or got bigger
+elysium run benchmarks/run.dn                          # the table
+elysium run benchmarks/run.dn -- --save now.json        # and the numbers
+elysium run benchmarks/run.dn -- --compare before.json  # fails when a program runs clearly slower or got bigger
 ```
 
 `ELYSIUM=path/to/elysium` picks the compiler. CI runs it on every pull

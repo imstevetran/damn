@@ -1,5 +1,5 @@
 //! Phase 5 "safe by construction": every program in tests/reject must be
-//! rejected by `elysium check` with the message named on its first line
+//! rejected by `damn check` with the message named on its first line
 //! (`// expect-error: ...`), and every program in tests/accept must pass.
 
 use std::path::Path;
@@ -24,7 +24,7 @@ fn programs(dir: &str) -> Vec<std::path::PathBuf> {
     let mut files: Vec<_> = std::fs::read_dir(&dir)
         .expect("read test dir")
         .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().map_or(false, |e| e == "ely" || e == "elyx"))
+        .filter(|p| p.extension().map_or(false, |e| e == "dn" || e == "dnx"))
         .collect();
     files.sort();
     assert!(!files.is_empty(), "no programs in {}", dir.display());

@@ -1,5 +1,5 @@
 name: A package I need
-description: A library Elysium doesn't have yet, or an npm package `elysium add` couldn't port
+description: A library Elysium doesn't have yet, or an npm package `damn add` couldn't port
 labels: [package]
 body:
   - type: input
@@ -12,7 +12,7 @@ body:
   - type: textarea
     id: output
     attributes:
-      label: What `elysium add` printed
+      label: What `damn add` printed
       render: text
   - type: textarea
     id: use

@@ -1,4 +1,4 @@
-# Plays a serial device for tests/serial/serial.ely: a pseudo-terminal's
+# Plays a serial device for tests/serial/serial.dn: a pseudo-terminal's
 # other end, which waits for the program's hello, then sends a CRSF frame.
 import os, pty, subprocess, sys, termios, tty, time
 

@@ -1,4 +1,4 @@
-//! `elysium run --record FILE` (phase 7b): a Flutter debug build prints every
+//! `damn run --record FILE` (phase 7b): a Flutter debug build prints every
 //! named state change; this keeps them in FILE, which a test replays with
 //! `elysiumReplay(...)` from the app's main.dart.
 

@@ -1,4 +1,4 @@
-//! The template gallery: `elysium new <category> <template> <name>` makes a
+//! The template gallery: `damn new <category> <template> <name>` makes a
 //! project from a template in `templates/<category>/<template>/` (a game
 //! of a genre, an app of a kind), to change into something new instead of
 //! starting from nothing. Each one runs, passes its specs and says in its
@@ -37,96 +37,96 @@ pub const TEMPLATES: &[Template] = &[
         name: "platformer",
         about: "run and jump across a level drawn as text; coins, a flag, a camera that follows",
         kind: "game",
-        entry: "src/game.ely",
-        files: &[file!("games/platformer", "src/game.ely"), file!("games/platformer", "README.md")],
+        entry: "src/game.dn",
+        files: &[file!("games/platformer", "src/game.dn"), file!("games/platformer", "README.md")],
     },
     Template {
         category: "games",
         name: "arena",
         about: "top-down: move, aim and fire at waves of enemies that close in (keyboard and mouse, or two sticks)",
         kind: "game",
-        entry: "src/game.ely",
-        files: &[file!("games/arena", "src/game.ely"), file!("games/arena", "README.md")],
+        entry: "src/game.dn",
+        files: &[file!("games/arena", "src/game.dn"), file!("games/arena", "README.md")],
     },
     Template {
         category: "games",
         name: "runner",
         about: "an endless runner: jump the crates, duck the birds, faster and faster; the best distance kept",
         kind: "game",
-        entry: "src/game.ely",
-        files: &[file!("games/runner", "src/game.ely"), file!("games/runner", "README.md")],
+        entry: "src/game.dn",
+        files: &[file!("games/runner", "src/game.dn"), file!("games/runner", "README.md")],
     },
     Template {
         category: "games",
         name: "match",
         about: "a tile-matching puzzle: swap neighbours to line up three, clear, fall and refill, in 30 moves",
         kind: "game",
-        entry: "src/game.ely",
-        files: &[file!("games/match", "src/game.ely"), file!("games/match", "README.md")],
+        entry: "src/game.dn",
+        files: &[file!("games/match", "src/game.dn"), file!("games/match", "README.md")],
     },
     Template {
         category: "apps",
         name: "habits",
         about: "a habit tracker: daily ticks, streaks, a page per habit with its last four weeks; kept between visits",
         kind: "app",
-        entry: "src/app.elyx",
-        files: &[file!("apps/habits", "src/app.elyx"), file!("apps/habits", "README.md")],
+        entry: "src/app.dnx",
+        files: &[file!("apps/habits", "src/app.dnx"), file!("apps/habits", "README.md")],
     },
     Template {
         category: "apps",
         name: "expenses",
         about: "an expense tracker: spending by category against a budget, in exact decimals; kept between visits",
         kind: "app",
-        entry: "src/app.elyx",
-        files: &[file!("apps/expenses", "src/app.elyx"), file!("apps/expenses", "README.md")],
+        entry: "src/app.dnx",
+        files: &[file!("apps/expenses", "src/app.dnx"), file!("apps/expenses", "README.md")],
     },
     Template {
         category: "apps",
         name: "timer",
         about: "a focus timer: work and break stretches that count down and switch by themselves, today's count kept",
         kind: "app",
-        entry: "src/app.elyx",
-        files: &[file!("apps/timer", "src/app.elyx"), file!("apps/timer", "README.md")],
+        entry: "src/app.dnx",
+        files: &[file!("apps/timer", "src/app.dnx"), file!("apps/timer", "README.md")],
     },
     Template {
         category: "web",
         name: "landing",
         about: "a product's landing page: headline, features, pricing, questions and a sign-up form; phone to desktop, dark mode",
         kind: "web",
-        entry: "src/app.elyx",
-        files: &[file!("web/landing", "src/app.elyx"), file!("web/landing", "README.md")],
+        entry: "src/app.dnx",
+        files: &[file!("web/landing", "src/app.dnx"), file!("web/landing", "README.md")],
     },
     Template {
         category: "web",
         name: "dashboard",
         about: "a sales dashboard: figure cards, a chart by day, bars by region and the latest orders, filtered by region",
         kind: "web",
-        entry: "src/app.elyx",
-        files: &[file!("web/dashboard", "src/app.elyx"), file!("web/dashboard", "README.md")],
+        entry: "src/app.dnx",
+        files: &[file!("web/dashboard", "src/app.dnx"), file!("web/dashboard", "README.md")],
     },
     Template {
         category: "iot",
         name: "thermostat",
         about: "a thermistor, a heater's relay with a gap so it doesn't flicker, an LED for its effort; Pi or ESP32",
         kind: "board",
-        entry: "src/main.ely",
-        files: &[file!("iot/thermostat", "src/main.ely"), file!("iot/thermostat", "README.md")],
+        entry: "src/main.dn",
+        files: &[file!("iot/thermostat", "src/main.dn"), file!("iot/thermostat", "README.md")],
     },
     Template {
         category: "iot",
         name: "plant",
         about: "a plant waterer: soil moisture, a pump in doses with a daily limit, an empty-tank LED; Pi or ESP32",
         kind: "board",
-        entry: "src/main.ely",
-        files: &[file!("iot/plant", "src/main.ely"), file!("iot/plant", "README.md")],
+        entry: "src/main.dn",
+        files: &[file!("iot/plant", "src/main.dn"), file!("iot/plant", "README.md")],
     },
     Template {
         category: "iot",
         name: "alarm",
         about: "a door alarm: a debounced reed switch, an arm/disarm button, a grace period, a buzzer and an LED; Pi or ESP32",
         kind: "board",
-        entry: "src/main.ely",
-        files: &[file!("iot/alarm", "src/main.ely"), file!("iot/alarm", "README.md")],
+        entry: "src/main.dn",
+        files: &[file!("iot/alarm", "src/main.dn"), file!("iot/alarm", "README.md")],
     },
 ];
 
@@ -146,7 +146,7 @@ pub fn find(category: &str, name: &str) -> Option<&'static Template> {
     TEMPLATES.iter().find(|t| t.category == category && t.name == name)
 }
 
-/// The list `elysium new --list` prints: every category's templates, or one category's.
+/// The list `damn new --list` prints: every category's templates, or one category's.
 pub fn listing(only: Option<&str>) -> String {
     let mut out = String::new();
     for (c, what) in CATEGORIES {
@@ -158,6 +158,6 @@ pub fn listing(only: Option<&str>) -> String {
             out.push_str(&format!("  {:<12} {}\n", t.name, t.about));
         }
     }
-    out.push_str("\nMake one with `elysium new <category> <template> <name>`, e.g. `elysium new games platformer my-game`.\n");
+    out.push_str("\nMake one with `damn new <category> <template> <name>`, e.g. `damn new games platformer my-game`.\n");
     out
 }

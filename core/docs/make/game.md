@@ -19,7 +19,7 @@ description: "Write a 2D or simple 3D game once in Elysium and run it in the bro
 > menus on top. For physics, shadows on everything, many lights or a scene
 > editor, use Godot or Unity.
 >
-> **Missing a library?** `elysium add <npm package>` ports it to Elysium on
+> **Missing a library?** `damn add <npm package>` ports it to Elysium on
 > the spot (when its license allows), so the project never has to leave the
 > language.
 
@@ -29,13 +29,13 @@ description: "Write a 2D or simple 3D game once in Elysium and run it in the bro
 npm install -g elysium-lang
 elysium new game my-game
 cd my-game
-elysium run src/game.elyx    # a native window
-elysium dev src/game.elyx    # the browser, reloading when you save
+elysium run src/game.dnx    # a native window
+elysium dev src/game.dnx    # the browser, reloading when you save
 ```
 
 To start from a whole game of a genre instead, take one from the template
-gallery (`elysium new --list`): `elysium new games platformer my-game` (run,
-jump, coins, a flag) or `elysium new games arena my-game` (top-down: move,
+gallery (`damn new --list`): `damn new games platformer my-game` (run,
+jump, coins, a flag) or `damn new games arena my-game` (top-down: move,
 aim and fire at waves), `runner` (jump and duck, faster and faster) or
 `match` (swap tiles to line up three). Each runs, passes its specs, and says in its README
 where to change the level, the feel and the rules.
@@ -60,10 +60,10 @@ func main() {
 
 | Platform | Command | Drawn with |
 | --- | --- | --- |
-| macOS, Linux, Windows | `elysium build --release src/game.elyx` (`--target windows` from any computer) | wgpu (Metal, Vulkan, DirectX) in a winit window |
-| Browser | `elysium build --target webgpu src/game.elyx -o build/web` | The same native runtime, compiled to WebAssembly, drawing with WebGPU |
-| Browser, every one | `elysium build --target web src/game.elyx -o build/web` | A 2D `<canvas>`, small JavaScript |
-| iPhone and Android | `elysium build --target flutter src/game.elyx -o build/app` | Flutter (Impeller) |
+| macOS, Linux, Windows | `damn build --release src/game.dnx` (`--target windows` from any computer) | wgpu (Metal, Vulkan, DirectX) in a winit window |
+| Browser | `damn build --target webgpu src/game.dnx -o build/web` | The same native runtime, compiled to WebAssembly, drawing with WebGPU |
+| Browser, every one | `damn build --target web src/game.dnx -o build/web` | A 2D `<canvas>`, small JavaScript |
+| iPhone and Android | `damn build --target flutter src/game.dnx -o build/app` | Flutter (Impeller) |
 
 ## What the game module has
 
@@ -73,7 +73,7 @@ func main() {
 - Keys, the mouse, and every finger on a touch screen.
 - Menus, scores and dialogs written as components (`game.ui`). Buttons take clicks and taps, and the layout is the same on every target (Taffy natively).
 - Background work with `spawn`: threads natively, Web Workers in the browser.
-- Specs that run the game's rules without a window: `elysium test src/game.elyx`.
+- Specs that run the game's rules without a window: `damn test src/game.dnx`.
 
 [Play the examples in your browser](https://elysiumlang.github.io/play/).
 *Starminer* has an intro video, sound and background tasks.

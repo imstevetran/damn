@@ -1,4 +1,4 @@
-// tests/screens/pinned_layout.elyx in the browser: a pinned Column's
+// tests/screens/pinned_layout.dnx in the browser: a pinned Column's
 // onLayout reports its real height after each switch, not 0.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // Waits until `ok()` holds, up to 5 seconds: a busy computer (the test

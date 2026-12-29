@@ -16,15 +16,15 @@ elysium="$root/target/debug/elysium"
 
 # name|source (from core/examples)|title
 examples=(
-  "paddle|game/paddle.ely|Paddle"
-  "rocket|game/rocket.ely|Rocket"
-  "sprites|sprites/sprites.ely|Sprites"
-  "starminer|starminer/starminer.ely|Star Miner"
-  "fingers|game/fingers.ely|Fingers"
-  "puppy|puppy/puppy.ely|Puppy cursor"
-  "counter|counter.elyx|Counter"
-  "todos|todo_app.elyx|Todos"
-  "gallery|gallery/gallery.elyx|Gallery"
+  "paddle|game/paddle.dn|Paddle"
+  "rocket|game/rocket.dn|Rocket"
+  "sprites|sprites/sprites.dn|Sprites"
+  "starminer|starminer/starminer.dn|Star Miner"
+  "fingers|game/fingers.dn|Fingers"
+  "puppy|puppy/puppy.dn|Puppy cursor"
+  "counter|counter.dnx|Counter"
+  "todos|todo_app.dnx|Todos"
+  "gallery|gallery/gallery.dnx|Gallery"
 )
 
 for entry in "${examples[@]}"; do

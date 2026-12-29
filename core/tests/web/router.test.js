@@ -1,4 +1,4 @@
-// tests/screens/router.elyx in the browser: routes drawn by the address,
+// tests/screens/router.dnx in the browser: routes drawn by the address,
 // their parts, nested routes, the fallback, and addresses encoded once.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export default async (t) => {

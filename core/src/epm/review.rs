@@ -1,4 +1,4 @@
-//! `elysium registry review`: the registry's automated reviewer. It reads a
+//! `damn registry review`: the registry's automated reviewer. It reads a
 //! pull request to the registry (checked out, with its base branch) and says
 //! whether it can be merged as it is, needs a person, or must change.
 //!
@@ -6,7 +6,7 @@
 //! nothing else: its tarball under `packages/@org/` and its entry in
 //! registry.json. The reviewer checks that, who may publish under the name,
 //! the tarball's files (plain files with safe paths, sizes, kinds), the
-//! package's elysium.json and license (and for a port, that npm gives the same
+//! package's damn.json and license (and for a port, that npm gives the same
 //! license), that its code type-checks, and, with `--run-tests`, that its own
 //! tests pass. Code that reaches outside itself (files, the network, the
 //! environment, a server, platform code) is left for a person.
@@ -14,7 +14,7 @@
 //! The review never runs the package's code unless asked to (`--run-tests`),
 //! so the registry's merge job, which can write, reviews again without it.
 //!
-//! `elysium registry merge-index` is a git merge driver for registry.json:
+//! `damn registry merge-index` is a git merge driver for registry.json:
 //! two pull requests that each add a package both go in, without a conflict.
 
 use super::add::{license_use, LicenseUse};
@@ -89,7 +89,7 @@ impl Review {
             }
             out += "\n</details>\n";
         }
-        out += "\n<sub>By `elysium registry review`. Pushing a new commit reviews it again.</sub>\n";
+        out += "\n<sub>By `damn registry review`. Pushing a new commit reviews it again.</sub>\n";
         out
     }
 }
@@ -115,7 +115,7 @@ pub(crate) fn hidden(c: char) -> bool {
 }
 
 /// Text in a package that speaks to an AI coding agent rather than about
-/// the code: `elysium add` shows a package's description and functions to
+/// the code: `damn add` shows a package's description and functions to
 /// whoever (or whatever) added it, so such text could steer an agent.
 pub fn speaks_to_agents(text: &str) -> Option<String> {
     let lower = text.to_lowercase();
@@ -252,21 +252,21 @@ fn review_files(opts: &ReviewOptions, r: &mut Review, tarball: &Path, work: &Pat
     let files = unpack(tarball, work)?;
     r.passed.push(format!("the tarball has {} plain files, with safe paths", files.len()));
 
-    // 5. elysium.json, and the license.
+    // 5. damn.json, and the license.
     let manifest: Value = fs::read_to_string(crate::epm::manifest::project_file(&work)).ok().and_then(|t| serde_json::from_str(&t).ok()).ok_or("the package has no elysium.json (or it isn't JSON)")?;
     let name = manifest["name"].as_str().unwrap_or("");
     let port = org == "npm";
     let want = if port { base_name.to_string() } else { key.to_string() };
     if name != want {
-        r.problems.push(format!("its elysium.json says it's `{}`; filed as {}, it's `{}`", name, key, want));
+        r.problems.push(format!("its damn.json says it's `{}`; filed as {}, it's `{}`", name, key, want));
     }
     if manifest["version"].as_str() != Some(version) {
-        r.problems.push(format!("its elysium.json gives version {}, not {}", manifest["version"], version));
+        r.problems.push(format!("its damn.json gives version {}, not {}", manifest["version"], version));
     }
     match manifest["entry"].as_str() {
         Some(e) if work.join(e).is_file() => {}
         Some(e) => r.problems.push(format!("its entry file (`{}`) isn't in the tarball", e)),
-        None => r.problems.push("its elysium.json names no entry file".into()),
+        None => r.problems.push("its damn.json names no entry file".into()),
     }
     let license = manifest["license"].as_str().unwrap_or("").to_string();
     match license_use(&license) {
@@ -274,7 +274,7 @@ fn review_files(opts: &ReviewOptions, r: &mut Review, tarball: &Path, work: &Pat
         _ => r.passed.push(format!("its license ({}) lets anyone use, change and share it", license)),
     }
     if entry["license"].as_str() != Some(license.as_str()) {
-        r.problems.push(format!("registry.json gives the license {}, its elysium.json {}", entry["license"], license));
+        r.problems.push(format!("registry.json gives the license {}, its damn.json {}", entry["license"], license));
     }
     let has_license_file = files.iter().any(|f| {
         let n = f.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -292,7 +292,7 @@ fn review_files(opts: &ReviewOptions, r: &mut Review, tarball: &Path, work: &Pat
                 Err(e) => r.person.push(format!("npm couldn't be asked for the license of {} {}: {}", npm, v, e)),
             },
             (Some(_), Some(_)) => {}
-            _ => r.problems.push("a port's elysium.json says where it came from (`portedFrom`: npm and version)".into()),
+            _ => r.problems.push("a port's damn.json says where it came from (`portedFrom`: npm and version)".into()),
         }
     }
 
@@ -315,12 +315,12 @@ fn review_files(opts: &ReviewOptions, r: &mut Review, tarball: &Path, work: &Pat
     }
 
     // 6b. Nothing hidden, and nothing that speaks to an AI agent. Ports and
-    // packages are read by people and by coding agents (`elysium add` shows
+    // packages are read by people and by coding agents (`damn add` shows
     // what a package has); text that hides itself or gives an agent orders
     // is someone trying to steer the agent.
     let description = manifest["description"].as_str().unwrap_or("");
     let mut texts: Vec<(String, String)> = vec![
-        ("its description in elysium.json".into(), description.to_string()),
+        ("its description in damn.json".into(), description.to_string()),
         ("its description in registry.json".into(), entry["description"].as_str().unwrap_or("").to_string()),
     ];
     for f in files.iter().filter(|f| text_file(f)) {
@@ -531,7 +531,7 @@ fn unpack(tarball: &Path, into: &Path) -> Result<Vec<PathBuf>, String> {
         }
         if clean.components().any(|c| c.as_os_str().to_string_lossy().starts_with("._") || c.as_os_str() == ".DS_Store") {
             return Err(format!(
-                "the tarball has macOS's own metadata (`{}`): pack it again with `elysium share` or `elysium publish` (0.4.0 or later leaves those out)",
+                "the tarball has macOS's own metadata (`{}`): pack it again with `damn share` or `damn publish` (0.4.0 or later leaves those out)",
                 path.display()
             ));
         }
@@ -788,14 +788,14 @@ mod tests {
 
     #[test]
     fn imports_stay_in_the_package() {
-        let f = Path::new("lib/a.ely");
-        assert!(import_stays_inside("./b.ely", f));
-        assert!(import_stays_inside("../top.ely", f));
-        assert!(!import_stays_inside("../../outside.ely", f));
+        let f = Path::new("lib/a.dn");
+        assert!(import_stays_inside("./b.dn", f));
+        assert!(import_stays_inside("../top.dn", f));
+        assert!(!import_stays_inside("../../outside.dn", f));
         assert!(!import_stays_inside("/etc/passwd", f));
         assert!(import_stays_inside("#/ms", f));
         assert!(import_stays_inside("math", f));
-        assert_eq!(imports_of("import \"./b.ely\" as b\nfunc f() {}\n"), vec!["./b.ely"]);
+        assert_eq!(imports_of("import \"./b.dn\" as b\nfunc f() {}\n"), vec!["./b.dn"]);
     }
 
     #[test]

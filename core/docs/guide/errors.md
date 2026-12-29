@@ -56,7 +56,7 @@ func main() {
 ```
 
 - `http.*` and `fs.*` give `nil` when they fail instead of throwing, so check with `?? default` or `!= nil`.
-- A library ported with `elysium add` lists the functions that throw. Call those inside `try`.
+- A library ported with `damn add` lists the functions that throw. Call those inside `try`.
 
 ## Errors nothing caught
 

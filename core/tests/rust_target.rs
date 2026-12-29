@@ -27,7 +27,7 @@ fn a_program_becomes_a_crate_rust_calls() {
     let krate = work.join("rust_shapes");
     let build = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "rust"])
-        .arg(root.join("examples/rust_shapes.ely"))
+        .arg(root.join("examples/rust_shapes.dn"))
         .arg("-o")
         .arg(&krate)
         .output()

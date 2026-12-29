@@ -1,6 +1,6 @@
 //! Terminal programs read their arguments (`env.args()`) and what's typed or
 //! piped in (`console.readLine()`, `console.readAll()`), the same way on
-//! every target: through `elysium run file -- args`, and as a built program.
+//! every target: through `damn run file -- args`, and as a built program.
 
 use std::io::Write;
 use std::path::Path;
@@ -22,7 +22,7 @@ fn piped(mut cmd: Command, input: &str) -> String {
 fn run(target: &str) -> String {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_elysium"));
-    cmd.args(["run", "--target", target]).arg(root.join("examples/cli/tally.ely")).args(["--", "--title", "Groceries", "-v", "shop.txt"]);
+    cmd.args(["run", "--target", target]).arg(root.join("examples/cli/tally.dn")).args(["--", "--title", "Groceries", "-v", "shop.txt"]);
     piped(cmd, "3 eggs\r\n2 milk\n\nignored\n")
 }
 
@@ -58,7 +58,7 @@ fn a_built_program_reads_its_own_arguments() {
     }
     let work = std::env::temp_dir().join(format!("ely-cli-io-{}", std::process::id()));
     std::fs::create_dir_all(&work).unwrap();
-    let src = work.join("echo.ely");
+    let src = work.join("echo.dn");
     std::fs::write(&src, "func main() {\n    print(env.args())\n    print(console.readLine() ?? \"none\")\n    print(string.trim(console.readAll()))\n    print(console.readLine() ?? \"end\")\n}\n").unwrap();
     let exe = work.join(if cfg!(windows) { "echo.exe" } else { "echo" });
     let build = Command::new(env!("CARGO_BIN_EXE_elysium")).arg("build").arg(&src).arg("-o").arg(&exe).output().unwrap();
@@ -82,7 +82,7 @@ fn pick(target: &str) -> String {
     std::fs::write(&b, b"%PDF-1").unwrap();
     let given = std::env::join_paths([&a, &b]).unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_elysium"));
-    cmd.args(["run", "--target", target]).arg(root.join("examples/cli/pick.ely")).env("ELYSIUM_PICK_FILES", given);
+    cmd.args(["run", "--target", target]).arg(root.join("examples/cli/pick.dn")).env("ELYSIUM_PICK_FILES", given);
     let out = piped(cmd, "");
     let _ = std::fs::remove_dir_all(&dir);
     out

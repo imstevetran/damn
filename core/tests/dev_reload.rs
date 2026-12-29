@@ -1,4 +1,4 @@
-//! `elysium dev`: the page it serves listens for builds, and saving the
+//! `damn dev`: the page it serves listens for builds, and saving the
 //! source sends a new build (or the error, when it doesn't build).
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -38,10 +38,10 @@ fn saving_sends_a_new_build_or_the_error() {
     let dir = std::env::temp_dir().join(format!("ely-dev-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("app.elyx");
+    let file = dir.join("app.dnx");
     std::fs::write(&file, APP).unwrap();
     let mut dev = Command::new(env!("CARGO_BIN_EXE_elysium"))
-        .args(["dev", "app.elyx"])
+        .args(["dev", "app.dnx"])
         .current_dir(&dir)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -74,7 +74,7 @@ fn saving_sends_a_new_build_or_the_error() {
     std::thread::sleep(Duration::from_millis(1100));
     std::fs::write(&file, APP.replace("count + 1", "count + \"one\"")).unwrap();
     let error = next_event(&mut events, "error");
-    assert!(error.contains("app.elyx:7:"), "{error}");
+    assert!(error.contains("app.dnx:7:"), "{error}");
 
     let _ = dev.kill();
     let _ = dev.wait();

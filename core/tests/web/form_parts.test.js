@@ -1,4 +1,4 @@
-// tests/screens/form_parts.elyx: submit on a component, Enter without a
+// tests/screens/form_parts.dnx: submit on a component, Enter without a
 // submit button, styled label and error, a Span on one line, and the focus
 // ring drawn inside a view at the window's edge.
 export default async (t) => {

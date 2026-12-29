@@ -577,7 +577,7 @@ const __ely = (() => {
     const here = isNode ? process.cwd() + require_sep() : "";
     const lines = [];
     for (const l of stack.split("\n")) {
-      const m = /^\s*at (?:(?:async )?([^\s(]+) )?\(?(?:file:\/\/)?(.+?\.elyx?):(\d+):\d+\)?$/.exec(l);
+      const m = /^\s*at (?:(?:async )?([^\s(]+) )?\(?(?:file:\/\/)?(.+?\.(?:dnx?|elyx?)):(\d+):\d+\)?$/.exec(l);
       if (!m) continue;
       let file = m[2];
       if (here && file.startsWith(here)) file = file.slice(here.length);
@@ -747,7 +747,7 @@ const __ely = (() => {
     return false;
   }
 
-  // Development pages (`elysium dev`): the program's top-level variables
+  // Development pages (`damn dev`): the program's top-level variables
   // live through a reload after a save. The page registers how to read and
   // set them, and its classes by name; just before reloading, the values go
   // to sessionStorage (numbers, text, lists, records, and class instances by
@@ -1250,7 +1250,7 @@ const __ely = (() => {
     const folder = () => {
       const path = nodeRequire("path"), os = nodeRequire("os");
       if (process.env.ELYSIUM_DATA_DIR) return process.env.ELYSIUM_DATA_DIR;
-      // `elysium run` names it after the source file; a built program goes
+      // `damn run` names it after the source file; a built program goes
       // by its own file's name.
       const app = process.env.ELYSIUM_APP || path.parse(process.argv[1] ?? "app").name || "app";
       const home = os.homedir();
@@ -1319,7 +1319,7 @@ const __ely = (() => {
   };
 
   // The language of a page of a site in several languages: its folder
-  // (example.com/es/), when it's one of those elysium.json's `languages`
+  // (example.com/es/), when it's one of those damn.json's `languages`
   // lists (the page's <meta name="ely-languages">); nil at the root.
   let pageLang;
   const pageLanguage = () => {
@@ -1374,7 +1374,7 @@ const __ely = (() => {
       }
       return out;
     },
-    // `elysium run file -- a b` passes them in ELYSIUM_ARGS; a program run
+    // `damn run file -- a b` passes them in ELYSIUM_ARGS; a program run
     // by itself has its own.
     args: () => {
       if (!isNode) return [];
@@ -2536,7 +2536,7 @@ const __ely = (() => {
   // The section to scroll to, {name, smooth}: kept until a view with that
   // anchor is drawn (a launch screen may come first), or the screen changes.
   // A page that opens at one jumps straight there.
-  // elysium.json's ui.browser.paths: the path is the address's own
+  // damn.json's ui.browser.paths: the path is the address's own
   // (example.com/house/3, through the history API) and a section its hash
   // (example.com/#pricing); otherwise both are in the hash (#/house/3#plans).
   const navPathsMeta = navPage && typeof document !== "undefined" && typeof document.querySelector === "function" ? document.querySelector('meta[name="ely-paths"]') : null;
@@ -2575,7 +2575,7 @@ const __ely = (() => {
   const navNoQuery = (p) => { const i = String(p).indexOf("?"); return i < 0 ? p : String(p).slice(0, i) || "/"; };
   // An address with what can't be in one encoded (spaces, accents, quotes)
   // and what's already encoded left alone, so it's safe to do twice; the same
-  // rule as std/url.ely's url.safe.
+  // rule as std/url.dn's url.safe.
   const urlSafe = (a) => String(a).replace(/%(?![0-9A-Fa-f]{2})|[^A-Za-z0-9\-._~\/?#:@&=+$,;!'()*\[\]%]/gu, (c) => encodeURIComponent(c));
   // An address with a query record's keys and values encoded on (nil ones left out).
   const urlWith = (a, q) => {
@@ -3645,7 +3645,7 @@ const __ely = (() => {
       lines.forEach((t, n) => api.text(t, 16, 15 + 18 * n, 13, n === 0 ? "#d0bcff" : "#eeeef2"));
     };
     function run(title, width, height, frame) {
-      if (typeof document === "undefined") panic("a game needs a window or a browser: run it with `elysium run` or `--target web`");
+      if (typeof document === "undefined") panic("a game needs a window or a browser: run it with `damn run` or `--target web`");
       restoreKept();
       fill = !(width > 0) && !(height > 0);
       [W, H] = fill ? fillSize(innerWidth, innerHeight) : [width, height];

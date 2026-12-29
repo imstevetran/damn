@@ -1,4 +1,4 @@
-// pointer.elyx in the browser: the pointer and hover of buttons, cards, and cursor="...".
+// pointer.dnx in the browser: the pointer and hover of buttons, cards, and cursor="...".
 export default async (t) => {
   const tick = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const byText = (s) => [...document.querySelectorAll("*")].find((e) => e.children.length === 0 && e.textContent === s);

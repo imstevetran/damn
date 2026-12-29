@@ -27,7 +27,7 @@ fn a_server_answers_as_a_worker() {
     let dir = root.join("tests/worker");
     let out = dir.join("out");
     let _ = std::fs::remove_dir_all(&out);
-    let built = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "worker"]).arg(dir.join("api.ely")).arg("-o").arg(&out).output().unwrap();
+    let built = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "worker"]).arg(dir.join("api.dn")).arg("-o").arg(&out).output().unwrap();
     assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
     let toml = std::fs::read_to_string(out.join("wrangler.toml")).unwrap();
     assert!(toml.contains("main = \"worker.js\"") && toml.contains("nodejs_compat"), "{}", toml);
@@ -54,7 +54,7 @@ fn a_server_answers_as_a_worker() {
 fn a_request_that_waits_is_refused() {
     let dir = std::env::temp_dir().join(format!("ely-worker-wait-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("wait.ely");
+    let file = dir.join("wait.dn");
     std::fs::write(&file, "/// Summary: Waits for a request's answer.\nfunc handle(req: Any) -> Any {\n    http.get(\"https://example.com/\") ?? \"none\"\n}\n\nfunc main() {\n    server.listen(8080, handle)\n}\n").unwrap();
     let built = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "worker"]).arg(&file).arg("-o").arg(dir.join("out")).output().unwrap();
     let said = String::from_utf8_lossy(&built.stderr).to_string();
@@ -68,7 +68,7 @@ fn a_screen_capture_is_refused_where_there_is_no_screen() {
     // (Here with the other builds that refuse what their target can't do.)
     let dir = std::env::temp_dir().join(format!("ely-capture-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("cli.ely");
+    let file = dir.join("cli.dn");
     std::fs::write(&file, "func main() {\n    screen.capture((png) -> { print(png) })\n}\n").unwrap();
     let ran = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", "js"]).arg(&file).output().unwrap();
     let said = String::from_utf8_lossy(&ran.stderr).to_string();

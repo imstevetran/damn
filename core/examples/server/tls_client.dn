@@ -1,0 +1,41 @@
+// A connection that turns into TLS after it opens, with a certificate of
+// its own, as a device's pairing protocol does. Run it against
+// examples/server/secure.dn:
+//   SERVER=localhost:8443 CERT=cert.pem KEY=key.pem elysium run examples/server/tls_client.dn
+// A Unix socket is "unix:/path" (SERVER=unix:/tmp/echo.sock PLAIN=1).
+
+func main() {
+    let address = env.get("SERVER") ?? "localhost:8443"
+    let conn = tcp.connect(address)
+    if conn == nil {
+        print("no connection")
+        return
+    }
+    let id = conn ?? 0
+    if env.get("PLAIN") == nil {
+        let cert = fs.readFile(env.get("CERT") ?? "cert.pem") ?? ""
+        let key = fs.readFile(env.get("KEY") ?? "key.pem") ?? ""
+        print("secure: " + tcp.startTls(id, {"cert": cert, "key": key}))
+    }
+    tcp.send(id, string.toBytes("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"))
+    var got = ""
+    var more = true
+    while more {
+        let part = tcp.receive(id, 5000)
+        if part == nil {
+            more = false
+        } else {
+            let bytes = part ?? []
+            if bytes.length == 0 {
+                more = false
+            } else {
+                got = got + (string.fromBytes(bytes) ?? "")
+                if got.contains("Hello") {
+                    more = false
+                }
+            }
+        }
+    }
+    tcp.close(id)
+    print(if got.contains("Hello over HTTPS") { "the page came" } else if got.contains("GET / HTTP/1.1") { "echoed" } else { "nothing: " + got })
+}

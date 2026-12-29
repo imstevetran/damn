@@ -1,4 +1,4 @@
-// examples/sheet.elyx in the browser: a sheet peeks at the bottom of its
+// examples/sheet.dnx in the browser: a sheet peeks at the bottom of its
 // Stack; a tap on its handle, a drag, Enter or the app's button opens it.
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 // Until the sheet stops moving (a slow machine takes longer than its

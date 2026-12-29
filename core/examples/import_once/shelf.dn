@@ -1,0 +1,16 @@
+import "./counter.dn" as tally
+
+/// Summary: Counts n books on the shared counter.
+func addBooks(n: Int) {
+    tally.add(n)
+}
+
+/// Summary: The counter's token, as this file sees it.
+func token() -> Any {
+    return tally.token
+}
+
+/// Summary: The count, as this file sees it.
+func seen() -> Int {
+    return tally.count
+}

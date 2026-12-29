@@ -1,4 +1,4 @@
-// examples/share_notes.elyx in the browser: share.file downloads the notes.
+// examples/share_notes.dnx in the browser: share.file downloads the notes.
 export default async (t) => {
   const got = [];
   const click = HTMLAnchorElement.prototype.click;

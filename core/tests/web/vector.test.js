@@ -1,4 +1,4 @@
-// examples/vector.elyx in the browser: each Svg is an <svg> with its path,
+// examples/vector.dnx in the browser: each Svg is an <svg> with its path,
 // sized from its width (its height following the path's shape), its viewBox
 // given or worked out from the path, and filled or drawn as a line.
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));

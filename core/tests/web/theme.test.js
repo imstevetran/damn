@@ -1,4 +1,4 @@
-// theme.elyx in the browser: roles as colours, the font, the corners, a
+// theme.dnx in the browser: roles as colours, the font, the corners, a
 // variant, and `theme dark` when the system is in dark mode.
 export default async (t) => {
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;

@@ -1,4 +1,4 @@
-// told_errors.elyx in the browser: an error in a click reaches app.onError.
+// told_errors.dnx in the browser: an error in a click reaches app.onError.
 export default async (t) => {
   t.eq(t.texts(), ["Told: nothing yet"], "at start");
   t.click("Break");

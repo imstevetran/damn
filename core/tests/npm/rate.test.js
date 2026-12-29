@@ -1,4 +1,4 @@
-// tests/npm/rate.elyx in the browser: React components from an npm package
+// tests/npm/rate.dnx in the browser: React components from an npm package
 // as tags (RFC 0005).
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (what, ok) => {

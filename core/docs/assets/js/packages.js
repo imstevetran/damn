@@ -62,7 +62,7 @@
         tags: pm.tags || [],
         kind: kindOf(e, pm),
         doc: pm.docSlug || null,
-        // `elysium add` takes an npm port by its npm name.
+        // `damn add` takes an npm port by its npm name.
         add: ported ? ported.npm : e.name,
       };
     });

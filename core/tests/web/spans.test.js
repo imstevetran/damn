@@ -1,4 +1,4 @@
-// examples/spans.elyx in the browser: a Text of Spans is one paragraph, its
+// examples/spans.dnx in the browser: a Text of Spans is one paragraph, its
 // runs in order and each in its own style.
 export default async (t) => {
   const ps = [...document.querySelectorAll("p.ely-text")];

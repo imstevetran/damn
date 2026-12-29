@@ -1,4 +1,4 @@
-// tests/screens/float.elyx in the browser: <Float> moves its views to a
+// tests/screens/float.dnx in the browser: <Float> moves its views to a
 // Document Picture-in-Picture window (stood in for here, as browsers open
 // one only for a real click), they keep drawing there, and closing it runs
 // onClose. Without Document Picture-in-Picture, onUnavailable runs.

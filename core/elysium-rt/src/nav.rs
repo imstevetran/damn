@@ -122,7 +122,7 @@ fn decode(t: &str) -> String {
 }
 
 /// An address with what can't be in one encoded (spaces, accents, quotes) and
-/// what's already encoded left alone, so it's safe to do twice (std/url.ely's url.safe).
+/// what's already encoded left alone, so it's safe to do twice (std/url.dn's url.safe).
 pub fn safe(a: &str) -> String {
     let b = a.as_bytes();
     let hex = |c: u8| c.is_ascii_hexdigit();

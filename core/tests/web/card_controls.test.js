@@ -1,4 +1,4 @@
-// tests/screens/card_controls.elyx in the browser: a checkbox in a clickable
+// tests/screens/card_controls.dnx in the browser: a checkbox in a clickable
 // card ticks without clicking the card; the card's own text clicks it; and a
 // danger Button is red in a theme that names no danger.
 export default async (t) => {

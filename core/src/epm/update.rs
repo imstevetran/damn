@@ -7,7 +7,7 @@ use semver::{Version, VersionReq};
 use crate::error;
 use crate::manifest::{self, Manifest};
 
-/// Determine the project root by looking for `elysium.json` walking up from `cwd`.
+/// Determine the project root by looking for `damn.json` walking up from `cwd`.
 fn find_project_root(cwd: &Path) -> Option<PathBuf> {
     manifest::find_project_root(cwd)
 }
@@ -98,8 +98,8 @@ fn parse_constraint(s: &str) -> VersionReq {
     }
 }
 
-/// Run the `elysium update` command.
-/// Reads elysium.json, queries the EPM registry, and reports/reconciles updates.
+/// Run the `damn update` command.
+/// Reads damn.json, queries the EPM registry, and reports/reconciles updates.
 pub fn cmd_update(
     pkg_opt: Option<&str>,
     apply: bool,
@@ -109,7 +109,7 @@ pub fn cmd_update(
     let cwd = std::env::current_dir().map_err(|e| error::CompileError::new(format!("Cannot get cwd: {}", e)))?;
 
     let root = find_project_root(&cwd)
-        .ok_or_else(|| error::CompileError::new("No elysium.json found in current or parent directories"))?;
+        .ok_or_else(|| error::CompileError::new("No damn.json found in current or parent directories"))?;
 
     // Read manifest
     let manifest_path = crate::epm::manifest::project_file(&root);
@@ -119,7 +119,7 @@ pub fn cmd_update(
         .map_err(|e| error::CompileError::new(format!("Cannot parse {}: {}", manifest_path.display(), e)))?;
 
     if manifest.dependencies.is_empty() {
-        println!("No dependencies in elysium.json.");
+        println!("No dependencies in damn.json.");
         return Ok(());
     }
 
@@ -185,10 +185,10 @@ pub fn cmd_update(
         fs::write(&manifest_path, json + "\n")
             .map_err(|e| error::CompileError::new(format!("Failed to write {}: {}", manifest_path.display(), e)))?;
 
-        println!("\n✓ Updated {} package(s) in elysium.json", updates.len());
+        println!("\n✓ Updated {} package(s) in damn.json", updates.len());
         println!("  Run `epm install` to update the lockfile and installed packages.");
     } else {
-        println!("\nUse `--apply` to write these updates to elysium.json.");
+        println!("\nUse `--apply` to write these updates to damn.json.");
     }
 
     Ok(())

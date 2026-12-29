@@ -1,7 +1,7 @@
 //! Every code block on the website that the playground runs
 //! (assets/js/playground.js) compiles: what a reader runs works. A block
 //! that isn't meant to run (a sketch of syntax, a wrong-way example) says
-//! so with `<pre class="no-run">`, or ```` ```elysium no-run ```` in Markdown. The rules for which blocks are Elysium follow playground.js.
+//! so with `<pre class="no-run">`, or ```` ```damn no-run ```` in Markdown. The rules for which blocks are Elysium follow playground.js.
 
 use std::path::{Path, PathBuf};
 
@@ -89,7 +89,7 @@ fn is_markup(text: &str) -> bool {
 /// Is the block Elysium (as playground.js decides)?
 fn is_elysium(code: &str, lang: &Option<String>) -> bool {
     if let Some(l) = lang {
-        return matches!(l.as_str(), "elysium" | "ely" | "elyx");
+        return matches!(l.as_str(), "damn" | "dn" | "dnx" | "elysium" | "ely" | "elyx");
     }
     let text = code.trim();
     if text.is_empty() || text.starts_with('{') || text.starts_with("<!") || text.starts_with('[') {

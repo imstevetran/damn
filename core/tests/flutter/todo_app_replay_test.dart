@@ -16,7 +16,7 @@ void main() {
     await tester.pump();
     expect(find.text('1 left'), findsOneWidget);
 
-    // What `elysium run --record` writes: one entry per change, with the
+    // What `damn run --record` writes: one entry per change, with the
     // todos (objects of the app's own class) as plain JSON.
     final session = ui.session();
     final steps = jsonDecode(session) as List;

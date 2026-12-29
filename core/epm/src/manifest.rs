@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
-/// The elysium.json manifest for an Elysium project.
+/// The damn.json manifest for an Elysium project.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Manifest {
     pub name: String,
@@ -36,7 +36,7 @@ impl Manifest {
 
     /// Parse a manifest from JSON string.
     pub fn from_json(json: &str) -> Result<Self, String> {
-        serde_json::from_str(json).map_err(|e| format!("Failed to parse elysium.json: {}", e))
+        serde_json::from_str(json).map_err(|e| format!("Failed to parse damn.json: {}", e))
     }
 
     /// Serialize to pretty JSON.
@@ -44,17 +44,17 @@ impl Manifest {
         serde_json::to_string_pretty(self).map_err(|e| format!("Failed to serialize manifest: {}", e))
     }
 
-    /// Read manifest from the given directory (looks for elysium.json).
+    /// Read manifest from the given directory (looks for damn.json).
     pub fn load_from_dir(dir: &std::path::Path) -> Result<Self, String> {
-        let path = dir.join("elysium.json");
+        let path = dir.join("damn.json");
         let content = std::fs::read_to_string(&path)
             .map_err(|e| format!("Cannot read {}: {}", path.display(), e))?;
         Self::from_json(&content)
     }
 
-    /// Save manifest to the given directory as elysium.json.
+    /// Save manifest to the given directory as damn.json.
     pub fn save_to_dir(&self, dir: &std::path::Path) -> Result<(), String> {
-        let path = dir.join("elysium.json");
+        let path = dir.join("damn.json");
         let json = self.to_json()?;
         std::fs::write(&path, json)
             .map_err(|e| format!("Cannot write {}: {}", path.display(), e))?;

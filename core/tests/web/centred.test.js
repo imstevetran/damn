@@ -1,4 +1,4 @@
-// examples/centred.elyx in the browser: the outermost view grows to fill the
+// examples/centred.dnx in the browser: the outermost view grows to fill the
 // window, so the splash is in its middle, and the page doesn't scroll.
 export default async (t) => {
   const title = [...document.querySelectorAll("#app p")].find((p) => p.textContent === "Acme");

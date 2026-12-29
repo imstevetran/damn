@@ -571,7 +571,7 @@ impl<'a> JsEmitter<'a> {
                 }
             }
             self.line(&format!("let {};", names.join(", ")));
-            // A development page keeps them through a reload (`elysium dev`).
+            // A development page keeps them through a reload (`damn dev`).
             if self.time_travel {
                 let get: Vec<String> = names.iter().map(|n| format!("{}: {}", crate::backend::js::js_string(n), n)).collect();
                 let set: Vec<String> = names.iter().map(|n| format!("if ({k} in o) {n} = o[{k}];", k = crate::backend::js::js_string(n), n = n)).collect();

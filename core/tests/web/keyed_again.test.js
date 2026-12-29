@@ -1,4 +1,4 @@
-// examples/keyed_again.elyx: key on a built-in view; a new key runs its onAppear again.
+// examples/keyed_again.dnx: key on a built-in view; a new key runs its onAppear again.
 export default async (t) => {
   const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   await frame();

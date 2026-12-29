@@ -1,0 +1,87 @@
+/// Summary: Demonstrate the auth package — JWT, sessions, passwords, OAuth2, passkey, authorization, and multi-tenant support.
+/// Uses the @elysium/auth package; run it with `damn run --target js examples/auth.dn`.
+import "#/@elysium/auth" as auth
+
+// ─── JWT ──────────────────────────────────────────────────────────────────────
+
+/// Summary: Sign a JWT with a payload; the secret "" means AUTH_JWT_SECRET (or a dev default).
+let token = auth.jwtSign("demo-secret", `{"sub": "user123", "name": "Alice", "scope": "read write"}`)
+print("JWT Token:")
+print(token)
+
+/// Summary: Verify a JWT: its payload when the signature checks out, nil otherwise.
+print("Verified payload:")
+print(auth.jwtVerify("demo-secret", token) ?? "(not valid)")
+print("With the wrong secret:")
+print(auth.jwtVerify("wrong-secret", token) ?? "(not valid)")
+
+/// Summary: Decode a JWT without verifying it (don't trust what it says).
+print("Decoded (no verify):")
+print(auth.jwtDecode(token) ?? "(not a JWT)")
+
+/// Summary: Check the token's scopes.
+print("Has scope `read`: " + auth.hasScope("demo-secret", token, "read"))
+print("Has scope `admin`: " + auth.hasScope("demo-secret", token, "admin"))
+
+// ─── Session Management ───────────────────────────────────────────────────────
+
+/// Summary: Create a session, read it back, and end it.
+let sessionId = auth.createSession("user123", `{"role": "admin", "prefs": {"theme": "dark"}}`)
+print("Session data: " + (auth.getSession(sessionId) ?? "(none)"))
+print("Session user: " + (auth.sessionUser(sessionId) ?? "(none)"))
+print("Session ended: " + auth.destroySession(sessionId))
+print("After ending: " + (auth.getSession(sessionId) ?? "(none)"))
+
+// ─── Password Hashing & Verification ──────────────────────────────────────────
+
+/// Summary: Hash a password with PBKDF2-SHA256 (salted) and check it.
+let hashed = auth.hashPassword("my-secure-password")
+print("Password hash starts with: " + hashed.substring(0, 22))
+print("Right password matches: " + auth.verifyPassword("my-secure-password", hashed))
+print("Wrong password matches: " + auth.verifyPassword("wrong-password", hashed))
+
+// ─── Roles, Permissions and Access ────────────────────────────────────────────
+
+auth.setRoles("user123", ["editor", "viewer"])
+auth.setPermissions("user123", ["documents:read", "documents:write", "users:read"])
+print("Has role `editor`: " + auth.hasRole("user123", "editor"))
+print("Has permission `documents:write`: " + auth.checkPermission("user123", "documents:write"))
+print("May write documents: " + auth.checkAccess("user123", "documents", "write"))
+print("May delete in the admin panel: " + auth.checkAccess("user123", "admin-panel", "delete"))
+
+auth.grantRole("user123", "admin")
+print("As admin, may delete in the admin panel: " + auth.checkAccess("user123", "admin-panel", "delete"))
+auth.revokeRole("user123", "admin")
+print("After the admin role is taken away: " + auth.checkAccess("user123", "admin-panel", "delete"))
+
+// ─── OAuth2 ───────────────────────────────────────────────────────────────────
+
+/// Summary: Start an OAuth2 authorization and exchange its one-time code.
+let authUrl = auth.oauth2Authorize("my-app", "http://localhost:3000/callback", "openid profile email")
+print("OAuth2 URL starts with: " + authUrl.substring(0, 39))
+let code = authUrl.split("code=")[1].split("&")[0]
+print("Code gives tokens: " + (auth.oauth2Token(code, "my-app", "client-secret") != nil))
+print("Code works only once: " + (auth.oauth2Token(code, "my-app", "client-secret") == nil))
+
+// ─── Passkey (WebAuthn) ───────────────────────────────────────────────────────
+
+/// Summary: Options to hand to the browser's passkey API.
+let regOpts = json.parse(auth.passkeyRegister("user123", "Alice"))
+print("Passkey registration for: " + json.get(regOpts, "user.name"))
+let signInOpts = json.parse(auth.passkeyAuthenticate("user123"))
+print("Passkey sign-in asks for: " + json.get(signInOpts, "userVerification"))
+
+// ─── API Keys ─────────────────────────────────────────────────────────────────
+
+let apiKey = auth.generateApiKey("user123")
+print("API key belongs to: " + (auth.validateApiKey(apiKey) ?? "(nobody)"))
+print("Unknown key belongs to: " + (auth.validateApiKey("ely_made_up") ?? "(nobody)"))
+
+// ─── Multi-tenant ─────────────────────────────────────────────────────────────
+
+auth.createTenant("acme-corp", `{"plan": "enterprise", "seats": 100}`)
+auth.tenantContext("acme-corp")
+print("Current tenant: " + auth.getTenant())
+print("All tenants: " + auth.listTenants().join(", "))
+
+print("--- All auth operations completed ---")

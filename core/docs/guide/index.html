@@ -595,10 +595,10 @@ count = count + <span class="hl-num">1</span>
     <section id="modules" class="content-section animate-on-scroll">
       <h2>12. Modules &amp; Imports</h2>
 <pre><code><span class="hl-comment">// Basic import (items are inlined)</span>
-<span class="hl-kw">import</span> <span class="hl-str">"./math.ely"</span>
+<span class="hl-kw">import</span> <span class="hl-str">"./math.dn"</span>
 
 <span class="hl-comment">// Aliased import (desugars alias.fn() to alias_fn())</span>
-    <span class="hl-kw">import</span> <span class="hl-str">"./math.ely"</span> <span class="hl-kw">as</span> math
+    <span class="hl-kw">import</span> <span class="hl-str">"./math.dn"</span> <span class="hl-kw">as</span> math
 
     <span class="hl-kw">let</span> a = <span class="hl-num">5</span>
     <span class="hl-kw">let</span> sq = math.square(a)
@@ -614,14 +614,14 @@ count = count + <span class="hl-num">1</span>
     <!-- Extensions -->
     <section id="extensions" class="content-section animate-on-scroll">
         <h2>13. Extensions</h2>
-        <p>Extensions are optional language features that can add new keywords and C runtime functions to the compiler. Extensions are declared in <code>elysium.json</code> under the <code>"extensions"</code> field.</p>
-<pre><code><span class="hl-comment">// elysium.json</span>
+        <p>Extensions are optional language features that can add new keywords and C runtime functions to the compiler. Extensions are declared in <code>damn.json</code> under the <code>"extensions"</code> field.</p>
+<pre><code><span class="hl-comment">// damn.json</span>
 {
     <span class="hl-str">"name"</span>: <span class="hl-str">"my-project"</span>,
     <span class="hl-str">"extensions"</span>: [<span class="hl-str">"extensions/json"</span>]
 }</code></pre>
         <p>Each extension directory contains an <code>.ely</code> file with an <code>extension</code> statement that declares the new keywords and their runtime implementations:</p>
-<pre><code><span class="hl-comment">// extensions/json/json.ely</span>
+<pre><code><span class="hl-comment">// extensions/json/json.dn</span>
 <span class="hl-kw">extension</span> <span class="hl-str">"json"</span> {
     <span class="hl-ident">keywords</span>: [
         <span class="hl-str">"json.parse"</span>,
@@ -637,20 +637,20 @@ count = count + <span class="hl-num">1</span>
     <!-- Packages -->
     <section id="packages" class="content-section animate-on-scroll">
         <h2>14. Packages</h2>
-        <p>Packages are reusable modules written entirely in Elysium. They live in the <code>packages/</code> directory as self-contained folders with their own <code>elysium.json</code> manifest.</p>
+        <p>Packages are reusable modules written entirely in Elysium. They live in the <code>packages/</code> directory as self-contained folders with their own <code>damn.json</code> manifest.</p>
 
         <h3>Package Directory Structure</h3>
 <pre><code>packages/@elysium/auth/
-    elysium.json    # package manifest
-    auth.ely        # source entry point
+    damn.json    # package manifest
+    auth.dn        # source entry point
     LICENSE         # MIT license</code></pre>
 
-        <h3>Package Manifest (elysium.json)</h3>
+        <h3>Package Manifest (damn.json)</h3>
 <pre><code>{
     "name": "auth",
     "version": "0.1.0",
     "description": "Authentication library for Elysium",
-    "entry": "auth.ely",
+    "entry": "auth.dn",
     "license": "MIT",
     "author": "Elysium Team",
     "repository": "https://github.com/imstevetran/elysium",
@@ -662,7 +662,7 @@ count = count + <span class="hl-num">1</span>
 <pre><code><span class="hl-kw">import</span> <span class="hl-str">"#/@elysium/auth"</span> <span class="hl-kw">as</span> auth
 
 <span class="hl-kw">let</span> token = auth.jwtSign(<span class="hl-str">"user123"</span>, <span class="hl-str">"secret"</span>)</code></pre>
-        <p>The compiler resolves <code>#/name</code> by looking up <code>packages/name/elysium.json</code> and reading its <code>entry</code> field.</p>
+        <p>The compiler resolves <code>#/name</code> by looking up <code>packages/name/damn.json</code> and reading its <code>entry</code> field.</p>
 
         <h3>Package CLI Commands</h3>
 
@@ -672,7 +672,7 @@ count = count + <span class="hl-num">1</span>
 
         <h4><code>elysium install</code> — Install Dependencies</h4>
         <p>Downloads packages from the EPM registry into <code>elysium_modules/</code> and generates <code>elysium.lock</code>:</p>
-<pre><code><span class="hl-kw">elysium install</span>           <span class="hl-comment"># install all deps from elysium.json</span>
+<pre><code><span class="hl-kw">elysium install</span>           <span class="hl-comment"># install all deps from damn.json</span>
 <span class="hl-kw">elysium install</span> auth      <span class="hl-comment"># install a specific package</span>
 <span class="hl-kw">elysium install</span> auth@0.2.0  <span class="hl-comment"># install a specific version</span></code></pre>
 
@@ -682,7 +682,7 @@ count = count + <span class="hl-num">1</span>
 <span class="hl-kw">elysium publish</span> ./packages/auth   <span class="hl-comment"># publish a specific package</span></code></pre>
 
         <h4><code>elysium update</code> — Check for Dependency Updates</h4>
-        <p>Queries the EPM registry for newer versions of declared dependencies (use <code>--apply</code> to write updates to <code>elysium.json</code>):</p>
+        <p>Queries the EPM registry for newer versions of declared dependencies (use <code>--apply</code> to write updates to <code>damn.json</code>):</p>
 <pre><code><span class="hl-kw">elysium update</span>                    <span class="hl-comment"># check all deps</span>
 <span class="hl-kw">elysium update</span> auth <span class="hl-op">--</span>apply       <span class="hl-comment"># check and update auth</span></code></pre>
 
@@ -700,7 +700,7 @@ count = count + <span class="hl-num">1</span>
     <section class="content-section animate-on-scroll">
       <h2>Full Example: Discount Calculator</h2>
       <p>This example showcases many Elysium features in one function: <code>if … then</code>, <code>bc</code> annotations, <code>only</code> guards, <code>…</code> spread, and enforced doc comments.</p>
-<div class="code-header"><span>discount.ely</span></div>
+<div class="code-header"><span>discount.dn</span></div>
 <pre><code><span class="hl-comment">/// Summary: Calculate discount for a customer.</span>
 <span class="hl-kw">func</span> <span class="hl-fn">discount</span>(age: <span class="hl-type">Int</span>, purchases: [<span class="hl-type">Float</span>]) <span class="hl-op">-&gt;</span> <span class="hl-type">Float</span> <span class="hl-kw">bc</span> <span class="hl-str">"Discount policy v3.2"</span> {
     <span class="hl-kw">let</span> adultAge = <span class="hl-num">18</span> <span class="hl-kw">bc</span> <span class="hl-str">"legal adult age"</span>

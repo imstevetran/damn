@@ -1,4 +1,4 @@
-// examples/game/cursors.elyx in the browser: over a menu's button the
+// examples/game/cursors.dnx in the browser: over a menu's button the
 // cursor is the pointing hand and the button lightens; elsewhere it's the
 // cursor the game chose with game.cursor (a name, or pictures that animate).
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));

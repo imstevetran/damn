@@ -27,8 +27,8 @@ fn examples_run_on_node_with_expected_output() {
     for out_file in files {
         let name = out_file.file_stem().unwrap().to_string_lossy().to_string();
         // An app may be written with tags (`.elyx`).
-        let example = root.join("examples").join(format!("{}.ely", name));
-        let example = if example.exists() { example } else { example.with_extension("elyx") };
+        let example = root.join("examples").join(format!("{}.dn", name));
+        let example = if example.exists() { example } else { example.with_extension("dnx") };
         let expected = std::fs::read_to_string(&out_file).unwrap();
         let expected_code: i32 = std::fs::read_to_string(expected_dir.join(format!("{}.exit", name)))
             .map(|s| s.trim().parse().unwrap())
@@ -83,11 +83,11 @@ fn a_crash_names_the_elysium_lines() {
         return;
     }
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/source_maps");
-    let run = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", "js", "main.ely"]).current_dir(&dir).output().unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", "js", "main.dn"]).current_dir(&dir).output().unwrap();
     let err = String::from_utf8_lossy(&run.stderr);
     assert_eq!(String::from_utf8_lossy(&run.stdout), "start\n");
     assert!(err.starts_with("error: position 4 is outside the list (it has 2 items)\n"), "{}", err);
-    assert!(err.contains("  at lib_half (lib.ely:3)\n  at main (main.ely:5)\n"), "{}", err);
+    assert!(err.contains("  at lib_half (lib.dn:3)\n  at main (main.dn:5)\n"), "{}", err);
 }
 
 /// On Dart too: the runtime reads the line table the compiler adds.
@@ -97,11 +97,11 @@ fn a_dart_crash_names_the_elysium_lines() {
         return;
     }
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/source_maps");
-    let run = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", "dart", "main.ely"]).current_dir(&dir).output().unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", "dart", "main.dn"]).current_dir(&dir).output().unwrap();
     let err = String::from_utf8_lossy(&run.stderr);
     assert_eq!(String::from_utf8_lossy(&run.stdout), "start\n");
     assert!(err.starts_with("error: position 4 is outside the list (it has 2 items)\n"), "{}", err);
-    assert!(err.contains("  at lib_half (lib.ely:3)\n  at main (main.ely:5)\n"), "{}", err);
+    assert!(err.contains("  at lib_half (lib.dn:3)\n  at main (main.dn:5)\n"), "{}", err);
 }
 
 /// And natively: each function notes the line it's on, and an error leaving
@@ -109,11 +109,11 @@ fn a_dart_crash_names_the_elysium_lines() {
 #[test]
 fn a_native_crash_names_the_elysium_lines() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/source_maps");
-    let run = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", "native", "main.ely"]).current_dir(&dir).output().unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", "native", "main.dn"]).current_dir(&dir).output().unwrap();
     let err = String::from_utf8_lossy(&run.stderr).replace("\r\n", "\n");
     assert_eq!(String::from_utf8_lossy(&run.stdout).replace("\r\n", "\n"), "start\n");
     assert!(err.starts_with("error: position 4 is outside the list (it has 2 items)\n"), "{}", err);
-    assert!(err.contains("  at lib_half (lib.ely:3)\n  at main (main.ely:5)\n"), "{}", err);
+    assert!(err.contains("  at lib_half (lib.dn:3)\n  at main (main.dn:5)\n"), "{}", err);
 }
 
 /// A page (minified) carries app.js.map, naming the source files from the program's
@@ -127,7 +127,7 @@ fn a_page_has_a_source_map() {
     let out = std::env::temp_dir().join(format!("ely-js-map-{}", std::process::id()));
     let build = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--release", "--target", "web", "--source-maps"])
-        .arg(root.join("examples/todo_app.elyx"))
+        .arg(root.join("examples/todo_app.dnx"))
         .arg("-o")
         .arg(&out)
         .output()
@@ -148,7 +148,7 @@ fn a_page_has_a_source_map() {
     "#;
     let node = Command::new("node").args(["-e", check]).arg(&out).output().unwrap();
     let _ = std::fs::remove_dir_all(&out);
-    assert_eq!(String::from_utf8_lossy(&node.stdout).trim(), "todo_app.elyx todo_app.elyx:28 todo_app.elyx:30 true 54", "{}", String::from_utf8_lossy(&node.stderr));
+    assert_eq!(String::from_utf8_lossy(&node.stdout).trim(), "todo_app.dnx todo_app.dnx:28 todo_app.dnx:30 true 54", "{}", String::from_utf8_lossy(&node.stderr));
 }
 
 /// A page built to put online doesn't carry its source: no source map in
@@ -161,7 +161,7 @@ fn a_page_does_not_ship_its_source() {
     let out = std::env::temp_dir().join(format!("ely-js-private-{}", std::process::id()));
     let build = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--release", "--target", "web"])
-        .arg(root.join("examples/todo_app.elyx"))
+        .arg(root.join("examples/todo_app.dnx"))
         .arg("-o")
         .arg(&out)
         .output()
@@ -181,18 +181,18 @@ fn a_page_does_not_ship_its_source() {
     assert!(std::fs::read_to_string(kept.join("app.js.map")).unwrap().contains("One thing to do"));
 }
 
-/// elysium.json `ui.browser.domains`: the page checks where it is first.
+/// damn.json `ui.browser.domains`: the page checks where it is first.
 #[test]
 fn a_page_can_be_kept_to_its_own_site() {
     let dir = std::env::temp_dir().join(format!("ely-js-domains-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("src")).unwrap();
-    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/counter.elyx"), dir.join("src/app.elyx")).unwrap();
+    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/counter.dnx"), dir.join("src/app.dnx")).unwrap();
     std::fs::write(
-        dir.join("elysium.json"),
-        r#"{"name": "locked", "version": "0.1.0", "entry": "src/app.elyx", "ui": {"browser": {"domains": ["shop.example.com", "*.example.org"]}}}"#,
+        dir.join("damn.json"),
+        r#"{"name": "locked", "version": "0.1.0", "entry": "src/app.dnx", "ui": {"browser": {"domains": ["shop.example.com", "*.example.org"]}}}"#,
     )
     .unwrap();
-    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--release", "--target", "web", "src/app.elyx", "-o", "out"]).current_dir(&dir).output().unwrap();
+    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--release", "--target", "web", "src/app.dnx", "-o", "out"]).current_dir(&dir).output().unwrap();
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let js = std::fs::read_to_string(dir.join("out/app.js")).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
@@ -214,7 +214,7 @@ fn a_page_can_be_kept_to_its_own_site() {
     );
 }
 
-/// elysium.json `ui.browser.head` and `ui.browser.public`: what search
+/// damn.json `ui.browser.head` and `ui.browser.public`: what search
 /// engines, link previews and analytics read, and files at the site's root.
 /// A page whose first draw is a splash keeps it, and the screen the
 /// splash moves on to (its timer run ahead) is in <noscript>, for crawlers
@@ -225,11 +225,11 @@ fn a_splash_page_tells_crawlers_its_next_screen() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
-        dir.join("app.elyx"),
+        dir.join("app.dnx"),
         "component App {\n    state ready = false\n\n    render {\n        if ready {\n            <Column>\n                <Text heading={1}>\"Fresh bread every morning\"</Text>\n                <Game width={40} height={40} onFrame={(dt) -> { game.clear(\"#eee\") }} />\n            </Column>\n        } else {\n            <Column onAppear={timer.after(1500, () -> { ready = true })}>\n                <Text>\"Corner Shop\"</Text>\n            </Column>\n        }\n    }\n}\n",
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.elyx", "-o", "out"]).current_dir(&dir).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.dnx", "-o", "out"]).current_dir(&dir).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let html = std::fs::read_to_string(dir.join("out/index.html")).unwrap();
     // (Without Node there's no first draw to keep.)
@@ -254,13 +254,13 @@ fn a_site_has_a_page_for_each_language() {
     std::fs::create_dir_all(dir.join("messages")).unwrap();
     std::fs::write(dir.join("messages/en.json"), r#"{"page": {"title": "Corner Shop", "description": "Fresh bread"}, "hello": "Hello"}"#).unwrap();
     std::fs::write(dir.join("messages/es.json"), r#"{"page": {"title": "La tienda", "description": "Pan fresco"}, "hello": "Hola"}"#).unwrap();
-    std::fs::write(dir.join("app.elyx"), "component App {\n    render {\n        <Text>{locale.t(\"hello\") + \" \" + locale.number(1234.5)}</Text>\n    }\n}\n").unwrap();
+    std::fs::write(dir.join("app.dnx"), "component App {\n    render {\n        <Text>{locale.t(\"hello\") + \" \" + locale.number(1234.5)}</Text>\n    }\n}\n").unwrap();
     std::fs::write(
-        dir.join("elysium.json"),
-        r#"{"name": "Shop", "version": "0.1.0", "entry": "app.elyx", "languages": ["en", "es"], "ui": {"browser": {"paths": true, "head": {"description": "A shop", "canonical": "https://shop.example.com"}}}}"#,
+        dir.join("damn.json"),
+        r#"{"name": "Shop", "version": "0.1.0", "entry": "app.dnx", "languages": ["en", "es"], "ui": {"browser": {"paths": true, "head": {"description": "A shop", "canonical": "https://shop.example.com"}}}}"#,
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.elyx", "-o", "out"]).current_dir(&dir).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.dnx", "-o", "out"]).current_dir(&dir).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let links = [
         r#"<link rel="alternate" hreflang="en" href="https://shop.example.com/">"#,
@@ -295,18 +295,18 @@ fn a_site_has_a_page_for_each_language() {
     // On Cloudflare: only the languages' rules (it applies them before its
     // files, and its single-page fallback serves the rest), and no 404.html.
     std::fs::write(
-        dir.join("elysium.json"),
-        r#"{"name": "Shop", "version": "0.1.0", "entry": "app.elyx", "languages": ["en", "es"], "ui": {"browser": {"paths": true, "host": "cloudflare"}}}"#,
+        dir.join("damn.json"),
+        r#"{"name": "Shop", "version": "0.1.0", "entry": "app.dnx", "languages": ["en", "es"], "ui": {"browser": {"paths": true, "host": "cloudflare"}}}"#,
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.elyx", "-o", "out"]).current_dir(&dir).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.dnx", "-o", "out"]).current_dir(&dir).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(std::fs::read_to_string(dir.join("out/_redirects")).unwrap(), "/es/*  /lang-es/  200\n");
     assert!(!dir.join("out/404.html").exists());
     // A language that can't be a folder is refused.
     std::fs::write(dir.join("messages/app.js.json"), "{}").unwrap();
-    std::fs::write(dir.join("elysium.json"), r#"{"name": "Shop", "version": "0.1.0", "entry": "app.elyx", "languages": ["en", "app.js"]}"#).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.elyx", "-o", "out"]).current_dir(&dir).output().unwrap();
+    std::fs::write(dir.join("damn.json"), r#"{"name": "Shop", "version": "0.1.0", "entry": "app.dnx", "languages": ["en", "app.js"]}"#).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.dnx", "-o", "out"]).current_dir(&dir).output().unwrap();
     assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains("can't be a folder of the site"), "{}", String::from_utf8_lossy(&out.stderr));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -321,16 +321,16 @@ fn a_page_has_its_head_tags_and_root_files() {
     std::fs::write(dir.join("public/.DS_Store"), "").unwrap();
     std::fs::write(dir.join("card.png"), [0x89, b'P', b'N', b'G']).unwrap();
     std::fs::write(dir.join("site.jsonld"), r#"{"@context": "https://schema.org", "@type": "WebSite", "name": "Oak </script> Lane"}"#).unwrap();
-    std::fs::write(dir.join("app.elyx"), "component App {\n    render {\n        <Text>{\"Width \" + screen.width()}</Text>\n    }\n}\n").unwrap();
+    std::fs::write(dir.join("app.dnx"), "component App {\n    render {\n        <Text>{\"Width \" + screen.width()}</Text>\n    }\n}\n").unwrap();
     let manifest = |head: &str| {
-        format!(r#"{{"name": "Oak Lane", "version": "0.1.0", "entry": "app.elyx", "ui": {{"browser": {{"public": "public", "head": {}}}}}}}"#, head)
+        format!(r#"{{"name": "Oak Lane", "version": "0.1.0", "entry": "app.dnx", "ui": {{"browser": {{"public": "public", "head": {}}}}}}}"#, head)
     };
     std::fs::write(
-        dir.join("elysium.json"),
+        dir.join("damn.json"),
         manifest(r#"{"description": "Homes \"on\" Oak & Elm", "canonical": "https://oak.example.com/", "image": "card.png", "jsonld": "site.jsonld", "twitter": "@oak", "analytics": {"google": "G-ABC123", "clarity": "xyz789"}}"#),
     )
     .unwrap();
-    let build = || Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.elyx", "-o", "out"]).current_dir(&dir).output().unwrap();
+    let build = || Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "app.dnx", "-o", "out"]).current_dir(&dir).output().unwrap();
     let out = build();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let html = std::fs::read_to_string(dir.join("out/index.html")).unwrap();
@@ -360,11 +360,11 @@ fn a_page_has_its_head_tags_and_root_files() {
         assert!(html.contains("<div id=\"app\"></div>\n<noscript>") && html.contains("Width "), "{}", html);
     }
     // An id that isn't one, and a file the build writes itself: refused.
-    std::fs::write(dir.join("elysium.json"), manifest(r#"{"analytics": {"google": "G-1\"><script>"}}"#)).unwrap();
+    std::fs::write(dir.join("damn.json"), manifest(r#"{"analytics": {"google": "G-1\"><script>"}}"#)).unwrap();
     let out = build();
     assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains("analytics.google"), "{}", String::from_utf8_lossy(&out.stderr));
     std::fs::write(dir.join("public/index.html"), "<p>mine</p>").unwrap();
-    std::fs::write(dir.join("elysium.json"), manifest("{}")).unwrap();
+    std::fs::write(dir.join("damn.json"), manifest("{}")).unwrap();
     let out = build();
     assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains("a file the build writes itself"), "{}", String::from_utf8_lossy(&out.stderr));
     let _ = std::fs::remove_dir_all(&dir);
@@ -383,7 +383,7 @@ fn a_release_page_always_parses() {
     let out = std::env::temp_dir().join(format!("ely-js-release-parse-{}", std::process::id()));
     let build = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--release", "--target", "web"])
-        .arg(root.join("tests/screens/release_trees.ely"))
+        .arg(root.join("tests/screens/release_trees.dn"))
         .arg("-o")
         .arg(&out)
         .output()
@@ -408,7 +408,7 @@ fn specs_pass_on_node_and_dart() {
     }
     for target in targets {
         for name in ["spec_simple", "spec_example", "spec_main"] {
-            let run = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["test", "--target", target]).arg(root.join("examples").join(format!("{}.ely", name))).output().unwrap();
+            let run = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["test", "--target", target]).arg(root.join("examples").join(format!("{}.dn", name))).output().unwrap();
             let out = String::from_utf8_lossy(&run.stdout);
             assert!(run.status.success() && out.contains("ALL TESTS PASSED"), "{} on {}:\n{}\n{}", name, target, out, String::from_utf8_lossy(&run.stderr));
         }

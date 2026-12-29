@@ -1,6 +1,6 @@
 //! Platform code (decision 8): `expect func` declares an API once, and
 //! `actual(js) func` / `actual(native) func` implement it per target.
-//! Building for a target keeps that target's `actual`; `elysium check`
+//! Building for a target keeps that target's `actual`; `damn check`
 //! checks every `actual` against its `expect`.
 
 use crate::ast::{self, Function, Item, Platform};

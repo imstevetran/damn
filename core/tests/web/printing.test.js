@@ -1,4 +1,4 @@
-// tests/screens/printing.elyx in the browser: which views go on paper, and
+// tests/screens/printing.dnx in the browser: which views go on paper, and
 // screen.print() opening the browser's print dialog.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export default async (t) => {

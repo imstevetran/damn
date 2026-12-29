@@ -77,7 +77,7 @@ fn cmd_init(
     force: bool,
 ) -> Result<(), String> {
     let cwd = std::env::current_dir().map_err(|e| format!("Cannot get current dir: {}", e))?;
-    let manifest_path = cwd.join("elysium.json");
+    let manifest_path = cwd.join("damn.json");
 
     if manifest_path.exists() && !force {
         return Err(format!("{} already exists. Use --force to overwrite.", manifest_path.display()));
@@ -109,16 +109,16 @@ fn cmd_init(
     m.description = description.clone();
     m.author = author.clone();
     m.license = license.clone();
-    m.entry = Some("main.ely".to_string());
+    m.entry = Some("main.dn".to_string());
 
     m.save_to_dir(&cwd)?;
     println!("Created {}", manifest_path.display());
 
-    // Create a default main.ely if it doesn't exist
-    let main_path = cwd.join("main.ely");
+    // Create a default main.dn if it doesn't exist
+    let main_path = cwd.join("main.dn");
     if !main_path.exists() {
         std::fs::write(&main_path, format!("// Welcome to {package_name}!\n\nfunc main() {{\n    let message = \"Hello, Elysium!\"\n    _ = message\n}}\n", package_name = package_name))
-            .map_err(|e| format!("Cannot create main.ely: {}", e))?;
+            .map_err(|e| format!("Cannot create main.dn: {}", e))?;
         println!("Created {}", main_path.display());
     }
 
@@ -134,7 +134,7 @@ fn cmd_install(
 ) -> Result<(), String> {
     match package {
         None => {
-            // Install all dependencies from elysium.json
+            // Install all dependencies from damn.json
             let cwd = std::env::current_dir().map_err(|e| format!("Cannot get current dir: {}", e))?;
             let manifest = manifest::Manifest::load_from_dir(&cwd)?;
 
@@ -215,7 +215,7 @@ fn cmd_install(
                 let mut manifest = manifest::Manifest::load_from_dir(&cwd)?;
                 manifest.dependencies.insert(pkg.to_string(), ver.unwrap_or("*").to_string());
                 manifest.save_to_dir(&cwd)?;
-                println!("  -> saved to elysium.json");
+                println!("  -> saved to damn.json");
             }
 
             if shake {
@@ -256,10 +256,10 @@ fn cmd_publish() -> Result<(), String> {
     let manifest = manifest::Manifest::load_from_dir(&cwd)?;
 
     if manifest.name.is_empty() {
-        return Err("Package name is required in elysium.json".to_string());
+        return Err("Package name is required in damn.json".to_string());
     }
     if manifest.version.is_empty() {
-        return Err("Package version is required in elysium.json".to_string());
+        return Err("Package version is required in damn.json".to_string());
     }
     acl::parse_scoped_package_name(&manifest.name)?;
 
@@ -269,7 +269,7 @@ fn cmd_publish() -> Result<(), String> {
     );
 
     // Check that entry file exists
-    let entry_file = manifest.entry.as_deref().unwrap_or("main.ely");
+    let entry_file = manifest.entry.as_deref().unwrap_or("main.dn");
     let entry_path = cwd.join(entry_file);
     if !entry_path.exists() {
         return Err(format!("Entry file '{}' not found", entry_file));
@@ -480,7 +480,7 @@ fn cmd_why(package: &str) -> Result<(), String> {
         if path.chain.len() == 1 {
             // Only the package itself — direct dependency
             let (name, ver, constraint) = &path.chain[0];
-            println!("  (direct) {}@{}  required as \"{}\" in elysium.json", name, ver, constraint);
+            println!("  (direct) {}@{}  required as \"{}\" in damn.json", name, ver, constraint);
         } else {
             for (j, (name, ver, constraint)) in path.chain.iter().enumerate() {
                 let indent = "  ".repeat(j + 1);
@@ -525,7 +525,7 @@ fn cmd_list() -> Result<(), String> {
                 let scoped = scoped.map_err(|e| format!("Cannot read entry: {}", e))?;
                 if scoped.file_type().map(|t| t.is_dir()).unwrap_or(false) {
                     let pkg_name = format!("{}/{}", scope_name, scoped.file_name().to_string_lossy());
-                    let manifest_path = scoped.path().join("elysium.json");
+                    let manifest_path = scoped.path().join("damn.json");
                     let version = if manifest_path.exists() {
                         match manifest::Manifest::load_from_dir(&scoped.path()) {
                             Ok(m) => format!("v{}", m.version),
@@ -539,7 +539,7 @@ fn cmd_list() -> Result<(), String> {
                 }
             }
         } else {
-            let version = if path.join("elysium.json").exists() {
+            let version = if path.join("damn.json").exists() {
                 match manifest::Manifest::load_from_dir(&path) {
                     Ok(m) => format!("v{}", m.version),
                     Err(_) => "?".to_string(),

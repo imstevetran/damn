@@ -1,9 +1,9 @@
-//! `elysium mcp`: a Model Context Protocol server on stdin and stdout, so a
+//! `damn mcp`: a Model Context Protocol server on stdin and stdout, so a
 //! coding agent (Claude Code, Cursor, ...) can check, run, test and build
 //! Elysium, add packages and look things up in the reference.
 //!
 //! The transport is MCP's stdio one: one JSON-RPC message per line. Each
-//! tool runs this same `elysium` program as a child process, so a tool does
+//! tool runs this same `damn` program as a child process, so a tool does
 //! exactly what the command does, and a program that crashes or never ends
 //! can't take the server with it (it's stopped after its time limit).
 //!
@@ -170,7 +170,7 @@ impl Server {
         let ui = code.contains("component ") || code.contains("render {");
         let dir = std::env::temp_dir().join(format!("elysium-mcp-{}-{}", std::process::id(), next_id()));
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let file = dir.join(if ui { "main.elyx" } else { "main.ely" });
+        let file = dir.join(if ui { "main.dnx" } else { "main.dn" });
         std::fs::write(&file, code).map_err(|e| e.to_string())?;
         Ok(file)
     }
@@ -285,7 +285,7 @@ impl Server {
         }
     }
 
-    /// Run this `elysium` in the project with a time limit. It gets a
+    /// Run this `damn` in the project with a time limit. It gets a
     /// process group of its own, so the time limit stops what it started too
     /// (the Node or Dart process running a program).
     fn elysium(&self, args: &[String], seconds: u64, stdin: Option<&str>) -> Result<Outcome, String> {
@@ -552,7 +552,7 @@ fn tools() -> Value {
         {
             "name": "elysium_run",
             "title": "Run an Elysium program",
-            "description": "Compile and run a program (its `func main`) and give what it printed. Target js (Node) is the quickest; native builds through Rust; dart runs on the Dart VM. The program runs with your rights, like `elysium run` in a terminal.",
+            "description": "Compile and run a program (its `func main`) and give what it printed. Target js (Node) is the quickest; native builds through Rust; dart runs on the Dart VM. The program runs with your rights, like `damn run` in a terminal.",
             "inputSchema": {"type": "object", "properties": with(json!({
                 "target": {"type": "string", "enum": ["js", "native", "dart"], "default": "js"},
                 "args": {"type": "array", "items": {"type": "string"}, "description": "Arguments for the program (env.args())"},
@@ -648,7 +648,7 @@ mod tests {
     fn keeps_to_the_project() {
         let s = server();
         assert!(s.inside("src/lib.rs").is_ok());
-        assert!(s.inside("not/yet/there.ely").is_ok());
+        assert!(s.inside("not/yet/there.dn").is_ok());
         assert!(s.inside("../../../etc/passwd").is_err());
         assert!(s.inside("/etc/passwd").is_err());
     }

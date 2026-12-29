@@ -15,7 +15,7 @@ fn flutter(dir: &Path, args: &[&str]) -> (bool, String) {
 }
 
 /// Phase 7b: the changes a recording build prints, kept the way
-/// `elysium run --record` keeps them, make a file that a test replays.
+/// `damn run --record` keeps them, make a file that a test replays.
 fn record_and_replay(dir: &Path) -> Result<(), String> {
     let (ok, text) = flutter(dir, &["test", "--dart-define=ELYSIUM_RECORD=true", "test/todo_app_record_test.dart"]);
     if !ok {
@@ -49,7 +49,7 @@ fn example_apps_pass_analyze_and_widget_tests() {
     std::fs::create_dir_all(&work).unwrap();
     let mut failures = Vec::new();
     // `shop` has a core module (decision 24): its build hook compiles Rust.
-    let apps = [("todo_app", "todo_app.elyx"), ("counter", "counter.elyx"), ("shop", "shop/app.elyx"), ("paddle", "game/paddle.ely"), ("rocket", "game/rocket.ely"), ("fingers", "game/fingers.ely"), ("menu", "game/menu.elyx"), ("cubes", "game3d/cubes.ely"), ("arm", "game3d/arm.ely"), ("lights", "game3d/lights.ely"), ("lamp", "game3d/lamp.ely"), ("morph", "game3d/morph.ely"), ("roof", "game3d/roof.ely"), ("movie", "game/movie.ely"), ("starminer", "starminer/starminer.ely"), ("sprites", "sprites/sprites.ely"), ("lazy_panel", "../tests/screens/lazy_panel.elyx"), ("long_list", "../tests/screens/long_list.elyx"), ("kept_note", "kept_note.elyx"), ("children", "../tests/screens/children.elyx"), ("theme", "theme.elyx"), ("themed_menu", "game/themed_menu.elyx"), ("game_view", "game_view.elyx"), ("layout", "layout.elyx"), ("name_entry", "game/name_entry.elyx"), ("told_errors", "../tests/screens/told_errors.elyx"), ("captured", "../tests/screens/captured.elyx")];
+    let apps = [("todo_app", "todo_app.dnx"), ("counter", "counter.dnx"), ("shop", "shop/app.dnx"), ("paddle", "game/paddle.dn"), ("rocket", "game/rocket.dn"), ("fingers", "game/fingers.dn"), ("menu", "game/menu.dnx"), ("cubes", "game3d/cubes.dn"), ("arm", "game3d/arm.dn"), ("lights", "game3d/lights.dn"), ("lamp", "game3d/lamp.dn"), ("morph", "game3d/morph.dn"), ("roof", "game3d/roof.dn"), ("movie", "game/movie.dn"), ("starminer", "starminer/starminer.dn"), ("sprites", "sprites/sprites.dn"), ("lazy_panel", "../tests/screens/lazy_panel.dnx"), ("long_list", "../tests/screens/long_list.dnx"), ("kept_note", "kept_note.dnx"), ("children", "../tests/screens/children.dnx"), ("theme", "theme.dnx"), ("themed_menu", "game/themed_menu.dnx"), ("game_view", "game_view.dnx"), ("layout", "layout.dnx"), ("name_entry", "game/name_entry.dnx"), ("told_errors", "../tests/screens/told_errors.dnx"), ("captured", "../tests/screens/captured.dnx")];
     // Each app is a project of its own, built and tested by its own processes, so several go at once.
     let failed = at_once(&apps, 4, |&(app, source)| -> Vec<String> {
         let mut failed_here: Vec<String> = Vec::new();

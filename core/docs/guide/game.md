@@ -39,8 +39,8 @@ func main() {
 
 - A size of `game.run(title, 0, 0, frame)` fills the window or the phone's screen. Draw from `game.width()` and `game.height()`. `game.minSize(w, h)` says the least room the game needs; a smaller screen draws it smaller.
 - Colours can name the roles of a `theme` block (`"primary"`, `"surface/50"`).
-- Keys and buttons are better read as named actions, which players can remap. See `elysium guide input`.
+- Keys and buttons are better read as named actions, which players can remap. See `damn guide input`.
 - `game.ui` draws menus, laid out with flexbox, and shows the pointing hand over their buttons by itself. `game.cursor("grab")` sets the pointer.
 - `ease.cubicOut(t)` and `ease.tween(from, to, seconds, "cubicOut")` with `.step(dt)` move numbers smoothly.
 - `<Game width={600} height={400} onFrame={(dt) -> { ... }} />` puts a game in a box of a page.
-- For 3D, see `elysium guide 3d`.
+- For 3D, see `damn guide 3d`.

@@ -1,4 +1,4 @@
-//! `elysium add <package>`: get a library into the project, whatever it
+//! `damn add <package>`: get a library into the project, whatever it
 //! takes, without stopping to ask. Made for coding agents in the middle of
 //! a task: when Elysium has no package for something, this brings one.
 //!
@@ -6,13 +6,13 @@
 //! 2. In the Elysium registry? It's unpacked from there.
 //! 3. Otherwise the npm package of that name is fetched, its license is
 //!    read, and, when the license lets anyone change and share the code (any
-//!    open-source license), it is ported to Elysium with `elysium port`,
+//!    open-source license), it is ported to Elysium with `damn port`,
 //!    its license kept beside it, and its own tests run on the port.
 //! 4. The port is shared for review: a pull request that adds only the
 //!    ported package to the Elysium registry, so the next project gets it
-//!    ready-made. `--private` or `"share": false` in elysium.json keeps it
+//!    ready-made. `--private` or `"share": false` in damn.json keeps it
 //!    in the project. When sharing can't happen now (no GitHub sign-in, no
-//!    network), the port still works and `elysium share <name>` sends it
+//!    network), the port still works and `damn share <name>` sends it
 //!    later.
 //!
 //! Only a package without a license, or with one that forbids changing it,
@@ -271,7 +271,7 @@ pub struct AddOptions {
     pub force: bool,
 }
 
-/// `elysium add <spec>` from the folder `from`.
+/// `damn add <spec>` from the folder `from`.
 pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
     // A Python package: `pypi:name`, or a folder with pyproject.toml or setup.py.
     if let Some(name) = spec.strip_prefix("pypi:") {
@@ -366,7 +366,7 @@ pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
         LicenseUse::Refused(why) => {
             let _ = fs::remove_dir_all(&work);
             return Err(CompileError::new(format!(
-                "`{}` can't be ported: {}. Look for another package that does the same and has an open-source license (MIT, BSD, Apache, ISC…), and `elysium add` that one.",
+                "`{}` can't be ported: {}. Look for another package that does the same and has an open-source license (MIT, BSD, Apache, ISC…), and `damn add` that one.",
                 npm, why
             )));
         }
@@ -393,7 +393,7 @@ pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
             }
         }
     }
-    // The package's own file (`stripAnsi.ely`), not a dependency's beside it.
+    // The package's own file (`stripAnsi.dn`), not a dependency's beside it.
     let sources: Vec<String> = files
         .iter()
         .filter_map(|f| f.file_name().map(|n| n.to_string_lossy().to_string()))
@@ -402,10 +402,10 @@ pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
     let own = ident(&module);
     let entry = sources
         .iter()
-        .find(|n| n.trim_end_matches(".elyx").trim_end_matches(".ely") == own)
+        .find(|n| crate::driver::source::without_code_ext(n) == own)
         .or_else(|| sources.first())
         .cloned()
-        .unwrap_or_else(|| "main.ely".to_string());
+        .unwrap_or_else(|| "main.dn".to_string());
     // The license and notices go with the port.
     for e in fs::read_dir(&pkg).map(|d| d.flatten().collect::<Vec<_>>()).unwrap_or_default() {
         let n = e.file_name().to_string_lossy().to_ascii_uppercase();
@@ -450,7 +450,7 @@ pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
     } else {
         match crate::epm::share::share(&dest) {
             Ok(link) => println!("Shared for review, so other projects get it ready-made: {}", link),
-            Err(why) => println!("Not shared yet ({}). It works here; `elysium share {}` sends it for review later.", why, module),
+            Err(why) => println!("Not shared yet ({}). It works here; `damn share {}` sends it for review later.", why, module),
         }
     }
     Ok(())
@@ -664,7 +664,7 @@ fn fetch_pypi(name: &str, version: Option<&str>, dir: &Path) -> Result<(PathBuf,
     Ok((top, json["info"].clone()))
 }
 
-/// `elysium add pypi:<name>` (or a folder with a Python package): port a
+/// `damn add pypi:<name>` (or a folder with a Python package): port a
 /// Python package, with its tests, into `elysium_modules/<name>`.
 fn add_python(spec: &str, local: Option<PathBuf>, from: &Path, opts: &AddOptions) -> Result<()> {
     let (name, version) = split_spec(spec);
@@ -696,7 +696,7 @@ fn add_python(spec: &str, local: Option<PathBuf>, from: &Path, opts: &AddOptions
         LicenseUse::Refused(why) => {
             let _ = fs::remove_dir_all(&work);
             return Err(CompileError::new(format!(
-                "`{}` can't be ported: {}. Look for another package that does the same and has an open-source license (MIT, BSD, Apache, ISC…), and `elysium add` that one.",
+                "`{}` can't be ported: {}. Look for another package that does the same and has an open-source license (MIT, BSD, Apache, ISC…), and `damn add` that one.",
                 name, why
             )));
         }
@@ -714,7 +714,7 @@ fn add_python(spec: &str, local: Option<PathBuf>, from: &Path, opts: &AddOptions
         }
     }
     let base = crate::epm::port_py::identifier_for(&found.name);
-    let entry = format!("{}.ely", base);
+    let entry = format!("{}.dn", base);
     let version = info["version"].as_str().map(str::to_string).or(version).or(found.version.clone()).unwrap_or_else(|| "0.0.0".into());
     let repository = info["project_urls"].as_object().and_then(|u| u.iter().find(|(k, _)| k.eq_ignore_ascii_case("source") || k.eq_ignore_ascii_case("repository") || k.eq_ignore_ascii_case("homepage"))).and_then(|(_, v)| v.as_str()).unwrap_or("").to_string();
     let ours = serde_json::json!({
@@ -741,7 +741,7 @@ fn add_python(spec: &str, local: Option<PathBuf>, from: &Path, opts: &AddOptions
     } else {
         match crate::epm::share::share(&dest) {
             Ok(link) => println!("Shared for review, so other projects get it ready-made: {}", link),
-            Err(why) => println!("Not shared yet ({}). It works here; `elysium share {}` sends it for review later.", why, module),
+            Err(why) => println!("Not shared yet ({}). It works here; `damn share {}` sends it for review later.", why, module),
         }
     }
     Ok(())

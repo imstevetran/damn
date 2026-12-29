@@ -35,7 +35,7 @@ only let data = fs.readFile("data.txt") ?? ""   // exclusive ownership (no alias
 A `let` or `var` at the top of a file belongs to the whole file: its
 functions can use it, and it's set up when the program starts (for an
 imported file, before the importing file's code runs). The file's other
-top-level statements are its program; `elysium test` doesn't run them.
+top-level statements are its program; `damn test` doesn't run them.
 
 ```elysium
 var visits = 0
@@ -132,7 +132,7 @@ for i in 1..5 {         // exclusive range: 1,2,3,4
 
 ### 4.3 `while` loops
 
-```elysium no-run
+```damn no-run
 while condition {
     // body
 }
@@ -339,8 +339,8 @@ doesn't list called through it. A class can meet several:
 A class or interface from a file imported with a name is written with that
 name in front, in types too:
 
-```elysium no-run
-import "./shapes.ely" as shapes
+```damn no-run
+import "./shapes.dn" as shapes
 
 class Disc: shapes.Shape { ... }
 func widest(boxes: [shapes.Box]) -> shapes.Box { ... }
@@ -351,8 +351,8 @@ imports) is loaded once: its variables are one set, shared by all of them,
 even when each place gives it a name of its own (`as counter` here, `as
 tally` there).
 
-Two files may import each other (`even.ely` imports `odd.ely`, which
-imports `even.ely`): each calls the other's functions. A variable one file
+Two files may import each other (`even.dn` imports `odd.dn`, which
+imports `even.dn`): each calls the other's functions. A variable one file
 sets when it loads is ready for the other's functions, not for the other's
 own variables as they're set.
 
@@ -559,7 +559,7 @@ each call, on every target:
 A misspelled function, a wrong argument or a wrong count is an error that
 lists what the module has:
 
-```elysium no-run
+```damn no-run
 fs.readFil("a.txt")     // error: `fs` has no function `readFil`. It has: readFile, writeFile, ...
 fs.readFile()           // error: `fs.readFile` takes 1 argument, but this call gives 0
 let text: String = fs.readFile("a.txt")         // error: this may be nil (String?)
@@ -571,29 +571,29 @@ The complete list of functions and their types is in
 
 | Module | Functions |
 |--------|-----------|
-| `big` | Big numbers, exact on every target (written in Elysium, no import): `big.of(n)`, `big.parse(text) → Integer?`, `big.parseBase(text, 16)`, `big.factorial(n)`; an `Integer` has `plus`, `minus`, `times`, `div` and `rem` (toward zero, as `Int`), `floorDiv` and `mod` (rounded down), `pow(n)`, `gcd`, `sqrt`, `compareTo`, `equals`, `lessThan`, `toString`, `toBase(16)`, `toInt → Int?`, `toFloat`. `big.decimal("19.99") → Decimal?` and `big.decimalOf(n)`: a `Decimal` has `plus`, `minus`, `times`, `div(other, places, mode)`, `round(places, mode)` (modes `"halfEven"`, `"halfUp"`, `"halfDown"`, `"up"`, `"down"`, `"ceiling"`, `"floor"`), `compareTo`, `equals`, `toString`. See `examples/big_numbers.ely` |
-| `compress` | gzip, zlib and raw DEFLATE, the same bytes on every target (written in Elysium, no import): `gzip(bytes) → [Int]`, `gunzip(bytes) → [Int]?` (nil when it isn't gzip or is damaged), `zlib`/`unzlib`, `deflate`/`inflate`, `gzipText(text)` and `gunzipText(bytes) → String?`, `crc32(bytes)`, `adler32(bytes)`. See `examples/compress.ely` |
-| `memcache` | caching (written in Elysium, no import): `local(capacity) → Cache` keeps values in the program's memory (`set(key, value, seconds)` with 0 for no expiry, `get(key) → Any?`, `has`, `delete`, `remember(key, seconds, () -> value)`, `size`, `clear`), dropping the least recently used when full; `connect("host:port") → Client` talks to a memcached server (`set`, `add`, `replace`, `append`, `prepend`, `get → String?`, `getMany(keys)` (a record), `delete`, `incr`/`decr → Int?`, `touch`, `flush`, `version`, `close`). See `examples/memcache.ely` |
+| `big` | Big numbers, exact on every target (written in Elysium, no import): `big.of(n)`, `big.parse(text) → Integer?`, `big.parseBase(text, 16)`, `big.factorial(n)`; an `Integer` has `plus`, `minus`, `times`, `div` and `rem` (toward zero, as `Int`), `floorDiv` and `mod` (rounded down), `pow(n)`, `gcd`, `sqrt`, `compareTo`, `equals`, `lessThan`, `toString`, `toBase(16)`, `toInt → Int?`, `toFloat`. `big.decimal("19.99") → Decimal?` and `big.decimalOf(n)`: a `Decimal` has `plus`, `minus`, `times`, `div(other, places, mode)`, `round(places, mode)` (modes `"halfEven"`, `"halfUp"`, `"halfDown"`, `"up"`, `"down"`, `"ceiling"`, `"floor"`), `compareTo`, `equals`, `toString`. See `examples/big_numbers.dn` |
+| `compress` | gzip, zlib and raw DEFLATE, the same bytes on every target (written in Elysium, no import): `gzip(bytes) → [Int]`, `gunzip(bytes) → [Int]?` (nil when it isn't gzip or is damaged), `zlib`/`unzlib`, `deflate`/`inflate`, `gzipText(text)` and `gunzipText(bytes) → String?`, `crc32(bytes)`, `adler32(bytes)`. See `examples/compress.dn` |
+| `memcache` | caching (written in Elysium, no import): `local(capacity) → Cache` keeps values in the program's memory (`set(key, value, seconds)` with 0 for no expiry, `get(key) → Any?`, `has`, `delete`, `remember(key, seconds, () -> value)`, `size`, `clear`), dropping the least recently used when full; `connect("host:port") → Client` talks to a memcached server (`set`, `add`, `replace`, `append`, `prepend`, `get → String?`, `getMany(keys)` (a record), `delete`, `incr`/`decr → Int?`, `touch`, `flush`, `version`, `close`). See `examples/memcache.dn` |
 | `tcp` | a connection to another program: `connect("host:port", waitMs?) → Int?`, `send(conn, bytes) → Bool`, `receive(conn, waitMs?) → [Int]?` (what arrived; `[]` when the other end closed, `nil` after the wait), `close(conn)`. `connect("unix:/var/run/x.sock")` opens a Unix socket (natively and on Node). `startTls(conn, {"cert": pem, "key": pem}) → Bool` turns an open connection into TLS, with a certificate of its own (PEM text) when given, as a device's pairing protocol does; the other end's certificate is taken as it is (a device's own is self-signed), its signatures still checked (natively and on Node). Natively, on Node and in Flutter apps on a computer |
-| `crypto` | `randomBytes(n) → [Int]` on every target: bytes from the system's secure generator (the OS's, the browser's `crypto.getRandomValues`, an ESP32's hardware one), for keys, tokens and IDs that mustn't be guessed (`math.random` is for games). RSA keys and certificates, natively for now: `rsaKeys(bits?) → {private, public, publicRsa}?` (PEM: PKCS#8, SubjectPublicKeyInfo, and PKCS#1 "RSA PUBLIC KEY" as a phone writes it; 2048 bits if left out), `certificate({key, publicKey?, name?, issuer?, ca?, days?, serial?}) → String?` (a PEM certificate signed by `key`: for `publicKey` when given, else self-signed; `ca: true` lets it sign others; ten years if `days` is left out). With `tcp.startTls` and `plist`, what a device's pairing needs. See `examples/certificates.ely` |
-| `locale` | The app's language and its text in it (written in Elysium, no import): `t(key) → String` is the current language's message `key` from the project's `messages/<language>.json` (`"cart.title"` as a key, or as a path through nested records), `tWith(key, args) → String` fills in its parts (ICU's format: `{name}`, `{n, plural, =0 {none} one {# item} other {# items}}`, `{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}`, `{role, select, admin {...} other {...}}`, `'{'` for a brace), `current() → String` (what `set` chose, else the project's language that best serves the user's: the browser's, phone's or system's, else the default), `set(tag)`, `languages() → [String]` (elysium.json's `languages`, the default first; else the catalogs, "en" first), `fallback()`, `plural(lang, n)` (CLDR's category), `normalize(tag)` and `best(tag)`. A message the language lacks comes from its base language (es-MX's from es), then the default, then is the key itself. Numbers, money and dates as the language (and its region) writes them, the same on every target: `number(n)` ("1,234.5", "1.234,5", "1 234,5"), `fixed(n, decimals)`, `percent(share, decimals)`, `currency(amount, code)` ("$1,234.50", "1234,50 US$", "1.234,50 €"; yen and won without decimals), `date(seconds, style)` with style "short", "medium", "long" or "full" ("Monday, January 5, 2026", "lunes, 5 de enero de 2026", "2026年1月5日月曜日"), `time(seconds)` ("7:07 PM", "19:07"), in the computer's time zone or `setZone(minutes)`'s. The region counts (es-US and es-MX write "$362,863.00", Spain "362.863,00 US$"), and `setRegion("US")` pins one for every reader (`""` undoes it). On a web site with a page for each language, `go(tag)` loads the same screen on that language's page, and `page() → String?` is this page's language (nil at the root). `env.languages()` lists the user's languages and `datetime.offset(t)` is the time zone's offset in minutes. See `examples/locale.ely` and `examples/locale_format.ely` |
+| `crypto` | `randomBytes(n) → [Int]` on every target: bytes from the system's secure generator (the OS's, the browser's `crypto.getRandomValues`, an ESP32's hardware one), for keys, tokens and IDs that mustn't be guessed (`math.random` is for games). RSA keys and certificates, natively for now: `rsaKeys(bits?) → {private, public, publicRsa}?` (PEM: PKCS#8, SubjectPublicKeyInfo, and PKCS#1 "RSA PUBLIC KEY" as a phone writes it; 2048 bits if left out), `certificate({key, publicKey?, name?, issuer?, ca?, days?, serial?}) → String?` (a PEM certificate signed by `key`: for `publicKey` when given, else self-signed; `ca: true` lets it sign others; ten years if `days` is left out). With `tcp.startTls` and `plist`, what a device's pairing needs. See `examples/certificates.dn` |
+| `locale` | The app's language and its text in it (written in Elysium, no import): `t(key) → String` is the current language's message `key` from the project's `messages/<language>.json` (`"cart.title"` as a key, or as a path through nested records), `tWith(key, args) → String` fills in its parts (ICU's format: `{name}`, `{n, plural, =0 {none} one {# item} other {# items}}`, `{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}`, `{role, select, admin {...} other {...}}`, `'{'` for a brace), `current() → String` (what `set` chose, else the project's language that best serves the user's: the browser's, phone's or system's, else the default), `set(tag)`, `languages() → [String]` (damn.json's `languages`, the default first; else the catalogs, "en" first), `fallback()`, `plural(lang, n)` (CLDR's category), `normalize(tag)` and `best(tag)`. A message the language lacks comes from its base language (es-MX's from es), then the default, then is the key itself. Numbers, money and dates as the language (and its region) writes them, the same on every target: `number(n)` ("1,234.5", "1.234,5", "1 234,5"), `fixed(n, decimals)`, `percent(share, decimals)`, `currency(amount, code)` ("$1,234.50", "1234,50 US$", "1.234,50 €"; yen and won without decimals), `date(seconds, style)` with style "short", "medium", "long" or "full" ("Monday, January 5, 2026", "lunes, 5 de enero de 2026", "2026年1月5日月曜日"), `time(seconds)` ("7:07 PM", "19:07"), in the computer's time zone or `setZone(minutes)`'s. The region counts (es-US and es-MX write "$362,863.00", Spain "362.863,00 US$"), and `setRegion("US")` pins one for every reader (`""` undoes it). On a web site with a page for each language, `go(tag)` loads the same screen on that language's page, and `page() → String?` is this page's language (nil at the root). `env.languages()` lists the user's languages and `datetime.offset(t)` is the time zone's offset in minutes. See `examples/locale.dn` and `examples/locale_format.dn` |
 | `plist` | Apple's property lists, as XML (written in Elysium, no import): `stringify(value) → String` (a record is a `<dict>`, a list an `<array>`, whole numbers `<integer>`, other numbers `<real>`; a nil field is left out), `parse(text) → Any` (nil when it isn't a plist), `data(bytes)` for a `<data>` value and `bytes(value) → [Int]?` to read one, plus `base64(bytes)` and `unbase64(text)` |
-| `timer` | A function later or again and again, the same on every target (no import): `after(ms, f) → Int`, `every(ms, f) → Int`, `cancel(id)`. They run on the program's own thread when it waits (between events, requests or frames); a program waits for its timers before it ends, as Node does. In an app, the screen draws again after each run, so a timer can change what it shows: start one with a view's `onAppear`. See `examples/timer.ely` |
-| `sql` | Databases, the same code for SQLite and PostgreSQL (no import): `open(path) → Database?` opens a SQLite file (`":memory:"` for one that lives while the program runs; built in natively, Node's own on Node, the system's in Flutter apps), and `open("postgres://user:password@host:5432/db")` connects to a PostgreSQL server (the `postgres` module); `lastError` says why an open failed. A `Database` has `query(sql, values) → [Any]?` (rows as records), `one(sql, values) → Any?`, `run(sql, values) → Any?` (`{changes, lastId}`), `exec(sql) → Bool`, `transaction(() -> Bool)`, `error()`, `close()`, `createTable(name, {"col": "type"})` (the type `"id"` is a key the database counts up, on both), `dropTable(name)`, `migrate([steps])` (each step's SQL runs once, in order, in a transaction of its own; the database remembers how many ran), and `table(name)`, a query built a step at a time: `where(col, op, value)`, `whereRaw(sql, values)`, `whereIn`, `whereNull`, `join(table, "a.id", "b.aId")`, `leftJoin`, `groupBy(col)`, `orderBy(col, "asc" \| "desc")`, `limit`, `offset`, `select([cols])` (`table.col` for a joined table's), `selectRaw("COUNT(*) AS n")`, then `all()`, `first()`, `find(id)`, `count()`, `insert(record) → Int?`, `insertMany(records)`, `update(record) → Int?`, `delete() → Int?`. `?` stands for each value, always bound, never pasted into the SQL. See `examples/sql.ely` |
+| `timer` | A function later or again and again, the same on every target (no import): `after(ms, f) → Int`, `every(ms, f) → Int`, `cancel(id)`. They run on the program's own thread when it waits (between events, requests or frames); a program waits for its timers before it ends, as Node does. In an app, the screen draws again after each run, so a timer can change what it shows: start one with a view's `onAppear`. See `examples/timer.dn` |
+| `sql` | Databases, the same code for SQLite and PostgreSQL (no import): `open(path) → Database?` opens a SQLite file (`":memory:"` for one that lives while the program runs; built in natively, Node's own on Node, the system's in Flutter apps), and `open("postgres://user:password@host:5432/db")` connects to a PostgreSQL server (the `postgres` module); `lastError` says why an open failed. A `Database` has `query(sql, values) → [Any]?` (rows as records), `one(sql, values) → Any?`, `run(sql, values) → Any?` (`{changes, lastId}`), `exec(sql) → Bool`, `transaction(() -> Bool)`, `error()`, `close()`, `createTable(name, {"col": "type"})` (the type `"id"` is a key the database counts up, on both), `dropTable(name)`, `migrate([steps])` (each step's SQL runs once, in order, in a transaction of its own; the database remembers how many ran), and `table(name)`, a query built a step at a time: `where(col, op, value)`, `whereRaw(sql, values)`, `whereIn`, `whereNull`, `join(table, "a.id", "b.aId")`, `leftJoin`, `groupBy(col)`, `orderBy(col, "asc" \| "desc")`, `limit`, `offset`, `select([cols])` (`table.col` for a joined table's), `selectRaw("COUNT(*) AS n")`, then `all()`, `first()`, `find(id)`, `count()`, `insert(record) → Int?`, `insertMany(records)`, `update(record) → Int?`, `delete() → Int?`. `?` stands for each value, always bound, never pasted into the SQL. See `examples/sql.dn` |
 | `postgres` | A PostgreSQL client written in Elysium, over `tcp` (no import; `sql.open` uses it): `connect(url) → Connection?` signs in with SCRAM-SHA-256, MD5 or a plain password (`lastError` says why it couldn't); a `Connection` has `query(sql, values) → [Any]?`, `run(sql, values) → Any?` (`{changes, rows}`, the rows of a `RETURNING`), `exec(sql) → Bool`, `error()`, `close()`. Values are bound ($1, $2, ... from `?`); integers, floats and booleans come back as numbers and `true`/`false`, `bytea` as bytes, `numeric` as exact text (`big.decimal` reads it). Also `parseUrl`, `numbered`, `base64`, `unbase64` |
-| `hash` | Hashes of bytes, the same on every target (no import; written in Elysium): `sha256(bytes)`, `sha1(bytes)`, `md5(bytes)`, `hmac(key, message)` (HMAC-SHA-256), `hmacWith("sha1" \| "md5" \| "sha256", key, message)`, `pbkdf2(password, salt, iterations, length)`, `hex(bytes)`. Bytes are `[Int]` (`string.toBytes(text)`). See `examples/hash.ely` |
+| `hash` | Hashes of bytes, the same on every target (no import; written in Elysium): `sha256(bytes)`, `sha1(bytes)`, `md5(bytes)`, `hmac(key, message)` (HMAC-SHA-256), `hmacWith("sha1" \| "md5" \| "sha256", key, message)`, `pbkdf2(password, salt, iterations, length)`, `hex(bytes)`. Bytes are `[Int]` (`string.toBytes(text)`). See `examples/hash.dn` |
 | `console` | `print`, `write` (no line break), `log`, `info`, `debug`, `warn`, `error`; `readLine → String?` (a line typed or piped in, `nil` at the end), `readAll → String` |
 | `string` | `length`, `toUpper`, `toLower`, `trim`, `contains`, `startsWith`, `endsWith`, `indexOf`, `substring`, `replace`, `replaceAll`, `split → [String]`, `toInt → Int?`, `toFloat → Float?`, `sha256`, `hmac(data, key, "hex" \| "base64" \| "base64url")`, `base64Encode`/`base64Decode → String?`, `base64urlEncode`/`base64urlDecode → String?`, `hexEncode`/`hexDecode → String?`, `pbkdf2(password, salt, rounds)`, `uuid`, `toBytes → [Int]` (its UTF-8 bytes) and `fromBytes([Int]) → String?` (nil when they aren't UTF-8) |
 | `regex` | the pattern comes first: `test(p, s) → Bool`, `match(p, s) → String?`, `matchAll → [String]`, `search → Int`, `replace(p, s, with)`, `split → [String]` |
 | `math` | `abs`, `min`, `max`, `floor`, `ceil`, `round` (halves away from zero, as `.round()`), `sqrt`, `pow`, `log`, `log2`, `log10`, `sin`, `cos`, `random`, `sum([…])`, `mean([…])`, `dot`, `cosineSimilarity`, `euclidean` |
 | `files` | Files the user chooses: `pick(options, done)` (`"accept"`, `"multiple"`, `"camera"`) gives `done` each file as `{name, type, size, bytes}`, from the browser's chooser in a page and the system's file dialog on a computer; any view's `onDrop` and `onPaste` give dropped and pasted files the same way (UI.md) |
 | `fs` | `readFile → String?`, `writeFile`, `readBytes → [Int]?` and `writeBytes(path, [Int])` (a file's bytes, each 0 to 255: a picture, a sound), `appendBytes(path, [Int])`, `size(path) → Int?`, `readRange(path, start, count) → [Int]?` (a part of a big file, without reading the rest), `exists → Bool`, `remove → Bool` |
-| `env` | `get → String?`, `has → Bool`, `set`, `args → [String]` (the program's arguments: `elysium run app.ely -- a b`, or a built program's own), `flags(switches?)` (them as a record, as npm's minimist reads them: `--out=x` and `--out x` are `"x"`, a lone `--verbose` is `true`, `--no-color` is `false`, `-abc` is `a`, `b` and `c` true, plain ones are in `_`; names in `switches` never take the next word) |
+| `env` | `get → String?`, `has → Bool`, `set`, `args → [String]` (the program's arguments: `damn run app.dn -- a b`, or a built program's own), `flags(switches?)` (them as a record, as npm's minimist reads them: `--out=x` and `--out x` are `"x"`, a lone `--verbose` is `true`, `--no-color` is `false`, `-abc` is `a`, `b` and `c` true, plain ones are in `_`; names in `switches` never take the next word) |
 | `datetime` | `now → Int` (Unix seconds), `fromTimestamp → String`, `year`, `month`, `day`, … |
 | `set` | `create`, `add`, `has → Bool`, `delete → Bool`, `values → [String]`, `length → Int`, `union`, `intersection`, `difference`, `subset → Bool` |
 | `dict` | `create → Dict`, `set`, `get`, `has → Bool`, `delete → Bool`, `keys → [String]`, `values`, `length → Int`, `clear` |
 | `json` | `parse(text)`, `stringify(value) → String`, `get(value, "a.0.b")` (a path; `nil` when missing), `buildObject(k, v, …)`, `buildArray(…)`, `buildMessage(role, content)` |
-| `http`, `transport` | `request(method, url, body?, headers?) → String?`, `get`, `post`, …; `nil` when the request fails. `fetch(method, url, body?, headers?)` gives the whole reply, `{status, headers, body, bytes}`: `bytes` is the body as it came (a picture, a file), `body` the same as text. A body that is a list of numbers is sent as those bytes (`application/octet-stream` unless a `content-type` is given); any other body is text. `download(url, path, options?) → {status, headers, size}?` saves the reply in a file as it comes (a big one never sits in memory): a dropped connection or a 5xx is tried again (`"retries"`, 3) after 1, 2, 4… seconds, carrying on from the bytes already saved, and a later run carries on too while the server's file is the same one (its ETag); in a page the file is offered as a download. See `examples/server/files.ely` |
+| `http`, `transport` | `request(method, url, body?, headers?) → String?`, `get`, `post`, …; `nil` when the request fails. `fetch(method, url, body?, headers?)` gives the whole reply, `{status, headers, body, bytes}`: `bytes` is the body as it came (a picture, a file), `body` the same as text. A body that is a list of numbers is sent as those bytes (`application/octet-stream` unless a `content-type` is given); any other body is text. `download(url, path, options?) → {status, headers, size}?` saves the reply in a file as it comes (a big one never sits in memory): a dropped connection or a 5xx is tried again (`"retries"`, 3) after 1, 2, 4… seconds, carrying on from the bytes already saved, and a later run carries on too while the server's file is the same one (its ETag); in a page the file is offered as a download. See `examples/server/files.dn` |
 | `multipart` | Forms with files (`multipart/form-data`), written in Elysium: `body([multipart.field("note", "Lunch"), multipart.file("photo", "receipt.png", "image/png", bytes)])` gives `{headers, bytes}` to send with `http.fetch("POST", url, form.bytes, form.headers)`, and on a server `multipart.parse(req)` gives `{fields, files}`, each file `{name, filename, type, bytes}` with its bytes as sent |
 | `upload` | Uploads that survive a dropped connection: the open [tus](https://tus.io) protocol (1.0.0, with "creation"), so they work with any tus server or client. `await upload.send(url, path, options)` (or `sendBytes(url, name, bytes, options)`) sends a file in parts (`"chunk"`, 4 MB), tries a failed part again (`"retries"`, 5) from what the server says it has, and keeps the upload's address (`storage`) so a later run carries on; it gives `{status, location, size}`, status 200 when it's all there. On a server, `upload.receive(req, folder, options)` answers tus's requests and keeps the bytes in the folder: nil for a request that isn't one, else `{reply, done, id, path, name, size, metadata}`; send `reply`, and when `done` the file is at `path` (`"maxSize"` refuses a bigger one) |
 | `gpio` | a board's pins: `output(pin)`, `input(pin, pull?)`, `write(pin, on)`, `read(pin) → Bool`, `analogRead(pin) → Int`, `pwm(pin, duty)`; a Raspberry Pi's natively (Linux's GPIO device), an ESP32's with `--target arduino`, `ELYSIUM_GPIO=sim` to run without a board |
@@ -603,8 +603,8 @@ The complete list of functions and their types is in
 | `spi` | `transfer(chip, bytes, speedHz?, mode?) → [Int]`: a device on a Raspberry Pi's or an ESP32's SPI bus (one byte back for each sent) |
 | `serial` | `open(port, baud, options?) → Int?`, `read(port) → [Int]`, `write(port, bytes) → Bool`, `close(port)`, `ports() → [String]`: a serial port (a UART): a USB-serial adapter or a Pi's `/dev/serial0` natively, `"Serial1"` or `"Serial2"` on an ESP32 |
 | `i2c` | `write(address, bytes)`, `read(address, count) → [Int]`, `readRegister(address, register, count) → [Int]`: sensors on a Raspberry Pi's or an ESP32's I2C bus |
-| `image` | pictures read, changed and saved, the same on every target (written in Elysium: `core/src/std/image.ely`). Reading: `decode(bytes) → Image?` (PNG of any kind, interlaced too; JPEG baseline or progressive, a photo turned upright as its EXIF orientation says), `decodeFit(bytes, maxW, maxH) → Image?` (a large JPEG read straight at 1/2, 1/4 or 1/8 of its size, so it takes far less memory), `load(path) → Image?`, `info(bytes) → {type, width, height}?` (without reading the pixels). Making: `new(w, h) → Image` (see-through), `copy(img)`, `set(img, x, y, "#rrggbb")`, `setRgba(img, x, y, r, g, b, a)`, `get → String` (`"#rrggbbaa"`), `getRgba → [Int]`, `rect(img, x, y, w, h, color)` (covers an area), `fill(img, color)`. Changing (each gives a new picture): `crop(img, x, y, w, h)`, `resize(img, w, h)` (smooth), `fit(img, maxW, maxH)` (smaller, keeping its shape), `rotate(img, degrees)` (clockwise; quarter turns exact, other angles smooth on a larger see-through canvas), `flip(img, "horizontal" \| "vertical")`, `oriented(img, exifOrientation)`. Drawing on it: `blur(img, x, y, w, h, radius)` and `pixelate(img, x, y, w, h, size)` (hide a face or a number), `line(img, x1, y1, x2, y2, color, width)` (smooth edges), `box(img, x, y, w, h, color, width)` (an outline), `text(img, words, x, y, size, color)` (a built-in pixel font, each line `size` pixels high, with accented letters such as é, ñ, ấ and ữ) and `textWidth(words, size)`; a colour with alpha (`"#ff000080"`) shows what's under it. Saving: `png(img) → [Int]` (the file's bytes), `savePng(img, path) → Bool`, `jpeg(img, quality) → [Int]` (1 to 100; colour at half size below 90, as cameras store it; see-through pixels over white), `saveJpeg(img, path, quality) → Bool`. Pictures chosen with `files.pick`, sent with `http`, or a game's materials, icons and charts. See `examples/photos.ely` and `examples/picture.ely` |
-| `input` | controls in a game, from keyboards, mice, controllers and joysticks alike (written in Elysium: `core/src/std/input.ely`): `bind(action, ["Space", "pad:A", "Ctrl+S", "Down, Right, pad:A"])`, `axis(name, negative, positive)`, `pressed(action) → Bool`, `down → Bool`, `value → Float`, `rebind`, `nextPress → String?`, `bindings`, `load`, `devices → [InputDevice]`, `simulate(control, amount)`, `tick(seconds)` (UI.md, "Controls") |
+| `image` | pictures read, changed and saved, the same on every target (written in Elysium: `core/src/std/image.dn`). Reading: `decode(bytes) → Image?` (PNG of any kind, interlaced too; JPEG baseline or progressive, a photo turned upright as its EXIF orientation says), `decodeFit(bytes, maxW, maxH) → Image?` (a large JPEG read straight at 1/2, 1/4 or 1/8 of its size, so it takes far less memory), `load(path) → Image?`, `info(bytes) → {type, width, height}?` (without reading the pixels). Making: `new(w, h) → Image` (see-through), `copy(img)`, `set(img, x, y, "#rrggbb")`, `setRgba(img, x, y, r, g, b, a)`, `get → String` (`"#rrggbbaa"`), `getRgba → [Int]`, `rect(img, x, y, w, h, color)` (covers an area), `fill(img, color)`. Changing (each gives a new picture): `crop(img, x, y, w, h)`, `resize(img, w, h)` (smooth), `fit(img, maxW, maxH)` (smaller, keeping its shape), `rotate(img, degrees)` (clockwise; quarter turns exact, other angles smooth on a larger see-through canvas), `flip(img, "horizontal" \| "vertical")`, `oriented(img, exifOrientation)`. Drawing on it: `blur(img, x, y, w, h, radius)` and `pixelate(img, x, y, w, h, size)` (hide a face or a number), `line(img, x1, y1, x2, y2, color, width)` (smooth edges), `box(img, x, y, w, h, color, width)` (an outline), `text(img, words, x, y, size, color)` (a built-in pixel font, each line `size` pixels high, with accented letters such as é, ñ, ấ and ữ) and `textWidth(words, size)`; a colour with alpha (`"#ff000080"`) shows what's under it. Saving: `png(img) → [Int]` (the file's bytes), `savePng(img, path) → Bool`, `jpeg(img, quality) → [Int]` (1 to 100; colour at half size below 90, as cameras store it; see-through pixels over white), `saveJpeg(img, path, quality) → Bool`. Pictures chosen with `files.pick`, sent with `http`, or a game's materials, icons and charts. See `examples/photos.dn` and `examples/picture.dn` |
+| `input` | controls in a game, from keyboards, mice, controllers and joysticks alike (written in Elysium: `core/src/std/input.dn`): `bind(action, ["Space", "pad:A", "Ctrl+S", "Down, Right, pad:A"])`, `axis(name, negative, positive)`, `pressed(action) → Bool`, `down → Bool`, `value → Float`, `rebind`, `nextPress → String?`, `bindings`, `load`, `devices → [InputDevice]`, `simulate(control, amount)`, `tick(seconds)` (UI.md, "Controls") |
 | `server` | `listen(port, handler)`, `text(t, status?)`, `html`, `json(v, status?)`, `response(status, body, headers?)`, `file(path)`, `route(pattern, path)` (see 7.7) |
 
 Values from outside the program (parsed JSON, a `dict` entry) have the type
@@ -663,7 +663,7 @@ actual(native) func storageDir() -> String {
 - Each `actual` must match its `expect` exactly: the same parameter types,
   return type, `async` and `throws`.
 - `actual(js, native)` gives one body to several targets.
-- `elysium check` checks every `actual` body.
+- `damn check` checks every `actual` body.
 - The targets today are `native` and `js`.
 
 ---
@@ -701,8 +701,8 @@ func main() {
   - a record or a list is sent as JSON;
   - `server.text`, `server.html` and `server.json` take a status after the body; `server.response(status, body, headers)` sets everything; `server.file(path)` sends a file with its type, or gives `nil` (so a `404`) when it isn't there; it says the file's ETag and Last-Modified, so a download can carry on. `server.response(status, bytes, headers)` with a list of numbers sends those bytes. A `GET` with a `Range` header gets that part of the reply (`206`, or `416` past its end), so `http.download` and browsers carry on where they stopped. Any other record is data, sent as JSON, even one with a `"status"` key of its own (`{"status": "ok"}`).
 - `server.route("/users/:id", path)` gives `{"id": "42"}` for `/users/42` and `nil` for any other path. A last `*` takes the rest: `/files/*` gives `{"*": "a/b.txt"}`.
-- A route table in place of the handler: `server.listen(port, {"GET /users/:id": showUser, "POST /users": addUser, "/health": health})`. The first route whose path matches and whose method is the request's (a route without one takes any) answers, given the request with the path's parts as `req.params` (`req.params.id`). A path that only other methods take is a `405` with an `Allow` header; a path no route has is a `404` (`examples/server/routes.ely`).
-- A server that carries its own page: `server.page("app.elyx", req)` gives that page's files (its `index.html` for `/` and for a screen's path, its script and pictures by their paths), or `nil` for an address that isn't the page's, so `return server.page("app.elyx", req) ?? api(req)` serves both. The compiler builds the page for the web when it builds the server and writes its files into the program, so one program (one `.exe` on Windows) serves it from memory with no folder beside it and no internet (`examples/server/page/`).
+- A route table in place of the handler: `server.listen(port, {"GET /users/:id": showUser, "POST /users": addUser, "/health": health})`. The first route whose path matches and whose method is the request's (a route without one takes any) answers, given the request with the path's parts as `req.params` (`req.params.id`). A path that only other methods take is a `405` with an `Allow` header; a path no route has is a `404` (`examples/server/routes.dn`).
+- A server that carries its own page: `server.page("app.dnx", req)` gives that page's files (its `index.html` for `/` and for a screen's path, its script and pictures by their paths), or `nil` for an address that isn't the page's, so `return server.page("app.dnx", req) ?? api(req)` serves both. The compiler builds the page for the web when it builds the server and writes its files into the program, so one program (one `.exe` on Windows) serves it from memory with no folder beside it and no internet (`examples/server/page/`).
 - `req.path`, `req.query` and `req.params` are decoded, once (`/hello/Le%20Na` is `"/hello/Le Na"`).
 - An error the handler throws is a `500` with its message; the server keeps going.
 - Port `0` takes a free port. The program prints `Listening on http://localhost:<port>`.
@@ -840,7 +840,7 @@ port (read even while the program waits in a loop), in a browser by
 `postMessage`, and in Dart as numbered files. A browser page hears its
 tasks between frames (or events), as with `done()`; a function that only
 `spawn` runs is made `async` on the web, so its `wait` lets messages in.
-`parent` outside a task is an error. See `examples/messages.ely`.
+`parent` outside a task is an error. See `examples/messages.dn`.
 
 ---
 
@@ -1119,7 +1119,7 @@ component Counter {
 component compiles to the same code either way. An `.elyx` file is a whole
 program, like TSX: imports, classes, functions, specs and any number of
 components, each drawing with tags in its `render { }` block. App screens
-are written this way (`examples/todo_app.elyx`, `examples/shop/app.elyx`).
+are written this way (`examples/todo_app.dnx`, `examples/shop/app.dnx`).
 
 | In tags | Means |
 | ------- | ----- |
@@ -1177,7 +1177,7 @@ and its corners; `theme dark` gives the ones that change in dark mode.
 A colour can then be a role's name (`background="surface"`), and a
 `Button`'s `variant` is the role it takes its colour from:
 
-```elysium no-run
+```damn no-run
 theme {
     primary: "#1f3a5f"
     danger: "#b42318"
@@ -1221,16 +1221,16 @@ component App {
 
 ### 12.7 Building apps
 
-`elysium run app.elyx --target ios` (or `android`) builds the components into a
+`damn run app.dnx --target ios` (or `android`) builds the components into a
 Flutter app and starts it; `--target flutter` only writes the Flutter project.
 The root view is the component named `App`, or else the last component in the
-file. `ui.mobile` in `elysium.json` names the app:
+file. `ui.mobile` in `damn.json` names the app:
 
 ```json
 { "ui": { "mobile": { "name": "todo_app", "org": "com.example" } } }
 ```
 
-`examples/todo_app.elyx` is a whole app: a text field, a list and checkboxes.
+`examples/todo_app.dnx` is a whole app: a text field, a list and checkboxes.
 
 ### 12.8 Time travel
 
@@ -1244,7 +1244,7 @@ builds record nothing and show no bar.
 To keep a session, run the app with `--record`:
 
 ```
-elysium run --target ios --record bug.json app.elyx
+elysium run --target ios --record bug.json app.dnx
 ```
 
 Every change is written to `bug.json` as it happens: which component, the
@@ -1266,11 +1266,11 @@ Replay puts back the recorded states; it doesn't run the handlers again.
 
 ### 12.8.1 Debug and release builds: one rule
 
-On every target, for `elysium run` and `elysium build` alike: a build is a
+On every target, for `damn run` and `damn build` alike: a build is a
 **debug build** unless you pass `--release`. A debug build has the dev tools
 (the step bar above, the inspector below, `build.debug` true); a `--release`
 build is the one to ship: optimized, obfuscated where the target can be, and
-without the dev tools. `elysium dev` is always a debug build.
+without the dev tools. `damn dev` is always a debug build.
 
 ### 12.8.2 The inspector
 
@@ -1282,7 +1282,7 @@ page's way, and opens it again. Inspect or Alt+Shift+D opens the inspector,
 and its ×, Esc or Alt+Shift+D close it. It shows how many frames a second
 the page draws, each component on screen with its state, the program's
 top-level values, and the errors so far, each at its Elysium file and line
-(`app.elyx:24`). A long value is shortened, and a click shows all of it; the
+(`app.dnx:24`). A long value is shortened, and a click shows all of it; the
 box at the top filters components and values by name. A `--release` page
 leaves the inspector out.
 
@@ -1310,13 +1310,13 @@ func main() {
 ### 12.9 Core modules
 
 UI code becomes Dart (or JavaScript), but a module of logic can instead run
-as native code: list it under `core` in `elysium.json`.
+as native code: list it under `core` in `damn.json`.
 
 ```json
-{ "core": ["pricing.ely"], "ui": { "mobile": { "name": "shop" } } }
+{ "core": ["pricing.dn"], "ui": { "mobile": { "name": "shop" } } }
 ```
 
-The app imports and calls it as usual (`import "./pricing.ely" as pricing`,
+The app imports and calls it as usual (`import "./pricing.dn" as pricing`,
 then `pricing.total(prices, 10.0)`). In a Flutter app the module is compiled
 to native code for the phone, and the calls go through `dart:ffi`; the same
 file builds to WebAssembly for a web page with `--target wasm32`. The program
@@ -1336,8 +1336,8 @@ code depends on, so a Rust project can use Elysium code as one of its own
 crates:
 
 ```sh
-elysium build --target rust shapes.ely -o shapes/   # the crate
-elysium run --target rust shapes.ely                # build it and run main
+elysium build --target rust shapes.dn -o shapes/   # the crate
+elysium run --target rust shapes.dn                # build it and run main
 ```
 
 The crate holds `src/lib.rs` (the program as Rust), `src/main.rs` when the
@@ -1350,7 +1350,7 @@ lists, optionals and results take Rust's own types; anything else (a
 record, an enum, a class) is a `Value`. A call that throws, or finds a bug,
 gives `Err(Error)` instead of stopping the program, and the top level runs
 once, before the first call. An enum's cases are made with a module of the
-enum's name. For `examples/rust_shapes.ely`:
+enum's name. For `examples/rust_shapes.dn`:
 
 ```rust
 // func area(s: Shape) -> Float            /  func half(n: Int) -> Result<Int, String>
@@ -1499,7 +1499,7 @@ Or give a default with `??`: `env.get("PORT") ?? "8080"` is a `String`.
 
 ### `only let` — one owner
 
-```elysium no-run
+```damn no-run
 only let data = fs.readFile("data.txt") ?? ""
 let mine = data        // data moves to mine
 print(data)            // error: data was moved into `mine`
@@ -1517,7 +1517,7 @@ an outer `var`, because two tasks could change it at the same moment.
 
 ### Contracts with `only`
 
-```elysium no-run
+```damn no-run
 func setAge(age: Int only >= 0) { ... }
 func pick(n: Int only 1..10) { ... }      // 1 to 9 (end not included)
 typealias Score = Int only 0...100        // 0 to 100
@@ -1529,7 +1529,7 @@ if input >= 0 {
 }
 ```
 
-Every contract is also checked when the function runs. `elysium check` lists
+Every contract is also checked when the function runs. `damn check` lists
 the calls the compiler couldn't prove. A `bc` check that is always false is a
 compile error.
 
@@ -1537,7 +1537,7 @@ compile error.
 
 What a program needs of the device it runs on ([the guide](make/devices.md)):
 
-```elysium no-run
+```damn no-run
 hardware gps { accuracy: m  rate: Hz  probe { ... } }   // a kind: figures with units, and how to read them
 func speed() -> Float needs gps(accuracy <= 10 m) { ... } // can't run without it
 when has gps(accuracy <= 5 m) as g { ... } else { ... }    // check the device; g has its figures
@@ -1548,7 +1548,7 @@ profile Hud: Esp32S3 { flash = 16 MB  gps { accuracy = 2.5 m } }  // what a devi
 Needs travel up through calls. Where the program starts (`main`, a
 scheduled job, a component), each call that needs hardware must be inside a
 `when has` that asks for at least as much, or the need must be promised in
-elysium.json (`"needs"`), which the program checks when it starts. Figures
+damn.json (`"needs"`), which the program checks when it starts. Figures
 are compared in their units (`512 KB < 1 MB`); a unit of another kind
 (`accuracy <= 5 MB`) is an error.
 

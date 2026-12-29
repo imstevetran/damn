@@ -1,4 +1,4 @@
-// tests/screens/made_once.ely: what a debug page keeps for a dev reload
+// tests/screens/made_once.dn: what a debug page keeps for a dev reload
 // holds the materials it made, so they're made again after the reload even
 // though `made` comes back true.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

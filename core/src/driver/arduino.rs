@@ -114,7 +114,7 @@ pub fn build_host(file: &PathBuf, env: &str) -> Result<PathBuf> {
     Ok(exe)
 }
 
-/// `elysium build --target arduino`: the sketch, and the board's firmware
+/// `damn build --target arduino`: the sketch, and the board's firmware
 /// when arduino-cli is installed.
 pub fn build(file: &PathBuf, output: Option<PathBuf>, env: &str) -> Result<()> {
     let fqbn = board();
@@ -144,7 +144,7 @@ pub fn build(file: &PathBuf, output: Option<PathBuf>, env: &str) -> Result<()> {
     Ok(())
 }
 
-/// `elysium run --target arduino`: build, upload to the board on `--port`,
+/// `damn run --target arduino`: build, upload to the board on `--port`,
 /// and show what it prints. `--board host` runs it here instead.
 pub fn run(file: &PathBuf, env: &str) -> Result<()> {
     let fqbn = board();

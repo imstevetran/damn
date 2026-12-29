@@ -8,9 +8,9 @@ tablet and a desktop, and has a dark mode.
 
 ## Run it
 
-    elysium dev src/app.elyx                                  # serves it, reloading on save
-    elysium build --target web --release src/app.elyx -o build/site   # the page to ship
-    elysium test src/app.elyx                                 # the specs
+    elysium dev src/app.dnx                                  # serves it, reloading on save
+    elysium build --target web --release src/app.dnx -o build/site   # the page to ship
+    elysium test src/app.dnx                                 # the specs
 
 ## Make it yours
 

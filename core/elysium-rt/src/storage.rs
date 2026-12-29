@@ -72,7 +72,7 @@ mod place {
         if let Some(d) = std::env::var_os("ELYSIUM_DATA_DIR").filter(|d| !d.is_empty()) {
             return PathBuf::from(d);
         }
-        // `elysium run` names it after the source file; a built program
+        // `damn run` names it after the source file; a built program
         // goes by its own file's name.
         let app = std::env::var("ELYSIUM_APP").ok().filter(|a| !a.is_empty()).unwrap_or_else(|| {
             std::env::current_exe()

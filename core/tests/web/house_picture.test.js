@@ -1,4 +1,4 @@
-// examples/house_picture.elyx in the browser: a button takes the game
+// examples/house_picture.dnx in the browser: a button takes the game
 // view's picture (game.snapshot) and offers it as a download (share.file).
 export default async (t) => {
   const got = [];

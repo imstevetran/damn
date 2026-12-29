@@ -1230,7 +1230,7 @@ fn env(name: &str, a: &[V]) -> Option<R> {
     })
 }
 
-/// The program's arguments: those `elysium run file -- a b` passed on (in
+/// The program's arguments: those `damn run file -- a b` passed on (in
 /// `ELYSIUM_ARGS`, a JSON list), else the ones it was started with.
 pub fn program_args() -> Vec<String> {
     if let Ok(given) = std::env::var("ELYSIUM_ARGS") {

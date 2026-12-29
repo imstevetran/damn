@@ -115,10 +115,10 @@ jobs:
           cd "$RUNNER_TEMP"
           elysium new cli demo
           cd demo
-          elysium check src/main.ely
-          elysium test src/main.ely
-          elysium run --target js src/main.ely -- notes.txt | grep "words on"
-          elysium run src/main.ely -- notes.txt | grep "words on"
+          elysium check src/main.dn
+          elysium test src/main.dn
+          elysium run --target js src/main.dn -- notes.txt | grep "words on"
+          elysium run src/main.dn -- notes.txt | grep "words on"
           elysium fmt --check
 
       - name: A package from npm

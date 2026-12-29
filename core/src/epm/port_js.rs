@@ -9,7 +9,7 @@
 ///
 /// Usage:
 ///   elysium port-js input.ts         # prints to stdout
-///   elysium port-js input.js -o output.ely
+///   elysium port-js input.js -o output.dn
 use crate::error::{CompileError, Result};
 use std::path::Path;
 use std::sync::Arc;
@@ -6472,7 +6472,7 @@ pub fn port_js_file(file_path: &Path, output_path: Option<&std::path::Path>, lan
         None => {
             if is_jsx_file(file_path) {
                 let mut out = file_path.to_path_buf();
-                out.set_extension("elyx");
+                out.set_extension("dnx");
                 std::fs::write(&out, &result).map_err(|e| CompileError::new(format!("Failed to write {}: {}", out.display(), e)))?;
                 println!("Ported {} → {}", file_path.display(), out.display());
             } else {

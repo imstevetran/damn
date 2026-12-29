@@ -117,7 +117,7 @@ fn npm() -> &'static str {
 }
 
 /// The folder whose package.json the packages go in: the project's root
-/// (where elysium.json is), else the program's own folder.
+/// (where damn.json is), else the program's own folder.
 pub fn project_dir(file: &Path) -> PathBuf {
     let here = file.canonicalize().ok().and_then(|f| f.parent().map(|d| d.to_path_buf())).unwrap_or_else(|| PathBuf::from("."));
     crate::epm::manifest::find_project_root(&here).unwrap_or(here)

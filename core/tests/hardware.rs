@@ -1,5 +1,5 @@
-// Hardware needs: kinds, `needs`, `when has`, elysium.json promises, device
-// profiles and `elysium hardware`.
+// Hardware needs: kinds, `needs`, `when has`, damn.json promises, device
+// profiles and `damn hardware`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -8,14 +8,14 @@ fn project(name: &str, source: &str, manifest: Option<&str>) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("ely-hw-{}-{}", name, std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("app.ely"), source).unwrap();
+    std::fs::write(dir.join("app.dn"), source).unwrap();
     if let Some(m) = manifest {
-        std::fs::write(dir.join("elysium.json"), m).unwrap();
+        std::fs::write(dir.join("damn.json"), m).unwrap();
     }
     dir
 }
 
-/// What `elysium <args>` printed (both streams) and whether it succeeded.
+/// What `damn <args>` printed (both streams) and whether it succeeded.
 fn elysium(dir: &Path, args: &[&str], device: Option<&str>) -> (String, bool) {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_elysium"));
     cmd.args(args).current_dir(dir).env_remove("ELYSIUM_DEVICE");
@@ -60,13 +60,13 @@ fn a_call_that_needs_hardware_is_checked_for() {
     ];
     for (i, (main, want)) in cases.iter().enumerate() {
         let dir = project(&format!("err{}", i), &format!("{}\n{}", GPS, main), None);
-        let (out, ok) = elysium(&dir, &["check", "app.ely"], None);
+        let (out, ok) = elysium(&dir, &["check", "app.dn"], None);
         assert!(!ok && out.contains(want), "case {}: wanted {:?} in\n{}", i, want, out);
         std::fs::remove_dir_all(&dir).unwrap();
     }
     // Checked for, it runs.
     let dir = project("ok", &format!("{}\nfunc main() {{\n    when has gps(accuracy <= 5 m) as g {{\n        print(\"gps \" + g.accuracy + \" \" + speed())\n    }} else {{\n        print(\"none\")\n    }}\n}}\n", GPS), None);
-    let (out, ok) = elysium(&dir, &["run", "--target", "js", "app.ely"], None);
+    let (out, ok) = elysium(&dir, &["run", "--target", "js", "app.dn"], None);
     assert!(ok && out.contains("gps 3.1 45.0"), "{}", out);
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -76,18 +76,18 @@ fn elysium_json_promises_and_the_device_must_keep_them() {
     let src = format!("{}\nfunc main() {{\n    print(speed())\n}}\n", GPS);
     let manifest = r#"{"name": "hud-app", "needs": {"gps": {"accuracy": "<= 10 m"}, "ram": ">= 256 KB"}, "prefers": {"gps": {"rate": ">= 20 Hz"}}}"#;
     let dir = project("promise", &src, Some(manifest));
-    let (out, ok) = elysium(&dir, &["run", "--target", "js", "app.ely"], None);
+    let (out, ok) = elysium(&dir, &["run", "--target", "js", "app.dn"], None);
     assert!(ok && out.contains("45.0"), "{}", out);
     // A board that has it, and one that hasn't.
-    let (out, ok) = elysium(&dir, &["run", "--target", "js", "app.ely"], Some("Hud"));
+    let (out, ok) = elysium(&dir, &["run", "--target", "js", "app.dn"], Some("Hud"));
     assert!(ok && out.contains("45.0") && out.contains("prefers gps(rate >= 20 Hz), and Hud's gps rate is 10 Hz"), "{}", out);
-    let (out, ok) = elysium(&dir, &["check", "app.ely"], Some("Esp32"));
+    let (out, ok) = elysium(&dir, &["check", "app.dn"], Some("Esp32"));
     assert!(!ok && out.contains("Esp32 can't run this program: it needs gps(accuracy <= 10 m), and Esp32 has no gps"), "{}", out);
-    let (out, ok) = elysium(&dir, &["check", "app.ely"], Some("Esp32S4"));
+    let (out, ok) = elysium(&dir, &["check", "app.dn"], Some("Esp32S4"));
     assert!(!ok && out.contains("there's no device profile `Esp32S4`: did you mean `Esp32S3`?"), "{}", out);
     // A device whose hardware falls short stops at start-up, saying why.
-    std::fs::write(dir.join("app.ely"), src.replace("\"accuracy\": 3.1", "\"accuracy\": 30.0")).unwrap();
-    let (out, ok) = elysium(&dir, &["run", "--target", "js", "app.ely"], None);
+    std::fs::write(dir.join("app.dn"), src.replace("\"accuracy\": 3.1", "\"accuracy\": 30.0")).unwrap();
+    let (out, ok) = elysium(&dir, &["run", "--target", "js", "app.dn"], None);
     assert!(!ok && out.contains("This device can't run hud-app: it needs gps(accuracy <= 10 m)"), "{}", out);
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -95,7 +95,7 @@ fn elysium_json_promises_and_the_device_must_keep_them() {
 #[test]
 fn a_board_profile_shows_what_it_inherits() {
     let dir = project("profile", &format!("{}\nfunc main() {{\n}}\n", GPS), None);
-    let (out, ok) = elysium(&dir, &["hardware", "Hud", "--file", "app.ely"], None);
+    let (out, ok) = elysium(&dir, &["hardware", "Hud", "--file", "app.dn"], None);
     assert!(ok, "{}", out);
     assert!(out.starts_with("Hud  (from Esp32S3)"), "{}", out);
     assert!(out.contains("16 MB") && out.contains("Hud (Esp32S3: 8 MB)") && out.contains("accuracy 2.5 m, rate 10 Hz"), "{}", out);

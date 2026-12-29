@@ -8,12 +8,12 @@ void main() {
   test('a frame of main.dart names its line in the .elyx file', () {
     ely.places($placeFiles, $placeRuns);
     final lines = File('lib/main.dart').readAsLinesSync();
-    // The add handler's first statement: line 54 of todo_app.elyx.
+    // The add handler's first statement: line 54 of todo_app.dnx.
     final at = lines.indexWhere((l) => l.contains('[Todo(draft, false)]')) + 1;
     expect(at, greaterThan(0));
-    expect(ely.placeOf(at), endsWith('todo_app.elyx:54'));
+    expect(ely.placeOf(at), endsWith('todo_app.dnx:54'));
     final trace = StackTrace.fromString('#0      _AppState.add (package:todo_app/main.dart:$at:7)\n'
         '#1      ely.call (package:todo_app/elysium_rt.dart:10:3)');
-    expect(ely.where(trace), matches(RegExp(r'^  at _AppState\.add \(.*todo_app\.elyx:54\)\n$')));
+    expect(ely.where(trace), matches(RegExp(r'^  at _AppState\.add \(.*todo_app\.dnx:54\)\n$')));
   });
 }

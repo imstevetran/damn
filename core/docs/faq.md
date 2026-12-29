@@ -10,11 +10,11 @@ description: "Answers about Elysium, one programming language for every platform
 Elysium is made for that. You write the app once, with components in
 `.elyx` files. It builds as a Flutter app for iOS, Android and desktop, as a
 native SwiftUI or Jetpack Compose app, or as a web page. Start with
-`elysium new app my-app`. See [What do you want to make?](build.md).
+`damn new app my-app`. See [What do you want to make?](build.md).
 
 ## How do I make a game that runs in the browser, on desktop and on phones?
 
-In Elysium, `elysium new game my-game` makes one. The same game runs in a
+In Elysium, `damn new game my-game` makes one. The same game runs in a
 native window (wgpu), in the browser (a canvas, or WebGPU) and on iOS and
 Android (Flutter), with sound, pictures, videos, touch and background
 tasks. It's 2D, with simple 3D (shapes and glTF or OBJ models, a few lights, in colour if you like).
@@ -24,7 +24,7 @@ tasks. It's 2D, with simple 3D (shapes and glTF or OBJ models, a few lights, in 
 Yes. The `gpio` module reads and writes pins, dims LEDs (`pwm`) and reads
 analog inputs. On a Raspberry Pi the program is compiled natively and
 drives the pins through Linux's GPIO device. For an ESP32,
-`elysium run --target arduino --port /dev/ttyUSB0 app.ely` builds an
+`damn run --target arduino --port /dev/ttyUSB0 app.dn` builds an
 Arduino sketch, uploads it and shows what it prints. `ELYSIUM_GPIO=sim`
 runs a board's program on any computer, printing each pin change. An
 ESP32 joins Wi-Fi (`wifi.connect`) and calls servers with `http`, and
@@ -57,7 +57,7 @@ are Flutter or the platform's own toolkit.
 
 ## Can I use npm packages? What if Elysium doesn't have a library?
 
-Yes. `elysium add <npm package>` ports it to Elysium on the spot when its
+Yes. `damn add <npm package>` ports it to Elysium on the spot when its
 license allows (any open-source license does). It keeps the license, ports
 and runs the package's tests, and installs it. Once ported, it runs on
 every target: native, web, phones. Coding agents do this by themselves when
@@ -66,15 +66,15 @@ so the next project gets them ready-made (`--private` keeps one local).
 
 ## Does it work with AI coding assistants?
 
-Yes. Every project made with `elysium new` has `AGENTS.md`, an Elysium
+Yes. Every project made with `damn new` has `AGENTS.md`, an Elysium
 skill and each agent's own rules file, all from one guide. They tell
-Codex, Cursor, Claude Code, Copilot, Gemini, Windsurf, Cline, Kiro, Amazon Q, Continue, JetBrains Junie, Zed, Amp and Aider to write Elysium and how. Run `elysium agents` to add them to a
+Codex, Cursor, Claude Code, Copilot, Gemini, Windsurf, Cline, Kiro, Amazon Q, Continue, JetBrains Junie, Zed, Amp and Aider to write Elysium and how. Run `damn agents` to add them to a
 project you already have. The language
 guide for assistants is [ai.md](ai.md).
 
 ## How do I install it?
 
-`npm install -g elysium-lang` gives you `elysium` (the compiler), `ely`
+`npm install -g elysium-lang` gives you `damn` (the compiler), `ely`
 (its short name) and `epm` (the package manager). Building for a platform
 needs that platform's tools: Xcode for iOS, the Android SDK for Android,
 Flutter for Flutter apps, Rust for native programs.
@@ -84,29 +84,29 @@ the first. It lives in your cache folder (`~/Library/Caches/elysium` on a
 Mac, `~/.cache/elysium` on Linux). It keeps itself small: past 2 GB
 (`ELYSIUM_CACHE_MAX_GB` changes it, 0 for no limit) the files used longest
 ago go, and of other Elysium versions' runtimes only the two used last
-stay, and none unused for a week. `elysium clean` empties it.
+stay, and none unused for a week. `damn clean` empties it.
 
 ## How do I test my code?
 
-Write `spec` blocks next to the code and run `elysium test file.ely`. The
+Write `spec` blocks next to the code and run `damn test file.dn`. The
 same tests run on every target (`--target js`, `--target dart`).
 
 ## Can a shipped app be copied?
 
 `--release` builds are minified and obfuscated where the target allows. Web
 builds can be locked to your own domains (`ui.browser.domains` in
-`elysium.json`). Source maps stay on your computer unless you ask for them.
+`damn.json`). Source maps stay on your computer unless you ask for them.
 
 ## Which editors does it work in?
 
-Any editor that speaks the Language Server Protocol: `elysium lsp` is
+Any editor that speaks the Language Server Protocol: `damn lsp` is
 Elysium's language server. It marks each problem where it is as you type
 (in the files a file imports too), completes names (a module's functions
 after `game.` or `server.`, the program's own functions, classes and
 `let`s), goes to where a name is declared, and shows a function's
 signature and summary on hover. The VS Code extension (`vscode-elysium`)
 starts it for you; for Neovim, Helix, Zed or another editor, set
-`elysium lsp` as the server for `.ely` and `.elyx` files. Rename and
+`damn lsp` as the server for `.ely` and `.elyx` files. Rename and
 find-references aren't there yet.
 
 ## What can't it do yet?

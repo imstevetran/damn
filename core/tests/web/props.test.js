@@ -1,4 +1,4 @@
-// examples/props.elyx in the browser: props left out take their defaults,
+// examples/props.dnx in the browser: props left out take their defaults,
 // and an optional one is nil (pressed={on} with `on: Bool?`).
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 export default async (t) => {

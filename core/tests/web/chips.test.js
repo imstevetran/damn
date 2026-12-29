@@ -1,4 +1,4 @@
-// tests/screens/chips.elyx in the browser: a horizontal ScrollView lays its
+// tests/screens/chips.dnx in the browser: a horizontal ScrollView lays its
 // views in a row and scrolls sideways inside the window, not the page; and
 // onClick={() -> { ... }} runs the function's body.
 export default async (t) => {

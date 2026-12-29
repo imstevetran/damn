@@ -20,7 +20,7 @@ pub(crate) mod platform;
 pub mod targets;
 pub(crate) mod imports;
 pub use imports::find_import_file;
-/// A source file's text (for tools that read the program, such as `elysium diagram`).
+/// A source file's text (for tools that read the program, such as `damn diagram`).
 pub fn read_source_text(file: &std::path::Path) -> crate::error::Result<String> {
     source::read_source(&file.to_path_buf())
 }
@@ -41,9 +41,9 @@ pub use targets::{build_for, run_for, TARGETS};
 pub use source::is_elyx_file;
 pub use stubs::resolve_env_alias;
 
-/// `elysium diagram`: print the diagram, or write it to `out` (.html is a
+/// `damn diagram`: print the diagram, or write it to `out` (.html is a
 /// page that draws it, .md a Markdown block, anything else Mermaid).
-/// `elysium hardware [Board] [--file app.ely]`.
+/// `damn hardware [Board] [--file app.dn]`.
 pub fn hardware(name: Option<&str>, file: Option<&std::path::Path>) -> crate::error::Result<()> {
     use crate::middle::hardware as hw;
     let program = match file {
@@ -62,7 +62,7 @@ pub fn hardware(name: Option<&str>, file: Option<&std::path::Path>) -> crate::er
         None => {
             println!("Device profiles: {}", hw::profile_names(&program).join(", "));
             println!("Hardware kinds: {}", hw::kind_names(&program).join(", "));
-            println!("Show one with `elysium hardware <profile>`; declare your own board with `profile MyBoard: Esp32S3 {{ ... }}`.");
+            println!("Show one with `damn hardware <profile>`; declare your own board with `profile MyBoard: Esp32S3 {{ ... }}`.");
         }
     }
     Ok(())

@@ -1,4 +1,4 @@
-// tests/screens/await_redraw.elyx in the browser: what an async function
+// tests/screens/await_redraw.dnx in the browser: what an async function
 // changes after an await is drawn, with no event or timer after it.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export default async (t) => {

@@ -1,4 +1,4 @@
-// examples/game3d/roof.ely on the web canvas: tilted boxes, a mesh and a
+// examples/game3d/roof.dn on the web canvas: tilted boxes, a mesh and a
 // stretched cube where the native runtime draws them.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export default async (t) => {

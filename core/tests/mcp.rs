@@ -1,4 +1,4 @@
-//! `elysium mcp`: a coding agent's conversation with the MCP server, one
+//! `damn mcp`: a coding agent's conversation with the MCP server, one
 //! JSON-RPC message per line on stdin and stdout.
 
 use std::io::{BufRead, BufReader, Write};
@@ -62,7 +62,7 @@ fn an_agent_checks_runs_and_tests_elysium() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
-        dir.join("app.ely"),
+        dir.join("app.dn"),
         "func main() {\n    let name = console.readLine()\n    print(\"hello \" + name + \" \" + env.args().length)\n}\n\nspec \"sums\" {\n    it \"adds\" { expect 1 + 1 == 2 }\n}\n",
     )
     .unwrap();
@@ -79,25 +79,25 @@ fn an_agent_checks_runs_and_tests_elysium() {
     assert!(!bad && text.contains("platformer"), "{}", text);
     let (text, bad) = agent.tool("elysium_template", json!({"category": "games", "template": "arena", "name": "shooter"}));
     assert!(!bad && text.contains("Make it yours"), "{}", text);
-    let (text, bad) = agent.tool("elysium_check", json!({"file": "shooter/src/game.ely"}));
+    let (text, bad) = agent.tool("elysium_check", json!({"file": "shooter/src/game.dn"}));
     assert!(!bad, "{}", text);
 
     // A diagram of the project's file, as Mermaid.
-    let (text, bad) = agent.tool("elysium_diagram", json!({"kind": "flow", "file": "app.ely", "func": "main"}));
+    let (text, bad) = agent.tool("elysium_diagram", json!({"kind": "flow", "file": "app.dn", "func": "main"}));
     assert!(!bad && text.contains("flowchart"), "{}", text);
-    let (text, bad) = agent.tool("elysium_diagram", json!({"kind": "infra", "file": "app.ely"}));
+    let (text, bad) = agent.tool("elysium_diagram", json!({"kind": "infra", "file": "app.dn"}));
     assert!(!bad && text.contains("flowchart LR"), "{}", text);
 
     // A problem comes back with its line.
     let (text, bad) = agent.tool("elysium_check", json!({"code": "func main() {\n    let x: Int = \"no\"\n}\n"}));
     assert!(bad && text.contains(":2:"), "{}", text);
-    let (text, bad) = agent.tool("elysium_check", json!({"file": "app.ely"}));
+    let (text, bad) = agent.tool("elysium_check", json!({"file": "app.dn"}));
     assert!(!bad, "{}", text);
 
     // A program's output, with its arguments and input.
-    let (text, bad) = agent.tool("elysium_run", json!({"file": "app.ely", "args": ["a", "b"], "stdin": "Ann\n"}));
+    let (text, bad) = agent.tool("elysium_run", json!({"file": "app.dn", "args": ["a", "b"], "stdin": "Ann\n"}));
     assert!(!bad && text.contains("hello Ann 2"), "{}", text);
-    let (text, bad) = agent.tool("elysium_test", json!({"file": "app.ely"}));
+    let (text, bad) = agent.tool("elysium_test", json!({"file": "app.dn"}));
     assert!(!bad && text.contains("1 passed"), "{}", text);
 
     // A program that never ends is stopped at its limit, and the answer comes.

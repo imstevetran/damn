@@ -59,7 +59,7 @@
         <li><a href="#migrate">Migrate Command</a></li>
         <li><a href="#npm">npm Package</a></li>
         <li><a href="#epm">EPM Package Manager</a></li>
-        <li><a href="#manifest">Project Manifest (elysium.json)</a></li>
+        <li><a href="#manifest">Project Manifest (damn.json)</a></li>
         <li><a href="#agents">Coding Agents (MCP)</a></li>
         <li><a href="#linter">Linter</a></li>
         <li><a href="#highlighter">Syntax Highlighting</a></li>
@@ -98,7 +98,7 @@
         <tr><td><code>native</code> (default)</td><td>A native binary: Elysium becomes Rust, built with <code>cargo</code> (and so LLVM)</td></tr>
         <tr><td><code>js</code></td><td>JavaScript for Node, Deno or Bun</td></tr>
         <tr><td><code>dart</code></td><td>A Dart program (run with <code>dart</code>)</td></tr>
-        <tr><td><code>flutter</code></td><td>A Flutter project for iOS and Android, from a program with a <code>component</code> (named by <code>ui.mobile</code> in <code>elysium.json</code>)</td></tr>
+        <tr><td><code>flutter</code></td><td>A Flutter project for iOS and Android, from a program with a <code>component</code> (named by <code>ui.mobile</code> in <code>damn.json</code>)</td></tr>
         <tr><td><code>ios</code></td><td>The Flutter app, built for the iOS Simulator; <code>run</code> starts it there</td></tr>
         <tr><td><code>android</code></td><td>The Flutter app as a debug APK (arm64); <code>run</code> starts it on a phone or emulator</td></tr>
         <tr><td><code>lib</code></td><td>A core module as a library for this computer, with a <code>dart:ffi</code> binding (<code>core_&lt;m&gt;.dart</code>)</td></tr>
@@ -106,17 +106,17 @@
         <tr><td><code>llvm</code></td><td>The older native backend (writes LLVM directly); being replaced by <code>native</code></td></tr>
         <tr><td><code>web</code></td><td>A web page (<code>index.html</code> + <code>app.js</code>) from a program with a <code>component</code>; core modules come along as <code>.wasm</code>. <code>run</code> serves it on this computer, with time travel</td></tr>
       </table>
-<pre><code>elysium run todo_app.elyx --target ios
+<pre><code>elysium run todo_app.dnx --target ios
 elysium test --target dart examples/
-elysium build --target wasm32 pricing.ely
-elysium run --target web shop/app.elyx</code></pre>
+elysium build --target wasm32 pricing.dn
+elysium run --target web shop/app.dnx</code></pre>
       <p>The native and <code>wasm32</code> targets need Rust (<code>rustup</code>). Each other platform is added once with <code>rustup target add</code>: <code>aarch64-apple-ios-sim</code> and <code>x86_64-apple-ios</code> for the iOS Simulator, <code>aarch64-apple-ios</code> for iPhones, <code>aarch64-linux-android</code> for Android, <code>wasm32-unknown-unknown</code> for the browser. A build that needs a missing one says which.</p>
 
       <h3>Environment Flag</h3>
       <p>Use <code>--env</code> (or <code>--env-file</code>) to control which environment-specific stubs are included:</p>
-<pre><code>elysium build app.ely <span class="hl-op">--</span>-env test
-elysium run app.ely <span class="hl-op">--</span>-env dev
-elysium check app.ely <span class="hl-op">--</span>-env prod</code></pre>
+<pre><code>elysium build app.dn <span class="hl-op">--</span>-env test
+elysium run app.dn <span class="hl-op">--</span>-env dev
+elysium check app.dn <span class="hl-op">--</span>-env prod</code></pre>
 
       <h3>Test Options</h3><p><code>--dry-run</code> lists specs and feats without type-checking. Default env for tests is <code>test</code>.
       </p>
@@ -124,7 +124,7 @@ elysium check app.ely <span class="hl-op">--</span>-env prod</code></pre>
       <h3>Update Options</h3>
       <table>
         <tr><th>Flag</th><th>Description</th></tr>
-        <tr><td><code>--apply</code> / <code>-a</code></td><td>Write updated version constraints to <code>elysium.json</code></td></tr>
+        <tr><td><code>--apply</code> / <code>-a</code></td><td>Write updated version constraints to <code>damn.json</code></td></tr>
         <tr><td><code>--latest</code></td><td>Upgrade to absolute latest version (ignores constraint range)</td></tr>
         <tr><td><code>--force</code></td><td>Allow downgrade if latest is lower than current</td></tr>
       </table>
@@ -159,7 +159,7 @@ elysium check app.ely <span class="hl-op">--</span>-env prod</code></pre>
 <pre><code>npm install -g elysium-lang
 
 <span class="hl-comment"># Now you can use the CLI</span>
-elysium run hello.ely
+elysium run hello.dn
 ely --version</code></pre>
 
       <h3>JavaScript Runtime</h3>
@@ -201,7 +201,7 @@ elysium.datetime.now()</code></pre>
       <h3>Commands</h3>
       <table>
         <tr><th>Command</th><th>Description</th></tr>
-        <tr><td><code>epm init [name]</code></td><td>Scaffold a new package (creates <code>elysium.json</code> + <code>main.ely</code>)</td></tr>
+        <tr><td><code>epm init [name]</code></td><td>Scaffold a new package (creates <code>damn.json</code> + <code>main.dn</code>)</td></tr>
         <tr><td><code>epm install [package]</code></td><td>Install all deps or a specific package</td></tr>
         <tr><td><code>epm install --shake</code></td><td>Install and tree-shake in one step</td></tr>
         <tr><td><code>epm install --legacy</code></td><td>Allow multiple versions of the same dependency</td></tr>
@@ -234,14 +234,14 @@ epm publish</code></pre>
     </section>
 
     <section id="manifest" class="content-section animate-on-scroll">
-      <h2>Project Manifest (<code>elysium.json</code>)</h2>
-      <p>The <code>elysium.json</code> at the project root defines the project metadata, dependencies, and build targets.</p>
+      <h2>Project Manifest (<code>damn.json</code>)</h2>
+      <p>The <code>damn.json</code> at the project root defines the project metadata, dependencies, and build targets.</p>
 
 <pre><code>{
     <span class="hl-str">"name"</span>: <span class="hl-str">"my-app"</span>,
     <span class="hl-str">"version"</span>: <span class="hl-str">"1.0.0"</span>,
     <span class="hl-str">"description"</span>: <span class="hl-str">"My Elysium app"</span>,
-    <span class="hl-str">"entry"</span>: <span class="hl-str">"main.ely"</span>,
+    <span class="hl-str">"entry"</span>: <span class="hl-str">"main.dn"</span>,
     <span class="hl-str">"license"</span>: <span class="hl-str">"MIT"</span>,
     <span class="hl-str">"dependencies"</span>: {
         <span class="hl-str">"http"</span>: <span class="hl-str">"^1.0.0"</span>,
@@ -301,24 +301,24 @@ epm publish</code></pre>
       <h2>Syntax Highlighting</h2>
       <p>The compiler can output syntax-highlighted source in ANSI (terminal) or HTML format.</p>
 <pre><code><span class="hl-comment"># Highlight for terminal</span>
-elysium highlight app.ely --format ansi
+elysium highlight app.dn --format ansi
 
 <span class="hl-comment"># Highlight as HTML (embed in docs)</span>
-elysium highlight app.ely --format html &gt; app.html</code></pre>
+elysium highlight app.dn --format html &gt; app.html</code></pre>
     </section>
 
     <section id="codegen" class="content-section animate-on-scroll">
       <h2>Documentation Generation</h2>
       <p>Generate documentation from enforced <code>/// Summary:</code> doc comments.</p>
-<pre><code>elysium doc app.ely    <span class="hl-comment"># Generate documentation</span>
-elysium deps app.ely   <span class="hl-comment"># Show dependency graph</span></code></pre>
+<pre><code>elysium doc app.dn    <span class="hl-comment"># Generate documentation</span>
+elysium deps app.dn   <span class="hl-comment"># Show dependency graph</span></code></pre>
       <p><strong>Diagrams</strong>, drawn from the source as Mermaid (GitHub, GitLab and VS Code show them where they're written):</p>
-<pre><code>elysium diagram flow app.ely --func checkout   <span class="hl-comment"># a function's flow chart</span>
-elysium diagram calls app.ely                  <span class="hl-comment"># which function calls which, by file</span>
-elysium diagram modules app.ely                <span class="hl-comment"># which file imports which</span>
-elysium diagram data app.ely                   <span class="hl-comment"># a UML class diagram of its types and components</span>
-elysium diagram infra app.ely                  <span class="hl-comment"># servers, jobs, hosts, files and devices it uses</span>
-elysium diagram data app.ely -o types.html     <span class="hl-comment"># a page that draws it (.md: a Markdown block)</span></code></pre>
+<pre><code>elysium diagram flow app.dn --func checkout   <span class="hl-comment"># a function's flow chart</span>
+elysium diagram calls app.dn                  <span class="hl-comment"># which function calls which, by file</span>
+elysium diagram modules app.dn                <span class="hl-comment"># which file imports which</span>
+elysium diagram data app.dn                   <span class="hl-comment"># a UML class diagram of its types and components</span>
+elysium diagram infra app.dn                  <span class="hl-comment"># servers, jobs, hosts, files and devices it uses</span>
+elysium diagram data app.dn -o types.html     <span class="hl-comment"># a page that draws it (.md: a Markdown block)</span></code></pre>
       <p>Elysium also supports a <strong>TypeScript/JavaScript porting tool</strong>:</p>
 <pre><code>elysium port app.js    <span class="hl-comment"># Port JS/TS to Elysium</span></code></pre>
     </section>
@@ -333,7 +333,7 @@ elysium diagram data app.ely -o types.html     <span class="hl-comment"># a page
 <span class="hl-comment">// Available everywhere</span>
 <span class="hl-kw">func</span> <span class="hl-fn">genericStub</span>() <span class="hl-op">-&gt;</span> <span class="hl-type">String</span> <span class="hl-kw">stub</span></code></pre>
 
-      <p>Supported built-in environments: <code>local</code> (default), <code>dev</code>, <code>test</code>, <code>prod</code>. Custom aliases can be defined in <code>elysium.json</code>.</p>
+      <p>Supported built-in environments: <code>local</code> (default), <code>dev</code>, <code>test</code>, <code>prod</code>. Custom aliases can be defined in <code>damn.json</code>.</p>
     </section>
   </main>
 

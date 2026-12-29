@@ -14,7 +14,7 @@ fn have(tool: &str) -> bool {
 
 /// Start an example on a free port; the port it printed.
 fn start(target: &str) -> (Child, u16) {
-    start_example(target, "examples/server/api.ely")
+    start_example(target, "examples/server/api.dn")
 }
 
 fn start_example(target: &str, example: &str) -> (Child, u16) {
@@ -30,7 +30,7 @@ fn start_with(target: &str, example: &str, envs: &[(&str, String)]) -> (Child, u
         .env("PORT", "0")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    // Its own process group, so stopping it stops what `elysium run` started.
+    // Its own process group, so stopping it stops what `damn run` started.
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     let mut child = cmd.spawn().unwrap();
@@ -54,7 +54,7 @@ fn start_with(target: &str, example: &str, envs: &[(&str, String)]) -> (Child, u
     (child, port)
 }
 
-/// Stop the server and everything `elysium run` started for it.
+/// Stop the server and everything `damn run` started for it.
 fn stop(child: &mut Child) {
     #[cfg(unix)]
     let _ = Command::new("kill").args(["-TERM", &format!("-{}", child.id())]).status();
@@ -166,7 +166,7 @@ impl Ws {
 }
 
 fn chat(target: &str) {
-    let (mut child, port) = start_example(target, "examples/server/chat.ely");
+    let (mut child, port) = start_example(target, "examples/server/chat.dn");
     let result = std::panic::catch_unwind(|| {
         let mut ann = Ws::open(port, "/room");
         assert_eq!(ann.next(), "welcome, you are #1");
@@ -230,7 +230,7 @@ fn head_of(port: u16, method: &str, path: &str) -> String {
 /// decoded once, a 405 with Allow for a path only other methods take, and a
 /// 404 for none.
 fn routes(target: &str) {
-    let (mut child, port) = start_example(target, "examples/server/routes.ely");
+    let (mut child, port) = start_example(target, "examples/server/routes.dn");
     let result = std::panic::catch_unwind(|| {
         assert_eq!(ask(port, "GET", "/notes", ""), (200, "application/json".into(), r#"{"notes":["Buy milk"]}"#.into()));
         assert_eq!(ask(port, "POST", "/notes", "Call Ann"), (201, "application/json".into(), r#"{"added":"Call Ann"}"#.into()));
@@ -252,7 +252,7 @@ fn routes(target: &str) {
 /// are its index.html, its script is served with its type, an unknown file
 /// is a 404, and the program's own routes still answer.
 fn page(target: &str) {
-    let (mut child, port) = start_example(target, "examples/server/page/server.ely");
+    let (mut child, port) = start_example(target, "examples/server/page/server.dn");
     let result = std::panic::catch_unwind(|| {
         let (st, ty, html) = ask(port, "GET", "/", "");
         assert_eq!((st, ty.as_str()), (200, "text/html; charset=utf-8"), "{}", html);
@@ -296,11 +296,11 @@ fn page_on_dart() {
 /// http.fetch against the route table: the status, headers and body of a
 /// 201, a 404 and a 405 (an answer, not nil), and nil only with no answer.
 fn fetches(target: &str) {
-    let (mut child, port) = start_example("js", "examples/server/routes.ely");
+    let (mut child, port) = start_example("js", "examples/server/routes.dn");
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["run", "--target", target])
-        .arg(root.join("examples/server/fetch.ely"))
+        .arg(root.join("examples/server/fetch.dn"))
         .env("SERVER", format!("http://127.0.0.1:{}", port))
         .output()
         .unwrap();
@@ -341,10 +341,10 @@ fn tls_on_an_open_connection(target: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let cert = root.join("tests/tls/cert.pem").to_string_lossy().to_string();
     let key = root.join("tests/tls/key.pem").to_string_lossy().to_string();
-    let (mut child, port) = start_with("js", "examples/server/secure.ely", &[("CERT", cert.clone()), ("KEY", key.clone())]);
+    let (mut child, port) = start_with("js", "examples/server/secure.dn", &[("CERT", cert.clone()), ("KEY", key.clone())]);
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["run", "--target", target])
-        .arg(root.join("examples/server/tls_client.ely"))
+        .arg(root.join("examples/server/tls_client.dn"))
         .env("SERVER", format!("localhost:{}", port))
         .env("CERT", &cert)
         .env("KEY", &key)
@@ -386,7 +386,7 @@ fn unix_socket(target: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["run", "--target", target])
-        .arg(root.join("examples/server/tls_client.ely"))
+        .arg(root.join("examples/server/tls_client.dn"))
         .env("SERVER", format!("unix:{}", path.display()))
         .env("PLAIN", "1")
         .output()
@@ -461,7 +461,7 @@ fn serves_on_dart() {
 /// can ask its own server (a plain one would wait for itself forever).
 /// The handlers share the program's top-level values.
 fn waits(target: &str) {
-    let (mut child, port) = start_example(target, "examples/server/waits.ely");
+    let (mut child, port) = start_example(target, "examples/server/waits.dn");
     let result = std::panic::catch_unwind(|| {
         // Warm up (the first request on Node and Dart loads the handler).
         assert_eq!(ask(port, "GET", "/quick", "").2, "quick");
@@ -518,7 +518,7 @@ fn secure(target: &str) {
     let tls = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tls");
     let cert = tls.join("cert.pem").to_string_lossy().to_string();
     let key = tls.join("key.pem").to_string_lossy().to_string();
-    let (mut child, port) = start_with(target, "examples/server/secure.ely", &[("CERT", cert.clone()), ("KEY", key)]);
+    let (mut child, port) = start_with(target, "examples/server/secure.dn", &[("CERT", cert.clone()), ("KEY", key)]);
     let result = std::panic::catch_unwind(|| {
         let get = |path: &str| {
             let out = Command::new("curl")
@@ -597,7 +597,7 @@ fn files(target: &str) {
     let dir = std::env::temp_dir().join(format!("elysium-files-{}-{}", target, std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let example = root.join("examples/server/files.ely");
+    let example = root.join("examples/server/files.dn");
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_elysium"));
     cmd.args(["run", "--target", target]).arg(&example).current_dir(&dir).env("PORT", "0").stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(unix)]

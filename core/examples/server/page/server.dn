@@ -1,0 +1,18 @@
+// A server that carries its own web page: server.page builds app.dnx into
+// the program, so one file serves the page and its API with no folder of
+// files beside it (and no internet). `damn run examples/server/page/server.dn`
+// serves it on http://localhost:8080.
+
+/// Summary: The page for its own addresses, and the API for the rest.
+func handle(req: Any) -> Any {
+    let path: String = req.path
+    if path == "/api/notes" {
+        return {"notes": ["Buy milk"]}
+    }
+    server.page("app.dnx", req)
+}
+
+func main() {
+    let port = string.toInt(env.get("PORT") ?? "") ?? 8080
+    server.listen(port, handle)
+}

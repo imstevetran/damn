@@ -3,14 +3,14 @@
 A habit tracker, made with Elysium from the `apps/habits` template: add
 habits, tick them off each day, and keep your streaks going. Two screens
 (the list, and one habit's last four weeks), kept between visits. One file,
-`src/app.elyx`, is an iPhone, Android, desktop and web app.
+`src/app.dnx`, is an iPhone, Android, desktop and web app.
 
 ## Run it
 
-    elysium dev src/app.elyx                          # in the browser, reloading on save
-    elysium run --target swiftui src/app.elyx         # native iOS, in the Simulator
-    elysium build --target flutter src/app.elyx -o build/app   # iOS and Android (Flutter)
-    elysium test src/app.elyx                         # the specs
+    elysium dev src/app.dnx                          # in the browser, reloading on save
+    elysium run --target swiftui src/app.dnx         # native iOS, in the Simulator
+    elysium build --target flutter src/app.dnx -o build/app   # iOS and Android (Flutter)
+    elysium test src/app.dnx                         # the specs
 
 ## Make it yours
 

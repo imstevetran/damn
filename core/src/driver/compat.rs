@@ -1,6 +1,6 @@
 //! Which platforms each standard module works on, what it uses underneath
 //! there, and from that which platforms a program or package runs on
-//! (`elysium compat`). `docs/COMPAT.md` is this, written out; a test keeps
+//! (`damn compat`). `docs/COMPAT.md` is this, written out; a test keeps
 //! the two the same and checks the runtimes have what it promises.
 
 use crate::middle::stdlib;
@@ -422,11 +422,11 @@ fn files_of(file: &Path) -> Vec<PathBuf> {
 }
 
 /// A program's entry file: the file itself, or a package folder's entry
-/// (its elysium.json "entry").
+/// (its damn.json "entry").
 fn entry_of(path: &Path) -> crate::error::Result<PathBuf> {
     if path.is_dir() {
         let manifest = std::fs::read_to_string(crate::epm::manifest::project_file(&path)).map_err(|_| crate::error::CompileError::new(format!("{} has no elysium.json", path.display())))?;
-        let entry = serde_json::from_str::<serde_json::Value>(&manifest).ok().and_then(|v| v.get("entry").and_then(|e| e.as_str()).map(String::from)).unwrap_or_else(|| "main.ely".into());
+        let entry = serde_json::from_str::<serde_json::Value>(&manifest).ok().and_then(|v| v.get("entry").and_then(|e| e.as_str()).map(String::from)).unwrap_or_else(|| "main.dn".into());
         return Ok(path.join(entry));
     }
     Ok(path.to_path_buf())
@@ -485,7 +485,7 @@ pub fn program_support(path: &Path) -> crate::error::Result<Vec<(&'static str, L
     Ok(out)
 }
 
-/// `elysium compat`: the table, or where a program or package runs.
+/// `damn compat`: the table, or where a program or package runs.
 pub fn command(path: Option<&Path>, markdown: bool) -> crate::error::Result<()> {
     match path {
         None if markdown => print!("{}", markdown_page()),
@@ -536,9 +536,9 @@ pub fn markdown_page() -> String {
     };
     let mut s = String::new();
     s.push_str("# Where each part of Elysium runs\n\n");
-    s.push_str("<!-- Written by `elysium compat --markdown`; a test keeps it current. -->\n\n");
+    s.push_str("<!-- Written by `damn compat --markdown`; a test keeps it current. -->\n\n");
     s.push_str("One source runs on every platform, and the standard modules work on each as far as the platform allows. ");
-    s.push_str("✅ works, 🟡 works with a limit (below), — isn't there. `elysium compat app.ely` says which platforms a program runs on, and which call stops it on the others; `elysium compat <package folder>` does the same for a package. ");
+    s.push_str("✅ works, 🟡 works with a limit (below), — isn't there. `damn compat app.dn` says which platforms a program runs on, and which call stops it on the others; `damn compat <package folder>` does the same for a package. ");
     let own: Vec<String> = crate::driver::imports::STD_MODULES.iter().map(|(m, _)| format!("`{}`", m)).collect();
     s.push_str(&format!("The modules written in Elysium itself ({}) are compiled with the program, so they run wherever it does.\n\n", own.join(", ")));
     s.push_str("| Module |");

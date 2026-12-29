@@ -1,30 +1,30 @@
-# Porting a JavaScript or Python package: `elysium port`
+# Porting a JavaScript or Python package: `damn port`
 
-`elysium port <package folder>` ports a JavaScript package to Elysium
+`damn port <package folder>` ports a JavaScript package to Elysium
 exactly, with its tests, so the result runs and passes the package's own
 tests with no edits by hand, on every target.
 
 ```
 elysium port node_modules/ms -o ms_ely
-elysium test ms_ely/ms_test.ely              # native
-elysium test --target js ms_ely/ms_test.ely
-elysium test --target dart ms_ely/ms_test.ely
+elysium test ms_ely/ms_test.dn              # native
+elysium test --target js ms_ely/ms_test.dn
+elysium test --target dart ms_ely/ms_test.dn
 ```
 
-It writes `<name>.ely`, the library, and `<name>_test.ely`, its tests.
+It writes `<name>.ely`, the library, and `<name>_test.dn`, its tests.
 The library's export is a function with the package's name (`ms.ms("2h")`).
 Each file the library requires (`require('./lib/charset')`) becomes a
-module of its own, `<name>_libCharset.ely`, imported where it's used.
+module of its own, `<name>_libCharset.dn`, imported where it's used.
 Files that require each other in a circle (a `Range` and its
 `Comparator`) import each other.
 
 A package it depends on (`require('content-type')`) is found as Node
 finds it, in a `node_modules` folder beside the file or further up, and
-is ported too: its main file becomes `<dependency>.ely` (`contentType.ely`),
-its other files `<dependency>_<path>.ely`. `elysium add`
+is ported too: its main file becomes `<dependency>.ely` (`contentType.dn`),
+its other files `<dependency>_<path>.ely`. `damn add`
 fetches the package's npm `dependencies` into its `node_modules` first
 (three levels down at most, each one's license checked like the
-package's and kept beside the port), so `elysium add strip-ansi` ports
+package's and kept beside the port), so `damn add strip-ansi` ports
 `ansi-regex` with it. A JSON file
 (`require('./db.json')`) becomes a module whose `value` is the parsed data.
 `require('path').extname` is Node's own, and so is its `js.extname`.
@@ -35,7 +35,7 @@ ported too, as `<name>_<file>.ely`, and those tests use it. When it can't
 be ported, its tests are left out, and the port says why.
 
 A package tested with tap has its tests in every file under `test/`
-(fixtures and helpers apart), each ported as `<name>_<path>_test.ely`.
+(fixtures and helpers apart), each ported as `<name>_<path>_test.dn`.
 Its subtests (`t.test(...)`), loops over cases (`cases.forEach(...)`) and
 checks written at the top of a file, outside any test, are ported too;
 a check tap makes that the port can't say (`t.match(found, {shape})`)
@@ -47,7 +47,7 @@ as it was written: its `exports.a = exports.b = void 0` header,
 (`Object.defineProperty(exports, "k", { get ... })`) and `export *` (the
 `Object.keys(m).forEach(...)` loop). A module that an `export *` brings
 in but that can't be ported yet (one using `Intl`, say) is left out, and
-`elysium add` names it and says why; the rest of the package works
+`damn add` names it and says why; the rest of the package works
 without it. Destructuring (`const { a = 0, b: c } = o`,
 `const [x, , ...rest] = list`), `f.bind(null, a)`, `xs.find(f)`,
 `f(a, ...list)` into a function's `...rest`, `Math.trunc` or `Math[name]`
@@ -80,7 +80,7 @@ A function that needs a browser's or Node's own API (`new XMLHttpRequest()`,
 `FileReader`, `Worker`, `Blob`, `require('stream')`, a stream's
 `.on('data', ...)`) is left out: the port has it, and calling it throws an
 error that says what it needed. The rest of the package stands without it,
-and `elysium add` lists what was left out. `typeof window`, `typeof self`
+and `damn add` lists what was left out. `typeof window`, `typeof self`
 and a name nothing defines (`typeof PAPA_BROWSER_CONTEXT`) are
 `"undefined"`, as on Node.
 
@@ -171,7 +171,7 @@ expanded into the `feat`. `before(function () { this.x = … })` and the
 test's `this.x` become `this_["x"]` in each `feat`, with the `before`
 running first: mocha runs a `before` once per suite, here once per test,
 which is the same for tests that only read what it sets. With several test files (mocha with no files named runs `test/*.js`)
-each becomes `<name>_<file>_test.ely`.
+each becomes `<name>_<file>_test.dn`.
 
 ## What ports today
 
@@ -265,16 +265,16 @@ for them ports), and changes inside an `else if` or `for` test.
 
 ## Python packages
 
-`elysium port <folder>` ports a Python package the same way: a folder with
+`damn port <folder>` ports a Python package the same way: a folder with
 `pyproject.toml`, `setup.py` or `setup.cfg`, whose code is in
 `<name>/__init__.py` (and the other files of that folder), `src/<name>/`,
-or `<name>.py`. `elysium add pypi:<name>` fetches the package's source
+or `<name>.py`. `damn add pypi:<name>` fetches the package's source
 from PyPI (the sdist, which has its tests), checks its license the same
 way (PyPI's license expression, its classifiers, or its license text), and
-ports it into `elysium_modules/`. `elysium port-py file.py` ports one file.
+ports it into `elysium_modules/`. `damn port-py file.py` ports one file.
 
 Each Python module becomes an Elysium module: the package's own is
-`<name>.ely`, and `<name>/util.py` is `<name>_util.ely`, imported where
+`<name>.ely`, and `<name>/util.py` is `<name>_util.dn`, imported where
 the Python imports it (`from .util import words`). The tests (`tests/test_*.py`,
 written for pytest) become `spec` blocks with a `feat` for each test
 function, or each method of a `Test` class; `assert` is `expect`,

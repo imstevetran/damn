@@ -1,0 +1,7 @@
+import "./base.dn"
+
+/// Summary: Bumps the shared counter twice.
+func midBump() {
+    bump()
+    bump()
+}

@@ -19,7 +19,7 @@ fn built(file: &str, name: &str) -> (String, String) {
 
 #[test]
 fn an_scss_sheet_styles_the_views_and_the_theme() {
-    let (js, _) = built("examples/styles.elyx", "scss");
+    let (js, _) = built("examples/styles.dnx", "scss");
     for want in ["Georgia", "#1f3a5f", "#1f2937", "1 #000000/8", "between"] {
         assert!(js.contains(want), "the page has no `{}`", want);
     }
@@ -29,7 +29,7 @@ fn an_scss_sheet_styles_the_views_and_the_theme() {
 
 #[test]
 fn less_and_css_sheets_give_props_and_warn_about_the_rest() {
-    let (js, warnings) = built("tests/styles/chips.elyx", "less");
+    let (js, warnings) = built("tests/styles/chips.dnx", "less");
     // A colour under the mouse is a prop; a padding under it isn't.
     for want in ["#ff6600", "#0000ff/50", "hoverColor"] {
         assert!(js.contains(want), "the page has no `{}`", want);
@@ -39,7 +39,7 @@ fn less_and_css_sheets_give_props_and_warn_about_the_rest() {
 
 #[test]
 fn a_class_no_sheet_has_is_an_error() {
-    let check = elysium(&["check", "tests/styles/unknown.elyx"]);
+    let check = elysium(&["check", "tests/styles/unknown.dnx"]);
     let text = String::from_utf8_lossy(&check.stderr).to_string() + &String::from_utf8_lossy(&check.stdout);
     assert!(!check.status.success());
     assert!(text.contains("there's no style `.chip`") && text.contains(".box"), "{}", text);

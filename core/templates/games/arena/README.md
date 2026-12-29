@@ -2,14 +2,14 @@
 
 A top-down arena game, made with Elysium from the `games/arena` template:
 move with one hand, aim and fire with the other, and last through waves of
-enemies that close in. One file, `src/game.ely`, runs as a window on a
+enemies that close in. One file, `src/game.dn`, runs as a window on a
 computer, a page in the browser and an app on phones.
 
 ## Run it
 
-    elysium run src/game.ely             # a window
-    elysium dev src/game.ely             # in the browser, reloading on save
-    elysium test src/game.ely            # the specs: the rules, played without a window
+    elysium run src/game.dn             # a window
+    elysium dev src/game.dn             # in the browser, reloading on save
+    elysium test src/game.dn            # the specs: the rules, played without a window
 
 WASD moves, the mouse aims and its button fires. On a controller, the left
 stick moves and the right stick aims and fires.

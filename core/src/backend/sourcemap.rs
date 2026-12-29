@@ -330,14 +330,14 @@ mod tests {
     #[test]
     fn marks_become_a_map() {
         let src = "func f() {\n    let a = 1\n    print(a)\n}\n";
-        let (s1, s2) = sources::parsing(Path::new("m.ely"), src, || (SourceSpan::new(15, 9), SourceSpan::new(29, 8)));
+        let (s1, s2) = sources::parsing(Path::new("m.dn"), src, || (SourceSpan::new(15, 9), SourceSpan::new(29, 8)));
         let mut marks = Marks::default();
         let code = format!("// runtime\nfunction f() {{\n{}  let a = 1;\n{}  print(\n    a);\n}}\n", marks.mark(&s1), marks.mark(&s2));
         let m = finish(&code, &marks, Names::RelativeTo(Path::new(".")));
         assert!(!m.code.contains(START));
         assert!(m.code.starts_with("// runtime\nfunction f() {\n  let a = 1;\n"));
         let map: serde_json::Value = serde_json::from_str(&m.map.unwrap()).unwrap();
-        assert_eq!(map["sources"][0], "m.ely");
+        assert_eq!(map["sources"][0], "m.dn");
         // Lines 3, 4 and 5 (the continued call) map to lines 2, 3 and 3; col 5.
         assert_eq!(map["mappings"], ";;AACI;AACA;AAAA;AAAA;AAAA");
     }
@@ -345,12 +345,12 @@ mod tests {
     #[test]
     fn marks_become_line_runs() {
         let src = "func f() {\n    let a = 1\n    print(a)\n}\n";
-        let (s1, s2) = sources::parsing(Path::new("m.ely"), src, || (SourceSpan::new(15, 9), SourceSpan::new(29, 8)));
+        let (s1, s2) = sources::parsing(Path::new("m.dn"), src, || (SourceSpan::new(15, 9), SourceSpan::new(29, 8)));
         let mut marks = Marks::default();
         let code = format!("// runtime\nvoid f() {{\n{}  var a = 1;\n{}  print(\n    a);\n}}\n", marks.mark(&s1), marks.mark(&s2));
         let l = lines(&code, &marks, Names::RelativeTo(Path::new(".")));
         assert!(l.code.starts_with("// runtime\nvoid f() {\n  var a = 1;\n"));
-        assert_eq!(l.files, ["m.ely"]);
+        assert_eq!(l.files, ["m.dn"]);
         // Lines 1-2 aren't placed; 3 is line 2; 4 and the call going on (5, 6, 7) are line 3.
         assert_eq!(l.runs, [(1, None, 0), (3, Some(0), 2), (4, Some(0), 3)]);
     }

@@ -1,0 +1,22 @@
+// An RC receiver (ExpressLRS or Crossfire, CRSF at 420000 baud) on an
+// ESP32's second UART, pins 16 (RX) and 17 (TX): its throttle printed as
+// it changes. `damn run --target arduino --port /dev/ttyUSB0 radio.dn`.
+
+func main() {
+    print("ports " + serial.ports().join(", "))
+    let opened = serial.open("Serial1", 420000, {"rx": 16, "tx": 17})
+    if opened == nil {
+        print("no port")
+        return
+    }
+    let port = opened ?? 0
+    let radio = rc.receiver("crsf")
+    var shown = 0
+    while true {
+        radio.feed(serial.read(port), datetime.nowMs().toFloat() / 1000.0)
+        if radio.frames > shown {
+            shown = radio.frames
+            print("throttle " + radio.channel(3))
+        }
+    }
+}

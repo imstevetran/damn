@@ -28,8 +28,8 @@ fn examples_run_on_dart_with_the_same_output() {
     for out_file in files {
         let name = out_file.file_stem().unwrap().to_string_lossy().to_string();
         // An app may be written with tags (`.elyx`).
-        let example = root.join("examples").join(format!("{}.ely", name));
-        let example = if example.exists() { example } else { example.with_extension("elyx") };
+        let example = root.join("examples").join(format!("{}.dn", name));
+        let example = if example.exists() { example } else { example.with_extension("dnx") };
         let own = root.join("tests/dart_expected").join(format!("{}.out", name));
         let expected = std::fs::read_to_string(if own.exists() { &own } else { &out_file }).unwrap();
         let expected_code: i32 = std::fs::read_to_string(expected_dir.join(format!("{}.exit", name)))

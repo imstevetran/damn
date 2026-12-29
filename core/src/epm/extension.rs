@@ -1,6 +1,6 @@
-/// Extension loader — discovers and registers extensions from elysium.json.
+/// Extension loader — discovers and registers extensions from damn.json.
 ///
-/// Extensions are declared in `elysium.json` under the `"extensions"` field:
+/// Extensions are declared in `damn.json` under the `"extensions"` field:
 /// ```json
 /// { "extensions": ["extensions/json"] }
 /// ```
@@ -27,7 +27,7 @@ pub struct Extension {
     pub runtime_files: Vec<PathBuf>,
 }
 
-/// Load all extensions declared in elysium.json.
+/// Load all extensions declared in damn.json.
 /// Returns None if no extensions field is present.
 pub fn load_extensions(project_root: &Path) -> Result<Vec<Extension>> {
     let manifest_path = crate::epm::manifest::project_file(&project_root);
@@ -36,15 +36,15 @@ pub fn load_extensions(project_root: &Path) -> Result<Vec<Extension>> {
     }
 
     let content = fs::read_to_string(&manifest_path)
-        .map_err(|e| error::CompileError::new(format!("cannot read elysium.json: {}", e)))?;
+        .map_err(|e| error::CompileError::new(format!("cannot read damn.json: {}", e)))?;
 
     let parsed: serde_json::Value = serde_json::from_str(&content)
-        .map_err(|e| error::CompileError::new(format!("invalid elysium.json: {}", e)))?;
+        .map_err(|e| error::CompileError::new(format!("invalid damn.json: {}", e)))?;
 
     let ext_paths = match parsed.get("extensions") {
         Some(serde_json::Value::Array(arr)) => arr,
         Some(_) => return Err(error::CompileError::new(
-            "\"extensions\" field in elysium.json must be an array of strings"
+            "\"extensions\" field in damn.json must be an array of strings"
         )),
         None => return Ok(Vec::new()),
     };

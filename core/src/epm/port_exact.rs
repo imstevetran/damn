@@ -1,4 +1,4 @@
-//! `elysium port <package>`: port a JavaScript package to Elysium exactly,
+//! `damn port <package>`: port a JavaScript package to Elysium exactly,
 //! with its tests, so the result runs (and passes its own tests) with no
 //! edits by hand.
 //!
@@ -24,7 +24,7 @@ use swc_core::ecma::ast::*;
 use swc_core::ecma::parser::{EsSyntax, Parser, StringInput, Syntax};
 
 /// Port the package in `dir` into `out`: `<name>.ely` and, if it has
-/// tests, `<name>_test.ely`. Returns the files written.
+/// tests, `<name>_test.dn`. Returns the files written.
 pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
     let fail = |m: String| CompileError::new(m);
     let manifest: serde_json::Value = std::fs::read_to_string(dir.join("package.json"))
@@ -130,10 +130,10 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
     std::fs::create_dir_all(out).map_err(|e| fail(format!("couldn't create {}: {}", out.display(), e)))?;
     let mut written = Vec::new();
     for (module, file, code, owner) in &modules.code {
-        let path = out.join(format!("{}.ely", module));
+        let path = out.join(format!("{}.dn", module));
         let header = match owner == &package {
-            true => format!("// {} — `{}` of the JavaScript package `{}`, ported by `elysium port`.\n\n", module, file, package),
-            false => format!("// {} — `{}` of the JavaScript package `{}` (a dependency of `{}`), ported by `elysium port`.\n\n", module, file, owner, package),
+            true => format!("// {} — `{}` of the JavaScript package `{}`, ported by `damn port`.\n\n", module, file, package),
+            false => format!("// {} — `{}` of the JavaScript package `{}` (a dependency of `{}`), ported by `damn port`.\n\n", module, file, owner, package),
         };
         std::fs::write(&path, format!("{}{}", header, code)).map_err(|e| fail(format!("couldn't write {}: {}", path.display(), e)))?;
         written.push(path);
@@ -157,15 +157,15 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
                 continue;
             }
         };
-        // One test file: `<name>_test.ely`; several: `<name>_<file>_test.ely`.
+        // One test file: `<name>_test.dn`; several: `<name>_<file>_test.dn`.
         let file = if several {
             let under = test.strip_prefix(dir.join("test")).map(|r| r.with_extension("")).unwrap_or_else(|_| PathBuf::from(test.file_stem().unwrap_or_default()));
             let stem = under.display().to_string().replace(['/', '\\'], "_");
-            out.join(format!("{}_{}_test.ely", name, identifier_for(&stem)))
+            out.join(format!("{}_{}_test.dn", name, identifier_for(&stem)))
         } else {
-            out.join(format!("{}_test.ely", name))
+            out.join(format!("{}_test.dn", name))
         };
-        std::fs::write(&file, format!("// The tests of `{}`, ported by `elysium port`.\n\n{}", package, code))
+        std::fs::write(&file, format!("// The tests of `{}`, ported by `damn port`.\n\n{}", package, code))
             .map_err(|e| fail(format!("couldn't write {}: {}", file.display(), e)))?;
         written.push(file);
     }
@@ -2145,7 +2145,7 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
                         alias = escape_name(&format!("m_{}{}", identifier_for(&spec.replace(['.', '/'], "_")), n));
                     }
                     if import_names.insert(alias.clone(), lib.module.clone()).is_none() {
-                        let _ = writeln!(imports_code, "import \"./{}.ely\" as {}", lib.module, alias);
+                        let _ = writeln!(imports_code, "import \"./{}.dn\" as {}", lib.module, alias);
                     }
                     match &d.name {
                         Pat::Ident(i) => {
@@ -2740,7 +2740,7 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     }
     for (alias, module) in &p.class_imports {
         if !imports_code.contains(&format!(" as {}\n", alias)) && module != name {
-            let _ = writeln!(imports_code, "import \"./{}.ely\" as {}", module, alias);
+            let _ = writeln!(imports_code, "import \"./{}.dn\" as {}", module, alias);
         }
     }
     let code = if imports_code.is_empty() { p.out } else { format!("{}\n{}", imports_code, p.out) };
@@ -6758,12 +6758,12 @@ fn port_tests_in(source: &str, label: &str, lib: &Rc<Library>, required: &HashMa
     for s in &stmts {
         p.requires(s, &mut body);
     }
-    let mut header = format!("import \"./{}.ely\" as {}\n", lib.module, lib.module);
+    let mut header = format!("import \"./{}.dn\" as {}\n", lib.module, lib.module);
     let mut others: Vec<&String> = required.values().map(|l| &l.module).filter(|m| **m != lib.module).collect();
     others.sort();
     others.dedup();
     for m in &others {
-        header.push_str(&format!("import \"./{}.ely\" as {}\n", m, m));
+        header.push_str(&format!("import \"./{}.dn\" as {}\n", m, m));
     }
     // The test file's own functions: helpers that write `describe`s or a
     // test's body are expanded where they're used; the others are ported.
@@ -6830,7 +6830,7 @@ fn port_tests_in(source: &str, label: &str, lib: &Rc<Library>, required: &HashMa
     // The class modules its method calls may reach.
     for (alias, module) in &p.class_imports {
         if *module != lib.module && !others.contains(&module) {
-            header.push_str(&format!("import \"./{}.ely\" as {}\n", module, alias));
+            header.push_str(&format!("import \"./{}.dn\" as {}\n", module, alias));
         } else {
             // Already imported under its own name: call it by that.
             p.out = p.out.replace(&format!("{}.", alias), &format!("{}.", module));
@@ -9069,7 +9069,7 @@ mod tests {
             &lib,
         )
         .unwrap();
-        assert!(tests.contains("import \"./secs.ely\" as secs"), "{}", tests);
+        assert!(tests.contains("import \"./secs.dn\" as secs"), "{}", tests);
         assert!(tests.contains("expect secs.secs(\"ab\", nil) == \"2s\""), "{}", tests);
         assert!(tests.contains("expect threw1"), "{}", tests);
     }

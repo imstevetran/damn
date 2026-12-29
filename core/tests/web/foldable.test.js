@@ -1,4 +1,4 @@
-// foldable.elyx in the browser: the Device Posture and Viewport Segments APIs
+// foldable.dnx in the browser: the Device Posture and Viewport Segments APIs
 // tell the fold, the visual viewport the keyboard. Here they're stood in for.
 const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 const set = async ({ w, h, posture, segments, keyboard = 0 }) => {

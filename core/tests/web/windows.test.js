@@ -1,4 +1,4 @@
-// tests/screens/windows.elyx in the browser: screen.openWindow opens the
+// tests/screens/windows.dnx in the browser: screen.openWindow opens the
 // app's own address for the path, sized as a popup when given a size, and a
 // blocked window goes to the path in this one instead.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

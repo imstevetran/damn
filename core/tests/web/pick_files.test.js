@@ -1,4 +1,4 @@
-// tests/screens/pick_files.elyx in the browser: files.pick opens the
+// tests/screens/pick_files.dnx in the browser: files.pick opens the
 // browser's chooser with the types and several files allowed, and the app
 // gets each file's name, type, size and bytes; so do a drop on a view
 // (with a ring while files are over it) and a paste.

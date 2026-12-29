@@ -1,4 +1,4 @@
-// cards.elyx in the browser: radius, border and shadow.
+// cards.dnx in the browser: radius, border and shadow.
 export default async (t) => {
   const card = document.querySelector(".ely-column .ely-column");
   const s = getComputedStyle(card);

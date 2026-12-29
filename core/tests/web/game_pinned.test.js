@@ -1,4 +1,4 @@
-// tests/screens/game_pinned.elyx: a Game pinned to every edge of its Stack
+// tests/screens/game_pinned.dnx: a Game pinned to every edge of its Stack
 // fills it, and the theme's focus ring isn't turned off for it.
 export default async (t) => {
   const game = document.querySelector(".ely-game");

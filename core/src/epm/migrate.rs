@@ -128,7 +128,7 @@ fn migrate_normalize_imports(source: &str) -> (String, Vec<String>) {
     let mut changes = Vec::new();
     let mut result = source.to_string();
 
-    // Pattern: import "bare_name.ely" → import "./bare_name.ely"
+    // Pattern: import "bare_name.dn" → import "./bare_name.dn"
     // We need to find import statements where the path is a relative file
     // that doesn't start with `./`, `../`, `@/`, `#/`
 
@@ -239,7 +239,7 @@ fn migrate_describe_to_spec(source: &str) -> (String, Vec<String>) {
 
 // ==================== Main migration command ====================
 
-/// Run the `elysium migrate` command.
+/// Run the `damn migrate` command.
 pub fn cmd_migrate(
     path_opt: Option<&PathBuf>,
     check_only: bool,
@@ -351,7 +351,7 @@ pub fn cmd_migrate(
                 })
             }).count(),
             total_changes,
-            "Run `elysium migrate` without --check to apply."
+            "Run `damn migrate` without --check to apply."
         );
         return Err(error::CompileError::new("Some files need migration"));
     }

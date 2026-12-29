@@ -1,4 +1,4 @@
-// examples/game_view.elyx in the browser: a <Game> view draws in its box
+// examples/game_view.dnx in the browser: a <Game> view draws in its box
 // beside page views, with the theme's roles; the mouse is over its box; a
 // click in it changes the component's state, and the page shows it.
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));

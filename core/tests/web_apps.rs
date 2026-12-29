@@ -66,11 +66,11 @@ fn example_apps_work_in_the_browser() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let work = std::env::temp_dir().join(format!("ely-web-test-{}", std::process::id()));
     let mut failures = Vec::new();
-    let mut apps = vec![("counter", "counter.elyx"), ("todo_app", "todo_app.elyx"), ("keyed", "../tests/screens/keyed.elyx"), ("lazy", "../tests/screens/lazy_panel.elyx"), ("long_list", "../tests/screens/long_list.elyx"), ("responsive", "responsive.elyx"), ("foldable", "foldable.elyx"), ("kept_note", "kept_note.elyx"), ("fill", "game/fill.ely"), ("cursors", "game/cursors.elyx"), ("pointer", "pointer.elyx"), ("motion", "motion.elyx"), ("children", "../tests/screens/children.elyx"), ("cards", "cards.elyx"), ("theme", "theme.elyx"), ("game_view", "game_view.elyx"), ("layout", "layout.elyx"), ("type", "type.elyx"), ("access", "access.elyx"), ("vector", "vector.elyx"), ("screens", "screens.elyx"), ("look", "look.elyx"), ("buttons", "buttons.elyx"), ("props", "props.elyx"), ("sheet", "sheet.elyx"), ("centred", "centred.elyx"), ("titled", "titled.elyx"), ("links", "links.elyx"), ("sections", "sections.elyx"), ("share_notes", "share_notes.elyx"), ("house_picture", "house_picture.elyx"), ("focus", "focus.elyx"), ("game_fill", "../tests/screens/game_fill.elyx"), ("measured", "measured.elyx"), ("section_paths", "section_paths.elyx"), ("game_clear", "../tests/screens/game_clear.elyx"), ("spans", "spans.elyx"), ("signup", "signup.elyx"), ("grown_panel", "../tests/screens/grown_panel.elyx"), ("game_pinned", "../tests/screens/game_pinned.elyx"), ("keyed_again", "keyed_again.elyx"), ("form_parts", "../tests/screens/form_parts.elyx"), ("roof", "game3d/roof.ely"), ("mesh_light", "game3d/mesh_light.ely"), ("name_entry", "game/name_entry.elyx"), ("chips", "../tests/screens/chips.elyx"), ("game_inspector", "../tests/screens/game_inspector.ely"), ("card_controls", "../tests/screens/card_controls.elyx"), ("picker", "../tests/screens/picker.elyx"), ("nav_query", "../tests/screens/nav_query.elyx"), ("svg_stretch", "../tests/screens/svg_stretch.elyx"), ("await_redraw", "../tests/screens/await_redraw.elyx"), ("router", "../tests/screens/router.elyx"), ("printing", "../tests/screens/printing.elyx"), ("popup", "../tests/screens/popup.elyx"), ("slider_step", "../tests/screens/slider_step.elyx"), ("game_view_gpu", "../tests/screens/game_view_gpu.elyx"), ("component_funcs", "../tests/screens/component_funcs.elyx"), ("switch_look", "../tests/screens/switch_look.elyx"), ("windows", "../tests/screens/windows.elyx"), ("float", "../tests/screens/float.elyx"), ("game_queries", "../tests/screens/game_queries.ely"), ("pinned_layout", "../tests/screens/pinned_layout.elyx"), ("inspected", "../tests/screens/inspected.elyx"), ("made_once", "../tests/screens/made_once.ely"), ("pick_files", "../tests/screens/pick_files.elyx"), ("told_errors", "../tests/screens/told_errors.elyx"), ("captured", "../tests/screens/captured.elyx")];
+    let mut apps = vec![("counter", "counter.dnx"), ("todo_app", "todo_app.dnx"), ("keyed", "../tests/screens/keyed.dnx"), ("lazy", "../tests/screens/lazy_panel.dnx"), ("long_list", "../tests/screens/long_list.dnx"), ("responsive", "responsive.dnx"), ("foldable", "foldable.dnx"), ("kept_note", "kept_note.dnx"), ("fill", "game/fill.dn"), ("cursors", "game/cursors.dnx"), ("pointer", "pointer.dnx"), ("motion", "motion.dnx"), ("children", "../tests/screens/children.dnx"), ("cards", "cards.dnx"), ("theme", "theme.dnx"), ("game_view", "game_view.dnx"), ("layout", "layout.dnx"), ("type", "type.dnx"), ("access", "access.dnx"), ("vector", "vector.dnx"), ("screens", "screens.dnx"), ("look", "look.dnx"), ("buttons", "buttons.dnx"), ("props", "props.dnx"), ("sheet", "sheet.dnx"), ("centred", "centred.dnx"), ("titled", "titled.dnx"), ("links", "links.dnx"), ("sections", "sections.dnx"), ("share_notes", "share_notes.dnx"), ("house_picture", "house_picture.dnx"), ("focus", "focus.dnx"), ("game_fill", "../tests/screens/game_fill.dnx"), ("measured", "measured.dnx"), ("section_paths", "section_paths.dnx"), ("game_clear", "../tests/screens/game_clear.dnx"), ("spans", "spans.dnx"), ("signup", "signup.dnx"), ("grown_panel", "../tests/screens/grown_panel.dnx"), ("game_pinned", "../tests/screens/game_pinned.dnx"), ("keyed_again", "keyed_again.dnx"), ("form_parts", "../tests/screens/form_parts.dnx"), ("roof", "game3d/roof.dn"), ("mesh_light", "game3d/mesh_light.dn"), ("name_entry", "game/name_entry.dnx"), ("chips", "../tests/screens/chips.dnx"), ("game_inspector", "../tests/screens/game_inspector.dn"), ("card_controls", "../tests/screens/card_controls.dnx"), ("picker", "../tests/screens/picker.dnx"), ("nav_query", "../tests/screens/nav_query.dnx"), ("svg_stretch", "../tests/screens/svg_stretch.dnx"), ("await_redraw", "../tests/screens/await_redraw.dnx"), ("router", "../tests/screens/router.dnx"), ("printing", "../tests/screens/printing.dnx"), ("popup", "../tests/screens/popup.dnx"), ("slider_step", "../tests/screens/slider_step.dnx"), ("game_view_gpu", "../tests/screens/game_view_gpu.dnx"), ("component_funcs", "../tests/screens/component_funcs.dnx"), ("switch_look", "../tests/screens/switch_look.dnx"), ("windows", "../tests/screens/windows.dnx"), ("float", "../tests/screens/float.dnx"), ("game_queries", "../tests/screens/game_queries.dn"), ("pinned_layout", "../tests/screens/pinned_layout.dnx"), ("inspected", "../tests/screens/inspected.dnx"), ("made_once", "../tests/screens/made_once.dn"), ("pick_files", "../tests/screens/pick_files.dnx"), ("told_errors", "../tests/screens/told_errors.dnx"), ("captured", "../tests/screens/captured.dnx")];
     // The shop's core module is built for wasm32 (decision 24).
     let targets = Command::new("rustup").args(["target", "list", "--installed"]).output();
     if targets.map(|o| String::from_utf8_lossy(&o.stdout).contains("wasm32-unknown-unknown")).unwrap_or(false) {
-        apps.push(("shop", "shop/app.elyx"));
+        apps.push(("shop", "shop/app.dnx"));
     } else {
         eprintln!("wasm32-unknown-unknown isn't installed; skipping the shop page");
     }
@@ -134,7 +134,7 @@ fn a_font_file_loads_in_the_browser() {
     let variable = Path::new("/System/Library/Fonts/NewYork.ttf");
     let has_variable = variable.is_file() && std::fs::copy(variable, src.join("assets/fonts/NewYork.ttf")).is_ok();
     std::fs::write(
-        src.join("app.elyx"),
+        src.join("app.dnx"),
         if has_variable {
             "theme { headingFont: \"assets/fonts/Chalkduster.ttf\" }\n\ncomponent App {\n    render {\n        <Column>\n            <Text font=\"heading\">\"Heading\"</Text>\n            <Text font=\"assets/fonts/Chalkduster.ttf\">\"By file\"</Text>\n            <Text font=\"assets/fonts/NewYork.ttf\" weight={700}>\"Variable\"</Text>\n        </Column>\n    }\n}\n"
         } else {
@@ -143,7 +143,7 @@ fn a_font_file_loads_in_the_browser() {
     )
     .unwrap();
     let dir = work.join("page");
-    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web"]).arg(src.join("app.elyx")).arg("-o").arg(&dir).output().unwrap();
+    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web"]).arg(src.join("app.dnx")).arg("-o").arg(&dir).output().unwrap();
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     std::fs::copy(root.join("tests/web/harness.html"), dir.join("test.html")).unwrap();
     std::fs::write(
@@ -179,12 +179,12 @@ fn a_rebuilt_page_names_its_files_by_their_content() {
     let work = std::env::temp_dir().join(format!("ely-hashed-{}", std::process::id()));
     remove_soon(&work);
     std::fs::create_dir_all(work.join("assets")).unwrap();
-    std::fs::copy(root.join("tests/screens/lazy_panel.elyx"), work.join("app.elyx")).unwrap();
+    std::fs::copy(root.join("tests/screens/lazy_panel.dnx"), work.join("app.dnx")).unwrap();
     std::fs::write(work.join("assets/note.txt"), "one").unwrap();
     let build = || {
         let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
             .args(["build", "--release", "--target", "web"])
-            .arg(work.join("app.elyx"))
+            .arg(work.join("app.dnx"))
             .arg("-o")
             .arg(work.join("site"))
             .output()
@@ -219,11 +219,11 @@ fn the_first_draw_loads_the_fonts_it_uses() {
     std::fs::copy(font, work.join("assets/fonts/NewYork.ttf")).unwrap();
     std::fs::copy("/System/Library/Fonts/Supplemental/Chalkduster.ttf", work.join("assets/fonts/Chalkduster.ttf")).ok();
     std::fs::write(
-        work.join("app.elyx"),
+        work.join("app.dnx"),
         "theme { font: \"assets/fonts/NewYork.ttf\" }\n\ncomponent App {\n    render {\n        <Text weight={650}>\"Acme\"</Text>\n    }\n}\n",
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web"]).arg(work.join("app.elyx")).arg("-o").arg(work.join("site")).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web"]).arg(work.join("app.dnx")).arg("-o").arg(work.join("site")).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let html = std::fs::read_to_string(work.join("site/index.html")).unwrap();
     assert!(html.contains("Acme"), "the first draw is in the page: {}", html);
@@ -249,20 +249,20 @@ fn a_page_shows_its_first_draw_before_its_code() {
         std::fs::read_to_string(dir.join("index.html")).unwrap()
     };
     // A draw that depends on the window: the launch screen, not a guess.
-    let sized = work.join("sized.elyx");
+    let sized = work.join("sized.dnx");
     std::fs::write(&sized, "component App {\n    render {\n        <Text>{\"Width \" + screen.width()}</Text>\n    }\n}\n").unwrap();
     let html = build(&sized, &work.join("sized"));
     assert!(html.contains("<div id=\"app\"></div>") && html.contains("<div id=\"ely-launch\""), "{}", html);
     // A debug build keeps its top-level variables through a reload (from
     // sessionStorage): that's the runtime's, not a read of the app's, so the
     // first draw stays (gap 106).
-    let kept = work.join("kept.elyx");
+    let kept = work.join("kept.dnx");
     std::fs::write(&kept, "var visits = 0\n\ncomponent App {\n    render {\n        <Text>\"Welcome back\"</Text>\n    }\n}\n").unwrap();
     let html = build(&kept, &work.join("kept"));
     assert!(html.contains("Welcome back") && !html.contains("<div id=\"ely-launch\""), "{}", html);
     // The splash: in the page, and where the app draws it.
     let dir = work.join("page");
-    let html = build(&root.join("examples/splash.elyx"), &dir);
+    let html = build(&root.join("examples/splash.dnx"), &dir);
     assert!(html.contains("Acme") && !html.contains("<div id=\"ely-launch\""), "{}", html);
     std::fs::copy(root.join("tests/web/harness.html"), dir.join("test.html")).unwrap();
     std::fs::write(
@@ -319,7 +319,7 @@ fn games_draw_with_webgpu_in_the_browser() {
     let dir = work.join("game");
     let build = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "webgpu"])
-        .arg(root.join("tests/webgpu/game.ely"))
+        .arg(root.join("tests/webgpu/game.dn"))
         .arg("-o")
         .arg(&dir)
         .output()
@@ -353,7 +353,7 @@ fn games_draw_with_webgpu_in_the_browser() {
     assert!(report.contains("\"pixels\":[[0,255,0],[231,76,60],[16,32,48],[16,32,48]]"), "{}", report);
 }
 
-/// elysium.json's ui.browser.paths: screens at real paths (/house/3) through
+/// damn.json's ui.browser.paths: screens at real paths (/house/3) through
 /// the history API, a section in the address's hash (/#plans), Links with
 /// those hrefs, and the files a static host needs to serve any path.
 #[test]
@@ -366,9 +366,9 @@ fn screens_at_real_paths() {
     let work = std::env::temp_dir().join(format!("ely-paths-{}", std::process::id()));
     remove_soon(&work);
     std::fs::create_dir_all(&work).unwrap();
-    std::fs::write(work.join("elysium.json"), "{\"name\": \"paths\", \"version\": \"0.1.0\", \"ui\": {\"browser\": {\"paths\": true}}}\n").unwrap();
+    std::fs::write(work.join("damn.json"), "{\"name\": \"paths\", \"version\": \"0.1.0\", \"ui\": {\"browser\": {\"paths\": true}}}\n").unwrap();
     std::fs::write(
-        work.join("app.elyx"),
+        work.join("app.dnx"),
         r##"component App {
     render {
         <Column spacing={24}>
@@ -388,7 +388,7 @@ fn screens_at_real_paths() {
     )
     .unwrap();
     let dir = work.join("site");
-    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web"]).arg(work.join("app.elyx")).arg("-o").arg(&dir).output().unwrap();
+    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web"]).arg(work.join("app.dnx")).arg("-o").arg(&dir).output().unwrap();
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let index = std::fs::read_to_string(dir.join("index.html")).unwrap();
     assert!(index.contains("<base href=\"/\">") && index.contains("name=\"ely-paths\""), "{}", index);
@@ -428,13 +428,13 @@ export default async (t) => {
 
     // `--hash` builds the same project with screens in the hash instead.
     let hashed = work.join("hashed");
-    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "--hash"]).arg(work.join("app.elyx")).arg("-o").arg(&hashed).output().unwrap();
+    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "--hash"]).arg(work.join("app.dnx")).arg("-o").arg(&hashed).output().unwrap();
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     assert!(!std::fs::read_to_string(hashed.join("index.html")).unwrap().contains("ely-paths") && !hashed.join("404.html").exists(), "--hash: no real paths");
 
     // `--base /docs/`: served from a folder, its screens' paths under it.
     let sub = work.join("sub");
-    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "--paths", "--base", "/docs/"]).arg(work.join("app.elyx")).arg("-o").arg(&sub).output().unwrap();
+    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "--paths", "--base", "/docs/"]).arg(work.join("app.dnx")).arg("-o").arg(&sub).output().unwrap();
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let index = std::fs::read_to_string(sub.join("index.html")).unwrap();
     assert!(index.contains("<base href=\"/docs/\">") && index.contains("content=\"/docs/\""), "{}", index);
@@ -477,7 +477,7 @@ fn remove_soon(dir: &Path) {
 /// esbuild; tests/npm/rate.test.js checks props, callbacks, React's own
 /// state, the package's style sheet and Elysium views inside, debug and
 /// release. The package is tests/npm/stars, a local one; React and esbuild
-/// come from npm's cache when it has them. `elysium add` adds the package
+/// come from npm's cache when it has them. `damn add` adds the package
 /// unported, and other targets refuse the import.
 /// Skipped without Chrome, Node or npm.
 #[test]
@@ -495,8 +495,8 @@ fn react_components_from_npm_draw_in_the_page() {
     for f in ["package.json", "index.js", "style.css"] {
         std::fs::copy(root.join("tests/npm/stars").join(f), proj.join("stars").join(f)).unwrap();
     }
-    std::fs::copy(root.join("tests/npm/rate.elyx"), proj.join("rate.elyx")).unwrap();
-    // `elysium add` of a React package adds it to package.json, unported.
+    std::fs::copy(root.join("tests/npm/rate.dnx"), proj.join("rate.dnx")).unwrap();
+    // `damn add` of a React package adds it to package.json, unported.
     let add = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["add", "./stars"]).current_dir(&proj).env("npm_config_prefer_offline", "true").output().unwrap();
     let said = String::from_utf8_lossy(&add.stdout).to_string();
     assert!(add.status.success() && said.contains("is a React package") && said.contains("import \"npm:elysium-test-stars\""), "{}{}", said, String::from_utf8_lossy(&add.stderr));
@@ -509,7 +509,7 @@ fn react_components_from_npm_draw_in_the_page() {
         if release {
             cmd.arg("--release");
         }
-        let build = cmd.arg(proj.join("rate.elyx")).arg("-o").arg(&dir).output().unwrap();
+        let build = cmd.arg(proj.join("rate.dnx")).arg("-o").arg(&dir).output().unwrap();
         assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
         let pkg = std::fs::read_to_string(proj.join("package.json")).unwrap();
         assert!(pkg.contains("\"react\": \"^19") && pkg.contains("\"esbuild\""), "React and esbuild are added: {}", pkg);
@@ -520,7 +520,7 @@ fn react_components_from_npm_draw_in_the_page() {
         let out = Command::new("node").arg(root.join("tests/web/drive.mjs")).arg(&chrome).arg(format!("http://127.0.0.1:{}/test.html", port)).arg(work.join(format!("profile-{}", release))).output().unwrap();
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "PASS", "release: {}", release);
     }
-    let other = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "flutter"]).arg(proj.join("rate.elyx")).arg("-o").arg(work.join("flutter")).output().unwrap();
+    let other = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "flutter"]).arg(proj.join("rate.dnx")).arg("-o").arg(work.join("flutter")).output().unwrap();
     assert!(!other.status.success() && String::from_utf8_lossy(&other.stderr).contains("it runs on the web (--target web)"), "{}", String::from_utf8_lossy(&other.stderr));
     remove_soon(&work);
 }

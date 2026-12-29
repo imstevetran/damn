@@ -767,7 +767,7 @@ fn read_asset(name: &str) -> Result<Vec<u8>, String> {
     ASSETS.with(|a| a.borrow().get(name).cloned()).ok_or_else(|| "it isn't in the assets folder".to_string())
 }
 
-/// Where the game's pictures are: `ELYSIUM_ASSETS` (set by `elysium run`),
+/// Where the game's pictures are: `ELYSIUM_ASSETS` (set by `damn run`),
 /// else the `assets` folder beside the program.
 #[cfg(feature = "gpu")]
 fn assets() -> std::path::PathBuf {
@@ -1164,7 +1164,7 @@ pub fn wav(bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
 
 #[cfg(not(feature = "gpu"))]
 fn run(_: &[V]) -> R {
-    panic("this program was built without a window (the runtime's `game` feature); build it with `elysium run`")
+    panic("this program was built without a window (the runtime's `game` feature); build it with `damn run`")
 }
 
 #[cfg(feature = "gpu")]

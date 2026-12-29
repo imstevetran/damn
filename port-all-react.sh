@@ -22,7 +22,7 @@ for jsfile in $(find "$SRC_DIR" -name "*.js" ! -path "*/__tests__/*" ! -name "*.
     # Determine relative path
     rel="${jsfile#$SRC_DIR/}"
     # Replace .js with .ely
-    elyfile="${rel%.js}.ely"
+    elyfile="${rel%.js}.dn"
     outpath="$OUT_DIR/$elyfile"
 
     mkdir -p "$(dirname "$outpath")"
@@ -41,7 +41,7 @@ echo ""
 echo "=== Porting shared utility files ==="
 for jsfile in $(find "$SHARED_SRC_DIR" -name "*.js" ! -path "*/__tests__/*" ! -path "*/forks/*" ! -name "*.d.ts" | sort); do
     rel="${jsfile#$SHARED_SRC_DIR/}"
-    elyfile="${rel%.js}.ely"
+    elyfile="${rel%.js}.dn"
     outpath="$SHARED_OUT_DIR/$elyfile"
 
     mkdir -p "$(dirname "$outpath")"

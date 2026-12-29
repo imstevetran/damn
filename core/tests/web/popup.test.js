@@ -1,4 +1,4 @@
-// tests/screens/popup.elyx in Chrome: a popup that comes back to the app's
+// tests/screens/popup.dnx in Chrome: a popup that comes back to the app's
 // own address, a closed one (simulated), and tab messages.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms) => { for (let i = 0; i < ms / 50; i++) { if (f()) return; await wait(50); } };

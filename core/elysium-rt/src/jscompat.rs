@@ -1,5 +1,5 @@
 //! The `js` module: JavaScript's meaning for code ported from JavaScript
-//! (`elysium port-js`). A port keeps the library's behaviour exactly, so
+//! (`damn port-js`). A port keeps the library's behaviour exactly, so
 //! where Elysium and JavaScript differ (`+` on text and numbers, `/`,
 //! truthiness, how numbers print) the port calls these. Every target
 //! implements the same functions with the same results.

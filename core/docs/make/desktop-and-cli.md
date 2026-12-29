@@ -20,7 +20,7 @@ description: "Elysium compiles to native code through Rust and LLVM for macOS, L
 > subcommands, generated help and shell completion, Go with cobra or Rust
 > with clap has more ready-made.
 >
-> **Missing a library?** `elysium add <npm package>` ports it to Elysium on
+> **Missing a library?** `damn add <npm package>` ports it to Elysium on
 > the spot (when its license allows), so the project never has to leave the
 > language.
 
@@ -30,8 +30,8 @@ description: "Elysium compiles to native code through Rust and LLVM for macOS, L
 npm install -g elysium-lang
 elysium new cli my-tool
 cd my-tool
-elysium run src/main.ely -- notes.txt   # arguments go after --
-elysium build --release src/main.ely   # one native program to share
+elysium run src/main.dn -- notes.txt   # arguments go after --
+elysium build --release src/main.dn   # one native program to share
 ```
 
 ```elysium
@@ -57,7 +57,7 @@ func main() {
 - Native speed: Elysium becomes Rust, then machine code.
 - `fs`, `http`, `json`, `regex`, `datetime`, `string`, `math` and `env` in the standard library, and `server` for a web service ([Make a web service](web-service.html)).
 - `async`/`await` and background tasks (`spawn`) on threads.
-- Specs beside the code (`elysium test`), run on every target.
+- Specs beside the code (`damn test`), run on every target.
 - The same code also runs on Node (`--target js`) and Dart.
 
 ## Read next

@@ -1,4 +1,4 @@
-// examples/buttons.elyx in the browser: a Button that holds views, a card
+// examples/buttons.dnx in the browser: a Button that holds views, a card
 // that's a button for the keyboard, and type on a button and a text field.
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 const byLabel = (s) => [...document.querySelectorAll("p")].find((p) => p.textContent === s);

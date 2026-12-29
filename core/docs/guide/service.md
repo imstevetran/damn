@@ -37,4 +37,4 @@ func main() {
 ```
 
 - Work that keeps the processor busy goes in the background with `spawn work(a, b)`. It gives a `Task`: `task.done()` says whether it has finished, and `task.result()` gives what it returned.
-- `elysium new service my-job` starts a project.
+- `damn new service my-job` starts a project.

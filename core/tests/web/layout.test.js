@@ -1,4 +1,4 @@
-// examples/layout.elyx in the browser: justify, grow, wrap, Grid, pinned
+// examples/layout.dnx in the browser: justify, grow, wrap, Grid, pinned
 // Stack children and a centred Column put views where they say.
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 export default async (t) => {

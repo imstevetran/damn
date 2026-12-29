@@ -247,7 +247,7 @@ fn get_cached_manifest(
         .join("manifests")
         .join(name)
         .join(version);
-    let manifest_path = cache_dir.join("elysium.json");
+    let manifest_path = cache_dir.join("damn.json");
 
     if manifest_path.exists() {
         return crate::manifest::Manifest::load_from_dir(&cache_dir);
@@ -263,7 +263,7 @@ fn get_cached_manifest(
     // Cache it
     std::fs::create_dir_all(&cache_dir)
         .map_err(|e| format!("Cannot create cache dir: {}", e))?;
-    let cached_manifest_path = cache_dir.join("elysium.json");
+    let cached_manifest_path = cache_dir.join("damn.json");
     let json = serde_json::to_string_pretty(&manifest)
         .map_err(|e| format!("Cannot serialize manifest: {}", e))?;
     std::fs::write(&cached_manifest_path, json)

@@ -1,0 +1,9 @@
+// A file imports something `as words`; another file's function has its
+// own `words`, a parameter, which its uses mean there.
+import "./import_shadow/words.dn" as words
+import "./import_shadow/count.dn" as count
+
+func main() {
+    print(words.greeting)
+    print(count.longest(["fig", "plum", "kiwi"]))
+}

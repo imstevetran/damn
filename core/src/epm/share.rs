@@ -1,5 +1,5 @@
-//! `elysium share <package>`: send a ported package to the Elysium registry
-//! for review, as a pull request (`elysium publish` sends one's own the same
+//! `damn share <package>`: send a ported package to the Elysium registry
+//! for review, as a pull request (`damn publish` sends one's own the same
 //! way). Only the package goes: its Elysium files,
 //! its license, and where it was ported from. Nothing else of the project.
 //!
@@ -21,7 +21,7 @@ fn run(cmd: &mut Command) -> Result<String, String> {
 }
 
 /// The registry entry for a package of one's own (`@org/name` in its
-/// elysium.json): `"@org/name": {...}`, as the registry's others are.
+/// damn.json): `"@org/name": {...}`, as the registry's others are.
 pub fn own_entry(manifest: &serde_json::Value, owner: &str) -> Result<(String, String), String> {
     let key = manifest["name"].as_str().unwrap_or("");
     let org = key.strip_prefix('@').and_then(|k| k.split_once('/')).map(|(o, _)| o).ok_or_else(|| format!("its name ({}) isn't @org/name", key))?;
@@ -130,7 +130,7 @@ pub fn pack(dir: &Path, tarball: &Path) -> Result<(), String> {
 pub fn share(dir: &Path) -> Result<String, String> {
     let manifest = manifest(dir)?;
     if manifest["portedFrom"].is_null() {
-        return Err("only ported packages are shared this way; publish your own with `elysium publish`".into());
+        return Err("only ported packages are shared this way; publish your own with `damn publish`".into());
     }
     send(dir, &manifest, false)
 }
@@ -140,15 +140,15 @@ pub fn share(dir: &Path) -> Result<String, String> {
 pub fn publish(dir: &Path) -> Result<String, String> {
     let manifest = manifest(dir)?;
     if !manifest["portedFrom"].is_null() {
-        return Err("it's a port: send it with `elysium share`".into());
+        return Err("it's a port: send it with `damn share`".into());
     }
     own_entry(&manifest, "")?;
-    let entry = manifest["entry"].as_str().ok_or("its elysium.json has no entry")?;
+    let entry = manifest["entry"].as_str().ok_or("its damn.json has no entry")?;
     if !dir.join(entry).is_file() {
         return Err(format!("its entry file ({}) isn't there", entry));
     }
     if manifest["license"].as_str().unwrap_or("").is_empty() {
-        return Err("its elysium.json names no license".into());
+        return Err("its damn.json names no license".into());
     }
     send(dir, &manifest, true)
 }
@@ -213,14 +213,14 @@ fn send(dir: &Path, manifest: &serde_json::Value, own: bool) -> Result<String, S
     .map_err(|e| format!("couldn't push: {}", e))?;
     let body = if own {
         format!(
-            "`{}` {}, published with `elysium publish`: {}\n\nOnly the package is here: its Elysium files and its license.",
+            "`{}` {}, published with `damn publish`: {}\n\nOnly the package is here: its Elysium files and its license.",
             full,
             version,
             manifest["description"].as_str().unwrap_or("")
         )
     } else {
         format!(
-            "A port made by `elysium add`, from the {} package `{}` {} ({}).\n\nOnly the ported package is here: its Elysium files, its license, and where it came from. Its own tests were ported with it.",
+            "A port made by `damn add`, from the {} package `{}` {} ({}).\n\nOnly the ported package is here: its Elysium files, its license, and where it came from. Its own tests were ported with it.",
             if source_org(manifest) == "pypi" { "Python (PyPI)" } else { "npm" },
             source_name(manifest, &name),
             version,
@@ -250,14 +250,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ely-pack-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("lib")).unwrap();
-        for (f, t) in [("elysium.json", "{}"), ("lib/a.ely", "func a() {}"), ("._a.ely", "junk"), (".DS_Store", "junk"), ("LICENSE", "MIT")] {
+        for (f, t) in [("damn.json", "{}"), ("lib/a.dn", "func a() {}"), ("._a.dn", "junk"), (".DS_Store", "junk"), ("LICENSE", "MIT")] {
             fs::write(dir.join(f), t).unwrap();
         }
         let out = dir.with_extension("tar.gz");
         pack(&dir, &out).unwrap();
         let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(fs::File::open(&out).unwrap()));
         let names: Vec<String> = archive.entries().unwrap().map(|e| e.unwrap().path().unwrap().to_string_lossy().to_string()).collect();
-        assert_eq!(names, vec!["LICENSE", "elysium.json", "lib/a.ely"]);
+        assert_eq!(names, vec!["LICENSE", "damn.json", "lib/a.dn"]);
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_file(&out);
     }

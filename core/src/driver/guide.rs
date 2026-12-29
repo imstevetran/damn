@@ -1,4 +1,4 @@
-//! `elysium guide`: Elysium in a few kilobytes, for a coding agent (or a
+//! `damn guide`: Elysium in a few kilobytes, for a coding agent (or a
 //! person) to read before writing code. With no topic it prints the
 //! language on one screen, the mistakes models make most and the list of
 //! topics. With a topic it prints that topic's short card from
@@ -40,7 +40,7 @@ const ALSO: &[(&str, &str)] = &[
     ("type", "types"), ("enum", "types"), ("class", "types"), ("interface", "types"), ("record", "types"), ("optional", "types"), ("match", "types"),
     ("error", "errors"), ("result", "errors"), ("throws", "errors"), ("try", "errors"), ("catch", "errors"),
     ("await", "async"), ("spawn", "async"), ("wait", "async"), ("concurrency", "async"),
-    ("component", "components"), ("ui", "components"), ("elyx", "components"), ("state", "components"), ("props", "components"), ("timer", "components"),
+    ("component", "components"), ("ui", "components"), ("dnx", "components"), ("elyx", "components"), ("state", "components"), ("props", "components"), ("timer", "components"),
     ("row", "layout"), ("column", "layout"), ("grid", "layout"), ("stack", "layout"), ("sheet", "layout"), ("screen", "layout"), ("responsive", "layout"),
     ("theme", "style"), ("css", "style"), ("colors", "style"), ("colours", "style"), ("fonts", "style"), ("dark", "style"), ("svg", "style"),
     ("nav", "navigation"), ("router", "navigation"), ("routes", "navigation"), ("link", "navigation"), ("tabs", "navigation"), ("popup", "navigation"),
@@ -90,9 +90,9 @@ pub fn sheet() -> String {
     let first_block = screen.split("```elysium\n").nth(1).and_then(|b| b.split("```").next()).unwrap_or("");
     let component = screen.split("```elysium\n").find(|b| b.starts_with("component ")).and_then(|b| b.split("```").next()).unwrap_or("");
     let mistakes = section(AI_GUIDE, "## Things models often get wrong");
-    let mut out = String::from("# Elysium in one screen\n\nOne language for every platform: .ely files for logic, .elyx for UI. `elysium check --format short <files or folder>` after every change; `elysium guide <topic>` for one topic.\n\n```elysium\n");
+    let mut out = String::from("# Elysium in one screen\n\nOne language for every platform: .ely files for logic, .elyx for UI. `damn check --format short <files or folder>` after every change; `damn guide <topic>` for one topic.\n\n```elysium\n");
     out.push_str(first_block.trim_end());
-    out.push_str("\n```\n\nA component (app.elyx):\n\n```elysium\n");
+    out.push_str("\n```\n\nA component (app.dnx):\n\n```elysium\n");
     out.push_str(component.trim_end());
     out.push_str("\n```\n\n## Things models often get wrong\n\n");
     out.push_str(mistakes);
@@ -100,7 +100,7 @@ pub fn sheet() -> String {
     for (name, card) in CARDS {
         out.push_str(&format!("- {:<11} {}\n", name, field(card, "description")));
     }
-    out.push_str("\nAny other word (a module, a function, a view, a keyword) is looked up in the whole reference: `elysium guide string.split`.\n");
+    out.push_str("\nAny other word (a module, a function, a view, a keyword) is looked up in the whole reference: `damn guide string.split`.\n");
     out
 }
 
@@ -192,7 +192,7 @@ fn functions(card: &str) -> String {
     format!("\n\n## Functions\n\n{}\n", lines.join("\n"))
 }
 
-/// What `elysium guide` prints for these words: the sheet, a card, the
+/// What `damn guide` prints for these words: the sheet, a card, the
 /// list of topics, or what the reference says about them.
 pub fn guide(words: &[String]) -> String {
     let query = words.join(" ");
@@ -208,7 +208,7 @@ pub fn guide(words: &[String]) -> String {
     super::mcp::docs(&query)
 }
 
-/// `elysium guide [topic]`.
+/// `damn guide [topic]`.
 pub fn command(words: &[String], list: bool) -> crate::error::Result<()> {
     if list {
         for (name, card) in CARDS {

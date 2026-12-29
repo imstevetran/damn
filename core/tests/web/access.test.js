@@ -1,4 +1,4 @@
-// examples/access.elyx in the browser: headings are <h1> and <h2>, and
+// examples/access.dnx in the browser: headings are <h1> and <h2>, and
 // description, pressed and expanded are what a screen reader reads.
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 export default async (t) => {

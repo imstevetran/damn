@@ -40,4 +40,4 @@ component App {
 }
 ```
 
-To send bytes over HTTP, see `elysium guide http`. To read and change pictures, see `elysium guide images`.
+To send bytes over HTTP, see `damn guide http`. To read and change pictures, see `damn guide images`.

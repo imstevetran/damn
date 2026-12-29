@@ -1803,7 +1803,7 @@ pub fn traced<T>(r: Result<T, Ctl>, func: &'static str, file: &'static str, line
     r
 }
 
-/// `  at f (file.ely:3)` for each place an error passed, as on Node: a path
+/// `  at f (file.dn:3)` for each place an error passed, as on Node: a path
 /// under the current folder is shown from there.
 fn where_text() -> String {
     let here = std::env::current_dir().ok().map(|d| format!("{}{}", d.display(), std::path::MAIN_SEPARATOR));
@@ -1866,7 +1866,7 @@ pub fn run_main(main: fn() -> R) -> ! {
     std::process::exit(code)
 }
 
-/// `elysium test`: run the specs and exit with their result.
+/// `damn test`: run the specs and exit with their result.
 pub fn run_tests(setup: fn() -> R, specs: fn() -> Vec<(&'static str, Vec<Feat>)>) -> ! {
     let code = std::thread::Builder::new()
         .stack_size(256 * 1024 * 1024)

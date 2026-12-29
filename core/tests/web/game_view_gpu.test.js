@@ -1,4 +1,4 @@
-// tests/screens/game_view_gpu.elyx in Chrome: the view draws whether or not
+// tests/screens/game_view_gpu.dnx in Chrome: the view draws whether or not
 // WebGPU is there, game.gpu() agrees with the canvas that shows, and a
 // button laid over the view stays on top.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -12,7 +12,7 @@ fn visit(target: &str, data: &Path) -> String {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["run", "--target", target])
-        .arg(root.join("tests/storage/visits.ely"))
+        .arg(root.join("tests/storage/visits.dn"))
         .env("ELYSIUM_DATA_DIR", data)
         .output()
         .unwrap();

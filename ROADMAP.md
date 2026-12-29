@@ -17,8 +17,8 @@ and the [milestones](https://github.com/imstevetran/elysium/milestones).
 | --- | --- | --- |
 | 1 | Trustworthy CI | Linux, macOS and Windows green on every push to main. |
 | 2 | Releases on every milestone | 0.4.0 (GitHub release with binaries, npm, the VS Code extension), then a tagged release with a changelog after every step. |
-| 3 | Hardware needs | A program says what hardware it needs, with specs and units (`needs gps(accuracy <= 5 m)`, `"needs"`/`"prefers"` in elysium.json), and checks what a device has (`when has camera as cam`). Device profiles that inherit (a chip, then a board); the compiler refuses a target that can't run it and follows needs through calls; start-up checks are generated. Hardware kinds (GPS, camera, sensors) are declared in packages, not built into the compiler. |
-| 4 | Editor support | The language server: completion, go-to-definition, hover, rename, references, symbols; `elysium fmt` and format on save. |
+| 3 | Hardware needs | A program says what hardware it needs, with specs and units (`needs gps(accuracy <= 5 m)`, `"needs"`/`"prefers"` in damn.json), and checks what a device has (`when has camera as cam`). Device profiles that inherit (a chip, then a board); the compiler refuses a target that can't run it and follows needs through calls; start-up checks are generated. Hardware kinds (GPS, camera, sensors) are declared in packages, not built into the compiler. |
+| 4 | Editor support | The language server: completion, go-to-definition, hover, rename, references, symbols; `damn fmt` and format on save. |
 | 5 | Libraries | The most-used npm packages ported into the registry with their own tests (dates, validation, HTTP clients, markdown, CSV). |
 | 6 | Language depth | Generic types everywhere in annotations, the porter's remaining gaps, signals for shared state. |
 | 7 | Server depth | HTTP/2, certificates fetched and renewed automatically, background services. |
@@ -33,17 +33,17 @@ and the [milestones](https://github.com/imstevetran/elysium/milestones).
   DOM, WebAssembly with WebGPU, Flutter, SwiftUI, Jetpack Compose, an Xcode
   project, Arduino (ESP32), and Raspberry Pi pins.
 - Apps (`.elyx` components), games (2D and simple 3D), command-line tools,
-  web services and background services (`elysium new app|web|game|cli|server|service`).
-- `elysium add <npm package>` ports a library on the spot, with its tests.
+  web services and background services (`damn new app|web|game|cli|server|service`).
+- `damn add <npm package>` ports a library on the spot, with its tests.
 - Coding agents: `AGENTS.md` in every project, and an MCP server
-  (`elysium mcp`) to check, run, test, build, add packages, look things up
+  (`damn mcp`) to check, run, test, build, add packages, look things up
   and draw diagrams.
-- `elysium diagram`: flow charts, call graphs, module charts and UML class
+- `damn diagram`: flow charts, call graphs, module charts and UML class
   diagrams of a program.
 
 ## How to help
 
-Pick a step and say so on its issue, port a package (`elysium add` opens the
+Pick a step and say so on its issue, port a package (`damn add` opens the
 pull request for you), or try Elysium and report what was missing. See
 [CONTRIBUTING.md](CONTRIBUTING.md), and come say hello on
 [Discord](https://discord.gg/b2jmJ65ep5).

@@ -515,7 +515,7 @@ impl Screen {
 
     /// `$back`, `$forward`, `$goto`: step through the recorded changes.
     fn travel(&mut self, event: &str, value: &V) -> Result<(), Ctl> {
-        let Some(mut h) = self.history.take() else { return panic("time travel is on in development builds (`elysium run`)") };
+        let Some(mut h) = self.history.take() else { return panic("time travel is on in development builds (`damn run`)") };
         let target = match event {
             "$back" => h.at.saturating_sub(1),
             "$forward" => (h.at + 1).min(h.changes.len()),

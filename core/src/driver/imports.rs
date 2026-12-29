@@ -13,12 +13,12 @@ use super::source::read_source;
 /// Elysium's own modules that are written in Elysium. A program has them
 /// with no import: using `input.` loads `input` (unless the program has a
 /// name `input` of its own). `import "std/input" as input` works too.
-pub const STD_MODULES: &[(&str, &str)] = &[("input", include_str!("../std/input.ely")), ("ease", include_str!("../std/ease.ely")), ("image", include_str!("../std/image.ely")), ("py", include_str!("../std/py.ely")), ("big", include_str!("../std/big.ely")), ("compress", include_str!("../std/compress.ely")), ("memcache", include_str!("../std/memcache.ely")), ("sql", include_str!("../std/sql.ely")), ("hash", include_str!("../std/hash.ely")), ("postgres", include_str!("../std/postgres.ely")), ("form", include_str!("../std/form.ely")), ("url", include_str!("../std/url.ely")), ("plist", include_str!("../std/plist.ely")), ("rc", include_str!("../std/rc.ely")), ("multipart", include_str!("../std/multipart.ely")), ("upload", include_str!("../std/upload.ely")), ("locale", include_str!("../std/locale.ely"))];
+pub const STD_MODULES: &[(&str, &str)] = &[("input", include_str!("../std/input.dn")), ("ease", include_str!("../std/ease.dn")), ("image", include_str!("../std/image.dn")), ("py", include_str!("../std/py.dn")), ("big", include_str!("../std/big.dn")), ("compress", include_str!("../std/compress.dn")), ("memcache", include_str!("../std/memcache.dn")), ("sql", include_str!("../std/sql.dn")), ("hash", include_str!("../std/hash.dn")), ("postgres", include_str!("../std/postgres.dn")), ("form", include_str!("../std/form.dn")), ("url", include_str!("../std/url.dn")), ("plist", include_str!("../std/plist.dn")), ("rc", include_str!("../std/rc.dn")), ("multipart", include_str!("../std/multipart.dn")), ("upload", include_str!("../std/upload.dn")), ("locale", include_str!("../std/locale.dn"))];
 
 /// The project's messages, for the `locale` module: each
 /// `messages/<language>.json` of the nearest `messages/` folder, from the
-/// file's own folder up to the project's (where elysium.json is), with
-/// elysium.json's `languages` (its default first; without it, "en" first
+/// file's own folder up to the project's (where damn.json is), with
+/// damn.json's `languages` (its default first; without it, "en" first
 /// when there's one, then the rest by name).
 pub fn messages_json(file: &Path) -> error::Result<String> {
     let from = file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
@@ -69,7 +69,7 @@ pub fn messages_json(file: &Path) -> error::Result<String> {
         l
     } else {
         if let Some(missing) = declared.iter().find(|l| !books.contains_key(*l)) {
-            return Err(error::CompileError::new(format!("elysium.json's languages has {:?}, but there's no {}", missing, dir.join(format!("{}.json", missing)).display())));
+            return Err(error::CompileError::new(format!("damn.json's languages has {:?}, but there's no {}", missing, dir.join(format!("{}.json", missing)).display())));
         }
         declared
     };
@@ -302,7 +302,7 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                     None => None,
                 };
                 let resolved = if std_text.is_some() {
-                    PathBuf::from(format!("std/{}.ely", import_path.trim().trim_matches('"').trim_start_matches("std/")))
+                    PathBuf::from(format!("std/{}.dn", import_path.trim().trim_matches('"').trim_start_matches("std/")))
                 } else {
                     // Resolve relative to the importing file's directory
                     let from_dir = file.parent().unwrap_or(Path::new("."));
@@ -434,7 +434,7 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                 for imported_item in &imported_program.items {
                     let skipped_main = has_setup
                         && matches!(&imported_item.value, ast::Item::Function(f) if f.name == "main");
-                    // An imported file's tests stay with it: `elysium test` on that file runs them.
+                    // An imported file's tests stay with it: `damn test` on that file runs them.
                     let is_spec = matches!(imported_item.value, ast::Item::Spec(..));
                     if !matches!(imported_item.value, ast::Item::Import(..)) && !skipped_main && !is_spec {
                         let mut renamed = imported_item.clone();
@@ -653,7 +653,7 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
     Ok(())
 }
 
-/// Walk up from `dir` to find the project root (directory containing elysium.json).
+/// Walk up from `dir` to find the project root (directory containing damn.json).
 pub fn find_project_root(dir: &std::path::Path) -> Option<PathBuf> {
     manifest::find_project_root(dir)
 }
@@ -672,7 +672,7 @@ fn legacy_package_alias(name: &str) -> &str {
 
 /// `dir` joined with `rel`, with its `.` and `..` worked out. Windows'
 /// canonical paths (`\\?\C:\...`) take each part literally, so
-/// `\\?\C:\app\.\shapes.ely` would name no file.
+/// `\\?\C:\app\.\shapes.dn` would name no file.
 fn join_clean(dir: &std::path::Path, rel: &str) -> PathBuf {
     let mut out = dir.to_path_buf();
     for part in std::path::Path::new(rel).components() {
@@ -689,14 +689,14 @@ fn join_clean(dir: &std::path::Path, rel: &str) -> PathBuf {
 
 /// Try to resolve an import path relative to the source directory.
 /// Supports:
-///   import "./foo.ely"       — relative to importing file
+///   import "./foo.dn"       — relative to importing file
 ///   import "@/foo"             — relative to project root
 ///   import "@/sub/bar"
 ///   import "#/package"        — package in the project's packages/ directory
 pub fn find_import_file(from_dir: &std::path::Path, import_path: &str) -> std::result::Result<PathBuf, String> {
     let clean = import_path.trim().trim_matches('"');
     // Walk up from the real folder, even when the file was named relatively
-    // (`examples/a.ely` has the parent `examples`, which has no parent of its own).
+    // (`examples/a.dn` has the parent `examples`, which has no parent of its own).
     let absolute = if from_dir.as_os_str().is_empty() { std::path::PathBuf::from(".") } else { from_dir.to_path_buf() };
     let absolute = absolute.canonicalize().unwrap_or(absolute);
     let from_dir = absolute.as_path();
@@ -705,7 +705,7 @@ pub fn find_import_file(from_dir: &std::path::Path, import_path: &str) -> std::r
     // Resolve @/ prefix: relative to project root
     if let Some(rest) = clean.strip_prefix("@/") {
         let root = find_project_root(from_dir)
-            .ok_or_else(|| format!("cannot find project root (elysium.json) from `{}`", from_dir.display()))?;
+            .ok_or_else(|| format!("cannot find project root (damn.json) from `{}`", from_dir.display()))?;
         let candidate = join_clean(&root, rest);
         // Try exact path
         if candidate.exists() {
@@ -726,7 +726,7 @@ pub fn find_import_file(from_dir: &std::path::Path, import_path: &str) -> std::r
     // Resolve #/ prefix: package installed from the registry (into elysium_modules/)
     if let Some(pkg_name) = clean.strip_prefix("#/") {
         let root = find_project_root(from_dir)
-            .ok_or_else(|| format!("cannot find project root (elysium.json) from `{}`", from_dir.display()))?;
+            .ok_or_else(|| format!("cannot find project root (damn.json) from `{}`", from_dir.display()))?;
         // Legacy short names → official @elysium/* scope
         let pkg_name = legacy_package_alias(pkg_name);
         let mods_dir = crate::epm::manifest::modules_dir(&root);
@@ -740,7 +740,7 @@ pub fn find_import_file(from_dir: &std::path::Path, import_path: &str) -> std::r
                 if let Ok(manifest) = serde_json::from_str::<HashMap<String, serde_json::Value>>(&content) {
                     let entry = manifest.get("entry")
                         .and_then(|v| v.as_str())
-                        .unwrap_or("main.ely");
+                        .unwrap_or("main.dn");
                     let entry_path = pkg_dir.join(entry);
                     if entry_path.exists() {
                         return Ok(entry_path);
@@ -748,8 +748,8 @@ pub fn find_import_file(from_dir: &std::path::Path, import_path: &str) -> std::r
                 }
             }
         }
-        // Fallback: try <modules>/<name>/main.dn (or main.ely)
-        let main_path = if pkg_dir.join("main.dn").exists() { pkg_dir.join("main.dn") } else { pkg_dir.join("main.ely") };
+        // Fallback: try <modules>/<name>/main.dn (or main.dn)
+        let main_path = if pkg_dir.join("main.dn").exists() { pkg_dir.join("main.dn") } else { pkg_dir.join("main.dn") };
         if main_path.exists() {
             return Ok(main_path);
         }
@@ -758,7 +758,7 @@ pub fn find_import_file(from_dir: &std::path::Path, import_path: &str) -> std::r
         if single_path.exists() {
             return Ok(single_path);
         }
-        // Fallback: try packages/<name>/elysium.json → reads entry field (directory package)
+        // Fallback: try packages/<name>/damn.json → reads entry field (directory package)
         let pkg_local_dir = root.join("packages").join(pkg_name);
         let pkg_local_manifest = crate::epm::manifest::project_file(&pkg_local_dir);
         if pkg_local_manifest.exists() {
@@ -766,7 +766,7 @@ pub fn find_import_file(from_dir: &std::path::Path, import_path: &str) -> std::r
                 if let Ok(manifest) = serde_json::from_str::<HashMap<String, serde_json::Value>>(&content) {
                     let entry = manifest.get("entry")
                         .and_then(|v| v.as_str())
-                        .unwrap_or("main.ely");
+                        .unwrap_or("main.dn");
                     let entry_path = pkg_local_dir.join(entry);
                     if entry_path.exists() {
                         return Ok(entry_path);
@@ -779,13 +779,13 @@ pub fn find_import_file(from_dir: &std::path::Path, import_path: &str) -> std::r
         if pkg_path.exists() {
             return Ok(pkg_path);
         }
-        // Fallback: try packages/<name>/main.ely (development: legacy directory)
-        let pkg_dir_path = if pkg_local_dir.join("main.dn").exists() { pkg_local_dir.join("main.dn") } else { pkg_local_dir.join("main.ely") };
+        // Fallback: try packages/<name>/main.dn (development: legacy directory)
+        let pkg_dir_path = if pkg_local_dir.join("main.dn").exists() { pkg_local_dir.join("main.dn") } else { pkg_local_dir.join("main.dn") };
         if pkg_dir_path.exists() {
             return Ok(pkg_dir_path);
         }
         return Err(format!(
-            "there's no package `{}` in this project. Run `elysium add {}`: it brings it from the Elysium registry, or ports the npm package `{}` to Elysium if its license allows. (Looked in: {}, {}, {}, {}, {}, {})",
+            "there's no package `{}` in this project. Run `damn add {}`: it brings it from the Elysium registry, or ports the npm package `{}` to Elysium if its license allows. (Looked in: {}, {}, {}, {}, {}, {})",
             pkg_name,
             pkg_name,
             pkg_name,
@@ -826,9 +826,9 @@ mod tests {
     #[test]
     fn dot_parts_are_worked_out() {
         let dir = Path::new("/app/src");
-        assert_eq!(join_clean(dir, "./shapes.ely"), PathBuf::from("/app/src/shapes.ely"));
-        assert_eq!(join_clean(dir, "../lib/a.ely"), PathBuf::from("/app/lib/a.ely"));
-        assert_eq!(join_clean(dir, "b.ely"), PathBuf::from("/app/src/b.ely"));
+        assert_eq!(join_clean(dir, "./shapes.dn"), PathBuf::from("/app/src/shapes.dn"));
+        assert_eq!(join_clean(dir, "../lib/a.dn"), PathBuf::from("/app/lib/a.dn"));
+        assert_eq!(join_clean(dir, "b.dn"), PathBuf::from("/app/src/b.dn"));
     }
 
     #[test]
@@ -836,8 +836,8 @@ mod tests {
         // Use project root for a known path
         let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let dir = project_root.join("core").join("examples");
-        let result = find_import_file(&dir, "discount.ely");
-        assert!(result.is_ok(), "should find discount.ely: {:?}", result);
+        let result = find_import_file(&dir, "discount.dn");
+        assert!(result.is_ok(), "should find discount.dn: {:?}", result);
     }
 
     #[test]
@@ -845,13 +845,13 @@ mod tests {
         let project_root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let dir = project_root.join("core").join("examples");
         let result = find_import_file(&dir, "discount");
-        assert!(result.is_ok(), "should find discount.ely by adding extension: {:?}", result);
+        assert!(result.is_ok(), "should find discount.dn by adding extension: {:?}", result);
     }
 
     #[test]
     fn test_find_import_file_nonexistent_returns_err() {
         let dir = Path::new("/tmp");
-        let result = find_import_file(dir, "nonexistent_file_abc123.ely");
+        let result = find_import_file(dir, "nonexistent_file_abc123.dn");
         assert!(result.is_err(), "should error for nonexistent file");
     }
 
@@ -871,7 +871,7 @@ mod tests {
     fn test_load_with_imports_root_program_only() {
         // A file with no imports should still parse and return empty module_aliases
         let mut tmp = std::env::temp_dir();
-        tmp.push("_ely_test_noimports.ely");
+        tmp.push("_ely_test_noimports.dn");
         std::fs::write(&tmp, "func f() {}").unwrap();
         let result = load_with_imports(&tmp);
         assert!(result.is_ok(), "should parse file without imports: {:?}", result);

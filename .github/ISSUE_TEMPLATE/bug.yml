@@ -14,7 +14,7 @@ body:
     id: command
     attributes:
       label: The command
-      placeholder: elysium run --target js app.ely
+      placeholder: elysium run --target js app.dn
     validations:
       required: true
   - type: textarea

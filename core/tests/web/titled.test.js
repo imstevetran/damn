@@ -1,4 +1,4 @@
-// examples/titled.elyx in the browser: the Screen's title names the tab, and
+// examples/titled.dnx in the browser: the Screen's title names the tab, and
 // the page's own heading is the only one, from the screen's edge.
 export default async (t) => {
   t.eq(document.title, "Pricing · Acme", "the tab's title");

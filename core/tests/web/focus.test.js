@@ -1,4 +1,4 @@
-// examples/focus.elyx in the browser: the theme's focus ring, a view's own,
+// examples/focus.dnx in the browser: the theme's focus ring, a view's own,
 // "none", and a ring drawn inside a rounded box so its corners don't cut it.
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 export default async (t) => {

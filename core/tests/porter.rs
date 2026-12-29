@@ -1,4 +1,4 @@
-//! Phase 13: a JavaScript package ported with `elysium port` passes its own
+//! Phase 13: a JavaScript package ported with `damn port` passes its own
 //! tests, with no edits by hand, on every target. `tests/porter/<name>` holds
 //! the package as published (with its tests and license).
 
@@ -92,22 +92,22 @@ fn port_folder_and_test(folder: &str, name: &str, files: &[(&str, usize)]) {
 /// pytest tests, parametrized ones too.
 #[test]
 fn a_python_package_passes_its_own_tests() {
-    port_folder_and_test("tests/porter_py", "textkit", &[("textkit_test.ely", 10)]);
+    port_folder_and_test("tests/porter_py", "textkit", &[("textkit_test.dn", 10)]);
 }
 
 #[test]
 fn ms_passes_its_own_tests() {
-    port_and_test("ms", &[("ms_test.ely", 49)]);
+    port_and_test("ms", &[("ms_test.dn", 49)]);
 }
 
 #[test]
 fn bytes_passes_its_own_tests() {
-    port_and_test("bytes", &[("bytes_byteFormat_test.ely", 14), ("bytes_byteParse_test.ely", 11), ("bytes_bytes_test.ely", 5)]);
+    port_and_test("bytes", &[("bytes_byteFormat_test.dn", 14), ("bytes_byteParse_test.dn", 11), ("bytes_bytes_test.dn", 5)]);
 }
 
 #[test]
 fn escape_html_passes_its_own_tests() {
-    port_and_test("escape-html", &[("escapeHtml_test.ely", 30)]);
+    port_and_test("escape-html", &[("escapeHtml_test.dn", 30)]);
 }
 
 #[test]
@@ -115,10 +115,10 @@ fn negotiator_passes_its_own_tests() {
     port_and_test(
         "negotiator",
         &[
-            ("negotiator_charset_test.ely", 48),
-            ("negotiator_encoding_test.ely", 65),
-            ("negotiator_language_test.ely", 61),
-            ("negotiator_mediaType_test.ely", 71),
+            ("negotiator_charset_test.dn", 48),
+            ("negotiator_encoding_test.dn", 65),
+            ("negotiator_language_test.dn", 61),
+            ("negotiator_mediaType_test.dn", 71),
         ],
     );
 }
@@ -130,10 +130,10 @@ fn negotiator_1_passes_its_own_tests() {
     port_and_test(
         "negotiator-1",
         &[
-            ("negotiator_charset_test.ely", 48),
-            ("negotiator_encoding_test.ely", 69),
-            ("negotiator_language_test.ely", 61),
-            ("negotiator_mediaType_test.ely", 71),
+            ("negotiator_charset_test.dn", 48),
+            ("negotiator_encoding_test.dn", 69),
+            ("negotiator_language_test.dn", 61),
+            ("negotiator_mediaType_test.dn", 71),
         ],
     );
 }
@@ -142,14 +142,14 @@ fn negotiator_1_passes_its_own_tests() {
 fn media_typer_passes_its_own_tests() {
     // Named exports only, a constructor without methods, `lastIndexOf`,
     // `assert.throws(f.bind(null, x), /re/)` and `it`s made in a `forEach`.
-    port_and_test("media-typer", &[("mediaTyper_test.ely", 39)]);
+    port_and_test("media-typer", &[("mediaTyper_test.dn", 39)]);
 }
 
 #[test]
 fn content_type_passes_its_own_tests() {
     // A global regular expression driven by `lastIndex` (and `match.index`),
     // `res.getHeader(...)` on an object, and `deep-equal` in the tests.
-    port_and_test("content-type", &[("contentType_contentTypeFormat_test.ely", 13), ("contentType_contentTypeParse_test.ely", 30)]);
+    port_and_test("content-type", &[("contentType_contentTypeFormat_test.dn", 13), ("contentType_contentTypeParse_test.dn", 30)]);
 }
 
 #[test]
@@ -157,14 +157,14 @@ fn type_is_and_its_dependencies_pass_its_tests() {
     // type-is 2.0.1 requires content-type, media-typer and mime-types from
     // node_modules; mime-types requires mime-db, which is a JSON file. All
     // of it is ported, each file its own module.
-    port_and_test("type-is", &[("typeIs_test.ely", 52)]);
+    port_and_test("type-is", &[("typeIs_test.dn", 52)]);
 }
 
 #[test]
 fn template_strings() {
     // A small package of our own: `${...}` in a library, nested, in an
     // error message, and how values read in text (null, undefined, lists).
-    port_and_test("template-strings", &[("describeSize_test.ely", 5)]);
+    port_and_test("template-strings", &[("describeSize_test.dn", 5)]);
 }
 
 /// An ES module package (`import`, `export`, `export default`, arrows,
@@ -174,12 +174,12 @@ fn template_strings() {
 /// loads (semver's `internal/debug.js` is one).
 #[test]
 fn a_held_function_export_passes_its_tests() {
-    port_and_test("held-export", &[("heldExport_test.ely", 1)]);
+    port_and_test("held-export", &[("heldExport_test.dn", 1)]);
 }
 
 #[test]
 fn an_es_module_package_passes_its_own_tests() {
-    port_and_test("esm-words", &[("esmWords_test.ely", 2)]);
+    port_and_test("esm-words", &[("esmWords_test.dn", 2)]);
 }
 
 /// How packages are shipped and written: a UMD wrapper with an object of
@@ -192,7 +192,7 @@ fn an_es_module_package_passes_its_own_tests() {
 /// sample files it reads, and mocha's `done` (called after a timer too).
 #[test]
 fn tests_written_as_tables_pass() {
-    port_and_test("js-tables", &[("jsTables_test.ely", 10)]);
+    port_and_test("js-tables", &[("jsTables_test.dn", 10)]);
 }
 
 /// A TypeScript package that ships only its compiled bundle: its sources come
@@ -203,12 +203,12 @@ fn tests_written_as_tables_pass() {
 /// function); the tests require the bundle.
 #[test]
 fn typescript_from_its_source_map_passes() {
-    port_and_test("ts-bundle", &[("tsBundle_test.ely", 14)]);
+    port_and_test("ts-bundle", &[("tsBundle_test.dn", 14)]);
 }
 
 #[test]
 fn package_shapes_and_loops_pass_their_tests() {
-    port_and_test("js-shapes", &[("jsShapes_test.ely", 13)]);
+    port_and_test("js-shapes", &[("jsShapes_test.dn", 13)]);
 }
 
 /// ES classes across files (fields, getters, statics, a method chosen as it
@@ -216,7 +216,7 @@ fn package_shapes_and_loops_pass_their_tests() {
 /// fall-through, and tap's tests (subtests, `forEach` over a fixture file).
 #[test]
 fn classes_and_tap_tests_pass() {
-    port_and_test("js-classes", &[("jsClasses_counter_test.ely", 4), ("jsClasses_tally_test.ely", 1), ("jsClasses_index_test.ely", 1), ("jsClasses_words_test.ely", 1)]);
+    port_and_test("js-classes", &[("jsClasses_counter_test.dn", 4), ("jsClasses_tally_test.dn", 1), ("jsClasses_index_test.dn", 1), ("jsClasses_words_test.dn", 1)]);
 }
 
 // Real npm packages with their own upstream tests (camelcase and decamelize from
@@ -224,12 +224,12 @@ fn classes_and_tap_tests_pass() {
 // yet is left out test by test; the rest must pass on every target.
 #[test]
 fn camelcase_passes_its_own_tests() {
-    port_and_test("camelcase", &[("camelcase_test.ely", 23)]);
+    port_and_test("camelcase", &[("camelcase_test.dn", 23)]);
 }
 
 #[test]
 fn decamelize_passes_its_own_tests() {
-    port_and_test("decamelize", &[("decamelize_test.ely", 20)]);
+    port_and_test("decamelize", &[("decamelize_test.dn", 20)]);
 }
 
 #[test]
@@ -237,20 +237,20 @@ fn minimist_passes_its_own_tests() {
     port_and_test(
         "minimist",
         &[
-            ("minimist_allBool_test.ely", 2),
-            ("minimist_bool_test.ely", 10),
-            ("minimist_dash_test.ely", 4),
-            ("minimist_defaultBool_test.ely", 3),
-            ("minimist_dotted_test.ely", 3),
-            ("minimist_kvShort_test.ely", 4),
-            ("minimist_long_test.ely", 1),
-            ("minimist_num_test.ely", 2),
-            ("minimist_parseModified_test.ely", 1),
-            ("minimist_parse_test.ely", 13),
-            ("minimist_proto_test.ely", 6),
-            ("minimist_short_test.ely", 4),
-            ("minimist_stopEarly_test.ely", 1),
-            ("minimist_whitespace_test.ely", 1),
+            ("minimist_allBool_test.dn", 2),
+            ("minimist_bool_test.dn", 10),
+            ("minimist_dash_test.dn", 4),
+            ("minimist_defaultBool_test.dn", 3),
+            ("minimist_dotted_test.dn", 3),
+            ("minimist_kvShort_test.dn", 4),
+            ("minimist_long_test.dn", 1),
+            ("minimist_num_test.dn", 2),
+            ("minimist_parseModified_test.dn", 1),
+            ("minimist_parse_test.dn", 13),
+            ("minimist_proto_test.dn", 6),
+            ("minimist_short_test.dn", 4),
+            ("minimist_stopEarly_test.dn", 1),
+            ("minimist_whitespace_test.dn", 1),
         ],
     );
 }
@@ -258,7 +258,7 @@ fn minimist_passes_its_own_tests() {
 #[test]
 fn leven_passes_its_own_tests() {
     // A `new Set()`, `Array.from`, Number's constants and `a[i] = ++i`.
-    port_and_test("leven", &[("leven_test.ely", 3)]);
+    port_and_test("leven", &[("leven_test.dn", 3)]);
 }
 
 #[test]
@@ -266,21 +266,21 @@ fn base64_js_passes_its_own_tests() {
     // Typed arrays (`new Uint8Array(n)`) and `String.fromCharCode`.
     port_and_test(
         "base64-js",
-        &[("base64Js_bigData_test.ely", 1), ("base64Js_convert_test.ely", 3), ("base64Js_corrupt_test.ely", 1), ("base64Js_urlSafe_test.ely", 1)],
+        &[("base64Js_bigData_test.dn", 1), ("base64Js_convert_test.dn", 3), ("base64Js_corrupt_test.dn", 1), ("base64Js_urlSafe_test.dn", 1)],
     );
 }
 
 #[test]
 fn hex_rgb_passes_its_own_tests() {
     // `Number.parseInt`.
-    port_and_test("hex-rgb", &[("hexRgb_test.ely", 3)]);
+    port_and_test("hex-rgb", &[("hexRgb_test.dn", 3)]);
 }
 
 #[test]
 fn strip_ansi_passes_its_own_tests_with_its_dependency() {
     // ansi-regex, which it requires, from node_modules: ported beside it.
     // String.raw and a regular expression as a value.
-    port_and_test("strip-ansi", &[("stripAnsi_test.ely", 11)]);
+    port_and_test("strip-ansi", &[("stripAnsi_test.dn", 11)]);
 }
 
 #[test]
@@ -289,13 +289,13 @@ fn classnames_passes_its_own_tests() {
     // Object.prototype.toString`, an object's own toString. Its other entries
     // (bind.js, dedupe.js) don't port yet, so their tests are left out, not
     // run against index.js.
-    port_and_test("classnames", &[("classnames_index_test.ely", 16)]);
+    port_and_test("classnames", &[("classnames_index_test.dn", 16)]);
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let work = std::env::temp_dir().join(format!("ely-port-classnames-entries-{}", std::process::id()));
     let out = Command::new(env!("CARGO_BIN_EXE_elysium")).arg("port").arg(root.join("tests/porter/classnames")).arg("-o").arg(&work).output().unwrap();
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(said.contains("they test bind.js, which doesn't port yet"), "{}", said);
-    assert!(!work.join("classnames_dedupe_test.ely").exists(), "dedupe's tests weren't run against index.js");
+    assert!(!work.join("classnames_dedupe_test.dn").exists(), "dedupe's tests weren't run against index.js");
     let _ = std::fs::remove_dir_all(&work);
 }
 
@@ -316,7 +316,7 @@ fn built_in_classes_and_object_assign_port() {
     let out = Command::new(elysium).arg("port").arg(&pkg).arg("-o").arg(work.join("out")).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     std::fs::write(
-        work.join("main.ely"),
+        work.join("main.dn"),
         "import \"out/kinds\" as kinds\n\nfunc main() {\n    print(kinds.kind([1]) + \" \" + kinds.kind(js.regex(\"a\", \"\")) + \" \" + kinds.kind(exception.create(\"x\")) + \" \" + kinds.kind(js.collection(\"map\", nil)) + \" \" + kinds.kind(js.collection(\"set\", nil)) + \" \" + kinds.kind(\"s\") + \" \" + kinds.kind({\"a\": 1}))\n    print(kinds.merge({\"a\": 1, \"b\": 2}, {\"b\": 3, \"c\": 4}))\n}\n",
     )
     .unwrap();
@@ -328,7 +328,7 @@ fn built_in_classes_and_object_assign_port() {
         targets.push("dart");
     }
     for target in targets {
-        let run = Command::new(elysium).args(["run", "--target", target]).arg(work.join("main.ely")).output().unwrap();
+        let run = Command::new(elysium).args(["run", "--target", target]).arg(work.join("main.dn")).output().unwrap();
         let text = String::from_utf8_lossy(&run.stdout).to_string();
         assert_eq!(text.trim(), "array regexp error map set string object\n{\"a\": 1, \"b\": 3, \"c\": 4}", "{}: {}", target, String::from_utf8_lossy(&run.stderr));
     }
@@ -338,34 +338,34 @@ fn built_in_classes_and_object_assign_port() {
 
 #[test]
 fn dates_pass_their_tests() {
-    port_and_test("js-dates", &[("jsDates_test.ely", 3)]);
+    port_and_test("js-dates", &[("jsDates_test.dn", 3)]);
 }
 
 #[test]
 fn compiled_typescript_passes_its_tests() {
-    port_and_test("js-compiled", &[("jsCompiled_test.ely", 2)]);
+    port_and_test("js-compiled", &[("jsCompiled_test.dn", 2)]);
 }
 
 #[test]
 fn classes_that_extend_classes_pass_their_tests() {
-    port_and_test("js-inherit", &[("jsInherit_test.ely", 1)]);
+    port_and_test("js-inherit", &[("jsInherit_test.dn", 1)]);
 }
 
 /// Functions that read the `this` they're called with (a record's
 /// function, hooks that wrap each other, `.call` and `.apply`).
 #[test]
 fn functions_that_read_their_this_pass_their_tests() {
-    port_and_test("js-this", &[("jsThis_test.ely", 3)]);
+    port_and_test("js-this", &[("jsThis_test.dn", 3)]);
 }
 
 /// Classes with statics (a static and an instance method of one name, a
 /// static value), used in their own module and from another.
 #[test]
 fn class_statics_pass_their_tests() {
-    port_and_test("js-statics", &[("jsStatics_test.ely", 1)]);
+    port_and_test("js-statics", &[("jsStatics_test.dn", 1)]);
 }
 
 #[test]
 fn constructors_written_as_functions_pass_their_tests() {
-    port_and_test("js-oldstyle", &[("jsOldstyle_test.ely", 1)]);
+    port_and_test("js-oldstyle", &[("jsOldstyle_test.dn", 1)]);
 }

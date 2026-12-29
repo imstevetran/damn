@@ -1,4 +1,4 @@
-// long_list.elyx in the browser: the list's 5000 rows are skipped by
+// long_list.dnx in the browser: the list's 5000 rows are skipped by
 // layout and paint until they come near the screen, and still work.
 export default async (t) => {
   const rows = document.querySelectorAll(".ely-listview > *");

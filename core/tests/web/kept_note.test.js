@@ -1,4 +1,4 @@
-// kept_note.elyx in the browser: storage keeps the note in localStorage.
+// kept_note.dnx in the browser: storage keeps the note in localStorage.
 export default async (t) => {
   const tick = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   t.eq(t.texts(), ["Nothing kept yet"], "nothing at first");

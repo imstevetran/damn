@@ -644,7 +644,7 @@ impl<'a> DartEmitter<'a> {
                         _ => None,
                     })
                     .collect();
-                self.line("/// Puts the app in the state a session recorded with `elysium run --record`");
+                self.line("/// Puts the app in the state a session recorded with `damn run --record`");
                 self.line("/// ended in, one change at a time (the step bar can go back through it).");
                 self.line(&format!(
                     "void elysiumReplay(String session) => $ui.replay(session, <String, $ely.Obj Function()>{{{}}});",

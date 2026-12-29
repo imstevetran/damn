@@ -32,19 +32,19 @@ pub enum Commands {
         /// License
         #[arg(short, long)]
         license: Option<String>,
-        /// Force overwrite existing elysium.json
+        /// Force overwrite existing damn.json
         #[arg(short, long)]
         force: bool,
     },
 
-    /// Install all dependencies from elysium.json
+    /// Install all dependencies from damn.json
     Install {
         /// Package name to install (if omitted, installs all dependencies)
         package: Option<String>,
         /// Version constraint
         #[arg(short, long)]
         version: Option<String>,
-        /// Save as a dependency in elysium.json
+        /// Save as a dependency in damn.json
         #[arg(long)]
         save: bool,
         /// Tree-shake installed packages after installation

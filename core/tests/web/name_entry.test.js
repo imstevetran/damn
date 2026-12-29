@@ -1,4 +1,4 @@
-// examples/game/name_entry.elyx in the browser: a tap on the game menu's
+// examples/game/name_entry.dnx in the browser: a tap on the game menu's
 // TextField gives the keyboard to a hidden text box (a phone shows its
 // keyboard for it); what arrives there without key presses (phone
 // keyboards, IMEs) and a paste reach the field, a paste as one line; a tap

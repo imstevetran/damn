@@ -1,4 +1,4 @@
-// motion.elyx in the browser: views come in as transition says; animate glides.
+// motion.dnx in the browser: views come in as transition says; animate glides.
 export default async (t) => {
   // A browser that asks for less motion (macOS's Reduce motion, as on some
   // CI machines) gets the views without their entrance animations.

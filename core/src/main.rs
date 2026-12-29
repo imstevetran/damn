@@ -131,7 +131,7 @@ fn main() {
             use elysium::driver::{new_project, templates};
             let category = kind.as_deref().and_then(templates::category);
             match (kind.as_deref(), name.as_deref(), project.as_deref()) {
-                // `elysium new --list`, `elysium new games --list`, or a category alone.
+                // `damn new --list`, `damn new games --list`, or a category alone.
                 (k, None, None) if *list || category.is_some() || k.is_none() => {
                     if k.is_some() && category.is_none() {
                         Err(elysium::error::CompileError::new(format!("there's no category of templates `{}`.\n{}", k.unwrap_or(""), templates::listing(None))))
@@ -144,13 +144,13 @@ fn main() {
                     println!("Made {} (from the {}/{} template). Next:\n  cd {}\n  cat README.md", d.display(), category.unwrap_or(c), t, d.display());
                 }),
                 (Some(k), Some(t), None) if category.is_some_and(|c| templates::find(c, t).is_some()) => Err(elysium::error::CompileError::new(format!(
-                    "the project needs a name too: `elysium new {} {} my-{}`",
+                    "the project needs a name too: `damn new {} {} my-{}`",
                     k, t, t
                 ))),
                 (Some(k), Some(n), None) => new_project::new_project(k, n, dir.as_deref()).map(|d| {
                     println!("Made {} ({}). Next:\n  cd {}\n  cat README.md", d.display(), k, d.display());
                 }),
-                _ => Err(elysium::error::CompileError::new("write `elysium new <kind> <name>` (app, web, game, cli, server or service), or `elysium new <category> <template> <name>` (`elysium new --list` shows the templates)".to_string())),
+                _ => Err(elysium::error::CompileError::new("write `damn new <kind> <name>` (app, web, game, cli, server or service), or `damn new <category> <template> <name>` (`damn new --list` shows the templates)".to_string())),
             }
         }
         cli::Commands::Agents { dir } => {
@@ -337,136 +337,136 @@ mod integration_tests {
 
     #[test]
     fn test_integration_hello_check() {
-        assert_check_ok("core/examples/hello.ely");
+        assert_check_ok("core/examples/hello.dn");
     }
 
     #[test]
     fn test_integration_counter_check() {
-        assert_check_ok("core/examples/counter.ely");
+        assert_check_ok("core/examples/counter.dn");
     }
 
     #[test]
     fn test_integration_discount_check() {
-        assert_check_ok("core/examples/discount.ely");
+        assert_check_ok("core/examples/discount.dn");
     }
 
     #[test]
     fn test_integration_todo_question_check() {
-        assert_check_ok("core/examples/todo_question.ely");
+        assert_check_ok("core/examples/todo_question.dn");
     }
 
     #[test]
     fn test_integration_bench_check() {
-        assert_check_ok("core/examples/bench.ely");
+        assert_check_ok("core/examples/bench.dn");
     }
 
     #[test]
     fn test_integration_use_math_alias_check() {
-        assert_check_ok("core/examples/use_math_alias.ely");
+        assert_check_ok("core/examples/use_math_alias.dn");
     }
 
     #[test]
     fn test_integration_counter_elyx_check() {
-        assert_check_ok("core/examples/counter.elyx");
+        assert_check_ok("core/examples/counter.dnx");
     }
 
     #[test]
     fn test_integration_async_parallel_check() {
-        assert_check_ok("core/examples/async_parallel.ely");
+        assert_check_ok("core/examples/async_parallel.dn");
     }
 
     #[test]
     fn test_integration_highlight_ansi() {
-        assert_highlight_ok("core/examples/hello.ely", "ansi");
+        assert_highlight_ok("core/examples/hello.dn", "ansi");
     }
 
     #[test]
     fn test_integration_highlight_html() {
-        assert_highlight_ok("core/examples/hello.ely", "html");
+        assert_highlight_ok("core/examples/hello.dn", "html");
     }
 
     #[test]
     fn test_integration_highlight_todo_question() {
-        assert_highlight_ok("core/examples/todo_question.ely", "ansi");
+        assert_highlight_ok("core/examples/todo_question.dn", "ansi");
     }
 
     #[test]
     fn test_integration_highlight_bench() {
-        assert_highlight_ok("core/examples/bench.ely", "ansi");
+        assert_highlight_ok("core/examples/bench.dn", "ansi");
     }
 
     #[test]
     fn test_integration_lint_hello() {
-        assert_lint_ok("core/examples/hello.ely");
+        assert_lint_ok("core/examples/hello.dn");
     }
 
     #[test]
     fn test_integration_lint_todo_question() {
-        assert_lint_ok("core/examples/todo_question.ely");
+        assert_lint_ok("core/examples/todo_question.dn");
     }
 
     #[test]
     fn test_integration_lint_bench() {
-        assert_lint_ok("core/examples/bench.ely");
+        assert_lint_ok("core/examples/bench.dn");
     }
 
     #[test]
     fn test_integration_doc_hello() {
-        assert_doc_ok("core/examples/hello.ely");
+        assert_doc_ok("core/examples/hello.dn");
     }
 
     #[test]
     fn test_integration_doc_discount() {
-        assert_doc_ok("core/examples/discount.ely");
+        assert_doc_ok("core/examples/discount.dn");
     }
 
     #[test]
     fn test_integration_doc_todo_question() {
-        assert_doc_ok("core/examples/todo_question.ely");
+        assert_doc_ok("core/examples/todo_question.dn");
     }
 
     #[test]
     fn test_integration_doc_bench() {
-        assert_doc_ok("core/examples/bench.ely");
+        assert_doc_ok("core/examples/bench.dn");
     }
 
     #[test]
     fn test_integration_dep_graph_hello() {
-        assert_dep_graph_ok("core/examples/hello.ely");
+        assert_dep_graph_ok("core/examples/hello.dn");
     }
 
     #[test]
     fn test_integration_dep_graph_discount() {
-        assert_dep_graph_ok("core/examples/discount.ely");
+        assert_dep_graph_ok("core/examples/discount.dn");
     }
 
     #[test]
     fn test_integration_dep_graph_bench() {
-        assert_dep_graph_ok("core/examples/bench.ely");
+        assert_dep_graph_ok("core/examples/bench.dn");
     }
 
     #[test]
     fn test_integration_gen_test_hello() {
-        assert_gen_test_ok("core/examples/hello.ely");
+        assert_gen_test_ok("core/examples/hello.dn");
     }
 
     #[test]
     fn test_integration_gen_test_discount() {
-        assert_gen_test_ok("core/examples/discount.ely");
+        assert_gen_test_ok("core/examples/discount.dn");
     }
 
     #[test]
     fn test_integration_gen_test_counter() {
-        assert_gen_test_ok("core/examples/counter.ely");
+        assert_gen_test_ok("core/examples/counter.dn");
     }
 
     #[test]
     fn test_integration_spec_keywords_check() {
-        assert_check_ok("core/examples/spec_keywords.ely");
+        assert_check_ok("core/examples/spec_keywords.dn");
     }
 
     #[test]
     fn test_integration_import_alias_check() {
-        assert_check_ok("core/examples/use_math_alias.ely");
+        assert_check_ok("core/examples/use_math_alias.dn");
     }
 }

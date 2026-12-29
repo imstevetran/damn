@@ -126,7 +126,7 @@ impl Drop for Screen {
 
 #[test]
 fn a_layout_follows_the_screen() {
-    let mut s = Screen::start("responsive.elyx");
+    let mut s = Screen::start("responsive.dnx");
     // No size yet: the host sends it once it knows the window.
     assert_eq!(s.words(), ["Showing the none layout", "Open: Inbox"]);
     s.send("event 0 $size {\"w\":390,\"h\":844}");
@@ -141,7 +141,7 @@ fn a_layout_follows_the_screen() {
 
 #[test]
 fn a_layout_follows_the_fold_the_turn_and_the_keyboard() {
-    let mut s = Screen::start("foldable.elyx");
+    let mut s = Screen::start("foldable.dnx");
     // A phone held upright, with a notch and a home bar.
     s.send(r#"event 0 $size {"w":390,"h":844,"safe":{"top":47,"bottom":34,"left":0,"right":0},"keyboard":0,"fold":{"state":"none"}}"#);
     assert_eq!(s.words(), ["Turned portrait, not folding", "Safe area: top 47.0, bottom 34.0", "Note: Groceries"]);
@@ -156,7 +156,7 @@ fn a_layout_follows_the_fold_the_turn_and_the_keyboard() {
 
 #[test]
 fn counter_counts() {
-    let mut s = Screen::start("counter.elyx");
+    let mut s = Screen::start("counter.dnx");
     assert_eq!(s.words(), ["Count: 0"]);
     s.event("Button", "Increment", "onClick", "null");
     s.event("Button", "Increment", "onClick", "null");
@@ -165,7 +165,7 @@ fn counter_counts() {
 
 #[test]
 fn todo_app_adds_ticks_and_removes() {
-    let mut s = Screen::start("todo_app.elyx");
+    let mut s = Screen::start("todo_app.dnx");
     assert_eq!(s.words(), ["1 left", "[x] Try Elysium", "[ ] Build an app"]);
     // Typing sets the draft (`value <- draft`); Add adds it and clears it.
     s.event("TextField", "", "onChange", "\"Ship it\"");
@@ -183,7 +183,7 @@ fn todo_app_adds_ticks_and_removes() {
 
 #[test]
 fn shop_uses_its_core_module() {
-    let mut s = Screen::start("shop/app.elyx");
+    let mut s = Screen::start("shop/app.dnx");
     assert_eq!(s.words()[0], "2 items, 16.47");
     s.event("Button", "Add 2.50", "onClick", "null");
     assert_eq!(s.words()[0], "3 items, 19.22");
@@ -196,7 +196,7 @@ fn shop_uses_its_core_module() {
 /// role's name, and the host looks it up.
 #[test]
 fn a_theme_comes_with_the_first_tree() {
-    let mut s = Screen::start("theme.elyx");
+    let mut s = Screen::start("theme.dnx");
     assert_eq!(s.theme["light"]["primary"], "#1f3a5f");
     assert_eq!(s.theme["light"]["radius"], 6.0);
     assert_eq!(s.theme["dark"]["primary"], "#93c5fd");
@@ -215,7 +215,7 @@ fn swiftui_host_draws_and_answers() {
     let dir = std::env::temp_dir().join(format!("ely-swiftui-{}", std::process::id()));
     let build = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "swiftui-macos"])
-        .arg(root.join("examples/counter.elyx"))
+        .arg(root.join("examples/counter.dnx"))
         .arg("-o")
         .arg(&dir)
         .output()
@@ -244,7 +244,7 @@ fn xcode_project_builds_for_simulator_and_device() {
     let dir = std::env::temp_dir().join(format!("ely-xcode-{}", std::process::id()));
     let build = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "xcode"])
-        .arg(root.join("examples/gallery/gallery.elyx"))
+        .arg(root.join("examples/gallery/gallery.dnx"))
         .arg("-o")
         .arg(&dir)
         .output()
@@ -286,7 +286,7 @@ fn compose_host_builds_an_apk() {
     let dir = std::env::temp_dir().join(format!("ely-compose-{}", std::process::id()));
     let build = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "compose"])
-        .arg(root.join("examples/counter.elyx"))
+        .arg(root.join("examples/counter.dnx"))
         .arg("-o")
         .arg(&dir)
         .output()
@@ -302,7 +302,7 @@ fn compose_host_builds_an_apk() {
 
 #[test]
 fn gallery_inputs_change_state() {
-    let mut s = Screen::start("gallery/gallery.elyx");
+    let mut s = Screen::start("gallery/gallery.dnx");
     assert_eq!(s.words(), ["Hello!", "Wi-Fi is on", "Volume 3", "[ ] I agree", "A card", "Tapped 0 times", "A picture from the app's assets folder", "On top of each other", "Sent 0 times"]);
     assert_eq!(s.find("Button", "Send")["args"]["enabled"], false);
     s.event("TextField", "", "onChange", "\"Ana\"");
@@ -320,7 +320,7 @@ fn gallery_inputs_change_state() {
 
 #[test]
 fn keyed_rows_keep_their_state() {
-    let mut s = Screen::start("../tests/screens/keyed.elyx");
+    let mut s = Screen::start("../tests/screens/keyed.dnx");
     s.event("Button", "Like Bo", "onClick", "null");
     s.event("Button", "Like Bo", "onClick", "null");
     s.event("Button", "Like Cy", "onClick", "null");
@@ -335,7 +335,7 @@ fn keyed_rows_keep_their_state() {
 /// that wrote them.
 #[test]
 fn a_component_holds_the_views_it_is_given() {
-    let mut s = Screen::start("../tests/screens/children.elyx");
+    let mut s = Screen::start("../tests/screens/children.dnx");
     assert_eq!(s.words(), ["Counter", "Count: 0", "Empty"]);
     s.event("Button", "Add", "onClick", "null");
     assert_eq!(s.words(), ["Counter", "Count: 1", "Empty"]);
@@ -343,7 +343,7 @@ fn a_component_holds_the_views_it_is_given() {
 
 #[test]
 fn a_button_holds_views() {
-    let mut s = Screen::start("buttons.elyx");
+    let mut s = Screen::start("buttons.dnx");
     let button = &s.tree["children"][0];
     assert_eq!(button["type"], "Button");
     assert_eq!(button["children"][0]["children"][1]["values"][0], "Save");
@@ -353,7 +353,7 @@ fn a_button_holds_views() {
 
 #[test]
 fn props_left_out_take_their_defaults() {
-    let s = Screen::start("props.elyx");
+    let s = Screen::start("props.dnx");
     let chips = &s.tree["children"];
     assert_eq!(chips[0]["children"][0]["args"]["size"], 14);
     assert_eq!(chips[1]["children"][0]["args"]["size"], 20);
@@ -364,7 +364,7 @@ fn props_left_out_take_their_defaults() {
 
 #[test]
 fn an_svg_draws_several_paths() {
-    let s = Screen::start("vector.elyx");
+    let s = Screen::start("vector.dnx");
     let svgs: Vec<&Value> = s.tree["children"].as_array().unwrap().iter().filter(|v| v["type"] == "Svg").collect();
     // The roof, the star and the route (the ring's two are in a Stack).
     let paths = &svgs[2]["args"]["paths"];
@@ -375,7 +375,7 @@ fn an_svg_draws_several_paths() {
 
 #[test]
 fn a_sheet_tells_the_app_it_opened() {
-    let mut s = Screen::start("sheet.elyx");
+    let mut s = Screen::start("sheet.dnx");
     let sheet = s.find("Sheet", "");
     assert_eq!(sheet["args"]["peek"], 120);
     assert_eq!(sheet["args"]["open"], false);
@@ -386,7 +386,7 @@ fn a_sheet_tells_the_app_it_opened() {
 
 #[test]
 fn a_screen_title_can_only_name_the_app() {
-    let s = Screen::start("titled.elyx");
+    let s = Screen::start("titled.dnx");
     let screen = s.find("Screen", "");
     assert_eq!(screen["args"]["title"], "Pricing · Acme");
     assert_eq!(screen["args"]["showTitle"], false);
@@ -395,7 +395,7 @@ fn a_screen_title_can_only_name_the_app() {
 
 #[test]
 fn a_link_holds_views_and_takes_type() {
-    let mut s = Screen::start("links.elyx");
+    let mut s = Screen::start("links.dnx");
     let how = s.find("Link", "How it works");
     assert_eq!((how["args"]["weight"].clone(), how["args"]["underline"].clone()), (500.into(), false.into()));
     s.event("Link", "/start", "onClick", "null");
@@ -404,7 +404,7 @@ fn a_link_holds_views_and_takes_type() {
 
 #[test]
 fn a_link_to_a_section_asks_the_screen_to_scroll() {
-    let mut s = Screen::start("sections.elyx");
+    let mut s = Screen::start("sections.dnx");
     s.event("Link", "Pricing", "onClick", "null");
     assert_eq!(s.section.as_deref(), Some("pricing"));
     assert_eq!(s.words().last().map(String::as_str), Some("At /"));
@@ -414,7 +414,7 @@ fn a_link_to_a_section_asks_the_screen_to_scroll() {
 /// show the share sheet with the file and to fill the clipboard.
 #[test]
 fn sharing_and_copying_ask_the_host() {
-    let mut s = Screen::start("share_notes.elyx");
+    let mut s = Screen::start("share_notes.dnx");
     s.event("TextField", "", "onChange", "\"hi\"");
     s.event("Button", "Share notes", "onClick", "null");
     assert_eq!(s.effects, serde_json::json!([{"share": "notes.txt", "bytes": "aGk="}]));
@@ -429,7 +429,7 @@ fn sharing_and_copying_ask_the_host() {
 
 #[test]
 fn time_travel_steps_through_changes() {
-    let mut s = Screen::start("../tests/screens/keyed.elyx");
+    let mut s = Screen::start("../tests/screens/keyed.dnx");
     s.event("Button", "Like Bo", "onClick", "null");
     s.event("Button", "Like Cy", "onClick", "null");
     s.event("Button", "Drop first", "onClick", "null");
@@ -452,7 +452,7 @@ fn time_travel_steps_through_changes() {
 
 #[test]
 fn typing_is_one_change() {
-    let mut s = Screen::start("todo_app.elyx");
+    let mut s = Screen::start("todo_app.dnx");
     for text in ["\"M\"", "\"Mi\"", "\"Milk\""] {
         s.event("TextField", "", "onChange", text);
     }
@@ -468,7 +468,7 @@ fn typing_is_one_change() {
 /// module and shows a message under each one that breaks its rules.
 #[test]
 fn a_form_checks_its_fields() {
-    let mut s = Screen::start("signup.elyx");
+    let mut s = Screen::start("signup.dnx");
     s.event("Button", "Sign up", "onClick", "null");
     let words = s.words();
     assert_eq!(words.iter().filter(|w| *w == "Fill this in.").count(), 5, "{:?}", words);
@@ -476,7 +476,7 @@ fn a_form_checks_its_fields() {
 
 #[test]
 fn a_component_has_functions_of_its_own() {
-    let mut s = Screen::start("../tests/screens/component_funcs.elyx");
+    let mut s = Screen::start("../tests/screens/component_funcs.dnx");
     assert_eq!(s.words(), ["Count: 0", "ready"]);
     s.event("Button", "Add", "onClick", "null");
     assert_eq!(s.words(), ["Count: 2", "ready"]);
@@ -489,7 +489,7 @@ fn a_component_has_functions_of_its_own() {
 /// carries the handler on. A timer asks the host to wake the core.
 #[test]
 fn a_phone_signs_in_through_its_host() {
-    let mut s = Screen::start_with("../tests/screens/phone_signin.elyx", &[("ELYSIUM_SIGNIN", "host")]);
+    let mut s = Screen::start_with("../tests/screens/phone_signin.dnx", &[("ELYSIUM_SIGNIN", "host")]);
     s.send(r#"event 0 $size {"w": 390, "h": 844, "app": "com.Example.Notes"}"#);
     s.event("Button", "Sign in", "onClick", "null");
     assert_eq!(s.words()[0], "waiting");
@@ -528,7 +528,7 @@ fn a_phone_signs_in_through_its_host() {
 /// one runs its onUnavailable (once), and the screen shows what it changed.
 #[test]
 fn a_float_says_it_cant_float_natively() {
-    let mut s = Screen::start("../tests/screens/float.elyx");
+    let mut s = Screen::start("../tests/screens/float.dnx");
     assert_eq!(s.words()[0], "not floating");
     s.event("Button", "Float", "onClick", "null");
     assert_eq!(s.words()[0], "can't float here");

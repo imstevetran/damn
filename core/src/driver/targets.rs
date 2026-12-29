@@ -77,7 +77,7 @@ fn flutter(dir: &PathBuf, args: &[&str]) -> Result<()> {
     }
 }
 
-/// `elysium build --target <target>`. Returns false for llvm, which the caller builds.
+/// `damn build --target <target>`. Returns false for llvm, which the caller builds.
 pub fn build_for(target: &str, file: &PathBuf, output: Option<PathBuf>, env: &str) -> Result<bool> {
     // A project that asks for the phones' own widgets (decision 33).
     let target = match target {
@@ -111,7 +111,7 @@ pub fn build_for(target: &str, file: &PathBuf, output: Option<PathBuf>, env: &st
             } else if target == "windows" {
                 super::compile::build_native_for(file, output, env, "x86_64-pc-windows-gnu")?
             } else {
-                return Err(CompileError::new("a Linux program is built on Linux (`elysium build` there)".to_string()));
+                return Err(CompileError::new("a Linux program is built on Linux (`damn build` there)".to_string()));
             };
             println!("Wrote {}", p.display());
             Ok(true)
@@ -190,7 +190,7 @@ pub fn build_for(target: &str, file: &PathBuf, output: Option<PathBuf>, env: &st
                 file.with_file_name(format!("{}_webgpu", stem))
             });
             let index = super::compile::build_webgpu(file, &dir, env)?;
-            println!("Wrote {} (serve the folder to play it: `elysium run --target webgpu`)", index.display());
+            println!("Wrote {} (serve the folder to play it: `damn run --target webgpu`)", index.display());
             Ok(true)
         }
         "rust" => {
@@ -215,7 +215,7 @@ pub fn build_for(target: &str, file: &PathBuf, output: Option<PathBuf>, env: &st
         "web" => {
             let dir = web_dir(file, output);
             let index = super::compile::build_web(file, &dir, env, debug_build())?;
-            println!("Wrote {} (serve the folder to open it: `elysium run --target web`)", index.display());
+            println!("Wrote {} (serve the folder to open it: `damn run --target web`)", index.display());
             Ok(true)
         }
         other => Err(unknown(other)),
@@ -254,7 +254,7 @@ fn web_dir(file: &PathBuf, output: Option<PathBuf>) -> PathBuf {
     })
 }
 
-/// `elysium run --target <target>`. Returns false for llvm, which the caller runs.
+/// `damn run --target <target>`. Returns false for llvm, which the caller runs.
 pub fn run_for(target: &str, file: &PathBuf, env: &str, record: Option<&PathBuf>) -> Result<bool> {
     let target = match target {
         "ios" if super::native_ui::wants_native(file) => "swiftui",
@@ -289,7 +289,7 @@ pub fn run_for(target: &str, file: &PathBuf, env: &str, record: Option<&PathBuf>
             let source = super::source::read_source(file).unwrap_or_default();
             if source.contains("game.") {
                 return Err(CompileError::new(
-                    "a game's window is drawn through Rust, which isn't installed: install it from https://rustup.rs, or play it in the browser with `elysium dev`".to_string(),
+                    "a game's window is drawn through Rust, which isn't installed: install it from https://rustup.rs, or play it in the browser with `damn dev`".to_string(),
                 ));
             }
             eprintln!("(Rust isn't installed, so this runs on Node. Install Rust from https://rustup.rs to build native programs.)");
@@ -300,9 +300,9 @@ pub fn run_for(target: &str, file: &PathBuf, env: &str, record: Option<&PathBuf>
             Ok(_) => super::run_native(file, env, false).map(|_| true),
             Err(_) => {
                 let (name, how) = if target == "windows" {
-                    ("Windows", "build it here with `elysium build --target windows`, then copy it (and its assets folder) there")
+                    ("Windows", "build it here with `damn build --target windows`, then copy it (and its assets folder) there")
                 } else {
-                    ("Linux", "build it there with `elysium build`")
+                    ("Linux", "build it there with `damn build`")
                 };
                 Err(CompileError::new(format!("a {name} program runs on {name}: {how}")))
             }
@@ -359,7 +359,7 @@ pub fn run_for(target: &str, file: &PathBuf, env: &str, record: Option<&PathBuf>
         }
         "worker" => super::compile::run_worker(file, env).map(|_| true),
         "wasm32" | "wasm" | "lib" => Err(CompileError::new(format!(
-            "--target {} builds a core module for other code to call; use `elysium build --target {}`",
+            "--target {} builds a core module for other code to call; use `damn build --target {}`",
             target, target
         ))),
         other => Err(unknown(other)),

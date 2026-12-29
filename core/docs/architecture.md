@@ -14,14 +14,14 @@ Every target shares the same front half. It lives in `load_checked`
 | --- | --- | --- |
 | Read and parse | `.ely` text becomes a syntax tree (`ast::Program`). In an `.elyx` file the tag markup in `render` becomes ordinary view calls first. | `frontend/lexer.rs`, `frontend/parser.rs`, `frontend/ast.rs`, `ui/elyx.rs` |
 | Imports | Other files and packages (`import "#/ms" as ms`) are parsed and put in front, their names prefixed with the alias. Standard modules written in Elysium (`core/src/std`, like `input`) come in the same way when a program uses them. | `driver/imports.rs`, `driver/source.rs` |
-| Environments | A function marked `stub` has no body yet; `stub: [local, dev]` keeps it only in those environments (`--env`, and the aliases in `elysium.json`). | `driver/stubs.rs` |
-| Platforms | `expect func` and its `actual(js)` / `actual(native)` bodies: the one for this target is kept, and `elysium check` checks every `actual` against its `expect`. | `driver/platform.rs` |
+| Environments | A function marked `stub` has no body yet; `stub: [local, dev]` keeps it only in those environments (`--env`, and the aliases in `damn.json`). | `driver/stubs.rs` |
+| Platforms | `expect func` and its `actual(js)` / `actual(native)` bodies: the one for this target is kept, and `damn check` checks every `actual` against its `expect`. | `driver/platform.rs` |
 | Desugaring | Destructuring, implicit `self`, contracts (`requires`/`ensures`) and `is` on interfaces become plainer code. | `driver/desugar.rs` |
 | Hardware | `hardware` kinds, `needs` and `when has` become checks and probes; figures with units are checked here. | `middle/hardware.rs`, `middle/units.rs` |
 | Type check | Every expression gets a type. Calls to built-in modules are checked against `middle/stdlib.rs`, and views against `middle/views.rs`. | `middle/type_checker.rs` |
 | Ownership | `only` values (exclusive ownership) aren't shared or used after they're moved. | `middle/ownership.rs` |
 
-`elysium check` stops there. `diagnose` (the same steps, collecting every
+`damn check` stops there. `diagnose` (the same steps, collecting every
 problem) is what the language server and the MCP server show.
 
 ## The back half: one backend per platform
@@ -64,7 +64,7 @@ A difference between targets is a bug, even when one of them is "right".
 
 | Folder | What's in it |
 | --- | --- |
-| `core/src/driver` | The `elysium` command: `cli.rs` (arguments), `commands.rs`, `dev.rs` (rebuild on save), `lsp.rs` (editors), `mcp.rs` (coding agents), `new_project.rs` (starters and agent guides) |
+| `core/src/driver` | The `damn` command: `cli.rs` (arguments), `commands.rs`, `dev.rs` (rebuild on save), `lsp.rs` (editors), `mcp.rs` (coding agents), `new_project.rs` (starters and agent guides) |
 | `core/src/tools` | The formatter, the linter, the test runner (`spec` blocks), the debugger, diagrams |
 | `core/src/epm` | Packages: `add` (from the registry, or ported from npm on the spot by `port_js.rs`), `share`, `publish` |
 | `core/tests` | The suites. `js_backend.rs`, `native_backend.rs` and `dart_backend.rs` run the examples; `docs_examples.rs` compiles every runnable example on the website |
@@ -75,9 +75,9 @@ A difference between targets is a bug, even when one of them is "right".
 - A wrong error message: find its text in `middle/type_checker.rs` and add
   a case to the tests at the bottom of that file (`assert_err`).
 - A difference between targets: write the smallest example that shows it,
-  run it with `elysium run --target js`, `--target native` and
+  run it with `damn run --target js`, `--target native` and
   `--target dart`, and fix the runtime that's out of line.
-- A missing library: port it (`elysium add <npm package>`), not into the
+- A missing library: port it (`damn add <npm package>`), not into the
   compiler.
 
 Questions are welcome on [Discord](https://discord.gg/b2jmJ65ep5). Bigger

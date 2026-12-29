@@ -1,4 +1,4 @@
-// examples/screens.elyx in the browser: a Link goes to its screen and puts
+// examples/screens.dnx in the browser: a Link goes to its screen and puts
 // it in the address, the browser's back button comes back, a typed address
 // shows its screen, and a web address opens in a new tab.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

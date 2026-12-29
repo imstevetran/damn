@@ -1,4 +1,4 @@
-// tests/screens/svg_stretch.elyx in the browser: a stretched Svg is as wide
+// tests/screens/svg_stretch.dnx in the browser: a stretched Svg is as wide
 // as its 300-wide Column and keeps its viewBox's 3:1 shape; one without
 // stretch keeps its viewBox's own size.
 export default async (t) => {

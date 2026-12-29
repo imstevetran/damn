@@ -7,10 +7,10 @@ Android (Flutter, or native SwiftUI and Compose), the web and the desktop.
 
 ## Run it
 
-    elysium dev src/app.elyx                                  # in the browser, reloading on save
-    elysium run --target swiftui src/app.elyx                 # in the iOS Simulator
-    elysium build --target flutter src/app.elyx -o build/app  # a Flutter app (iOS, Android, desktop)
-    elysium test src/app.elyx                                 # the specs
+    elysium dev src/app.dnx                                  # in the browser, reloading on save
+    elysium run --target swiftui src/app.dnx                 # in the iOS Simulator
+    elysium build --target flutter src/app.dnx -o build/app  # a Flutter app (iOS, Android, desktop)
+    elysium test src/app.dnx                                 # the specs
 
 ## Make it yours
 

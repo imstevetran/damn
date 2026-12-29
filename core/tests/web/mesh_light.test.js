@@ -1,4 +1,4 @@
-// examples/game3d/mesh_light.ely on the web canvas: a mesh facing away from
+// examples/game3d/mesh_light.dn on the web canvas: a mesh facing away from
 // the light is in shade, as the box beside it is (gap 117).
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export default async (t) => {

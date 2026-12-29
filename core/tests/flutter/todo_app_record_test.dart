@@ -4,7 +4,7 @@ import 'package:todo_app/main.dart';
 import 'package:todo_app/elysium_ui.dart' as ui;
 
 /// What a person does in a recorded run. `cargo test` runs this with
-/// recording on and keeps its printed changes, as `elysium run --record` does.
+/// recording on and keeps its printed changes, as `damn run --record` does.
 void main() {
   testWidgets('a session to record', (tester) async {
     ui.history.clear();

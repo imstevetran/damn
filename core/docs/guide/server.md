@@ -39,11 +39,11 @@ func main() {
 - Instead of a handler, give a route table: `server.listen(8080, {"GET /users/:id": showUser, "POST /users": addUser})`.
   - Each function gets the path's parts as `req.params`.
   - A path that only other methods take gets a 405.
-- `server.page("app.elyx", req)` serves a page built into the server, so one program carries its page and its API.
-- `elysium build --target worker server.ely` makes it a Cloudflare Worker: `worker.js` (`export default { fetch }`) and a `wrangler.toml`; `npx wrangler deploy` there deploys it.
+- `server.page("app.dnx", req)` serves a page built into the server, so one program carries its page and its API.
+- `damn build --target worker server.dn` makes it a Cloudflare Worker: `worker.js` (`export default { fetch }`) and a `wrangler.toml`; `npx wrangler deploy` there deploys it.
   - The handler answers each request as before, and `server.page` serves the page from the same Worker.
   - `env.get` reads the Worker's variables and secrets.
   - A handler that makes requests is an `async func`, so `http` goes through fetch; the build refuses one that would wait.
-  - `elysium run --target worker server.ely` runs it on this computer.
+  - `damn run --target worker server.dn` runs it on this computer.
 - A server listens only on this computer. To serve other machines, use `server.listen({"port": 8080, "host": "0.0.0.0"}, handle)`, or set `HOST=0.0.0.0`.
-- `elysium new server my-api` starts a project. For jobs on a schedule, see `elysium guide service`.
+- `damn new server my-api` starts a project. For jobs on a schedule, see `damn guide service`.

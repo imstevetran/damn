@@ -1,4 +1,4 @@
-//! `elysium port-py` and porting Python packages: a Python module becomes an
+//! `damn port-py` and porting Python packages: a Python module becomes an
 //! Elysium module, and its pytest tests become `spec` blocks, so the port
 //! runs (and passes its own tests) on every target with no edits by hand.
 //!
@@ -1913,7 +1913,7 @@ pub fn port_module(source: &str, file: &str, name: &str, imports: &HashMap<Strin
         }
     }
     for ely in &imported {
-        let _ = writeln!(header, "import \"./{}.ely\" as {}", ely, ely);
+        let _ = writeln!(header, "import \"./{}.dn\" as {}", ely, ely);
     }
     if !imported.is_empty() {
         header.push('\n');
@@ -2042,7 +2042,7 @@ pub fn find_package(dir: &Path) -> Result<Package> {
 }
 
 /// Port the Python package in `dir` into `out`: a `.ely` file for each of
-/// its modules and a `_test.ely` for each test file. Returns the files written.
+/// its modules and a `_test.dn` for each test file. Returns the files written.
 pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
     let pkg = find_package(dir)?;
     let base = identifier_for(&pkg.name);
@@ -2070,8 +2070,8 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
             let imports = imports_for(&dotted, &root, &done, file.file_name().is_some_and(|n| n == "__init__.py"));
             match port_module(&text, &label, &ely_name(&dotted), &imports, false) {
                 Ok((code, info)) => {
-                    let path = out.join(format!("{}.ely", ely_name(&dotted)));
-                    std::fs::write(&path, format!("// {} — `{}` of the Python package `{}`, ported by `elysium port`.\n\n{}", ely_name(&dotted), label, pkg.name, code))
+                    let path = out.join(format!("{}.dn", ely_name(&dotted)));
+                    std::fs::write(&path, format!("// {} — `{}` of the Python package `{}`, ported by `damn port`.\n\n{}", ely_name(&dotted), label, pkg.name, code))
                         .map_err(|e| fail(format!("couldn't write {}: {}", path.display(), e)))?;
                     written.push(path);
                     done.insert(dotted.clone(), (ely_name(&dotted), info));
@@ -2096,8 +2096,8 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
         match port_module(&text, &label, "tests", &imports, true) {
             Ok((code, _)) => {
                 let stem = test.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                let file = if several { out.join(format!("{}_{}_test.ely", base, identifier_for(&stem))) } else { out.join(format!("{}_test.ely", base)) };
-                std::fs::write(&file, format!("// The tests of `{}` ({}), ported by `elysium port`.\n\n{}", pkg.name, label, code))
+                let file = if several { out.join(format!("{}_{}_test.dn", base, identifier_for(&stem))) } else { out.join(format!("{}_test.dn", base)) };
+                std::fs::write(&file, format!("// The tests of `{}` ({}), ported by `damn port`.\n\n{}", pkg.name, label, code))
                     .map_err(|e| fail(format!("couldn't write {}: {}", file.display(), e)))?;
                 written.push(file);
             }
@@ -2129,14 +2129,14 @@ fn imports_for(dotted: &str, root: &str, done: &HashMap<String, (String, HashMap
     out
 }
 
-/// `elysium port-py file.py`: port one Python file.
+/// `damn port-py file.py`: port one Python file.
 pub fn port_py_file(file: &Path, output: Option<&Path>) -> Result<()> {
     let text = std::fs::read_to_string(file).map_err(|e| CompileError::new(format!("couldn't read {}: {}", file.display(), e)))?;
     let label = file.display().to_string();
     let testing = file.file_name().is_some_and(|n| n.to_string_lossy().starts_with("test_"));
     let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "module".into());
     let (code, _) = port_module(&text, &label, &identifier_for(&stem), &HashMap::new(), testing)?;
-    let code = format!("// `{}`, ported from Python by `elysium port-py`.\n\n{}", label, code);
+    let code = format!("// `{}`, ported from Python by `damn port-py`.\n\n{}", label, code);
     match output {
         Some(p) => std::fs::write(p, code).map_err(|e| CompileError::new(format!("couldn't write {}: {}", p.display(), e))),
         None => {

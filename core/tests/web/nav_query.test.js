@@ -1,4 +1,4 @@
-// tests/screens/nav_query.elyx in the browser: nav.path() leaves the query
+// tests/screens/nav_query.dnx in the browser: nav.path() leaves the query
 // out, nav.query() reads it, and nav.leave goes to an address in this tab
 // (no new window: a popup blocker can't stop it after an await).
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -3,12 +3,12 @@
 /**
  * Elysium CLI alias (`ely`).
  *
- * Delegates to the same native binary as `elysium`.
+ * Delegates to the same native binary as `damn`.
  * This script is identical to elysium.js but registered under the `ely` bin name.
  *
  * Usage: ely <command> [options]
- *        ely run hello.ely
- *        ely check hello.ely
+ *        ely run hello.dn
+ *        ely check hello.dn
  */
 
 const path = require('path');

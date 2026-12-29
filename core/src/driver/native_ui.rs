@@ -52,7 +52,7 @@ fn fail(what: &str) -> impl Fn(std::io::Error) -> CompileError + '_ {
     move |e| CompileError::new(format!("couldn't {}: {}", what, e))
 }
 
-/// The app's name and bundle id: `ui.mobile` in elysium.json (as for Flutter).
+/// The app's name and bundle id: `ui.mobile` in damn.json (as for Flutter).
 fn identity(file: &PathBuf) -> (String, String) {
     let mobile = file
         .canonicalize()
@@ -68,7 +68,7 @@ fn identity(file: &PathBuf) -> (String, String) {
     (name, id)
 }
 
-/// `"ui": {"mobile": {"target": "native"}}` in elysium.json: the phones'
+/// `"ui": {"mobile": {"target": "native"}}` in damn.json: the phones'
 /// own widgets for `--target ios` and `--target android`.
 pub fn wants_native(file: &PathBuf) -> bool {
     file.canonicalize()
@@ -103,7 +103,7 @@ fn s(v: &str) -> String {
     format!("<string>{}</string>", v)
 }
 
-/// `elysium build --target swiftui` (the iOS Simulator) or `swiftui-macos`:
+/// `damn build --target swiftui` (the iOS Simulator) or `swiftui-macos`:
 /// `<dir>/<Name>.app`. Returns the app and its bundle id.
 /// `time_travel`: a debug build (any build without `--release`), with the bar that steps back.
 /// A note when the app's views take dropped or pasted files: only a web page
@@ -201,7 +201,7 @@ pub fn build_swiftui(file: &PathBuf, dir: &Path, env: &str, apple: Apple, time_t
     Ok((app, id))
 }
 
-/// `elysium run --target swiftui`: install the app on the booted iOS
+/// `damn run --target swiftui`: install the app on the booted iOS
 /// Simulator (booting one if none is) and open it.
 pub fn run_on_simulator(app: &Path, id: &str) -> Result<()> {
     let booted = Command::new("xcrun").args(["simctl", "list", "devices", "booted"]).output().map_err(fail("start simctl"))?;
@@ -337,7 +337,7 @@ fn compose_project(dir: &Path, id: &str, title: &str, sdk: &Path) -> Result<()> 
     Ok(())
 }
 
-/// `elysium build --target compose`: an Android project in `dir` with the
+/// `damn build --target compose`: an Android project in `dir` with the
 /// app's core, and (`apk`) its debug APK built. Returns the APK (or the
 /// project) and the application id.
 pub fn build_compose(file: &PathBuf, dir: &Path, env: &str, apk: bool, time_travel: bool) -> Result<(PathBuf, String)> {
@@ -407,7 +407,7 @@ fn android_device(adb: &Path) -> Result<String> {
     ))
 }
 
-/// `elysium run --target compose`: install the APK on a phone or emulator
+/// `damn run --target compose`: install the APK on a phone or emulator
 /// and open it.
 pub fn run_on_android(apk: &Path, id: &str) -> Result<()> {
     let adb = android_sdk()?.join("platform-tools/adb");
@@ -430,7 +430,7 @@ pub fn run_on_android(apk: &Path, id: &str) -> Result<()> {
 
 // ==================== An Xcode project (device builds) ====================
 
-/// `elysium build --target xcode`: `<dir>/<Name>.xcodeproj`, an iOS app
+/// `damn build --target xcode`: `<dir>/<Name>.xcodeproj`, an iOS app
 /// project to open in Xcode, sign with your team and run on an iPhone or
 /// iPad (or publish). The app's core (its components and logic, in Rust)
 /// is `Core.xcframework`, built for devices and for the Simulator; the
@@ -509,7 +509,7 @@ fn pbxproj(target: &str, title: &str, bundle_id: &str, assets: bool) -> String {
     let assets_res = if assets { format!("\t\t\t\t{assets_build} /* assets in Resources */,\n") } else { String::new() };
     let _ = fw_embed;
     format!(
-        "// !$*UTF8*$!\n// Written by the Elysium compiler (`elysium build --target xcode`).\n{{\n\tarchiveVersion = 1;\n\tclasses = {{\n\t}};\n\tobjectVersion = 56;\n\tobjects = {{\n\n/* Begin PBXBuildFile section */\n\t\t{swift_build} /* ElysiumScreen.swift in Sources */ = {{isa = PBXBuildFile; fileRef = {swift} /* ElysiumScreen.swift */; }};\n\t\t{fw_build} /* Core.xcframework in Frameworks */ = {{isa = PBXBuildFile; fileRef = {fw} /* Core.xcframework */; }};\n{assets_buildfile}/* End PBXBuildFile section */\n\n/* Begin PBXFileReference section */\n\t\t{app} /* {target}.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = {app_path}; sourceTree = BUILT_PRODUCTS_DIR; }};\n\t\t{swift} /* ElysiumScreen.swift */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ElysiumScreen.swift; path = Sources/ElysiumScreen.swift; sourceTree = \"<group>\"; }};\n\t\t{fw} /* Core.xcframework */ = {{isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Core.xcframework; sourceTree = \"<group>\"; }};\n{assets_file}/* End PBXFileReference section */\n\n/* Begin PBXFrameworksBuildPhase section */\n\t\t{frameworks_phase} /* Frameworks */ = {{\n\t\t\tisa = PBXFrameworksBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n\t\t\t\t{fw_build} /* Core.xcframework in Frameworks */,\n\t\t\t);\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n\t\t}};\n/* End PBXFrameworksBuildPhase section */\n\n/* Begin PBXGroup section */\n\t\t{main_group} = {{\n\t\t\tisa = PBXGroup;\n\t\t\tchildren = (\n\t\t\t\t{swift} /* ElysiumScreen.swift */,\n\t\t\t\t{fw} /* Core.xcframework */,\n{assets_child}\t\t\t\t{products} /* Products */,\n\t\t\t);\n\t\t\tsourceTree = \"<group>\";\n\t\t}};\n\t\t{products} /* Products */ = {{\n\t\t\tisa = PBXGroup;\n\t\t\tchildren = (\n\t\t\t\t{app} /* {target}.app */,\n\t\t\t);\n\t\t\tname = Products;\n\t\t\tsourceTree = \"<group>\";\n\t\t}};\n/* End PBXGroup section */\n\n/* Begin PBXNativeTarget section */\n\t\t{native} /* {target} */ = {{\n\t\t\tisa = PBXNativeTarget;\n\t\t\tbuildConfigurationList = {target_list} /* Build configuration list for PBXNativeTarget \"{target}\" */;\n\t\t\tbuildPhases = (\n\t\t\t\t{sources_phase} /* Sources */,\n\t\t\t\t{frameworks_phase} /* Frameworks */,\n\t\t\t\t{resources_phase} /* Resources */,\n\t\t\t);\n\t\t\tbuildRules = (\n\t\t\t);\n\t\t\tdependencies = (\n\t\t\t);\n\t\t\tname = {target_q};\n\t\t\tproductName = {target_q};\n\t\t\tproductReference = {app} /* {target}.app */;\n\t\t\tproductType = \"com.apple.product-type.application\";\n\t\t}};\n/* End PBXNativeTarget section */\n\n/* Begin PBXProject section */\n\t\t{project} /* Project object */ = {{\n\t\t\tisa = PBXProject;\n\t\t\tattributes = {{\n\t\t\t\tBuildIndependentTargetsInParallel = 1;\n\t\t\t\tLastSwiftUpdateCheck = 1500;\n\t\t\t\tLastUpgradeCheck = 1500;\n\t\t\t}};\n\t\t\tbuildConfigurationList = {proj_list} /* Build configuration list for PBXProject \"{target}\" */;\n\t\t\tcompatibilityVersion = \"Xcode 14.0\";\n\t\t\tdevelopmentRegion = en;\n\t\t\thasScannedForEncodings = 0;\n\t\t\tknownRegions = (\n\t\t\t\ten,\n\t\t\t\tBase,\n\t\t\t);\n\t\t\tmainGroup = {main_group};\n\t\t\tproductRefGroup = {products} /* Products */;\n\t\t\tprojectDirPath = \"\";\n\t\t\tprojectRoot = \"\";\n\t\t\ttargets = (\n\t\t\t\t{native} /* {target} */,\n\t\t\t);\n\t\t}};\n/* End PBXProject section */\n\n/* Begin PBXResourcesBuildPhase section */\n\t\t{resources_phase} /* Resources */ = {{\n\t\t\tisa = PBXResourcesBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n{assets_res}\t\t\t);\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n\t\t}};\n/* End PBXResourcesBuildPhase section */\n\n/* Begin PBXSourcesBuildPhase section */\n\t\t{sources_phase} /* Sources */ = {{\n\t\t\tisa = PBXSourcesBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n\t\t\t\t{swift_build} /* ElysiumScreen.swift in Sources */,\n\t\t\t);\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n\t\t}};\n/* End PBXSourcesBuildPhase section */\n\n/* Begin XCBuildConfiguration section */\n\t\t{proj_debug} /* Debug */ = {{\n\t\t\tisa = XCBuildConfiguration;\n{pd}\t\t}};\n\t\t{proj_release} /* Release */ = {{\n\t\t\tisa = XCBuildConfiguration;\n{pr}\t\t}};\n\t\t{target_debug} /* Debug */ = {{\n\t\t\tisa = XCBuildConfiguration;\n{td}\t\t}};\n\t\t{target_release} /* Release */ = {{\n\t\t\tisa = XCBuildConfiguration;\n{tr}\t\t}};\n/* End XCBuildConfiguration section */\n\n/* Begin XCConfigurationList section */\n\t\t{proj_list} /* Build configuration list for PBXProject \"{target}\" */ = {{\n\t\t\tisa = XCConfigurationList;\n\t\t\tbuildConfigurations = (\n\t\t\t\t{proj_debug} /* Debug */,\n\t\t\t\t{proj_release} /* Release */,\n\t\t\t);\n\t\t\tdefaultConfigurationIsVisible = 0;\n\t\t\tdefaultConfigurationName = Release;\n\t\t}};\n\t\t{target_list} /* Build configuration list for PBXNativeTarget \"{target}\" */ = {{\n\t\t\tisa = XCConfigurationList;\n\t\t\tbuildConfigurations = (\n\t\t\t\t{target_debug} /* Debug */,\n\t\t\t\t{target_release} /* Release */,\n\t\t\t);\n\t\t\tdefaultConfigurationIsVisible = 0;\n\t\t\tdefaultConfigurationName = Release;\n\t\t}};\n/* End XCConfigurationList section */\n\t}};\n\trootObject = {project} /* Project object */;\n}}\n",
+        "// !$*UTF8*$!\n// Written by the Elysium compiler (`damn build --target xcode`).\n{{\n\tarchiveVersion = 1;\n\tclasses = {{\n\t}};\n\tobjectVersion = 56;\n\tobjects = {{\n\n/* Begin PBXBuildFile section */\n\t\t{swift_build} /* ElysiumScreen.swift in Sources */ = {{isa = PBXBuildFile; fileRef = {swift} /* ElysiumScreen.swift */; }};\n\t\t{fw_build} /* Core.xcframework in Frameworks */ = {{isa = PBXBuildFile; fileRef = {fw} /* Core.xcframework */; }};\n{assets_buildfile}/* End PBXBuildFile section */\n\n/* Begin PBXFileReference section */\n\t\t{app} /* {target}.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = {app_path}; sourceTree = BUILT_PRODUCTS_DIR; }};\n\t\t{swift} /* ElysiumScreen.swift */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ElysiumScreen.swift; path = Sources/ElysiumScreen.swift; sourceTree = \"<group>\"; }};\n\t\t{fw} /* Core.xcframework */ = {{isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Core.xcframework; sourceTree = \"<group>\"; }};\n{assets_file}/* End PBXFileReference section */\n\n/* Begin PBXFrameworksBuildPhase section */\n\t\t{frameworks_phase} /* Frameworks */ = {{\n\t\t\tisa = PBXFrameworksBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n\t\t\t\t{fw_build} /* Core.xcframework in Frameworks */,\n\t\t\t);\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n\t\t}};\n/* End PBXFrameworksBuildPhase section */\n\n/* Begin PBXGroup section */\n\t\t{main_group} = {{\n\t\t\tisa = PBXGroup;\n\t\t\tchildren = (\n\t\t\t\t{swift} /* ElysiumScreen.swift */,\n\t\t\t\t{fw} /* Core.xcframework */,\n{assets_child}\t\t\t\t{products} /* Products */,\n\t\t\t);\n\t\t\tsourceTree = \"<group>\";\n\t\t}};\n\t\t{products} /* Products */ = {{\n\t\t\tisa = PBXGroup;\n\t\t\tchildren = (\n\t\t\t\t{app} /* {target}.app */,\n\t\t\t);\n\t\t\tname = Products;\n\t\t\tsourceTree = \"<group>\";\n\t\t}};\n/* End PBXGroup section */\n\n/* Begin PBXNativeTarget section */\n\t\t{native} /* {target} */ = {{\n\t\t\tisa = PBXNativeTarget;\n\t\t\tbuildConfigurationList = {target_list} /* Build configuration list for PBXNativeTarget \"{target}\" */;\n\t\t\tbuildPhases = (\n\t\t\t\t{sources_phase} /* Sources */,\n\t\t\t\t{frameworks_phase} /* Frameworks */,\n\t\t\t\t{resources_phase} /* Resources */,\n\t\t\t);\n\t\t\tbuildRules = (\n\t\t\t);\n\t\t\tdependencies = (\n\t\t\t);\n\t\t\tname = {target_q};\n\t\t\tproductName = {target_q};\n\t\t\tproductReference = {app} /* {target}.app */;\n\t\t\tproductType = \"com.apple.product-type.application\";\n\t\t}};\n/* End PBXNativeTarget section */\n\n/* Begin PBXProject section */\n\t\t{project} /* Project object */ = {{\n\t\t\tisa = PBXProject;\n\t\t\tattributes = {{\n\t\t\t\tBuildIndependentTargetsInParallel = 1;\n\t\t\t\tLastSwiftUpdateCheck = 1500;\n\t\t\t\tLastUpgradeCheck = 1500;\n\t\t\t}};\n\t\t\tbuildConfigurationList = {proj_list} /* Build configuration list for PBXProject \"{target}\" */;\n\t\t\tcompatibilityVersion = \"Xcode 14.0\";\n\t\t\tdevelopmentRegion = en;\n\t\t\thasScannedForEncodings = 0;\n\t\t\tknownRegions = (\n\t\t\t\ten,\n\t\t\t\tBase,\n\t\t\t);\n\t\t\tmainGroup = {main_group};\n\t\t\tproductRefGroup = {products} /* Products */;\n\t\t\tprojectDirPath = \"\";\n\t\t\tprojectRoot = \"\";\n\t\t\ttargets = (\n\t\t\t\t{native} /* {target} */,\n\t\t\t);\n\t\t}};\n/* End PBXProject section */\n\n/* Begin PBXResourcesBuildPhase section */\n\t\t{resources_phase} /* Resources */ = {{\n\t\t\tisa = PBXResourcesBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n{assets_res}\t\t\t);\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n\t\t}};\n/* End PBXResourcesBuildPhase section */\n\n/* Begin PBXSourcesBuildPhase section */\n\t\t{sources_phase} /* Sources */ = {{\n\t\t\tisa = PBXSourcesBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n\t\t\t\t{swift_build} /* ElysiumScreen.swift in Sources */,\n\t\t\t);\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n\t\t}};\n/* End PBXSourcesBuildPhase section */\n\n/* Begin XCBuildConfiguration section */\n\t\t{proj_debug} /* Debug */ = {{\n\t\t\tisa = XCBuildConfiguration;\n{pd}\t\t}};\n\t\t{proj_release} /* Release */ = {{\n\t\t\tisa = XCBuildConfiguration;\n{pr}\t\t}};\n\t\t{target_debug} /* Debug */ = {{\n\t\t\tisa = XCBuildConfiguration;\n{td}\t\t}};\n\t\t{target_release} /* Release */ = {{\n\t\t\tisa = XCBuildConfiguration;\n{tr}\t\t}};\n/* End XCBuildConfiguration section */\n\n/* Begin XCConfigurationList section */\n\t\t{proj_list} /* Build configuration list for PBXProject \"{target}\" */ = {{\n\t\t\tisa = XCConfigurationList;\n\t\t\tbuildConfigurations = (\n\t\t\t\t{proj_debug} /* Debug */,\n\t\t\t\t{proj_release} /* Release */,\n\t\t\t);\n\t\t\tdefaultConfigurationIsVisible = 0;\n\t\t\tdefaultConfigurationName = Release;\n\t\t}};\n\t\t{target_list} /* Build configuration list for PBXNativeTarget \"{target}\" */ = {{\n\t\t\tisa = XCConfigurationList;\n\t\t\tbuildConfigurations = (\n\t\t\t\t{target_debug} /* Debug */,\n\t\t\t\t{target_release} /* Release */,\n\t\t\t);\n\t\t\tdefaultConfigurationIsVisible = 0;\n\t\t\tdefaultConfigurationName = Release;\n\t\t}};\n/* End XCConfigurationList section */\n\t}};\n\trootObject = {project} /* Project object */;\n}}\n",
         app_path = q(&format!("{}.app", target)),
         target_q = q(target),
         pd = project_settings("Debug"),

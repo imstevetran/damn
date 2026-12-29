@@ -21,7 +21,7 @@ The same source gives the same output on every target, and the test suite checks
 ```sh
 npm install -g elysium-lang
 elysium new app my-app      # or: web, game, cli, server, service
-cd my-app && elysium dev src/app.elyx
+cd my-app && elysium dev src/app.dnx
 elysium new --list          # or start from a template: a platformer, a dashboard, a thermostat...
 ```
 
@@ -41,18 +41,18 @@ component App {
 - **[What do you want to make?](https://elysiumlang.github.io/build.html)**: apps, web apps, games, terminal tools, step by step
 - **[Questions](https://elysiumlang.github.io/faq.html)**: how it compares with Flutter, React Native and Rust
 - **[Play the examples](https://elysiumlang.github.io/play/)** in the browser
-- **[Templates](https://elysiumlang.github.io/templates/)**: projects to start from (games of common genres, apps, web pages, boards), each running on the page; `elysium new games platformer my-game` makes one
+- **[Templates](https://elysiumlang.github.io/templates/)**: projects to start from (games of common genres, apps, web pages, boards), each running on the page; `damn new games platformer my-game` makes one
 - **With a coding agent:** `claude mcp add elysium -- elysium mcp` gives Claude Code (or any MCP client) tools to check, run, test and build Elysium, add libraries and look up the docs.
-- **For AI assistants and coding agents:** [ai.md](core/docs/ai.md) and [llms.txt](https://elysiumlang.github.io/llms.txt). Projects made with `elysium new` include `AGENTS.md`, an Elysium skill, and the rules files of Claude Code, Cursor, Copilot, Gemini, Windsurf, Cline, Kiro, Amazon Q, Continue, Junie and Aider, all from one guide, so agents write Elysium in them; `elysium agents` adds them to an existing project.
+- **For AI assistants and coding agents:** [ai.md](core/docs/ai.md) and [llms.txt](https://elysiumlang.github.io/llms.txt). Projects made with `damn new` include `AGENTS.md`, an Elysium skill, and the rules files of Claude Code, Cursor, Copilot, Gemini, Windsurf, Cline, Kiro, Amazon Q, Continue, Junie and Aider, all from one guide, so agents write Elysium in them; `damn agents` adds them to an existing project.
 
-Need a library Elysium doesn't have? `elysium add <npm package>` takes it from the Elysium registry, or ports the npm package to Elysium on the spot (its license kept, its tests ported and run). Editors get problems as you type, completion, go-to-definition and hover from `elysium lsp`; `elysium fmt` fixes indentation and blank lines.
+Need a library Elysium doesn't have? `damn add <npm package>` takes it from the Elysium registry, or ports the npm package to Elysium on the spot (its license kept, its tests ported and run). Editors get problems as you type, completion, go-to-definition and hover from `damn lsp`; `damn fmt` fixes indentation and blank lines.
 
 ## Contributing
 
 Elysium is young, and every report, port and fix moves it a long way. Ways in, smallest first:
 
 - **Try it and tell us** what broke or what was missing: [open an issue](https://github.com/imstevetran/elysium/issues/new/choose).
-- **Port a package**: `elysium add <npm package>` opens a pull request to the registry for you, so the next project gets it ready-made.
+- **Port a package**: `damn add <npm package>` opens a pull request to the registry for you, so the next project gets it ready-made.
 - **See where it's going**: the [roadmap](ROADMAP.md) and its [pinned issue](https://github.com/imstevetran/elysium/issues/2) list the steps, in order.
 - **Pick up a [good first issue](https://github.com/imstevetran/elysium/labels/good%20first%20issue)**: each names the files to change and the test to add.
 - **Ask, or show what you made**, on [Discord](https://discord.gg/b2jmJ65ep5).
@@ -70,8 +70,8 @@ Elysium is built by one developer, in the open and free to use. If it saves you 
 | [What do you want to make?](https://elysiumlang.github.io/build.html) | Apps, web apps, games, terminal tools, services and boards, step by step |
 | [Language reference](core/docs/SYNTAX.md) | Every construct, with examples |
 | [UI, targets and games](core/docs/UI.md) | Components, each platform's backend, games and controls |
-| [Porting JavaScript](core/docs/PORT.md) | How `elysium add` and `elysium port` turn npm packages into Elysium |
-| [For AI assistants](core/docs/ai.md) | The guide `elysium agents` puts in projects |
+| [Porting JavaScript](core/docs/PORT.md) | How `damn add` and `damn port` turn npm packages into Elysium |
+| [For AI assistants](core/docs/ai.md) | The guide `damn agents` puts in projects |
 | [Questions](core/docs/faq.md) | How it compares with Flutter, React Native and Rust |
 | [Known limitations](core/docs/limitations.md) | What it can't do yet, said plainly |
 | [Where it runs](core/docs/COMPAT.md) | Each module on each platform, and what it uses there |

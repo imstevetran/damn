@@ -1,4 +1,4 @@
-// tests/screens/picker.elyx in the browser: a Picker is a labelled select
+// tests/screens/picker.dnx in the browser: a Picker is a labelled select
 // showing its value; choosing an option tells the app.
 export default async (t) => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));

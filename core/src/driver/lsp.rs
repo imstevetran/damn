@@ -1,4 +1,4 @@
-//! `elysium lsp`: a language server, so an editor shows Elysium's problems
+//! `damn lsp`: a language server, so an editor shows Elysium's problems
 //! as you type. It speaks the Language Server Protocol over its input and
 //! output (as VS Code, Neovim, Helix, Zed and others do): each open file is
 //! checked as it is in the editor, saved or not, with the files it imports,
@@ -547,12 +547,12 @@ mod tests {
         assert_eq!(position("ab\ncd", 4), (1, 1));
         // A character outside the basic plane counts as two.
         assert_eq!(position("😀x", 5), (0, 3));
-        assert_eq!(to_uri(Path::new("/a b/c.ely")), "file:///a%20b/c.ely");
+        assert_eq!(to_uri(Path::new("/a b/c.dn")), "file:///a%20b/c.dn");
         if cfg!(windows) {
-            assert_eq!(to_path("file:///C:/no-such-dir/a%20b.ely"), PathBuf::from("C:/no-such-dir/a b.ely"));
-            assert_eq!(to_path("file:////?/C:/no-such-dir/a.ely"), PathBuf::from("C:/no-such-dir/a.ely"));
+            assert_eq!(to_path("file:///C:/no-such-dir/a%20b.dn"), PathBuf::from("C:/no-such-dir/a b.dn"));
+            assert_eq!(to_path("file:////?/C:/no-such-dir/a.dn"), PathBuf::from("C:/no-such-dir/a.dn"));
         } else {
-            assert_eq!(to_path("file:///no-such-dir/a%20b.ely"), PathBuf::from("/no-such-dir/a b.ely"));
+            assert_eq!(to_path("file:///no-such-dir/a%20b.dn"), PathBuf::from("/no-such-dir/a b.dn"));
         }
         assert_eq!(word_at("    game.cir(1)", 0, 12), (Some("game".to_string()), "cir".to_string()));
         assert_eq!(word_at("let total = add(1, 2)", 0, 14), (None, "add".to_string()));

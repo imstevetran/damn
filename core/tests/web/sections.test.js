@@ -1,4 +1,4 @@
-// examples/sections.elyx in the browser: a link to a section scrolls the view
+// examples/sections.dnx in the browser: a link to a section scrolls the view
 // with that anchor to the top, and the address keeps it (a reload lands there).
 const settle = () => new Promise((r) => setTimeout(r, 900));
 export default async (t) => {

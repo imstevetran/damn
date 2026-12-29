@@ -1,4 +1,4 @@
-// examples/game/fill.ely in the browser: the game fills its canvas, and on
+// examples/game/fill.dn in the browser: the game fills its canvas, and on
 // a screen narrower than its smallest size (480 wide) it's drawn smaller.
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
 const at = (canvas, x, y) => {

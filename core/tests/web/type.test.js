@@ -1,4 +1,4 @@
-// examples/type.elyx in the browser: the theme's heading font, weights,
+// examples/type.dnx in the browser: the theme's heading font, weights,
 // letter spacing, line height, alignment and tabular figures.
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 export default async (t) => {

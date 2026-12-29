@@ -1,0 +1,26 @@
+// RSA keys and certificates, as a device's pairing makes them: a root
+// that signs, a certificate for this computer, and one for another device's
+// public key (a phone sends its own). Natively:
+//   OUT=certs elysium run examples/certificates.dn
+
+func main() {
+    let out = env.get("OUT") ?? "."
+    let root = crypto.rsaKeys(2048)
+    let host = crypto.rsaKeys(2048)
+    let device = crypto.rsaKeys(2048)
+    if root == nil || host == nil || device == nil {
+        print("no keys")
+        return
+    }
+    let rootKey: String = root.private
+    let rootCert = crypto.certificate({"key": rootKey, "name": "Root", "ca": true, "serial": 0})
+    let hostCert = crypto.certificate({"key": rootKey, "publicKey": host.public, "name": "Host", "issuer": "Root", "serial": 1})
+    let deviceCert = crypto.certificate({"key": rootKey, "publicKey": device.publicRsa, "name": "Device", "issuer": "Root", "serial": 2})
+    fs.writeFile(out + "/root.pem", rootCert ?? "")
+    fs.writeFile(out + "/host.pem", hostCert ?? "")
+    fs.writeFile(out + "/device.pem", deviceCert ?? "")
+    fs.writeFile(out + "/host-key.pem", host.private)
+    print("root " + (rootCert ?? "").startsWith("-----BEGIN CERTIFICATE-----"))
+    print("device key " + device.publicRsa.startsWith("-----BEGIN RSA PUBLIC KEY-----"))
+    print("bad key " + (crypto.certificate({"key": "not a key"}) == nil))
+}

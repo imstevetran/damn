@@ -1,4 +1,4 @@
-// examples/look.elyx in the browser: dots, a soft shadow, a gradient, the
+// examples/look.dnx in the browser: dots, a soft shadow, a gradient, the
 // colours under the mouse and while pressed, and opacity.
 export default async (t) => {
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));

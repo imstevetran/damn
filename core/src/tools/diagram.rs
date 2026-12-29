@@ -1,4 +1,4 @@
-//! `elysium diagram`: pictures of a program, drawn from its source.
+//! `damn diagram`: pictures of a program, drawn from its source.
 //!
 //! - `flow`: one function's flow chart (its ifs, loops, matches, returns).
 //! - `calls`: which function calls which, grouped by file.
@@ -983,8 +983,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ely-diagram-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        write(&dir, "shapes.ely", "enum Shape { Circle(r: Float), Square(side: Float) }\n\nclass Room {\n    let name: String\n    let shapes: [Shape]\n}\n\n/// Summary: The area.\nfunc area(s: Shape) -> Float {\n    match s {\n        case Circle(r) => 3.14 * r * r\n        case Square(side) => side * side\n    }\n}\n");
-        let main = write(&dir, "main.ely", "import \"./shapes.ely\" as shapes\n\n/// Summary: Grade a score.\nfunc grade(n: Int) -> String {\n    var total = 0\n    for i in [1, 2] {\n        total = total + i\n    }\n    if n > 90 {\n        return \"A\"\n    }\n    \"B\"\n}\n\nfunc main() {\n    print(grade(95))\n    print(shapes.area(shapes.Square(2.0)))\n}\n");
+        write(&dir, "shapes.dn", "enum Shape { Circle(r: Float), Square(side: Float) }\n\nclass Room {\n    let name: String\n    let shapes: [Shape]\n}\n\n/// Summary: The area.\nfunc area(s: Shape) -> Float {\n    match s {\n        case Circle(r) => 3.14 * r * r\n        case Square(side) => side * side\n    }\n}\n");
+        let main = write(&dir, "main.dn", "import \"./shapes.dn\" as shapes\n\n/// Summary: Grade a score.\nfunc grade(n: Int) -> String {\n    var total = 0\n    for i in [1, 2] {\n        total = total + i\n    }\n    if n > 90 {\n        return \"A\"\n    }\n    \"B\"\n}\n\nfunc main() {\n    print(grade(95))\n    print(shapes.area(shapes.Square(2.0)))\n}\n");
         let flow = diagram("flow", &main, Some("grade")).unwrap();
         assert!(flow.starts_with("flowchart TD"), "{}", flow);
         assert!(flow.contains("{\"n #gt; 90\"}") && flow.contains("-->|\"yes\"|") && flow.contains("for i in [1, 2]"), "{}", flow);
@@ -992,12 +992,12 @@ mod tests {
         let calls = diagram("calls", &main, None).unwrap();
         assert!(calls.contains("subgraph") && calls.contains("f0_main --> f0_grade") && calls.contains("f0_main --> f1_area"), "{}", calls);
         let modules = diagram("modules", &main, None).unwrap();
-        assert!(modules.contains("\"main.ely\"") && modules.contains("-->|\"as shapes\"|"), "{}", modules);
+        assert!(modules.contains("\"main.dn\"") && modules.contains("-->|\"as shapes\"|"), "{}", modules);
         let data = diagram("data", &main, None).unwrap();
         assert!(data.starts_with("classDiagram") && data.contains("<<enumeration>>") && data.contains("+List~Shape~ shapes"), "{}", data);
         assert!(data.contains("Room \"1\" --> \"*\" Shape : shapes"), "{}", data);
         // A component: its props, its state, the types they hold, the components it shows.
-        let page = write(&dir, "page.elyx", "class Room {\n    let name: String\n}\n\ncomponent Badge(room: Room) {\n    render {\n        <Text>{room.name}</Text>\n    }\n}\n\ncomponent Page(rooms: [Room]) {\n    state picked = 0\n\n    render {\n        <Column>\n            for r in rooms {\n                <Badge room={r} />\n            }\n        </Column>\n    }\n}\n");
+        let page = write(&dir, "page.dnx", "class Room {\n    let name: String\n}\n\ncomponent Badge(room: Room) {\n    render {\n        <Text>{room.name}</Text>\n    }\n}\n\ncomponent Page(rooms: [Room]) {\n    state picked = 0\n\n    render {\n        <Column>\n            for r in rooms {\n                <Badge room={r} />\n            }\n        </Column>\n    }\n}\n");
         let ui = diagram("data", &page, None).unwrap();
         for want in ["<<component>>", "class Page {", "+List~Room~ rooms", "-Int picked", "Page \"1\" --> \"*\" Room : rooms", "Badge --> Room : room", "Page ..> Badge : shows"] {
             assert!(ui.contains(want), "no {} in\n{}", want, ui);
@@ -1013,7 +1013,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ely-infra-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let main = write(&dir, "main.ely", "schedule \"every 5 minutes\" func sync() {\n    let r = http.get(\"https://api.example.com/v1/items\")\n    fs.writeFile(\"cache.json\", r ?? \"\")\n    process.run(\"git\", [\"pull\"])\n}\n\n/// Summary: Replies.\nfunc handle(req: Any) -> Any {\n    let path: String = req.path\n    if path == \"/health\" {\n        return {\"ok\": true}\n    }\n    nil\n}\n\nfunc main() {\n    let port = string.toInt(env.get(\"PORT\") ?? \"\") ?? 8080\n    server.listen(port, handle)\n}\n");
+        let main = write(&dir, "main.dn", "schedule \"every 5 minutes\" func sync() {\n    let r = http.get(\"https://api.example.com/v1/items\")\n    fs.writeFile(\"cache.json\", r ?? \"\")\n    process.run(\"git\", [\"pull\"])\n}\n\n/// Summary: Replies.\nfunc handle(req: Any) -> Any {\n    let path: String = req.path\n    if path == \"/health\" {\n        return {\"ok\": true}\n    }\n    nil\n}\n\nfunc main() {\n    let port = string.toInt(env.get(\"PORT\") ?? \"\") ?? 8080\n    server.listen(port, handle)\n}\n");
         let infra = diagram("infra", &main, None).unwrap();
         for want in ["sync: every 5 minutes", "HTTP server :port", "/health", "api.example.com", "|\"GET\"|", "files: cache.json", "settings: PORT", "runs git", "browsers and clients"] {
             assert!(infra.contains(want), "no {} in\n{}", want, infra);

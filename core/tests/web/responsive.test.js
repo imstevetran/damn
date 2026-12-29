@@ -1,4 +1,4 @@
-// responsive.elyx in the browser: the layout follows the window's width, and
+// responsive.dnx in the browser: the layout follows the window's width, and
 // state stays as it changes.
 const resize = async (w) => {
   Object.defineProperty(window, "innerWidth", { configurable: true, get: () => w });

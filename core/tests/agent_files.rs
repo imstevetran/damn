@@ -1,5 +1,5 @@
 //! The guides for AI coding agents in this repository are the ones
-//! `elysium agents` writes, from one source (docs/ai.md and one short note):
+//! `damn agents` writes, from one source (docs/ai.md and one short note):
 //! a copy that drifts fails here. `ELY_UPDATE_AGENTS=1 cargo test --test
 //! agent_files` writes them again.
 
@@ -35,5 +35,5 @@ fn the_repositorys_agent_files_are_the_ones_elysium_agents_writes() {
         }
     }
     let _ = std::fs::remove_dir_all(&work);
-    assert!(drifted.is_empty(), "these agent files differ from what `elysium agents` writes (run ELY_UPDATE_AGENTS=1 cargo test --test agent_files): {:?}", drifted);
+    assert!(drifted.is_empty(), "these agent files differ from what `damn agents` writes (run ELY_UPDATE_AGENTS=1 cargo test --test agent_files): {:?}", drifted);
 }

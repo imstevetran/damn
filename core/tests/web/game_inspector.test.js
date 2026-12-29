@@ -1,4 +1,4 @@
-// tests/screens/game_inspector.ely in the browser: hidden at first; then
+// tests/screens/game_inspector.dn in the browser: hidden at first; then
 // Alt+Shift+D draws frames a second and the top-level values over the game.
 // A --release page has no inspector: the key does nothing.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

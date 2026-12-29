@@ -578,7 +578,7 @@ fn desugar_module_calls_in_expr(expr: &mut ast::Expr, aliases: &std::collections
     }
 }
 
-/// Walk up from `dir` to find the project root (directory containing elysium.json).
+/// Walk up from `dir` to find the project root (directory containing damn.json).
 
 #[cfg(test)]
 mod tests {

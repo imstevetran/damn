@@ -7,7 +7,7 @@ to help: trying it and saying what broke is the most useful thing there is.
 ## Ways to help
 
 - **Report** what broke or what's missing: [an issue](https://github.com/imstevetran/elysium/issues/new/choose). Paste the `.ely` file (or the smallest part that shows it), the command and what it printed.
-- **Port a package**: `elysium add <npm package>` ports it and opens a pull request to the [registry](https://github.com/imstevetran/epm-registry). Your own library: `elysium publish packages/my-lib`.
+- **Port a package**: `damn add <npm package>` ports it and opens a pull request to the [registry](https://github.com/imstevetran/epm-registry). Your own library: `damn publish packages/my-lib`.
 - **Write an example** in `core/examples` (`.ely`, or `.elyx` for UI). Examples are tests: each must print the same thing on every target.
 - **Fix or build** something: a [good first issue](https://github.com/imstevetran/elysium/labels/good%20first%20issue) names the files and the test. Say on the issue that you're taking it.
 - **Docs**: the website is `core/docs`; `core/docs/ai.md` is the guide for coding agents (its code blocks are type-checked by the tests).
@@ -25,14 +25,14 @@ themselves when the tool isn't installed.
 ```sh
 git clone https://github.com/imstevetran/elysium && cd elysium/core
 cargo build -p elysium                     # the compiler: target/debug/elysium
-../target/debug/elysium run examples/hello.ely
+../target/debug/elysium run examples/hello.dn
 cargo test --test js_backend              # one suite
 cargo test                                 # everything (about 27 minutes)
 scripts/test-fast.sh                       # everything, the test programs side by side (about 13)
 ../target/debug/elysium fmt --check examples   # examples stay formatted
 ```
 
-The porter's tests skip a package that already passed with the same `elysium` binary and the same package files, so a rerun with an unchanged compiler takes seconds; `ELY_PORT_CACHE=0` runs them all again.
+The porter's tests skip a package that already passed with the same `damn` binary and the same package files, so a rerun with an unchanged compiler takes seconds; `ELY_PORT_CACHE=0` runs them all again.
 
 ## Where things are
 
@@ -44,7 +44,7 @@ The porter's tests skip a package that already passed with the same `elysium` bi
 | `core/src/middle` | Type checker, ownership checks, the standard library's signatures (`stdlib.rs`) |
 | `core/src/backend` | One file or folder per target: `rust.rs` (native), `js.rs`, `dart.rs`, `swiftui`, `compose`, `arduino.rs`, and their runtimes (`js_runtime.js`, `dart_runtime.dart`, `arduino_runtime.h`) |
 | `core/elysium-rt` | The native runtime (games, UI, servers) |
-| `core/src/driver` | The `elysium` command: build, run, dev, lsp, fmt |
+| `core/src/driver` | The `damn` command: build, run, dev, lsp, fmt |
 | `core/src/epm` | Packages: `add`, `port`, `share`, `publish` |
 | `core/tests` | Suites; `js_expected`, `dart_expected`, `native_expected` hold what each example prints |
 | `vscode-elysium` | The VS Code extension |
@@ -59,7 +59,7 @@ compiler rather than writing the program in another language.
 ## Pull requests
 
 - One change per pull request, with a test that fails without it.
-- `cargo test` passes, and `elysium fmt --check` for any `.ely`/`.elyx` you touched.
+- `cargo test` passes, and `damn fmt --check` for any `.ely`/`.elyx` you touched.
 - Error messages and docs say what to do in plain words.
 - By sending a pull request you agree it's released under the [MIT license](LICENSE).
 
@@ -70,7 +70,7 @@ compiler rather than writing the program in another language.
 - **Functions & variables**: `camelCase` — e.g. `func fetchData()`, `let userCount`
 - **Types, classes, enums, components**: `PascalCase` — e.g. `class UserProfile`, `enum Color`, `component TodoList`
 - **Enum variants**: `PascalCase` — e.g. `Circle(radius)`, `Rectangle(w, h)`
-- **File names**: `snake_case.ely` for library files, `kebab-case.ely` for examples
+- **File names**: `snake_case.dn` for library files, `kebab-case.dn` for examples
 - **Constants**: `SCREAMING_SNAKE_CASE` for compile-time constant-like values
 - **Internal/private items**: prefix with `__` for compiler-generated names (e.g. `__console_print`, `__langchain_llm`)
 
@@ -90,8 +90,8 @@ compiler rather than writing the program in another language.
 - **Blank lines**: separate top-level items with a blank line; group related items
 
 ### Imports
-- Use relative paths: `import "./foo.ely"` not bare names
-- Use aliased imports for namespacing: `import "./math.ely" as math`
+- Use relative paths: `import "./foo.dn"` not bare names
+- Use aliased imports for namespacing: `import "./math.dn" as math`
 - Group imports at the top of the file, before any other items
 
 ### Error Handling

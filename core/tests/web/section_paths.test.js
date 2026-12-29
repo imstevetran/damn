@@ -1,4 +1,4 @@
-// examples/section_paths.elyx in the browser, opened at index.html#/#plans:
+// examples/section_paths.dnx in the browser, opened at index.html#/#plans:
 // the section waits through the launch screen, then the page is there at
 // once; nav.replace keeps a section; nav.scrollTo reaches one from code.
 export const address = "#/#plans";

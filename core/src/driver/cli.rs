@@ -20,7 +20,7 @@ pub enum Commands {
         /// Target environment for stub resolution (default: local)
         #[arg(long, default_value = "local")]
         env: String,
-        /// What to build for: native (default), web, js, dart, flutter, ios, android, xcode, compose, wasm32 (`elysium targets` lists them)
+        /// What to build for: native (default), web, js, dart, flutter, ios, android, xcode, compose, wasm32 (`damn targets` lists them)
         #[arg(long, default_value = "native")]
         target: String,
         /// A build to ship: optimized, without symbols or debug info, obfuscated where the target can be
@@ -32,13 +32,13 @@ pub enum Commands {
         /// --target arduino: the board, as arduino-cli names it (default esp32:esp32:esp32; `arduino-cli board listall` lists them)
         #[arg(long)]
         board: Option<String>,
-        /// --target web: screens at real paths (example.com/house/3), whatever elysium.json says
+        /// --target web: screens at real paths (example.com/house/3), whatever damn.json says
         #[arg(long, conflicts_with = "hash")]
         paths: bool,
-        /// --target web: screens in the address's hash (example.com/#/house/3), whatever elysium.json says
+        /// --target web: screens in the address's hash (example.com/#/house/3), whatever damn.json says
         #[arg(long)]
         hash: bool,
-        /// --target web: the folder the site is served from, such as /docs/ (with --paths; elysium.json's ui.browser.base)
+        /// --target web: the folder the site is served from, such as /docs/ (with --paths; damn.json's ui.browser.base)
         #[arg(long)]
         base: Option<String>,
     },
@@ -62,7 +62,7 @@ pub enum Commands {
         /// --target arduino: the port the board is plugged into (`arduino-cli board list` shows it)
         #[arg(long)]
         port: Option<String>,
-        /// Arguments for the program, after `--` (`elysium run app.ely -- notes.txt -v`); it reads them with `env.args()`
+        /// Arguments for the program, after `--` (`damn run app.dn -- notes.txt -v`); it reads them with `env.args()`
         #[arg(last = true)]
         args: Vec<String>,
     },
@@ -77,12 +77,12 @@ pub enum Commands {
         #[arg(long)]
         force: bool,
     },
-    /// Send a package that `elysium add` ported to the Elysium registry for review (a pull request with only that package)
+    /// Send a package that `damn add` ported to the Elysium registry for review (a pull request with only that package)
     Share {
         /// The package's name in elysium_modules/
         name: String,
     },
-    /// Start a project: app, web, game, cli, server or service (`elysium new game my-game`), or one from the template gallery (`elysium new games platformer my-game`; `elysium new --list` shows them)
+    /// Start a project: app, web, game, cli, server or service (`damn new game my-game`), or one from the template gallery (`damn new games platformer my-game`; `damn new --list` shows them)
     New {
         /// What to make: app (iOS, Android, desktop, web), web, game, cli, server or service; or a category of templates (games)
         kind: Option<String>,
@@ -133,7 +133,7 @@ pub enum Commands {
         #[arg(short, long)]
         out: Option<PathBuf>,
     },
-    /// What a device has: `elysium hardware Esp32S3` prints its profile
+    /// What a device has: `damn hardware Esp32S3` prints its profile
     /// (what it inherits included, and where each figure comes from).
     /// With no name, the profiles and the hardware kinds there are. Give the
     /// program's file to include the profiles and kinds it declares or imports
@@ -288,7 +288,7 @@ pub enum Commands {
     Update {
         /// Target package (omit to check all dependencies)
         package: Option<String>,
-        /// Apply updates to elysium.json (default: dry-run / list only)
+        /// Apply updates to damn.json (default: dry-run / list only)
         #[arg(short, long)]
         apply: bool,
         /// Update to latest version (ignores constraint range)
@@ -362,7 +362,7 @@ pub enum Commands {
     },
     /// Install package dependencies from the EPM registry
     Install {
-        /// Package name to install (omit to install all dependencies from elysium.json)
+        /// Package name to install (omit to install all dependencies from damn.json)
         package: Option<String>,
     },
     /// Publish a package to the EPM registry

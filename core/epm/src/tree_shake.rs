@@ -158,7 +158,7 @@ fn find_imports_in_source(
 
     for line in source.lines() {
         let trimmed = line.trim();
-        // Match: import "./foo.ely" or import "./foo.ely" as alias
+        // Match: import "./foo.dn" or import "./foo.dn" as alias
         if trimmed.starts_with("import ") && trimmed.contains('"') {
             if let Some(start) = trimmed.find('"') {
                 if let Some(end) = trimmed[start + 1..].find('"') {
@@ -170,7 +170,7 @@ fn find_imports_in_source(
                         let candidate = if resolved.exists() {
                             resolved
                         } else {
-                            let with_ext = source_dir.join(format!("{}.ely", import_path.trim_end_matches(".elyx")));
+                            let with_ext = source_dir.join(format!("{}.dn", import_path.trim_end_matches(".elyx")));
                             if with_ext.exists() { with_ext } else { continue; }
                         };
                         paths.push(candidate);
@@ -225,10 +225,10 @@ pub fn shake_packages(
                     continue;
                 }
                 // Process the scoped package
-                let manifest_path = sub_pkg_dir.join("elysium.json");
+                let manifest_path = sub_pkg_dir.join("damn.json");
                 let entry_file = if manifest_path.exists() {
                     match crate::manifest::Manifest::load_from_dir(&sub_pkg_dir) {
-                        Ok(m) => m.entry.unwrap_or_else(|| "main.ely".to_string()),
+                        Ok(m) => m.entry.unwrap_or_else(|| "main.dn".to_string()),
                         Err(_) => continue,
                     }
                 } else {
@@ -241,10 +241,10 @@ pub fn shake_packages(
         }
 
         // Regular (unscoped) package
-        let manifest_path = pkg_dir.join("elysium.json");
+        let manifest_path = pkg_dir.join("damn.json");
         let entry_file = if manifest_path.exists() {
             match crate::manifest::Manifest::load_from_dir(&pkg_dir) {
-                Ok(m) => m.entry.unwrap_or_else(|| "main.ely".to_string()),
+                Ok(m) => m.entry.unwrap_or_else(|| "main.dn".to_string()),
                 Err(_) => continue,
             }
         } else {
@@ -361,9 +361,9 @@ mod tests {
 
     #[test]
     fn test_find_imports_in_source_relative() {
-        let src = r#"import "./foo.ely" as foo"#;
+        let src = r#"import "./foo.dn" as foo"#;
         let root = Path::new("/tmp");
-        let source_path = Path::new("/tmp/main.ely");
+        let source_path = Path::new("/tmp/main.dn");
         let result = find_imports_in_source(src, source_path, root);
         assert!(result.is_ok());
     }
@@ -372,7 +372,7 @@ mod tests {
     fn test_find_imports_in_source_skips_bare_imports() {
         let src = r#"import "foo" as foo"#;
         let root = Path::new("/tmp");
-        let source_path = Path::new("/tmp/main.ely");
+        let source_path = Path::new("/tmp/main.dn");
         let result = find_imports_in_source(src, source_path, root).unwrap();
         // "foo" is a bare name (no ./ or ../), so it should be skipped
         assert!(result.is_empty());
@@ -415,7 +415,7 @@ mod tests {
     #[test]
     fn test_compute_reachable_single_file() {
         let tmp = std::env::temp_dir();
-        let file_path = tmp.join("_ely_test_reachable.ely");
+        let file_path = tmp.join("_ely_test_reachable.dn");
         std::fs::write(&file_path, "func f() {}").unwrap();
         let mut valid = HashSet::new();
         valid.insert(file_path.clone());

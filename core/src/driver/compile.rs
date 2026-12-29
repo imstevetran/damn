@@ -181,7 +181,7 @@ pub fn problems_in(files: &[PathBuf], env: &str) -> Vec<Problem> {
     out
 }
 
-/// `elysium check` of files and folders, written `human`, `short` or `json`;
+/// `damn check` of files and folders, written `human`, `short` or `json`;
 /// fails (exit 1) when there's a problem.
 pub fn check_paths(paths: &[PathBuf], env: &str, format: &str) -> error::Result<()> {
     if !matches!(format, "human" | "short" | "json") {
@@ -324,7 +324,7 @@ pub fn build_worker(file: &PathBuf, dir: &Path, env: &str) -> error::Result<Path
     }
     fs::create_dir_all(dir).map_err(|e| error::CompileError::new(format!("couldn't make {}: {}", dir.display(), e)))?;
     let out = dir.join("worker.js");
-    let mut js = String::from("// A Cloudflare Worker, made by `elysium build --target worker`.\nglobalThis.__elyWorker = true;\n");
+    let mut js = String::from("// A Cloudflare Worker, made by `damn build --target worker`.\nglobalThis.__elyWorker = true;\n");
     js.push_str(&code);
     js.push_str("\nexport default { fetch: (request, env) => __ely.workerFetch(request, env) };\n");
     if let Some(map) = mapped.map {
@@ -354,7 +354,7 @@ pub fn build_worker(file: &PathBuf, dir: &Path, env: &str) -> error::Result<Path
     Ok(out)
 }
 
-/// `elysium run --target worker`: the Worker on this computer, through Node,
+/// `damn run --target worker`: the Worker on this computer, through Node,
 /// as `wrangler dev` would run it: each request to the port (PORT, else
 /// 8787) goes to its fetch, with this computer's environment as its env.
 pub fn run_worker(file: &PathBuf, env: &str) -> error::Result<()> {
@@ -522,7 +522,7 @@ fn refuse_screen_capture(program: &mut ast::Program, target: &str) -> error::Res
     }
 }
 
-/// `server.page("app.elyx", req)`: the page is built for the web now, and the
+/// `server.page("app.dnx", req)`: the page is built for the web now, and the
 /// call becomes `server._page({path: base64 of the file, ...}, req)`, so the
 /// program carries its page and serves it from memory, with no folder of
 /// files beside it (one .exe on a computer with no internet).
@@ -537,7 +537,7 @@ fn embed_pages(program: &mut ast::Program, file: &Path, env: &str) -> error::Res
             return;
         }
         let Expr::Literal(l) = &args[0].value else {
-            problem.get_or_insert(error::CompileError::new("`server.page` takes the page's file as written text: `server.page(\"app.elyx\", req)`, so it can be built into the program"));
+            problem.get_or_insert(error::CompileError::new("`server.page` takes the page's file as written text: `server.page(\"app.dnx\", req)`, so it can be built into the program"));
             return;
         };
         let ast::Literal::String(name) = &l.value else { return };
@@ -618,7 +618,7 @@ fn base64_of(bytes: &[u8]) -> String {
 }
 
 /// Whether a program built for Windows opens a console window: yes, unless
-/// its project's elysium.json says `"windows": {"console": false}`.
+/// its project's damn.json says `"windows": {"console": false}`.
 fn windows_console(file: &Path) -> bool {
     file.canonicalize()
         .ok()
@@ -645,7 +645,7 @@ pub enum Playground {
 /// of other files aren't there to follow; the standard library is.
 pub fn js_of_source(source: &str, what: Playground) -> error::Result<String> {
     let page = what == Playground::Page;
-    let name = if source.contains("component ") || source.contains("render {") { "main.elyx" } else { "main.ely" };
+    let name = if source.contains("component ") || source.contains("render {") { "main.dnx" } else { "main.dn" };
     let file = PathBuf::from(name);
     let program = crate::elyx::parse_file(&file, source)?;
     let (program, aliases) = super::imports::with_std_modules(&file, source, program)?;
@@ -741,7 +741,7 @@ pub(crate) fn native_root() -> PathBuf {
 /// uses are compiled once (Cargo locks it while it builds).
 ///
 /// With `ELYSIUM_NATIVE_BUILDS=n` (the test suite sets 3), up to n programs
-/// build at once: each `elysium` takes the first of n folders no other one
+/// build at once: each `damn` takes the first of n folders no other one
 /// is using (by a lock it keeps while it runs), and waits for one when all
 /// are taken. Each folder compiles the runtime's libraries once.
 pub(crate) fn native_target() -> PathBuf {
@@ -782,7 +782,7 @@ pub fn elysium_cache() -> PathBuf {
     dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("elysium")
 }
 
-/// `elysium clean`: empty the cache (it fills again as programs are built).
+/// `damn clean`: empty the cache (it fills again as programs are built).
 /// The folder, and how many bytes it held.
 pub fn clean_cache() -> error::Result<(PathBuf, u64)> {
     fn size(p: &Path) -> u64 {
@@ -981,14 +981,14 @@ pub fn build_native_for(file: &PathBuf, output: Option<PathBuf>, env: &str, trip
 }
 
 /// `assets`: copy the program's `assets` folder beside the build. A
-/// throwaway build that's run at once (`elysium run`) reads them where
+/// throwaway build that's run at once (`damn run`) reads them where
 /// they are instead.
 fn build_native_with(file: &PathBuf, output: Option<PathBuf>, env: &str, test: bool, assets: bool, triple: Option<&str>) -> error::Result<PathBuf> {
     use crate::backend::rust;
     let (program, type_checker) = load_checked(file, env, "native")?;
     let mode = if test { rust::RustMode::Test } else { rust::RustMode::Run };
     let mut code = rust::emit_program(&program, Some(&type_checker), mode);
-    // elysium.json `"windows": {"console": false}`: a Windows program with
+    // damn.json `"windows": {"console": false}`: a Windows program with
     // no console window (other systems have none to open).
     if !test && !windows_console(file) {
         code = format!("#![windows_subsystem = \"windows\"]\n{}", code);
@@ -1595,7 +1595,7 @@ pub fn screen_code(file: &PathBuf, env: &str, time_travel: bool) -> error::Resul
     Ok(rust::emit_screen(&program, Some(&type_checker), &root, time_travel))
 }
 
-/// `elysium build --target screen`: the app without a host, a program that
+/// `damn build --target screen`: the app without a host, a program that
 /// answers the host's calls on standard input (`start`, `event <id> <name>
 /// <value>`), one line of JSON each. Tests drive apps with it.
 pub fn build_screen_driver(file: &PathBuf, output: Option<PathBuf>, env: &str) -> error::Result<PathBuf> {
@@ -1615,7 +1615,7 @@ fn main() {{
     Ok(dest)
 }
 
-/// The module name of a core file: `pricing.ely` → `pricing`.
+/// The module name of a core file: `pricing.dn` → `pricing`.
 pub fn core_name(file: &std::path::Path) -> String {
     flutter_name(&file.to_path_buf())
 }
@@ -1695,7 +1695,7 @@ pub fn core_library(file: &PathBuf, env: &str) -> error::Result<(String, Vec<(St
     Ok((rust::emit_library(&program, Some(&type_checker), &core_name(file)), names, dts))
 }
 
-/// `elysium build --target lib`: a core module as a library for this computer,
+/// `damn build --target lib`: a core module as a library for this computer,
 /// with Dart bindings (`core_<m>.dart`) that open it.
 pub fn build_lib(file: &PathBuf, output: Option<PathBuf>, env: &str) -> error::Result<PathBuf> {
     let (code, _, _) = core_library(file, env)?;
@@ -1718,7 +1718,7 @@ pub fn build_lib(file: &PathBuf, output: Option<PathBuf>, env: &str) -> error::R
     Ok(lib)
 }
 
-/// `elysium build --target wasm32`: a core module as WebAssembly for the
+/// `damn build --target wasm32`: a core module as WebAssembly for the
 /// browser, `<m>.wasm`, with `<m>.js` (an ES module) to load and call it.
 pub fn build_wasm(file: &PathBuf, output: Option<PathBuf>, env: &str) -> error::Result<PathBuf> {
     let (code, functions, dts) = core_library(file, env)?;
@@ -1739,7 +1739,7 @@ pub fn build_wasm(file: &PathBuf, output: Option<PathBuf>, env: &str) -> error::
 
 /// Build natively and run, returning the program's exit code.
 /// A native program built for running now, and how to start it (its
-/// assets are read where they are). For `elysium dev`, which restarts it.
+/// assets are read where they are). For `damn dev`, which restarts it.
 pub(crate) fn native_for_dev(file: &PathBuf, env: &str, dest: &Path) -> error::Result<Command> {
     let exe = build_native_with(file, Some(dest.to_path_buf()), env, false, false, None)?;
     let mut cmd = Command::new(&exe);
@@ -1750,7 +1750,7 @@ pub(crate) fn native_for_dev(file: &PathBuf, env: &str, dest: &Path) -> error::R
     Ok(cmd)
 }
 
-/// The name a program's data folder (storage) goes by when `elysium run`
+/// The name a program's data folder (storage) goes by when `damn run`
 /// runs it: its source file's, whatever the temporary build is called.
 fn app_name(file: &Path) -> String {
     file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "app".into())
@@ -1836,7 +1836,7 @@ pub fn run_dart(file: &PathBuf, env: &str, test: bool) -> error::Result<()> {
     Ok(())
 }
 
-/// The Flutter project name for a source file: `todo_app.elyx` → `todo_app`.
+/// The Flutter project name for a source file: `todo_app.dnx` → `todo_app`.
 /// A program's crate in the build cache: its name and a hash of where it
 /// is, so two programs with the same file name (built at once) don't share one.
 fn cache_name(file: &PathBuf) -> String {
@@ -1905,7 +1905,7 @@ pub fn build_flutter(file: &PathBuf, dir: &std::path::Path, env: &str) -> error:
             "a Flutter app needs a `component` to show, or a `main` (a game). Add `component App { ... }`, or use --target dart for a program without a screen",
         ));
     }
-    // `ui.mobile` in elysium.json: the app's name and id; `core`: its core modules.
+    // `ui.mobile` in damn.json: the app's name and id; `core`: its core modules.
     let project = file
         .canonicalize()
         .ok()
@@ -1915,7 +1915,7 @@ pub fn build_flutter(file: &PathBuf, dir: &std::path::Path, env: &str) -> error:
     let mobile = project.as_ref().map(|(_, m)| m.ui.mobile.clone()).unwrap_or_default();
     if !mobile.target.is_empty() && mobile.target != "flutter" && mobile.target != "native" {
         return Err(error::CompileError::new(format!(
-            "elysium.json: `ui.mobile.target` is \"{}\": use \"flutter\" (Flutter's widgets) or \"native\" (SwiftUI and Jetpack Compose)",
+            "damn.json: `ui.mobile.target` is \"{}\": use \"flutter\" (Flutter's widgets) or \"native\" (SwiftUI and Jetpack Compose)",
             mobile.target
         )));
     }
@@ -2100,7 +2100,7 @@ fn flutter_core(
     env: &str,
 ) -> error::Result<std::collections::HashMap<String, (String, String)>> {
     use crate::backend::bindings;
-    // How the app imports each file: `import "./pricing.ely" as pricing`.
+    // How the app imports each file: `import "./pricing.dn" as pricing`.
     let source = read_source(file)?;
     let entry = crate::elyx::parse_file(file, &source)?;
     let here = file.canonicalize().ok().and_then(|f| f.parent().map(|d| d.to_path_buf())).unwrap_or_default();
@@ -2109,7 +2109,7 @@ fn flutter_core(
     for rel in core {
         let core_file = root.join(rel);
         let wanted = core_file.canonicalize().map_err(|_| {
-            error::CompileError::new(format!("elysium.json: the core module {} doesn't exist", core_file.display()))
+            error::CompileError::new(format!("damn.json: the core module {} doesn't exist", core_file.display()))
         })?;
         let (code, names, _) = core_library(&wanted, env)?;
         let m = core_name(&wanted);
@@ -2228,7 +2228,7 @@ void main(List<String> args) async {{
 }
 
 /// The app's names for a core module's functions: `pricing_total` when the
-/// app says `import "./pricing.ely" as pricing`.
+/// app says `import "./pricing.dn" as pricing`.
 fn core_names(entry: &ast::Program, here: &Path, wanted: &Path, names: &[(String, Vec<String>)]) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for item in &entry.items {
@@ -2244,9 +2244,9 @@ fn core_names(entry: &ast::Program, here: &Path, wanted: &Path, names: &[(String
     out
 }
 
-/// `elysium build --target web`: a page (`index.html` + `app.js`) that shows
+/// `damn build --target web`: a page (`index.html` + `app.js`) that shows
 /// the program's root component; core modules come along as `.wasm`.
-/// `time_travel` makes a development page (`elysium run` / `elysium dev`):
+/// `time_travel` makes a development page (`damn run` / `damn dev`):
 /// with time travel, and not minified. Otherwise the page is minified.
 /// The check at the start of a page with `domains`: on another site it
 /// says so and stops (a module that throws runs nothing more). It keeps a
@@ -2286,7 +2286,7 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
         let here = file.canonicalize().ok().and_then(|f| f.parent().map(|d| d.to_path_buf())).unwrap_or_default();
         for rel in &m.core {
             let wanted = root.join(rel).canonicalize().map_err(|_| {
-                error::CompileError::new(format!("elysium.json: the core module {} doesn't exist", root.join(rel).display()))
+                error::CompileError::new(format!("damn.json: the core module {} doesn't exist", root.join(rel).display()))
             })?;
             let (_, names, _) = core_library(&wanted, env)?;
             build_wasm(&wanted, Some(dir.to_path_buf()), env)?;
@@ -2366,7 +2366,7 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     if !code.ends_with('\n') {
         code.push('\n');
     }
-    // A page that only runs on its own site (elysium.json: ui.browser.domains).
+    // A page that only runs on its own site (damn.json: ui.browser.domains).
     let domains = project.as_ref().map(|(_, m)| m.ui.browser.domains.clone()).unwrap_or_default();
     if !domains.is_empty() && !time_travel {
         code = format!("{}{}", domain_lock(&domains), code);
@@ -2436,11 +2436,11 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
         if b.is_empty() { "/".to_string() } else { format!("/{}/", b) }
     };
     if let Some(p) = &picture {
-        let name = p.file_name().ok_or_else(|| error::CompileError::new("elysium.json: ui.browser.launch names no file"))?;
-        fs::copy(p, dir.join(name)).map_err(|e| error::CompileError::new(format!("elysium.json: the launch picture {}: {}", p.display(), e)))?;
+        let name = p.file_name().ok_or_else(|| error::CompileError::new("damn.json: ui.browser.launch names no file"))?;
+        fs::copy(p, dir.join(name)).map_err(|e| error::CompileError::new(format!("damn.json: the launch picture {}: {}", p.display(), e)))?;
     }
     let (launch_style, launch) = launch_screen(&program, &title, picture.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()));
-    // elysium.json's `languages`, more than one: a page for each, the first
+    // damn.json's `languages`, more than one: a page for each, the first
     // at the site's root and the others in their folders (example.com/es/),
     // each drawn in its language, with its title and description from the
     // messages' `page.title` and `page.description`, and links between them.
@@ -2460,7 +2460,7 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     for (_, folder) in &pages {
         if let Some(f) = folder {
             if f.is_empty() || !f.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') || BUILT_FILES.contains(&f.as_str()) {
-                return Err(error::CompileError::new(format!("elysium.json: languages has {:?}, which can't be a folder of the site: give a language tag such as \"es\" or \"pt-BR\"", f)));
+                return Err(error::CompileError::new(format!("damn.json: languages has {:?}, which can't be a folder of the site: give a language tag such as \"es\" or \"pt-BR\"", f)));
             }
         }
     }
@@ -2468,7 +2468,7 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     let cloudflare = match project.as_ref().and_then(|(_, m)| m.ui.browser.host.as_deref()) {
         None | Some("") => false,
         Some(h) if h.eq_ignore_ascii_case("cloudflare") => true,
-        Some(h) => return Err(error::CompileError::new(format!("elysium.json: ui.browser.host is {:?}: leave it out, or write \"cloudflare\"", h))),
+        Some(h) => return Err(error::CompileError::new(format!("damn.json: ui.browser.host is {:?}: leave it out, or write \"cloudflare\"", h))),
     };
     let mut index = dir.join("index.html");
     for (lang, folder) in &pages {
@@ -2714,13 +2714,13 @@ fn prerender(app_js: &Path, lang: Option<&str>) -> Option<serde_json::Value> {
 /// The files a web build writes at the site's root.
 const BUILT_FILES: [&str; 8] = ["index.html", "404.html", "_redirects", "app.js", "app.js.map", "npm.js", "npm.css", "gpu"];
 
-/// elysium.json's `ui.browser.public`: its files, as they are, at the
+/// damn.json's `ui.browser.public`: its files, as they are, at the
 /// page's root (`robots.txt`, `sitemap.xml`, `llms.txt`). The build's own
 /// files (`index.html`, `app.js`...) can't be among them.
 fn copy_public(from: &Path, to: &Path) -> error::Result<()> {
     const BUILT: [&str; 8] = BUILT_FILES;
     if !from.is_dir() {
-        return Err(error::CompileError::new(format!("elysium.json: ui.browser.public names {}, which isn't a folder", from.display())));
+        return Err(error::CompileError::new(format!("damn.json: ui.browser.public names {}, which isn't a folder", from.display())));
     }
     fn walk(from: &Path, to: &Path, top: bool, built: &[&str]) -> error::Result<()> {
         let entries = fs::read_dir(from).map_err(|e| error::CompileError::new(format!("couldn't read {}: {}", from.display(), e)))?;
@@ -2732,7 +2732,7 @@ fn copy_public(from: &Path, to: &Path) -> error::Result<()> {
                 continue;
             }
             if top && built.contains(&n.as_ref()) {
-                return Err(error::CompileError::new(format!("elysium.json: ui.browser.public has {}, a file the build writes itself", n)));
+                return Err(error::CompileError::new(format!("damn.json: ui.browser.public has {}, a file the build writes itself", n)));
             }
             let (src, dst) = (entry.path(), to.join(&name));
             if src.is_dir() {
@@ -2747,11 +2747,11 @@ fn copy_public(from: &Path, to: &Path) -> error::Result<()> {
     walk(from, to, true, &BUILT)
 }
 
-/// elysium.json's `ui.browser.head` as tags: the description, the canonical
+/// damn.json's `ui.browser.head` as tags: the description, the canonical
 /// address, Open Graph and Twitter's link previews (their title is the
 /// page's), JSON-LD, and Google Analytics' and Clarity's scripts.
 fn page_head(root: &Path, h: &crate::epm::manifest::PageHead, title: &str, site: &str, dir: &Path) -> error::Result<String> {
-    let fail = |m: String| error::CompileError::new(format!("elysium.json: ui.browser.head: {}", m));
+    let fail = |m: String| error::CompileError::new(format!("damn.json: ui.browser.head: {}", m));
     let mut out = String::new();
     let meta = |out: &mut String, attr: &str, key: &str, value: &str| {
         out.push_str(&format!("\n<meta {}=\"{}\" content=\"{}\">", attr, key, escape_html(value)));
@@ -2917,7 +2917,7 @@ pub(crate) fn content_type(file: &Path) -> &'static str {
     }
 }
 
-/// Serve a built page on this computer until stopped (`elysium run --target web`).
+/// Serve a built page on this computer until stopped (`damn run --target web`).
 /// Pages that load modules or `.wasm` can't be opened as files.
 pub fn serve_dir(dir: &Path) -> error::Result<()> {
     use std::io::{BufRead, BufReader, Write};
@@ -3074,7 +3074,7 @@ pub fn build_rust(file: &PathBuf, dir: &Path, env: &str) -> error::Result<String
     let features = if wanted.is_empty() { String::new() } else { format!(", features = [{}]", wanted.join(", ")) };
     let bin = if has_main { format!("\n[[bin]]\nname = \"{name}\"\npath = \"src/main.rs\"\n") } else { String::new() };
     let manifest = format!(
-        "# Written by `elysium build --target rust` from {source}: change the\n# Elysium source and build again rather than editing this crate.\n[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\npath = \"src/lib.rs\"\n{bin}\n[dependencies]\nelysium-rt = {{ path = \"elysium-rt\"{features} }}\n\n[profile.release]\nopt-level = 3\nlto = true\ncodegen-units = 1\n\n[workspace]\n",
+        "# Written by `damn build --target rust` from {source}: change the\n# Elysium source and build again rather than editing this crate.\n[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\npath = \"src/lib.rs\"\n{bin}\n[dependencies]\nelysium-rt = {{ path = \"elysium-rt\"{features} }}\n\n[profile.release]\nopt-level = 3\nlto = true\ncodegen-units = 1\n\n[workspace]\n",
         source = file.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
     );
     write_if_changed(&dir.join("Cargo.toml"), &manifest)?;
@@ -3090,13 +3090,13 @@ pub fn build_rust(file: &PathBuf, dir: &Path, env: &str) -> error::Result<String
     Ok(name)
 }
 
-/// `elysium run --target rust`: the crate built (in the cache) and its
+/// `damn run --target rust`: the crate built (in the cache) and its
 /// binary run, as `cargo run` in it would.
 pub fn run_rust(file: &PathBuf, env: &str) -> error::Result<()> {
     let dir = native_root().with_file_name("rust").join(cache_name(file));
     let name = build_rust(file, &dir, env)?;
     if !dir.join("src/main.rs").exists() {
-        return Err(error::CompileError::new("--target rust runs a program with a `main`; this one is a library (use `elysium build --target rust`)".to_string()));
+        return Err(error::CompileError::new("--target rust runs a program with a `main`; this one is a library (use `damn build --target rust`)".to_string()));
     }
     let release = super::options::get().release;
     cargo_build(&dir, None, release, &[])?;

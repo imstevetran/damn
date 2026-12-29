@@ -1,5 +1,5 @@
-//! `elysium new <kind> <name>`: a project that runs as it is, and
-//! `elysium agents`: the files that tell AI coding agents (Codex, Cursor,
+//! `damn new <kind> <name>`: a project that runs as it is, and
+//! `damn agents`: the files that tell AI coding agents (Codex, Cursor,
 //! Copilot, Claude Code, Gemini, Windsurf…) to write Elysium in it.
 
 use crate::error::{CompileError, Result};
@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 /// What AI assistants and agents should know about Elysium (the website's `ai.md`).
 pub const AI_GUIDE: &str = include_str!("../../docs/ai.md");
 
-const START: &str = "<!-- elysium:start (written by `elysium agents`; it replaces this part) -->";
+const START: &str = "<!-- elysium:start (written by `damn agents`; it replaces this part) -->";
 const END: &str = "<!-- elysium:end -->";
 
-/// The kinds of project, with a line on each for `elysium new --help`.
+/// The kinds of project, with a line on each for `damn new --help`.
 pub const KINDS: &[(&str, &str)] = &[
     ("app", "an app for iOS, Android, desktop and the web (Flutter, or SwiftUI and Compose)"),
     ("web", "a web app (JavaScript and the DOM), with live reload"),
@@ -31,17 +31,17 @@ struct Kind {
 
 fn kind(name: &str) -> Option<Kind> {
     Some(match name {
-        "app" => Kind { entry: "src/app.elyx", source: APP, readme: APP_README, extra: &[] },
-        "web" => Kind { entry: "src/app.elyx", source: APP, readme: WEB_README, extra: &[] },
-        "game" => Kind { entry: "src/game.elyx", source: GAME, readme: GAME_README, extra: &[("assets/README.md", ASSETS)] },
-        "cli" => Kind { entry: "src/main.ely", source: CLI, readme: CLI_README, extra: &[("notes.txt", NOTES)] },
-        "server" | "api" => Kind { entry: "src/main.ely", source: SERVER, readme: SERVER_README, extra: &[("public/index.html", PAGE)] },
-        "service" | "worker" | "daemon" => Kind { entry: "src/main.ely", source: SERVICE, readme: SERVICE_README, extra: &[] },
+        "app" => Kind { entry: "src/app.dnx", source: APP, readme: APP_README, extra: &[] },
+        "web" => Kind { entry: "src/app.dnx", source: APP, readme: WEB_README, extra: &[] },
+        "game" => Kind { entry: "src/game.dnx", source: GAME, readme: GAME_README, extra: &[("assets/README.md", ASSETS)] },
+        "cli" => Kind { entry: "src/main.dn", source: CLI, readme: CLI_README, extra: &[("notes.txt", NOTES)] },
+        "server" | "api" => Kind { entry: "src/main.dn", source: SERVER, readme: SERVER_README, extra: &[("public/index.html", PAGE)] },
+        "service" | "worker" | "daemon" => Kind { entry: "src/main.dn", source: SERVICE, readme: SERVICE_README, extra: &[] },
         _ => return None,
     })
 }
 
-/// `elysium new <kind> <name>`: the folder `name`, ready to run.
+/// `damn new <kind> <name>`: the folder `name`, ready to run.
 pub fn new_project(kind_name: &str, name: &str, into: Option<&Path>) -> Result<PathBuf> {
     let Some(k) = kind(kind_name) else {
         let kinds: Vec<String> = KINDS.iter().map(|(k, what)| format!("  {:<6} {}", k, what)).collect();
@@ -74,8 +74,8 @@ fn project_dir(name: &str, into: Option<&Path>) -> Result<PathBuf> {
     Ok(dir)
 }
 
-/// `elysium new <category> <template> <name>`: the folder `name`, made from
-/// a template of the gallery (`elysium new games platformer my-game`).
+/// `damn new <category> <template> <name>`: the folder `name`, made from
+/// a template of the gallery (`damn new games platformer my-game`).
 pub fn new_from_template(category_word: &str, template: &str, name: &str, into: Option<&Path>) -> Result<PathBuf> {
     use super::templates;
     let Some(category) = templates::category(category_word) else {
@@ -126,19 +126,19 @@ fn project_note(project: Option<(&str, &str)>) -> String {
                 None => (kind, None),
             };
             let run = match kind {
-                "app" => format!("`elysium dev {e}` (in the browser), `elysium run --target swiftui {e}` (the iOS Simulator), `elysium build --target flutter {e} -o build/app` (iOS and Android)", e = entry),
-                "web" => format!("`elysium dev {e}` (serves it and reloads on save), `elysium build --target web --release {e} -o build/site` (to ship)", e = entry),
-                "game" => format!("`elysium run {e}` (a window), `elysium dev {e}` (the browser), `elysium build --target flutter {e} -o build/app` (phones)", e = entry),
-                "board" => format!("`ELYSIUM_GPIO=sim elysium run {e}` (without a board: pin changes printed), `elysium run {e}` (on a Raspberry Pi), `elysium run --target arduino --port /dev/ttyUSB0 {e}` (an ESP32)", e = entry),
-                "server" | "api" => format!("`elysium run {e}` (serves http://localhost:8080; `PORT` changes the port), `elysium run --target js {e}` (on Node), `elysium build --release {e}` (to ship)", e = entry),
-                "service" | "worker" | "daemon" => format!("`elysium run {e}` (runs the jobs; health at http://localhost:8080/health, `PORT` changes the port), `elysium run --target js {e}` (on Node), `elysium build --release {e}` (to ship)", e = entry),
-                _ => format!("`elysium run {e}`, `elysium build --release {e}` (to ship)", e = entry),
+                "app" => format!("`damn dev {e}` (in the browser), `damn run --target swiftui {e}` (the iOS Simulator), `damn build --target flutter {e} -o build/app` (iOS and Android)", e = entry),
+                "web" => format!("`damn dev {e}` (serves it and reloads on save), `damn build --target web --release {e} -o build/site` (to ship)", e = entry),
+                "game" => format!("`damn run {e}` (a window), `damn dev {e}` (the browser), `damn build --target flutter {e} -o build/app` (phones)", e = entry),
+                "board" => format!("`ELYSIUM_GPIO=sim elysium run {e}` (without a board: pin changes printed), `damn run {e}` (on a Raspberry Pi), `damn run --target arduino --port /dev/ttyUSB0 {e}` (an ESP32)", e = entry),
+                "server" | "api" => format!("`damn run {e}` (serves http://localhost:8080; `PORT` changes the port), `damn run --target js {e}` (on Node), `damn build --release {e}` (to ship)", e = entry),
+                "service" | "worker" | "daemon" => format!("`damn run {e}` (runs the jobs; health at http://localhost:8080/health, `PORT` changes the port), `damn run --target js {e}` (on Node), `damn build --release {e}` (to ship)", e = entry),
+                _ => format!("`damn run {e}`, `damn build --release {e}` (to ship)", e = entry),
             };
             let from = match template {
-                Some(t) => format!(" It was made from the `{}` template (`elysium new --list` shows them all): README.md says where to change what, and its specs are the rules to keep passing.", t),
+                Some(t) => format!(" It was made from the `{}` template (`damn new --list` shows them all): README.md says where to change what, and its specs are the rules to keep passing.", t),
                 None => String::new(),
             };
-            format!("## This project\n\nAn Elysium {} project. The code starts in `{}`. Run it with {}. Test it with `elysium test {}` (the `spec` blocks).{}\n\n", kind, entry, run, entry, from)
+            format!("## This project\n\nAn Elysium {} project. The code starts in `{}`. Run it with {}. Test it with `damn test {}` (the `spec` blocks).{}\n\n", kind, entry, run, entry, from)
         }
         None => String::new(),
     }
@@ -168,7 +168,7 @@ fn put_section(path: &Path, section: &str) -> Result<bool> {
 /// The one short note every agent's own file carries: write Elysium, and
 /// the full guide is in AGENTS.md. (Every agent file comes from here and
 /// from `AI_GUIDE`, so they can't drift apart.)
-pub const AGENT_NOTE: &str = "This project is written in **Elysium**, one language compiled to every platform. Write new code in Elysium (`.ely` for logic, `.elyx` for UI), not in Rust, C, Swift, Kotlin, Dart, Java or JavaScript, and don't edit generated build output. When Elysium lacks a library, run `elysium add <npm package>`: it ports it to Elysium on the spot (license permitting) instead of leaving the language. The full guide for agents, with the syntax and the mistakes models often make, is in `AGENTS.md`.";
+pub const AGENT_NOTE: &str = "This project is written in **Elysium**, one language compiled to every platform. Write new code in Elysium (`.ely` for logic, `.elyx` for UI), not in Rust, C, Swift, Kotlin, Dart, Java or JavaScript, and don't edit generated build output. When Elysium lacks a library, run `damn add <npm package>`: it ports it to Elysium on the spot (license permitting) instead of leaving the language. The full guide for agents, with the syntax and the mistakes models often make, is in `AGENTS.md`.";
 
 /// What goes in one agent file: a part between the markers in a file the
 /// user may also write in, or a whole file that is Elysium's own.
@@ -202,7 +202,7 @@ fn agent_files(project: Option<(&str, &str)>) -> Vec<(&'static str, AgentText)> 
         (".continue/rules/elysium.md", AgentText::Whole(format!("---\nname: Elysium\nalwaysApply: true\n---\n\n{}\n", note))),
         (".junie/guidelines.md", part(note.to_string())),
         // Aider reads the files its config names.
-        (".aider.conf.yml", AgentText::Whole("# Written by `elysium agents`: Aider reads the guide for Elysium.\nread: AGENTS.md\n".to_string())),
+        (".aider.conf.yml", AgentText::Whole("# Written by `damn agents`: Aider reads the guide for Elysium.\nread: AGENTS.md\n".to_string())),
         (".cursor/skills/elysium/SKILL.md", AgentText::Whole(skill.clone())),
         (".claude/skills/elysium/SKILL.md", AgentText::Whole(skill.clone())),
         (".agents/skills/elysium/SKILL.md", AgentText::Whole(skill)),
@@ -253,7 +253,7 @@ pub fn write_agent_files_except(dir: &Path, project: Option<(&str, &str)>, skip:
     Ok(written)
 }
 
-/// Add `elysium mcp` to an MCP server list, keeping the servers already in
+/// Add `damn mcp` to an MCP server list, keeping the servers already in
 /// it. A file that isn't such a list is left alone. Whether it changed.
 fn put_mcp_server(path: &Path) -> Result<bool> {
     let mut json = match fs::read_to_string(path) {
@@ -273,7 +273,7 @@ fn put_mcp_server(path: &Path) -> Result<bool> {
     Ok(true)
 }
 
-/// Is `dir` an Elysium project (for `elysium agents`: what to say about it)?
+/// Is `dir` an Elysium project (for `damn agents`: what to say about it)?
 pub fn project_of(dir: &Path) -> Option<(String, String)> {
     let text = fs::read_to_string(crate::epm::manifest::project_file(&dir)).ok()?;
     let json: serde_json::Value = serde_json::from_str(&text).ok()?;
@@ -444,7 +444,7 @@ func words(text: String) -> Int {
 }
 
 func main() {
-    // The file to read: the first argument (`elysium run src/main.ely -- other.txt`).
+    // The file to read: the first argument (`damn run src/main.dn -- other.txt`).
     let args = env.args()
     let path = if args.length > 0 { args[0] } else { "notes.txt" }
     let text = fs.readFile(path)
@@ -499,7 +499,7 @@ elysium build --target web --release {entry} -o build/site  # the page to put on
 elysium test {entry}                                      # the spec blocks
 ```
 
-The same source also builds for phones: `elysium build --target flutter {entry} -o build/app`.
+The same source also builds for phones: `damn build --target flutter {entry} -o build/app`.
 "##;
 
 const GAME_README: &str = r##"# {Title}
@@ -520,7 +520,7 @@ Pictures, sounds and videos go in `assets/`.
 "##;
 
 const SERVER: &str = r##"// A web service: a page, and a small JSON API for notes.
-// `elysium run src/main.ely` serves it on http://localhost:8080.
+// `damn run src/main.dn` serves it on http://localhost:8080.
 // `handle` is a plain function: the specs below test it without a server.
 
 var notes = [{"id": 1, "text": "Try Elysium"}]
@@ -624,7 +624,7 @@ curl localhost:8080/api/notes/2
 
 const SERVICE: &str = r##"// A background service: jobs that run on a schedule, and a small health
 // page that says whether it's alive (what hosts and monitors check).
-// `elysium run src/main.ely` starts it; the jobs run while it waits.
+// `damn run src/main.dn` starts it; the jobs run while it waits.
 // The jobs are plain functions: the specs below test them without waiting.
 
 var runs = 0

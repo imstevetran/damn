@@ -918,7 +918,7 @@ void places(List<String> files, List<int> runs) {
   _placeRuns = runs;
 }
 
-/// `file.ely:N` for line [at] of main.dart, if it has a place.
+/// `file.dn:N` for line [at] of main.dart, if it has a place.
 String? placeOf(int at) {
   String? found;
   for (var i = 0; i + 2 < _placeRuns.length; i += 3) {
@@ -2020,7 +2020,7 @@ final Map<String, Map<String, Fn>> modules = {
       if (out.isEmpty) add(io.Platform.localeName);
       return out;
     },
-    // `elysium run file -- a b` passes them in ELYSIUM_ARGS.
+    // `damn run file -- a b` passes them in ELYSIUM_ARGS.
     'args': (a) => _envArgs(),
     'flags': (a) => envFlags([for (final x in _envArgs()) '$x'], [for (final x in (_arg(a, 0) as List?) ?? const []) '$x']),
   },
@@ -4519,7 +4519,7 @@ String _storageFolder() {
   if (given != null && given.isNotEmpty) return given;
   final script = io.Platform.script.pathSegments.isEmpty ? 'app' : io.Platform.script.pathSegments.last;
   final dot = script.lastIndexOf('.');
-  // `elysium run` names it after the source file; a built program goes by
+  // `damn run` names it after the source file; a built program goes by
   // its own file's name.
   final app = (env['ELYSIUM_APP'] ?? '').isNotEmpty ? env['ELYSIUM_APP']! : (dot > 0 ? script.substring(0, dot) : script);
   final home = env['HOME'] ?? env['USERPROFILE'] ?? '.';
@@ -5938,7 +5938,7 @@ Future<void> _serveOne(io.HttpRequest req, Function handler, [int maxBody = 64 <
   await res.close();
 }
 
-/// The program's arguments: `elysium run file -- a b` passes them in ELYSIUM_ARGS.
+/// The program's arguments: `damn run file -- a b` passes them in ELYSIUM_ARGS.
 List<dynamic> _envArgs() {
   final given = io.Platform.environment['ELYSIUM_ARGS'];
   if (given != null) {

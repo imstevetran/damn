@@ -17,13 +17,13 @@ source gives the same output on every target.
 npm install -g elysium-lang
 
 elysium new app my-app        # or: web, game, cli, server, service
-elysium run app.ely           # compile natively and run (on Node without Rust)
-elysium dev app.elyx          # a web app, rebuilt and reloaded on save
-elysium build --target flutter app.elyx -o app/   # iOS, Android and desktop
-elysium test app.ely          # run the file's spec blocks
+elysium run app.dn           # compile natively and run (on Node without Rust)
+elysium dev app.dnx          # a web app, rebuilt and reloaded on save
+elysium build --target flutter app.dnx -o app/   # iOS, Android and desktop
+elysium test app.dn          # run the file's spec blocks
 ```
 
-A component (`counter.elyx`):
+A component (`counter.dnx`):
 
 ```elysium
 component Counter {
@@ -38,7 +38,7 @@ component Counter {
 }
 ```
 
-When a project needs a library Elysium doesn't have, `elysium add <npm package>`
+When a project needs a library Elysium doesn't have, `damn add <npm package>`
 ports it to Elysium on the spot (when its license allows).
 
 ## Usage as a Library
@@ -70,16 +70,16 @@ const patches = diff(oldViews, newViews);
 
 | Command | Description |
 |---------|-------------|
-| `elysium` or `ely` | CLI commands — `ely` is a shorter alias |
-| `elysium build <file>` | Compile to native binary |
-| `elysium run <file>` | Compile and run |
-| `elysium check <file>` | Type-check only |
-| `elysium highlight <file>` | Syntax highlighting (ANSI/HTML) |
-| `elysium lint <file>` | Lint source code |
-| `elysium doc <file>` | Generate Markdown documentation |
-| `elysium dep-graph <file>` | Generate dependency graph (DOT/JSON) |
-| `elysium gen-test <file>` | Generate test stubs |
-| `elysium repl` | Interactive REPL |
+| `damn` or `ely` | CLI commands — `ely` is a shorter alias |
+| `damn build <file>` | Compile to native binary |
+| `damn run <file>` | Compile and run |
+| `damn check <file>` | Type-check only |
+| `damn highlight <file>` | Syntax highlighting (ANSI/HTML) |
+| `damn lint <file>` | Lint source code |
+| `damn doc <file>` | Generate Markdown documentation |
+| `damn dep-graph <file>` | Generate dependency graph (DOT/JSON) |
+| `damn gen-test <file>` | Generate test stubs |
+| `damn repl` | Interactive REPL |
 
 ## Runtime API
 

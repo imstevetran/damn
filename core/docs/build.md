@@ -12,8 +12,8 @@ npm install -g elysium-lang
 
 Or start further along, from a [template](templates/): a platformer, an
 endless runner, a habit tracker, a sales dashboard, a thermostat and more,
-each running on that page. `elysium new --list` shows them all, and
-`elysium new games platformer my-game` makes one that passes its specs, with
+each running on that page. `damn new --list` shows them all, and
+`damn new games platformer my-game` makes one that passes its specs, with
 a README that says where to change what.
 
 ## An app for iPhone and Android (and desktop, and the web)
@@ -23,8 +23,8 @@ In depth, with a comparison: [Make an app for iPhone and Android](make/mobile-ap
 ```sh
 elysium new app my-app
 cd my-app
-elysium dev src/app.elyx                    # try it in the browser; it reloads when you save
-elysium run --target swiftui src/app.elyx   # see it as a native iOS app (needs Xcode)
+elysium dev src/app.dnx                    # try it in the browser; it reloads when you save
+elysium run --target swiftui src/app.dnx   # see it as a native iOS app (needs Xcode)
 ```
 
 You write screens as components with tags, and the state they keep:
@@ -44,8 +44,8 @@ component App {
 
 **How it reaches each phone.** Choose what suits the app:
 
-- **Flutter**: `elysium build --target flutter src/app.elyx -o build/app` gives one Flutter app for iOS, Android, macOS, Windows and Linux. It looks the same everywhere.
-- **Native widgets**: `--target swiftui` and `--target compose` use each phone's own toolkit (an iOS toggle, a Material 3 text field). `elysium build --target xcode src/app.elyx` writes an Xcode project you can sign and send to the App Store. The Android project opens in Android Studio for Google Play.
+- **Flutter**: `damn build --target flutter src/app.dnx -o build/app` gives one Flutter app for iOS, Android, macOS, Windows and Linux. It looks the same everywhere.
+- **Native widgets**: `--target swiftui` and `--target compose` use each phone's own toolkit (an iOS toggle, a Material 3 text field). `damn build --target xcode src/app.dnx` writes an Xcode project you can sign and send to the App Store. The Android project opens in Android Studio for Google Play.
 
 Your logic is written once and runs the same on both.
 
@@ -56,8 +56,8 @@ In depth, with a comparison: [Make a web app](make/web-app.html).
 ```sh
 elysium new web my-site
 cd my-site
-elysium dev src/app.elyx                                        # live reload while you work
-elysium build --target web --release src/app.elyx -o build/site # the page to upload
+elysium dev src/app.dnx                                        # live reload while you work
+elysium build --target web --release src/app.dnx -o build/site # the page to upload
 ```
 
 The build is plain HTML and JavaScript, so it works on any static host
@@ -71,8 +71,8 @@ In depth, with a comparison: [Make a game for every platform](make/game.html).
 ```sh
 elysium new game my-game
 cd my-game
-elysium run src/game.elyx   # in a window
-elysium dev src/game.elyx   # in the browser
+elysium run src/game.dnx   # in a window
+elysium dev src/game.dnx   # in the browser
 ```
 
 ```elysium
@@ -95,7 +95,7 @@ screen. Menus and scores are components too, drawn by the game
 
 The same game runs:
 
-- natively on macOS, Linux and Windows (wgpu: Metal, Vulkan or DirectX), with `elysium build --target windows` from any computer;
+- natively on macOS, Linux and Windows (wgpu: Metal, Vulkan or DirectX), with `damn build --target windows` from any computer;
 - in the browser, on a canvas, or with WebGPU (`--target webgpu`);
 - on iPhone and Android, through Flutter (`--target flutter`).
 
@@ -110,8 +110,8 @@ In depth, with a comparison: [Make a web service or a JSON API](make/web-service
 ```sh
 elysium new server my-api
 cd my-api
-elysium run src/main.ely              # http://localhost:8080
-elysium run --target js src/main.ely  # the same on Node
+elysium run src/main.dn              # http://localhost:8080
+elysium run --target js src/main.dn  # the same on Node
 ```
 
 A handler is a plain function from a request to a reply, so its specs run
@@ -125,8 +125,8 @@ In depth: [Make a desktop app or a command-line tool](make/desktop-and-cli.html)
 ```sh
 elysium new cli my-tool
 cd my-tool
-elysium run src/main.ely
-elysium build --release src/main.ely   # one fast native program to share
+elysium run src/main.dn
+elysium build --release src/main.dn   # one fast native program to share
 ```
 
 It's compiled to native code through Rust and LLVM, so it starts at once and
@@ -139,9 +139,9 @@ math and environment variables.
 In depth: [Program a Raspberry Pi, an ESP32 or an Arduino](make/boards.html).
 
 ```sh
-ELYSIUM_GPIO=sim elysium run blink.ely                     # no board: each pin change is printed
-elysium run blink.ely                                      # on a Raspberry Pi: its pins
-elysium run --target arduino --port /dev/ttyUSB0 blink.ely # an ESP32: built, uploaded, its output shown
+ELYSIUM_GPIO=sim elysium run blink.dn                     # no board: each pin change is printed
+elysium run blink.dn                                      # on a Raspberry Pi: its pins
+elysium run --target arduino --port /dev/ttyUSB0 blink.dn # an ESP32: built, uploaded, its output shown
 ```
 
 The `gpio` module is the same on both. A Pi runs the program natively; an
@@ -161,13 +161,13 @@ by itself when it needs something.
 
 The port is then shared for review, so the next person gets it ready-made.
 Only that package is sent, never your code. Use `--private` or
-`"share": false` in `elysium.json` to keep ports to yourself.
+`"share": false` in `damn.json` to keep ports to yourself.
 
-The registry reviews each pull request by itself (`elysium registry
+The registry reviews each pull request by itself (`damn registry
 review`): only that package changes, its publisher may publish it, its
 tarball holds plain files, its license is open source and the same as npm's,
 its code type-checks and its tests pass. It has no hidden characters and no
-text that tries to give an AI agent orders, because `elysium add` shows what
+text that tries to give an AI agent orders, because `damn add` shows what
 a package has to the agent that added it. When every check passes, it's
 merged. Code that reaches files, the network or the environment waits for a
 person.
@@ -194,17 +194,17 @@ spec "the list" {
 }
 ```
 
-Run them with `elysium test src/app.elyx`. Add `--target js` or
+Run them with `damn test src/app.dnx`. Add `--target js` or
 `--target dart` to run them on those targets.
 
 ## Working with an AI assistant
 
-Every project made with `elysium new` has an `AGENTS.md` with the whole
+Every project made with `damn new` has an `AGENTS.md` with the whole
 guide (the syntax and the mistakes models often make), an Elysium skill
 for agents that load skills, and each agent's own rules file pointing to
 it. Together they tell Codex, Cursor, Claude Code, Copilot, Gemini, Windsurf, Cline, Kiro, Amazon Q, Continue, JetBrains Junie, Zed, Amp and Aider to write Elysium. All of them come
 from one guide, so they say the same thing. For a project you already
-have, run `elysium agents` in it; run it again after an upgrade to bring
+have, run `damn agents` in it; run it again after an upgrade to bring
 them up to date (what you wrote in them yourself stays).
 
 ## When Elysium isn't the right choice (yet)

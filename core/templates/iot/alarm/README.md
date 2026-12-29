@@ -16,10 +16,10 @@ few seconds to disarm, then sounds.
 
 ## Run it
 
-    ELYSIUM_GPIO=sim elysium run src/main.ely                          # no board: each pin change is printed
-    elysium run src/main.ely                                           # on a Raspberry Pi
-    elysium run --target arduino --port /dev/ttyUSB0 src/main.ely      # on an ESP32
-    elysium test src/main.ely                                          # the specs
+    ELYSIUM_GPIO=sim elysium run src/main.dn                          # no board: each pin change is printed
+    elysium run src/main.dn                                           # on a Raspberry Pi
+    elysium run --target arduino --port /dev/ttyUSB0 src/main.dn      # on an ESP32
+    elysium test src/main.dn                                          # the specs
 
 ## Make it yours
 

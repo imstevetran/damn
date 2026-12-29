@@ -1,4 +1,4 @@
-// tests/screens/game_queries.ely on the web canvas: queries between 3D
+// tests/screens/game_queries.dn on the web canvas: queries between 3D
 // shapes don't draw the 3D so far, so the far box stays behind the near one.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export default async (t) => {

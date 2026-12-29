@@ -13,12 +13,12 @@ description: "Elysium programs say what hardware they need, with real units (nee
 > run without it says **`needs gps(accuracy <= 10 m)`**. The compiler follows
 > needs through calls: `main` calling that function must check first with
 > **`when has gps(accuracy <= 10 m) as g { ... } else { ... }`**, or promise it in
-> elysium.json (`"needs": {"gps": {"accuracy": "<= 10 m"}}`), which the
+> damn.json (`"needs": {"gps": {"accuracy": "<= 10 m"}}`), which the
 > program then checks at start-up. Units are checked (`accuracy <= 5 MB` is
 > an error). **Device profiles** say what a board has and inherit from a
 > chip (`profile Hud: Esp32S3 { flash = 16 MB }`); with `"device": "Hud"` in
-> elysium.json the compiler refuses a device that can't keep the promises,
-> and `elysium hardware Hud` prints what it has. Built in: the kinds cpu,
+> damn.json the compiler refuses a device that can't keep the promises,
+> and `damn hardware Hud` prints what it has. Built in: the kinds cpu,
 > ram, flash, storage, wifi, ble, gpio, i2c, spi, usb, and profiles for
 > Esp32, Esp32S3, Esp32C3, RaspberryPi4, RaspberryPi5, RaspberryPiZero2W.
 > Contracts on values are a different thing: `requires`/`ensures` (planned).
@@ -100,20 +100,20 @@ compiler says which call, through which functions:
 
 ```text no-run
 Error: `main` needs gps(accuracy <= 10 m) (through showSpeed → speedKmh), but doesn't check for it
-  --> app.ely:22:5
+  --> app.dn:22:5
    |
 22 |     showSpeed()
    |     ^^^^^^^^^^^
 help: put the call inside `when has gps(accuracy <= 10 m) { ... }` (with an `else` for devices without it),
-      or promise it in elysium.json: "needs": {"gps": {"accuracy": "<= 10 m"}}
+      or promise it in damn.json: "needs": {"gps": {"accuracy": "<= 10 m"}}
 ```
 
 A check that asks for less than the function needs is caught too:
 `when has gps(accuracy <= 20 m)` doesn't cover `needs gps(accuracy <= 10 m)`.
 
-## What the app can't run without: elysium.json
+## What the app can't run without: damn.json
 
-What the whole app needs goes in elysium.json, under `"needs"`; what makes
+What the whole app needs goes in damn.json, under `"needs"`; what makes
 it better, under `"prefers"`:
 
 ```json
@@ -155,7 +155,7 @@ func main() {
 }
 ```
 
-`elysium hardware ArionHud --file app.ely` prints the whole profile, and
+`damn hardware ArionHud --file app.dn` prints the whole profile, and
 where each figure comes from:
 
 ```text no-run
@@ -169,7 +169,7 @@ ArionHud  (from Esp32S3)
   ...
 ```
 
-`elysium hardware` lists the profiles and kinds there are. Built in are
+`damn hardware` lists the profiles and kinds there are. Built in are
 profiles for Esp32, Esp32S3, Esp32C3, RaspberryPi4, RaspberryPi5 and
 RaspberryPiZero2W, and the kinds the standard library itself drives: `cpu`
 (cores, clock), `ram`, `flash`, `storage`, `wifi`, `ble` (version), `gpio`

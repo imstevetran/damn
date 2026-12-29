@@ -3700,11 +3700,11 @@ mod tests {
 
     #[test]
     fn test_parse_import() {
-        let prog = parse(r#"import "foo.ely""#);
+        let prog = parse(r#"import "foo.dn""#);
         let item = &prog.items[0].value;
         match item {
             Item::Import(path, alias) => {
-                assert_eq!(path, "foo.ely");
+                assert_eq!(path, "foo.dn");
                 assert!(alias.is_none());
             }
             _ => panic!("expected Import"),
@@ -3713,11 +3713,11 @@ mod tests {
 
     #[test]
     fn test_parse_import_as() {
-        let prog = parse(r#"import "foo.ely" as mymod"#);
+        let prog = parse(r#"import "foo.dn" as mymod"#);
         let item = &prog.items[0].value;
         match item {
             Item::Import(path, alias) => {
-                assert_eq!(path, "foo.ely");
+                assert_eq!(path, "foo.dn");
                 assert_eq!(alias.as_deref(), Some("mymod"));
             }
             _ => panic!("expected Import"),
@@ -3839,7 +3839,7 @@ mod tests {
 
     #[test]
     fn test_parse_spec_with_import() {
-        let prog = parse(r##"import "math.ely"
+        let prog = parse(r##"import "math.dn"
         spec "calc" {
             feat "add" { expect 1 + 1 }
         }"##);

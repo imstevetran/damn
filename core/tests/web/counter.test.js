@@ -1,4 +1,4 @@
-// counter.elyx in the browser: the button counts.
+// counter.dnx in the browser: the button counts.
 export default async (t) => {
   t.eq(t.texts(), ["Count: 0"], "at start");
   t.click("Increment");

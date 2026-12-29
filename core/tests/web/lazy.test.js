@@ -1,4 +1,4 @@
-// lazy_panel.elyx in the browser: the Settings panel is in its own file,
+// lazy_panel.dnx in the browser: the Settings panel is in its own file,
 // loaded when it first shows (or when the page is idle), and works.
 export default async (t) => {
   // A --release page is split into files; a debug page is one file (the split is for shipping).

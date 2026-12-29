@@ -1,4 +1,4 @@
-// tests/screens/game_clear.elyx in the browser: a see-through clear leaves
+// tests/screens/game_clear.dnx in the browser: a see-through clear leaves
 // the canvas see-through, and the circle drawn a frame before is gone.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export default async (t) => {

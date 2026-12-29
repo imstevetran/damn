@@ -1,4 +1,4 @@
-// examples/measured.elyx in the browser: onLayout gives the card's size, and
+// examples/measured.dnx in the browser: onLayout gives the card's size, and
 // again when its contents make it taller.
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 const settle = () => new Promise((r) => setTimeout(r, 100));

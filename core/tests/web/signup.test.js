@@ -1,4 +1,4 @@
-// examples/signup.elyx in the browser: a Form whose fields have labels,
+// examples/signup.dnx in the browser: a Form whose fields have labels,
 // rules checked by the form module, errors under the fields, and Enter or
 // the submit button sending it.
 const fields = () => [...document.querySelectorAll("input")];

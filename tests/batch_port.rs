@@ -71,7 +71,7 @@ fn main() {
             }
             // Skip top-level package files that are not simple stdout targets
             let stem = path.file_stem().unwrap().to_str().unwrap().to_string();
-            let dst_path = dst_dir.join(format!("{}.ely", stem));
+            let dst_path = dst_dir.join(format!("{}.dn", stem));
             let src_str = path.to_string_lossy().to_string();
             let dst_str = dst_path.to_string_lossy().to_string();
 

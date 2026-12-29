@@ -1,4 +1,4 @@
-// tests/screens/children.elyx: a component's views from between its tags.
+// tests/screens/children.dnx: a component's views from between its tags.
 export default async (t) => {
   const tick = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   t.eq(t.texts(), ["Counter", "Count: 0", "Empty"], "the panels with their children");

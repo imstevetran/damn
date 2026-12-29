@@ -1,0 +1,14 @@
+// Imports odd.dn, which imports this file back.
+import "./odd.dn" as odd
+
+let names = ["zero", "one", "two", "three"]
+
+/// Summary: Whether n is even, asking odd.dn about n - 1.
+func isEven(n: Int) -> Bool {
+    if n == 0 { true } else { odd.isOdd(n - 1) }
+}
+
+/// Summary: A number's name, or the number.
+func name(n: Int) -> String {
+    if n < names.length { names[n] } else { "" + n }
+}

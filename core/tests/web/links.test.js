@@ -1,4 +1,4 @@
-// examples/links.elyx in the browser: links in their own type, a picture and
+// examples/links.dnx in the browser: links in their own type, a picture and
 // a pill that are links (real <a href>s), and a plain underlined one.
 export default async (t) => {
   const links = [...document.querySelectorAll("a.ely-link")];

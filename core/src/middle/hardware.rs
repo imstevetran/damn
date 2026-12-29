@@ -7,12 +7,12 @@
 //!   ones its own standard library drives (cpu, ram, flash, wifi, ble, gpio,
 //!   i2c, spi, usb).
 //! - `profile Board: Chip { ... }` says what a device has. A board inherits
-//!   from a chip (two levels at most); `elysium hardware Board` prints it.
+//!   from a chip (two levels at most); `damn hardware Board` prints it.
 //! - `func f() needs gps(accuracy <= 10 m)`: f can't run without it. Needs
 //!   travel up through calls, so `main` calling f needs it too, unless the
-//!   call is inside `when has gps(accuracy <= 10 m) { ... }` or elysium.json
+//!   call is inside `when has gps(accuracy <= 10 m) { ... }` or damn.json
 //!   promises it (`"needs": {"gps": {"accuracy": "<= 10 m"}}`).
-//! - With a device (`"device"` in elysium.json, or `ELYSIUM_DEVICE`), the
+//! - With a device (`"device"` in damn.json, or `ELYSIUM_DEVICE`), the
 //!   compiler refuses a device that can't meet the promised needs.
 //!
 //! This pass runs before type checking: it checks all of that, then turns
@@ -241,7 +241,7 @@ pub fn resolve(program: &Program, name: &str) -> Result<Resolved> {
     Ok(r)
 }
 
-/// `elysium hardware Board`: the profile with what it inherits, and where
+/// `damn hardware Board`: the profile with what it inherits, and where
 /// each figure comes from.
 pub fn describe(program: &Program, name: &str) -> Result<String> {
     let r = resolve(program, name)?;
@@ -364,7 +364,7 @@ fn dimension_words(d: &str) -> String {
     }
 }
 
-/// The JSON elysium.json takes for a need.
+/// The JSON damn.json takes for a need.
 fn need_json(n: &Need) -> String {
     let test = |t: &SpecTest| {
         let v = match &t.value.unit {
@@ -444,7 +444,7 @@ fn check_need(n: &Need, kinds: &HashMap<String, Kind>) -> Result<()> {
     Ok(())
 }
 
-// ---------- elysium.json ----------
+// ---------- damn.json ----------
 
 #[derive(Default, Debug)]
 struct Manifest {
@@ -475,13 +475,13 @@ fn parse_test(field: &str, text: &str, what: &str) -> Result<SpecTest> {
         .unwrap_or_else(|| (">=".to_string(), t));
     let split = rest.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-')).unwrap_or(rest.len());
     let (num, unit) = (rest[..split].trim(), rest[split..].trim());
-    let value: f64 = num.parse().map_err(|_| CompileError::new(format!("elysium.json: {} `{}` isn't a figure: write it like \"<= 5 m\" or \">= 512 KB\"", what, text)))?;
+    let value: f64 = num.parse().map_err(|_| CompileError::new(format!("damn.json: {} `{}` isn't a figure: write it like \"<= 5 m\" or \">= 512 KB\"", what, text)))?;
     let unit = if unit.is_empty() {
         None
     } else if units::unit(unit).is_some() {
         Some(unit.to_string())
     } else {
-        return Err(CompileError::new(format!("elysium.json: {} has a unit Elysium doesn't know: `{}`", what, unit)));
+        return Err(CompileError::new(format!("damn.json: {} has a unit Elysium doesn't know: `{}`", what, unit)));
     };
     Ok(SpecTest { field: field.to_string(), op, value: Quantity { value, unit }, span: SourceSpan::new(0, 0) })
 }
@@ -502,13 +502,13 @@ fn needs_from_json(v: Option<&serde_json::Value>, key: &str) -> Result<Vec<Need>
                     let text = match f {
                         serde_json::Value::String(s) => s.clone(),
                         serde_json::Value::Number(n) => n.to_string(),
-                        _ => return Err(CompileError::new(format!("elysium.json: {}.{} should be a figure like \"<= 5 m\"", what, field))),
+                        _ => return Err(CompileError::new(format!("damn.json: {}.{} should be a figure like \"<= 5 m\"", what, field))),
                     };
                     tests.push(parse_test(field, &text, &format!("{}.{}", what, field))?);
                 }
                 tests
             }
-            _ => return Err(CompileError::new(format!("elysium.json: {} should be true, a figure (\">= 512 KB\") or figures ({{\"accuracy\": \"<= 5 m\"}})", what))),
+            _ => return Err(CompileError::new(format!("damn.json: {} should be true, a figure (\">= 512 KB\") or figures ({{\"accuracy\": \"<= 5 m\"}})", what))),
         };
         out.push(Need { kind: kind.clone(), tests, span: SourceSpan::new(0, 0) });
     }
@@ -1040,7 +1040,7 @@ impl Lower<'_> {
 }
 
 /// Check the program's hardware needs and lower `when has`; `file` is where
-/// to look for elysium.json.
+/// to look for damn.json.
 pub fn lower(program: &mut Program, file: Option<&Path>) -> Result<()> {
     let uses = program.items.iter().any(|i| match &i.value {
         Item::Hardware(_) | Item::Profile(_) => true,
@@ -1078,11 +1078,11 @@ pub fn lower(program: &mut Program, file: Option<&Path>) -> Result<()> {
         }
     }
     for need in manifest.needs.iter().chain(&manifest.prefers) {
-        check_need(need, &kinds).map_err(|e| CompileError::new(format!("elysium.json: {}", e.message)))?;
+        check_need(need, &kinds).map_err(|e| CompileError::new(format!("damn.json: {}", e.message)))?;
     }
 
     // Needs travel up the calls; what the program's entry points need must
-    // be checked for, or promised in elysium.json.
+    // be checked for, or promised in damn.json.
     let (needs, _) = effective_needs(program);
     let mut roots: Vec<(String, Vec<CallSite>)> = Vec::new();
     for item in &program.items {
@@ -1123,7 +1123,7 @@ pub fn lower(program: &mut Program, file: Option<&Path>) -> Result<()> {
                 };
                 return Err(CompileError::with_span(message, site.span.clone())
                 .with_help(format!(
-                    "put the call inside `when has {} {{ ... }}` (with an `else` for devices without it), or promise it in elysium.json: \"needs\": {{{}}}",
+                    "put the call inside `when has {} {{ ... }}` (with an `else` for devices without it), or promise it in damn.json: \"needs\": {{{}}}",
                     show_need(need),
                     need_json(need)
                 )));
@@ -1140,7 +1140,7 @@ pub fn lower(program: &mut Program, file: Option<&Path>) -> Result<()> {
         for need in &manifest.needs {
             if let Some(why) = unmet(d, need, &kinds) {
                 return Err(CompileError::new(format!("{} can't run this program: it needs {}, and {}", d.name, show_need(need), why))
-                    .with_help(format!("`elysium hardware {}` shows what it has; choose another device, or make the need a \"prefers\" and check for it with `when has`", d.name)));
+                    .with_help(format!("`damn hardware {}` shows what it has; choose another device, or make the need a \"prefers\" and check for it with `when has`", d.name)));
             }
         }
         for want in &manifest.prefers {

@@ -1,4 +1,4 @@
-// tests/screens/keyed.elyx in the browser: with `key`, each row's state
+// tests/screens/keyed.dnx in the browser: with `key`, each row's state
 // stays with its item when the first one goes.
 export default async (t) => {
   t.click("Like Bo");

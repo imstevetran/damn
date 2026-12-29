@@ -3,8 +3,8 @@ use std::path::Path;
 
 use crate::error;
 
-/// Run `elysium publish`.
-/// Reads the package's elysium.json, checks it, and sends it to the EPM
+/// Run `damn publish`.
+/// Reads the package's damn.json, checks it, and sends it to the EPM
 /// registry for review: a pull request that adds only this package. It uses
 /// the GitHub CLI's sign-in; `ELYSIUM_SHARE_DRY_RUN=1` says what it would send.
 pub fn cmd_publish(path_opt: Option<&Path>) -> error::Result<()> {
@@ -34,7 +34,7 @@ pub fn cmd_publish(path_opt: Option<&Path>) -> error::Result<()> {
     let manifest_path = crate::epm::manifest::project_file(&pkg_dir);
     if !manifest_path.exists() {
         return Err(error::CompileError::new(format!(
-            "No elysium.json found in `{}`. Are you in a package directory?",
+            "No damn.json found in `{}`. Are you in a package directory?",
             pkg_dir.display()
         )));
     }

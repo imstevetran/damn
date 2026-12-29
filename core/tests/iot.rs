@@ -31,7 +31,7 @@ fn run_sim(target: &str) -> String {
             "\"{}\" run --target {} \"{}\" 2>&1",
             env!("CARGO_BIN_EXE_elysium"),
             target,
-            root.join("examples/iot/blink.ely").display()
+            root.join("examples/iot/blink.dn").display()
         ))
         .env("ELYSIUM_GPIO", "sim")
         .output()
@@ -73,7 +73,7 @@ fn no_pins_says_where_they_are() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["run", "--target", "js"])
-        .arg(root.join("examples/iot/blink.ely"))
+        .arg(root.join("examples/iot/blink.dn"))
         .env_remove("ELYSIUM_GPIO")
         .output()
         .unwrap();
@@ -102,7 +102,7 @@ fn the_thermostat_is_the_same_everywhere() {
     let run = |target: &str| {
         let out = Command::new("sh")
             .arg("-c")
-            .arg(format!("\"{}\" run --target {} \"{}\" 2>&1", env!("CARGO_BIN_EXE_elysium"), target, root.join("examples/iot/thermostat.ely").display()))
+            .arg(format!("\"{}\" run --target {} \"{}\" 2>&1", env!("CARGO_BIN_EXE_elysium"), target, root.join("examples/iot/thermostat.dn").display()))
             .env("ELYSIUM_GPIO", "sim")
             .output()
             .unwrap();
@@ -130,7 +130,7 @@ fn an_i2c_sensor_is_the_same_everywhere() {
     let run = |target: &str, sim: bool| {
         let out = Command::new("sh")
             .arg("-c")
-            .arg(format!("\"{}\" run --target {} \"{}\" 2>&1", env!("CARGO_BIN_EXE_elysium"), target, root.join("examples/iot/light.ely").display()))
+            .arg(format!("\"{}\" run --target {} \"{}\" 2>&1", env!("CARGO_BIN_EXE_elysium"), target, root.join("examples/iot/light.dn").display()))
             .env("ELYSIUM_GPIO", if sim { "sim" } else { "" })
             .output()
             .unwrap();
@@ -154,7 +154,7 @@ fn an_i2c_sensor_is_the_same_everywhere() {
     }
     let dir = std::env::temp_dir().join(format!("ely-i2c-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let bad = dir.join("bad.ely");
+    let bad = dir.join("bad.dn");
     std::fs::write(&bad, "func main() {\n    i2c.write(0x80, [1])\n}\n").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run"]).arg(&bad).env("ELYSIUM_GPIO", "sim").output().unwrap();
     let said = String::from_utf8_lossy(&out.stderr).to_string();
@@ -162,7 +162,7 @@ fn an_i2c_sensor_is_the_same_everywhere() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// An SPI converter (examples/iot/dial.ely, an MCP3008): each transfer
+/// An SPI converter (examples/iot/dial.dn, an MCP3008): each transfer
 /// printed the same on every target, zeros back; without the bus, a note
 /// on how to get one; a bad mode, a clear message.
 #[cfg(unix)]
@@ -172,7 +172,7 @@ fn an_spi_device_is_the_same_everywhere() {
     let run = |target: &str, sim: bool| {
         let out = Command::new("sh")
             .arg("-c")
-            .arg(format!("\"{}\" run --target {} \"{}\" 2>&1", env!("CARGO_BIN_EXE_elysium"), target, root.join("examples/iot/dial.ely").display()))
+            .arg(format!("\"{}\" run --target {} \"{}\" 2>&1", env!("CARGO_BIN_EXE_elysium"), target, root.join("examples/iot/dial.dn").display()))
             .env("ELYSIUM_GPIO", if sim { "sim" } else { "" })
             .output()
             .unwrap();
@@ -196,7 +196,7 @@ fn an_spi_device_is_the_same_everywhere() {
     }
     let dir = std::env::temp_dir().join(format!("ely-spi-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let bad = dir.join("bad.ely");
+    let bad = dir.join("bad.dn");
     std::fs::write(&bad, "func main() {\n    spi.transfer(0, [1], 1000000, 4)\n}\n").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run"]).arg(&bad).env("ELYSIUM_GPIO", "sim").output().unwrap();
     let said = String::from_utf8_lossy(&out.stderr).to_string();
@@ -213,7 +213,7 @@ fn sensor_drivers_are_the_same_everywhere() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let packages = root.parent().unwrap().join("packages/@elysium");
     for name in ["bh1750", "bme280", "sht31", "mcp3008", "ssd1306", "mpu6050", "ina219", "ads1115", "aht20", "vl53l0x", "crsf"] {
-        let file = packages.join(name).join(format!("{}.ely", name));
+        let file = packages.join(name).join(format!("{}.dn", name));
         let mut targets = vec!["js"];
         if have("dart") {
             targets.push("dart");
@@ -235,7 +235,7 @@ fn sensor_drivers_are_the_same_everywhere() {
         assert!(out.status.success(), "{}: {}", target, text);
         text
     };
-    let run = |target: &str| run_example(target, "weather.ely");
+    let run = |target: &str| run_example(target, "weather.dn");
     let native = run("native");
     assert!(
         native.contains("i2c: 0x76 read 26 from register 136\ni2c: 0x76 read 7 from register 225")
@@ -254,7 +254,7 @@ fn sensor_drivers_are_the_same_everywhere() {
     }
     // The display: what it sends, and the picture it ends with. (Its
     // `screen` variable is named like a module, and hides it.)
-    let native = run_example("native", "display.ely");
+    let native = run_example("native", "display.dn");
     assert!(native.starts_with("i2c: 0x3c write [0, 174, 213, 128, 168, 63,") && native.contains("\n#...#####.#....") && native.contains("\n#...##..#..###........#.##"), "{}", native);
     for target in ["js", "arduino --board host", "dart"] {
         let tool = match target {
@@ -263,7 +263,7 @@ fn sensor_drivers_are_the_same_everywhere() {
             _ => "c++",
         };
         if have(tool) {
-            assert_eq!(run_example(target, "display.ely"), native, "{}", target);
+            assert_eq!(run_example(target, "display.dn"), native, "{}", target);
         }
     }
 }
@@ -296,8 +296,8 @@ fn examples_as_arduino_sketches() {
             let (root, expected_dir, work, results) = (&root, &expected_dir, &work, &results);
             scope.spawn(move || {
                 for name in chunk {
-                    let example = root.join("examples").join(format!("{}.ely", name));
-                    let example = if example.exists() { example } else { example.with_extension("elyx") };
+                    let example = root.join("examples").join(format!("{}.dn", name));
+                    let example = if example.exists() { example } else { example.with_extension("dnx") };
                     let source = std::fs::read_to_string(&example).unwrap_or_default();
                     if source.lines().any(|l| l.starts_with("component ")) {
                         continue;
@@ -379,7 +379,7 @@ fn reports_over_http() {
     let run = |target: &str| {
         let out = Command::new("sh")
             .arg("-c")
-            .arg(format!("\"{}\" run --target {} \"{}\" 2>&1", env!("CARGO_BIN_EXE_elysium"), target, root.join("examples/iot/report.ely").display()))
+            .arg(format!("\"{}\" run --target {} \"{}\" 2>&1", env!("CARGO_BIN_EXE_elysium"), target, root.join("examples/iot/report.dn").display()))
             .env("ELYSIUM_GPIO", "sim")
             .env("REPORT_URL", format!("http://127.0.0.1:{}/readings", port))
             .output()
@@ -634,7 +634,7 @@ fn mqtt_over_tls() {
     let run_at = |target: &str, port: u16, ca: Option<&Path>| {
         let mut cmd = Command::new("sh");
         cmd.arg("-c")
-            .arg(format!("\"{}\" run --target {} \"{}\" 2>&1", env!("CARGO_BIN_EXE_elysium"), target, root.join("examples/iot/mqtt.ely").display()))
+            .arg(format!("\"{}\" run --target {} \"{}\" 2>&1", env!("CARGO_BIN_EXE_elysium"), target, root.join("examples/iot/mqtt.dn").display()))
             .env("ELYSIUM_GPIO", "sim")
             .env("MQTT_BROKER", format!("mqtts://localhost:{}", port))
             .env_remove("ELYSIUM_CA_FILE");
@@ -688,7 +688,7 @@ fn mqtt_through_a_broker() {
     let run = |target: &str| {
         let out = Command::new("sh")
             .arg("-c")
-            .arg(format!("\"{}\" run --target {} \"{}\" 2>&1", env!("CARGO_BIN_EXE_elysium"), target, root.join("examples/iot/mqtt.ely").display()))
+            .arg(format!("\"{}\" run --target {} \"{}\" 2>&1", env!("CARGO_BIN_EXE_elysium"), target, root.join("examples/iot/mqtt.dn").display()))
             .env("ELYSIUM_GPIO", "sim")
             .env("MQTT_BROKER", format!("mqtt://127.0.0.1:{}", port))
             .output()
@@ -711,7 +711,7 @@ fn mqtt_through_a_broker() {
     // No broker there: a note, and false or nil.
     let dir = std::env::temp_dir().join(format!("ely-mqtt-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let off = dir.join("off.ely");
+    let off = dir.join("off.dn");
     std::fs::write(&off, "func main() {\n    print(mqtt.publish(\"127.0.0.1:1\", \"a\", \"b\"))\n    print(mqtt.receive(\"127.0.0.1:1\", \"a\", 10))\n}\n").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_elysium")).arg("run").arg(&off).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&out.stdout), "false\nnil\n");
@@ -746,7 +746,7 @@ fn mqtt_through_a_broker() {
             });
         }
     });
-    let unconfirmed = dir.join("unconfirmed.ely");
+    let unconfirmed = dir.join("unconfirmed.dn");
     std::fs::write(&unconfirmed, format!("func main() {{\n    print(mqtt.publish(\"127.0.0.1:{p}\", \"a\", \"b\", false, 1))\n    print(mqtt.publish(\"127.0.0.1:{p}\", \"a\", \"b\", false, 2))\n    print(mqtt.publish(\"127.0.0.1:{p}\", \"a\", \"b\", false, 3))\n}}\n", p = quiet_port)).unwrap();
     for target in ["native", "js"] {
         if target == "js" && !have("node") {
@@ -780,7 +780,7 @@ fn esp32_firmware() {
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "arduino", "--board", "esp32:esp32:esp32", "-o"])
         .arg(&dir)
-        .arg(root.join("examples/iot/blink.ely"))
+        .arg(root.join("examples/iot/blink.dn"))
         .output()
         .unwrap();
     assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
@@ -791,7 +791,7 @@ fn esp32_firmware() {
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "arduino", "-o"])
         .arg(&net)
-        .arg(root.join("examples/iot/report.ely"))
+        .arg(root.join("examples/iot/report.dn"))
         .output()
         .unwrap();
     let said = String::from_utf8_lossy(&out.stdout).to_string();
@@ -802,7 +802,7 @@ fn esp32_firmware() {
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "arduino", "-o"])
         .arg(&light)
-        .arg(root.join("examples/iot/light.ely"))
+        .arg(root.join("examples/iot/light.dn"))
         .output()
         .unwrap();
     assert!(out.status.success() && light.join("build/light.ino.bin").exists(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -811,7 +811,7 @@ fn esp32_firmware() {
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "arduino", "-o"])
         .arg(&radio)
-        .arg(root.join("examples/iot/radio.ely"))
+        .arg(root.join("examples/iot/radio.dn"))
         .output()
         .unwrap();
     assert!(out.status.success() && radio.join("build/radio.ino.bin").exists(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -820,7 +820,7 @@ fn esp32_firmware() {
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "arduino", "-o"])
         .arg(&dial)
-        .arg(root.join("examples/iot/dial.ely"))
+        .arg(root.join("examples/iot/dial.dn"))
         .output()
         .unwrap();
     assert!(out.status.success() && dial.join("build/dial.ino.bin").exists(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -829,7 +829,7 @@ fn esp32_firmware() {
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "arduino", "-o"])
         .arg(&weather)
-        .arg(root.join("examples/iot/weather.ely"))
+        .arg(root.join("examples/iot/weather.dn"))
         .output()
         .unwrap();
     assert!(out.status.success() && weather.join("build/weather.ino.bin").exists(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -838,7 +838,7 @@ fn esp32_firmware() {
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "arduino", "-o"])
         .arg(&display)
-        .arg(root.join("examples/iot/display.ely"))
+        .arg(root.join("examples/iot/display.dn"))
         .output()
         .unwrap();
     assert!(out.status.success() && display.join("build/display.ino.bin").exists(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -847,7 +847,7 @@ fn esp32_firmware() {
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "arduino", "-o"])
         .arg(&mqtt)
-        .arg(root.join("examples/iot/mqtt.ely"))
+        .arg(root.join("examples/iot/mqtt.dn"))
         .output()
         .unwrap();
     assert!(out.status.success() && mqtt.join("build/mqtt.ino.bin").exists(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -861,7 +861,7 @@ fn an_uno_r3_says_which_boards_to_use() {
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "arduino", "--board", "arduino:avr:uno", "-o"])
         .arg(std::env::temp_dir().join(format!("ely-uno-{}", std::process::id())))
-        .arg(root.join("examples/iot/blink.ely"))
+        .arg(root.join("examples/iot/blink.dn"))
         .output()
         .unwrap();
     assert!(!out.status.success());

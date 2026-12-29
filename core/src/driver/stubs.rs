@@ -7,7 +7,7 @@ use crate::manifest;
 
 use super::desugar::{desugar_destructuring, desugar_module_calls};
 
-/// Resolve environment aliases from the project's elysium.json manifest.
+/// Resolve environment aliases from the project's damn.json manifest.
 /// Supports built-in envs (local, dev, test, prod) and custom aliases
 /// defined in the `environments` field of the manifest.
 pub fn resolve_env_alias(file: &PathBuf, env: &str) -> String {

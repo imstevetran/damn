@@ -1,4 +1,4 @@
-// Module resolver — resolves `import "./foo.ely"` across files.
+// Module resolver — resolves `import "./foo.dn"` across files.
 //
 // Walks imports recursively, parses each file, merges all items into one flat
 // Program, and reports errors for missing files, cycles, etc.
