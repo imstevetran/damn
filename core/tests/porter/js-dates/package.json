@@ -1,0 +1,8 @@
+{
+  "name": "js-dates",
+  "version": "1.0.0",
+  "description": "Dates as JavaScript keeps them: a fixture for the porter's tests.",
+  "main": "index.js",
+  "license": "MIT",
+  "scripts": { "test": "tap" }
+}

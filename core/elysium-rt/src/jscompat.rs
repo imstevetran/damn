@@ -65,6 +65,17 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                 other => panic(format!("TypeError: {} is not a function", to_str(&other))),
             });
         }
+        // `new Date(...)`, `Date.now()`, `Date.UTC(...)`, `Date.parse(text)`.
+        "date" => crate::jsdate::construct(&match v(0) {
+            V::List(l) => l.borrow().clone(),
+            _ => Vec::new(),
+        }),
+        "dateNow" => V::Float(crate::host::now_ms().floor()),
+        "dateUTC" => V::Float(crate::jsdate::utc_of(&match v(0) {
+            V::List(l) => l.borrow().clone(),
+            _ => Vec::new(),
+        })),
+        "dateParse" => V::Float(crate::jsdate::parse(&to_str(&v(0)))),
         "regexState" => rec(vec![("lastIndex", V::Float(0.0)), ("index", V::Float(0.0))]),
         "execFrom" => return Some(exec_from(&v(0), &to_str(&v(1)), &to_str(&v(2)), &to_str(&v(3)))),
         "replace" => return Some(replace(&to_str(&v(0)), &to_str(&v(1)), &to_str(&v(2)), &to_str(&v(3)))),
@@ -364,6 +375,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                 "Error" => matches!(x, V::Exc(_)),
                 "TypeError" | "RangeError" | "SyntaxError" => matches!(&x, V::Exc(e) if e.message.starts_with(&format!("{}:", name))),
                 "RegExp" => regex_parts(&x).is_some(),
+                "Date" => crate::jsdate::time_of(&x).is_some(),
                 "Map" => collection_of(&x).is_some_and(|(set, _)| !set),
                 "Set" => collection_of(&x).is_some_and(|(set, _)| set),
                 _ => false,
@@ -489,6 +501,9 @@ pub fn number(v: &V) -> f64 {
     if is_null(v) {
         return 0.0;
     }
+    if let Some(t) = crate::jsdate::time_of(v) {
+        return t;
+    }
     match v {
         V::Int(n) => *n as f64,
         V::Float(x) => *x,
@@ -549,6 +564,9 @@ pub fn show_number(x: f64) -> String {
 pub fn to_str(v: &V) -> String {
     if is_null(v) {
         return "null".into();
+    }
+    if let Some(text) = crate::jsdate::as_text(v) {
+        return text;
     }
     match v {
         V::Nil => "undefined".into(),
@@ -717,6 +735,11 @@ fn utf16(v: &V) -> std::rc::Rc<Vec<u16>> {
 }
 
 pub fn get(obj: &V, key: &V) -> R {
+    // A date's methods, read as values (`d.getTime`, then called).
+    if crate::jsdate::time_of(obj).is_some() {
+        let k = to_str(key);
+        return Ok(if crate::jsdate::is_method(&k) { crate::jsdate::bound(obj, &k) } else { V::Nil });
+    }
     // A regular expression's flags as JavaScript names them.
     if let Some((_, flags)) = regex_parts(obj) {
         let flag = |c: char| Ok(V::Bool(flags.contains(c)));
@@ -1035,6 +1058,9 @@ fn collection_method(t: &V, is_set: bool, items: &std::rc::Rc<std::cell::RefCell
 }
 
 fn method(t: &V, name: &str, a: &[V]) -> R {
+    if crate::jsdate::time_of(t).is_some() {
+        return crate::jsdate::method(t, name, a);
+    }
     if let Some((is_set, items)) = collection_of(t) {
         return collection_method(t, is_set, &items, name, a);
     }

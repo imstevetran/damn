@@ -1363,9 +1363,36 @@ const __ely = (() => {
   const isJsNull = (v) => v !== null && typeof v === "object" && v.__js === "null" && !Array.isArray(v) && Object.keys(v).length === 1;
   const jsEmpty = (v) => v === null || v === undefined || isJsNull(v);
   const jsTruthy = (v) => !!v && !isJsNull(v);
-  const jsNum = (v) => (isJsNull(v) ? 0 : v === null || v === undefined ? NaN : Number(v));
+  // A date is the record {"__js": "date", "time": ms}, on every target; here
+  // JavaScript's own Date does the arithmetic.
+  const isJsDate = (v) => v !== null && typeof v === "object" && !Array.isArray(v) && v.__js === "date";
+  const jsDateMethods = new Set(["getTime", "valueOf", "getFullYear", "getMonth", "getDate", "getDay", "getHours", "getMinutes", "getSeconds", "getMilliseconds",
+    "getUTCFullYear", "getUTCMonth", "getUTCDate", "getUTCDay", "getUTCHours", "getUTCMinutes", "getUTCSeconds", "getUTCMilliseconds",
+    "getTimezoneOffset", "setTime", "setMilliseconds", "setSeconds", "setMinutes", "setHours", "setDate", "setMonth", "setFullYear",
+    "setUTCMilliseconds", "setUTCSeconds", "setUTCMinutes", "setUTCHours", "setUTCDate", "setUTCMonth", "setUTCFullYear",
+    "toISOString", "toJSON", "toString", "toDateString", "toTimeString", "toUTCString", "toGMTString"]);
+  // `String(date)` without the zone's name in brackets, which only some targets know.
+  const jsDateText = (d) => String(d).replace(/ \([^)]*\)$/, "");
+  const jsDateCall = (rec, n, args) => {
+    if (!jsDateMethods.has(n)) throw new Error("TypeError: date." + n + " is not a function");
+    const d = new Date(rec.time);
+    if (n === "toString") return jsDateText(d);
+    if (n === "toTimeString") return d.toTimeString().replace(/ \([^)]*\)$/, "");
+    if (n === "toGMTString") return d.toUTCString();
+    const given = args.map((a) => (isJsDate(a) ? a.time : a === null ? undefined : isJsNull(a) ? null : a));
+    let r;
+    try {
+      r = d[n](...given);
+    } catch (e) {
+      throw new Error(e instanceof RangeError ? "RangeError: " + e.message : String(e));
+    }
+    rec.time = d.getTime();
+    return r === null ? { __js: "null" } : r;
+  };
+  const jsNum = (v) => (isJsNull(v) ? 0 : v === null || v === undefined ? NaN : isJsDate(v) ? v.time : Number(v));
   const jsStr = (v) => {
     if (isJsNull(v)) return "null";
+    if (isJsDate(v)) return jsDateText(new Date(v.time));
     if (v === null || v === undefined) return "undefined";
     if (Array.isArray(v)) return v.map((x) => (jsEmpty(x) ? "" : jsStr(x))).join(",");
     if (typeof v === "object") return "[object Object]";
@@ -1380,6 +1407,11 @@ const __ely = (() => {
       if (isJsNull(o)) throw new Error("Cannot read properties of null (reading '" + jsStr(k) + "')");
       // A value's prototype: a port never changes one, so an empty record.
       if (jsStr(k) === "__proto__") return {};
+      // A date's methods, read as values (`d.getTime`, then called).
+      if (isJsDate(o)) {
+        const n = jsStr(k);
+        return jsDateMethods.has(n) ? (...args) => jsDateCall(o, n, args) : null;
+      }
       if ((o instanceof Set || o instanceof Map) && jsStr(k) === "size") return o.size;
       // A regular expression's `source`, `flags`, `global`, `lastIndex`...
       if (o instanceof RegExp) {
@@ -1508,6 +1540,14 @@ const __ely = (() => {
       return f(...args);
     },
     regexState: () => ({ lastIndex: 0, index: 0 }),
+    // `new Date(...)`, `Date.now()`, `Date.UTC(...)`, `Date.parse(text)`.
+    date: (args) => {
+      const given = args.map((a) => (isJsDate(a) ? a.time : a === null ? undefined : isJsNull(a) ? null : a));
+      return { __js: "date", time: (args.length === 1 && isJsDate(args[0]) ? new Date(args[0].time) : new Date(...given)).getTime() };
+    },
+    dateNow: () => Date.now(),
+    dateUTC: (args) => Date.UTC(...args.map((a) => (a === null ? undefined : isJsNull(a) ? null : a))),
+    dateParse: (text) => Date.parse(jsStr(text)),
     execFrom: (state, pattern, flags, text) => {
       const re = new RegExp(jsStr(pattern), jsStr(flags));
       re.lastIndex = jsNum(state.lastIndex);
@@ -1538,6 +1578,7 @@ const __ely = (() => {
         case "TypeError": case "RangeError": case "SyntaxError":
           return v instanceof globalThis[name] || (v.$exception === true && String(v.message).startsWith(name + ":"));
         case "String": case "Number": case "Boolean": return false;
+        case "Date": return isJsDate(v);
         default: return typeof globalThis[name] === "function" && v instanceof globalThis[name];
       }
     },
@@ -1567,6 +1608,7 @@ const __ely = (() => {
     // A built-in method of text or a list, as JavaScript has it (`includes`, `padStart`, `splice`...).
     method: (t, name, args) => {
       const n = jsStr(name);
+      if (isJsDate(t)) return jsDateCall(t, n, args);
       if (n === "localeCompare") { const [a, b] = [jsStr(t), jsStr(args[0])]; return a < b ? -1 : a > b ? 1 : 0; }
       // A port's `new Set()` and `new Map()`: JavaScript's own.
       if (t instanceof Set || t instanceof Map) {

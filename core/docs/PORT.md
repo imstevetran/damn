@@ -41,6 +41,17 @@ checks written at the top of a file, outside any test, are ported too;
 a check tap makes that the port can't say (`t.match(found, {shape})`)
 leaves that test out.
 
+JavaScript's `Date` is ported exactly: `new Date(...)` (from parts, a
+number or text), `Date.now()`, `Date.UTC(...)` and `Date.parse(text)`,
+every `get` and `set` method (local and UTC), `getTimezoneOffset`,
+`toISOString` and the other texts, and dates compared and subtracted as
+their times. Local time follows the computer's time zone, its
+daylight-saving changes included, as Node does: a clock time that's
+skipped moves forward, one that happens twice is the first. `String(date)`
+leaves out the zone's name in brackets (`(Eastern Daylight Time)`), which
+only some targets know, and on Dart, local times before 1901 take a later
+year's offset.
+
 `v instanceof Array` (and `RegExp`, `Error`, `Map`, `Set`, `Date`,
 `Object`, `Function`) asks each target what it holds; `Object.assign(t,
 a, b)` copies the fields onto `t`; `o.toString !== Object.prototype.toString`

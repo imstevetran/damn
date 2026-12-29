@@ -272,3 +272,8 @@ fn built_in_classes_and_object_assign_port() {
     let _ = std::fs::remove_dir_all(&work);
     let _ = root;
 }
+
+#[test]
+fn dates_pass_their_tests() {
+    port_and_test("js-dates", &[("jsDates_test.ely", 3)]);
+}

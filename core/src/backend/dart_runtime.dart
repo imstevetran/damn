@@ -1625,6 +1625,11 @@ final Map<String, Map<String, Fn>> modules = {
     },
     'invoke': (a) => _jsInvoke(_arg(a, 0), (_arg(a, 1) as List?) ?? const []),
     'regexState': (a) => <String, dynamic>{'lastIndex': 0.0, 'index': 0.0},
+    // `new Date(...)`, `Date.now()`, `Date.UTC(...)`, `Date.parse(text)`.
+    'date': (a) => _jsDateNew((_arg(a, 0) as List?) ?? const []),
+    'dateNow': (a) => DateTime.now().millisecondsSinceEpoch.toDouble(),
+    'dateUTC': (a) => _jsDateUTC((_arg(a, 0) as List?) ?? const []),
+    'dateParse': (a) => _jsDateParse(_jsStr(_arg(a, 0))),
     'execFrom': (a) {
       final state = _arg(a, 0) as Map;
       final flags = _jsStr(_arg(a, 2));
@@ -1687,6 +1692,8 @@ final Map<String, Map<String, Fn>> modules = {
           return v is Exc && v.message.startsWith('$name:');
         case 'RegExp':
           return v is Map && v['__re'] == true;
+        case 'Date':
+          return _isJsDate(v);
         case 'Map':
           return v is _JsCollection && !v.isSet;
         case 'Set':
@@ -4890,6 +4897,7 @@ String _jsNumber(num x) {
 
 String _jsStr(dynamic v) {
   if (_isJsNull(v)) return 'null';
+  if (_isJsDate(v)) return _jsDateText(_jsDateTime(v));
   if (v == null) return 'undefined';
   if (v is num) return _jsNumber(v);
   if (v is List) return v.map((x) => _jsEmpty(x) ? '' : _jsStr(x)).join(',');
@@ -4899,6 +4907,7 @@ String _jsStr(dynamic v) {
 
 double _jsNum(dynamic v) {
   if (_isJsNull(v)) return 0.0;
+  if (_isJsDate(v)) return _jsDateTime(v);
   if (v == null) return double.nan;
   if (v is num) return v.toDouble();
   if (v is bool) return v ? 1.0 : 0.0;
@@ -5085,6 +5094,11 @@ dynamic _jsCollectionMethod(_JsCollection c, String name, List a) {
 
 dynamic _jsGet(dynamic o, dynamic k) {
   if (o is _JsCollection) return _jsStr(k) == 'size' ? o.items.length.toDouble() : null;
+  // A date's methods, read as values (`d.getTime`, then called).
+  if (_isJsDate(o)) {
+    final n = _jsStr(k);
+    return _jsDateMethods.contains(n) ? _JsDateMethod(o, n) : null;
+  }
   if (o == null) throw Exception("Cannot read properties of undefined (reading '${_jsStr(k)}')");
   if (_isJsNull(o)) throw Exception("Cannot read properties of null (reading '${_jsStr(k)}')");
   // A value's prototype: a port never changes one, so an empty record.
@@ -5252,6 +5266,7 @@ List _jsSplitRegex(String text, RegExp re, dynamic limit) {
 
 dynamic _jsMethod(dynamic t, String name, List a) {
   if (t is _JsCollection) return _jsCollectionMethod(t, name, a);
+  if (_isJsDate(t)) return _jsDateCall(t, name, a);
   final v = (int i) => i < a.length ? a[i] : null;
   final own = _jsRegexParts(t);
   if (own != null) {
@@ -5427,6 +5442,8 @@ dynamic callLoose(dynamic f, List<dynamic> args) => _jsInvoke(f, args);
 /// `f(args)` with JavaScript's leniency: missing arguments are null,
 /// extra ones left out.
 dynamic _jsInvoke(dynamic f, List<dynamic> args) {
+  // A date's method keeps every argument it's given (`d.setHours(h, m)`).
+  if (f is _JsDateMethod) return _jsDateCall(f.date, f.name, args);
   if (f is! Function) panic('TypeError: ${_jsStr(f)} is not a function');
   final int n;
   if (f is dynamic Function()) {
@@ -7043,3 +7060,397 @@ final Map<String, dynamic Function(List<dynamic>)> _server = {
   },
   'route': (a) => _serverRoute('${a[0]}', '${a[1]}'),
 };
+
+// ==================== JavaScript's Date (the `js` module) ====================
+// A date is the record {'__js': 'date', 'time': ms}, as on every target; the
+// specification's arithmetic (MakeDay, MakeTime, LocalTime, UTC) on the local
+// time zone's offset at each instant, as the native runtime does.
+
+const double _msPerDay = 86400000.0;
+
+bool _isJsDate(dynamic v) => v is Map && v.length == 2 && v['__js'] == 'date';
+double _jsDateTime(dynamic v) => (v['time'] as num?)?.toDouble() ?? double.nan;
+Map<String, dynamic> _jsDate(double t) => <String, dynamic>{'__js': 'date', 'time': t};
+
+double _dDay(double t) => (t / _msPerDay).floorToDouble();
+double _dTimeWithinDay(double t) => t % _msPerDay;
+double _dDaysInYear(double y) => y % 4 != 0 ? 365 : y % 100 != 0 ? 366 : y % 400 != 0 ? 365 : 366;
+double _dDayFromYear(double y) => 365 * (y - 1970) + ((y - 1969) / 4).floorToDouble() - ((y - 1901) / 100).floorToDouble() + ((y - 1601) / 400).floorToDouble();
+double _dTimeFromYear(double y) => _msPerDay * _dDayFromYear(y);
+double _dYearFromTime(double t) {
+  var y = (t / (_msPerDay * 365.2425)).floorToDouble() + 1970;
+  while (_dTimeFromYear(y) > t) {
+    y -= 1;
+  }
+  while (_dTimeFromYear(y + 1) <= t) {
+    y += 1;
+  }
+  return y;
+}
+const List<double> _dBefore = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365];
+double _dDaysBeforeMonth(int m, double y) => _dBefore[m] + (m >= 2 && _dDaysInYear(y) == 366 ? 1 : 0);
+double _dMonthFromTime(double t) {
+  final y = _dYearFromTime(t);
+  final d = _dDay(t) - _dDayFromYear(y);
+  for (var m = 11; m >= 0; m--) {
+    if (d >= _dDaysBeforeMonth(m, y)) return m.toDouble();
+  }
+  return 0;
+}
+double _dDateFromTime(double t) {
+  final y = _dYearFromTime(t);
+  final d = _dDay(t) - _dDayFromYear(y);
+  return d - _dDaysBeforeMonth(_dMonthFromTime(t).toInt(), y) + 1;
+}
+double _dWeekDay(double t) => (_dDay(t) + 4) % 7;
+double _dHour(double t) => (t / 3600000).floorToDouble() % 24;
+double _dMin(double t) => (t / 60000).floorToDouble() % 60;
+double _dSec(double t) => (t / 1000).floorToDouble() % 60;
+double _dMs(double t) => t % 1000;
+double _dInt(double x) => x.isNaN ? 0 : x.truncateToDouble();
+double _dMakeTime(double h, double m, double s, double ms) {
+  if (!(h.isFinite && m.isFinite && s.isFinite && ms.isFinite)) return double.nan;
+  return _dInt(h) * 3600000 + _dInt(m) * 60000 + _dInt(s) * 1000 + _dInt(ms);
+}
+double _dMakeDay(double year, double month, double date) {
+  if (!(year.isFinite && month.isFinite && date.isFinite)) return double.nan;
+  final y = _dInt(year), m = _dInt(month), dt = _dInt(date);
+  final ym = y + (m / 12).floorToDouble();
+  if (ym.abs() > 400000) return double.nan;
+  final mn = (m % 12).toInt();
+  final t = _dTimeFromYear(ym) + _dDaysBeforeMonth(mn, ym) * _msPerDay;
+  return _dDay(t) + dt - 1;
+}
+double _dMakeDate(double day, double time) {
+  if (!(day.isFinite && time.isFinite)) return double.nan;
+  final tv = day * _msPerDay + time;
+  return tv.isFinite ? tv : double.nan;
+}
+double _dClip(double t) => !t.isFinite || t.abs() > 8.64e15 ? double.nan : _dInt(t) + 0.0;
+double _dOffset(double t) => DateTime.fromMillisecondsSinceEpoch(((t / 1000).floorToDouble() * 1000).toInt()).timeZoneOffset.inMilliseconds.toDouble();
+double _dLocal(double t) => t + _dOffset(t);
+double _dUtc(double local) {
+  if (!local.isFinite) return double.nan;
+  final before = _dOffset(local - _msPerDay), after = _dOffset(local + _msPerDay);
+  bool valid(double o) => _dOffset(local - o) == o;
+  final vb = valid(before), va = valid(after);
+  if (vb && va) return (local - before) < (local - after) ? local - before : local - after;
+  if (vb) return local - before;
+  if (va) return local - after;
+  return local - before;
+}
+
+Map<String, dynamic> _jsDateNew(List args) {
+  double t;
+  if (args.isEmpty) {
+    t = _dClip(DateTime.now().millisecondsSinceEpoch.toDouble());
+  } else if (args.length == 1) {
+    final one = args[0];
+    t = _isJsDate(one) ? _jsDateTime(one) : one is String ? _jsDateParse(one) : _dClip(_jsNum(one));
+  } else {
+    t = _jsDateParts(args, true);
+  }
+  return _jsDate(t);
+}
+
+double _jsDateUTC(List args) => args.isEmpty ? double.nan : _jsDateParts(args, false);
+
+double _jsDateParts(List args, bool local) {
+  double arg(int i, double d) => i < args.length ? _jsNum(args[i]) : d;
+  final y = _jsNum(args[0]);
+  final yi = _dInt(y);
+  final yr = y.isNaN ? y : (yi >= 0 && yi <= 99 ? 1900 + yi : y);
+  final fd = _dMakeDate(_dMakeDay(yr, arg(1, 0), arg(2, 1)), _dMakeTime(arg(3, 0), arg(4, 0), arg(5, 0), arg(6, 0)));
+  return _dClip(local ? _dUtc(fd) : fd);
+}
+
+double _jsDateParse(String text) => _jsDateIso(text) ?? _jsDateLegacy(text) ?? double.nan;
+
+double? _jsDateIso(String t) {
+  final m = RegExp(r'^([+-]\d{6}|\d{4})(?:-(\d{2})(?:-(\d{2}))?)?(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?([Zz]|[+-]\d{2}:?\d{2})?)?$').firstMatch(t);
+  if (m == null) return null;
+  if (m[1] == '-000000') return null;
+  final year = double.parse(m[1]!);
+  final month = m[2] == null ? 1.0 : double.parse(m[2]!);
+  final day = m[3] == null ? 1.0 : double.parse(m[3]!);
+  final hasTime = m[4] != null;
+  final h = hasTime ? double.parse(m[4]!) : 0.0, mi = hasTime ? double.parse(m[5]!) : 0.0;
+  final s = m[6] == null ? 0.0 : double.parse(m[6]!);
+  final ms = m[7] == null ? 0.0 : double.parse('${m[7]!}00'.substring(0, 3));
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (h > 24 || mi > 59 || s > 59 || (h == 24 && (mi > 0 || s > 0 || ms > 0))) return null;
+  var tv = _dMakeDate(_dMakeDay(year, month - 1, day), _dMakeTime(h, mi, s, ms));
+  final z = m[8];
+  if (z != null) {
+    if (z == 'Z' || z == 'z') {
+      // UTC as it is.
+    } else {
+      final sign = z.startsWith('-') ? -1 : 1;
+      final digits = z.substring(1).replaceAll(':', '');
+      final oh = double.parse(digits.substring(0, 2)), om = double.parse(digits.substring(2));
+      if (oh > 23 || om > 59) return null;
+      tv -= sign * (oh * 60 + om) * 60000;
+    }
+  } else if (hasTime) {
+    tv = _dUtc(tv);
+  }
+  return _dClip(tv);
+}
+
+double? _jsDateLegacy(String text) {
+  final cleaned = text.toLowerCase().replaceAll(RegExp(r'\([^)]*\)'), '');
+  const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  final numbers = <double>[];
+  double? month;
+  List<double>? time;
+  double? zone;
+  bool? pm;
+  var i = 0;
+  final b = cleaned;
+  bool digit(int i) => i < b.length && b.codeUnitAt(i) >= 48 && b.codeUnitAt(i) <= 57;
+  bool letter(int i) => i < b.length && RegExp(r'[a-z]').hasMatch(b[i]);
+  (double, int) readNumber() {
+    final start = i;
+    while (digit(i)) {
+      i++;
+    }
+    return (double.tryParse(b.substring(start, i)) ?? 0, i - start);
+  }
+  String at(int i) => i < b.length ? b[i] : '';
+  while (i < b.length) {
+    if (digit(i)) {
+      final (n, _) = readNumber();
+      if (at(i) == ':' && time == null) {
+        i++;
+        final (mm, _) = readNumber();
+        var sec = 0.0, ms = 0.0;
+        if (at(i) == ':') {
+          i++;
+          sec = readNumber().$1;
+          if (at(i) == '.') {
+            i++;
+            final start = i;
+            while (digit(i)) {
+              i++;
+            }
+            ms = double.parse('${b.substring(start, i)}000'.substring(0, 3));
+          }
+        }
+        time = [n, mm, sec, ms];
+      } else {
+        numbers.add(n);
+      }
+    } else if (letter(i)) {
+      final start = i;
+      while (letter(i)) {
+        i++;
+      }
+      final word = b.substring(start, i);
+      if (word == 'am' || word == 'a') {
+        pm = false;
+      } else if (word == 'pm' || word == 'p') {
+        pm = true;
+      } else if (word == 'z' || word == 'gmt' || word == 'utc' || word == 'ut') {
+        zone = 0;
+        if (at(i) == '+' || at(i) == '-') {
+          final sign = at(i) == '-' ? -1.0 : 1.0;
+          i++;
+          final (n, len) = readNumber();
+          double minutes;
+          if (len <= 2) {
+            var mm = 0.0;
+            if (at(i) == ':') {
+              i++;
+              mm = readNumber().$1;
+            }
+            minutes = n * 60 + mm;
+          } else {
+            minutes = (n / 100).floorToDouble() * 60 + n % 100;
+          }
+          zone = sign * minutes * 60000;
+        }
+      } else if (word.length >= 3 && months.any((m) => word.startsWith(m))) {
+        month = months.indexWhere((m) => word.startsWith(m)).toDouble();
+      } else if (['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].any((d) => word.startsWith(d))) {
+        // A weekday: passed over.
+      } else if (word == 't' && time == null) {
+        // The `T` between a date and a time.
+      } else {
+        return null;
+      }
+    } else if ((at(i) == '+' || at(i) == '-') && time != null && zone == null && numbers.length >= 2) {
+      final sign = at(i) == '-' ? -1.0 : 1.0;
+      i++;
+      final (n, _) = readNumber();
+      zone = sign * ((n / 100).floorToDouble() * 60 + n % 100) * 60000;
+    } else {
+      i++;
+    }
+  }
+  double y, m, d;
+  if (month != null && numbers.length == 2) {
+    final a = numbers[0], c = numbers[1];
+    if (a > 31) {
+      y = a;
+      d = c;
+    } else {
+      y = c;
+      d = a;
+    }
+    m = month;
+  } else if (month == null && numbers.length == 3) {
+    final a = numbers[0], bb = numbers[1], c = numbers[2];
+    if (a > 31) {
+      y = a;
+      m = bb - 1;
+      d = c;
+    } else {
+      y = c;
+      m = a - 1;
+      d = bb;
+    }
+  } else {
+    return null;
+  }
+  if (m < 0 || m > 11 || d < 1 || d > 31) return null;
+  y = y < 50 ? y + 2000 : y < 100 ? y + 1900 : y;
+  final tt = time ?? [0.0, 0.0, 0.0, 0.0];
+  var h = tt[0];
+  if (pm == true && h < 12) h += 12;
+  if (pm == false && h == 12) h = 0;
+  if (h > 24 || tt[1] > 59 || tt[2] > 59) return null;
+  final tv = _dMakeDate(_dMakeDay(y, m, d), _dMakeTime(h, tt[1], tt[2], tt[3]));
+  return _dClip(zone != null ? tv - zone : _dUtc(tv));
+}
+
+const _jsDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const _jsMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+String _p(double x, int n) => x.toInt().toString().padLeft(n, '0');
+String _dYearText(double y) => y < 0 ? '-${_p(-y, 6)}' : _p(y, 4);
+
+String _jsDateIsoText(double t) {
+  if (t.isNaN) throw Exception('RangeError: Invalid time value');
+  final y = _dYearFromTime(t);
+  final year = y >= 0 && y <= 9999 ? _p(y, 4) : y < 0 ? '-${_p(-y, 6)}' : '+${_p(y, 6)}';
+  return '$year-${_p(_dMonthFromTime(t) + 1, 2)}-${_p(_dDateFromTime(t), 2)}T${_p(_dHour(t), 2)}:${_p(_dMin(t), 2)}:${_p(_dSec(t), 2)}.${_p(_dMs(t), 3)}Z';
+}
+
+String _dDateText(double tl) => '${_jsDays[_dWeekDay(tl).toInt()]} ${_jsMonths[_dMonthFromTime(tl).toInt()]} ${_p(_dDateFromTime(tl), 2)} ${_dYearText(_dYearFromTime(tl))}';
+String _dTimeText(double t, double tl) {
+  final off = (tl - t) / 60000;
+  final a = off.abs().toInt();
+  return '${_p(_dHour(tl), 2)}:${_p(_dMin(tl), 2)}:${_p(_dSec(tl), 2)} GMT${off < 0 ? '-' : '+'}${(a ~/ 60).toString().padLeft(2, '0')}${(a % 60).toString().padLeft(2, '0')}';
+}
+String _jsDateText(double t) {
+  if (t.isNaN) return 'Invalid Date';
+  final tl = _dLocal(t);
+  return '${_dDateText(tl)} ${_dTimeText(t, tl)}';
+}
+
+/// A date's method read as a value, called through `js.invoke`.
+class _JsDateMethod {
+  final Map date;
+  final String name;
+  _JsDateMethod(this.date, this.name);
+}
+
+const Set<String> _jsDateMethods = {
+  'getTime', 'valueOf', 'getFullYear', 'getMonth', 'getDate', 'getDay', 'getHours', 'getMinutes', 'getSeconds', 'getMilliseconds',
+  'getUTCFullYear', 'getUTCMonth', 'getUTCDate', 'getUTCDay', 'getUTCHours', 'getUTCMinutes', 'getUTCSeconds', 'getUTCMilliseconds',
+  'getTimezoneOffset', 'setTime', 'setMilliseconds', 'setSeconds', 'setMinutes', 'setHours', 'setDate', 'setMonth', 'setFullYear',
+  'setUTCMilliseconds', 'setUTCSeconds', 'setUTCMinutes', 'setUTCHours', 'setUTCDate', 'setUTCMonth', 'setUTCFullYear',
+  'toISOString', 'toJSON', 'toString', 'toDateString', 'toTimeString', 'toUTCString', 'toGMTString',
+};
+
+dynamic _jsDateCall(Map d, String name, List a) {
+  final t = _jsDateTime(d);
+  double n(int i) => i < a.length ? _jsNum(a[i]) : double.nan;
+  double? opt(int i) => i < a.length ? _jsNum(a[i]) : null;
+  final local = t.isNaN ? double.nan : _dLocal(t);
+  double get(double Function(double) f, double at) => t.isNaN ? double.nan : f(at);
+  double set(double tv) {
+    final c = _dClip(tv);
+    d['time'] = c;
+    return c;
+  }
+  switch (name) {
+    case 'getTime':
+    case 'valueOf':
+      return t;
+    case 'getFullYear': return get(_dYearFromTime, local);
+    case 'getMonth': return get(_dMonthFromTime, local);
+    case 'getDate': return get(_dDateFromTime, local);
+    case 'getDay': return get(_dWeekDay, local);
+    case 'getHours': return get(_dHour, local);
+    case 'getMinutes': return get(_dMin, local);
+    case 'getSeconds': return get(_dSec, local);
+    case 'getMilliseconds': return get(_dMs, local);
+    case 'getUTCFullYear': return get(_dYearFromTime, t);
+    case 'getUTCMonth': return get(_dMonthFromTime, t);
+    case 'getUTCDate': return get(_dDateFromTime, t);
+    case 'getUTCDay': return get(_dWeekDay, t);
+    case 'getUTCHours': return get(_dHour, t);
+    case 'getUTCMinutes': return get(_dMin, t);
+    case 'getUTCSeconds': return get(_dSec, t);
+    case 'getUTCMilliseconds': return get(_dMs, t);
+    case 'getTimezoneOffset': return t.isNaN ? double.nan : ((t - local) / 60000).truncateToDouble();
+    case 'setTime': return set(n(0));
+    case 'setMilliseconds':
+    case 'setUTCMilliseconds':
+    case 'setSeconds':
+    case 'setUTCSeconds':
+    case 'setMinutes':
+    case 'setUTCMinutes':
+    case 'setHours':
+    case 'setUTCHours': {
+      final isUtc = name.startsWith('setUTC');
+      final at = isUtc ? t : local;
+      final given = [for (var i = 0; i < a.length && i < 4; i++) n(i)];
+      if (t.isNaN) return double.nan;
+      final parts = [_dHour(at), _dMin(at), _dSec(at), _dMs(at)];
+      final unit = name.replaceFirst('set', '').replaceFirst('UTC', '');
+      final first = unit == 'Hours' ? 0 : unit == 'Minutes' ? 1 : unit == 'Seconds' ? 2 : 3;
+      for (var k = 0; k < given.length; k++) {
+        if (first + k < 4) parts[first + k] = given[k];
+      }
+      if (given.isEmpty) parts[first] = double.nan;
+      final tv = _dMakeDate(_dDay(at), _dMakeTime(parts[0], parts[1], parts[2], parts[3]));
+      return set(isUtc ? tv : _dUtc(tv));
+    }
+    case 'setDate':
+    case 'setUTCDate': {
+      final isUtc = name == 'setUTCDate';
+      final at = isUtc ? t : local;
+      final dt = n(0);
+      if (t.isNaN) return double.nan;
+      final tv = _dMakeDate(_dMakeDay(_dYearFromTime(at), _dMonthFromTime(at), dt), _dTimeWithinDay(at));
+      return set(isUtc ? tv : _dUtc(tv));
+    }
+    case 'setMonth':
+    case 'setUTCMonth': {
+      final isUtc = name == 'setUTCMonth';
+      final at = isUtc ? t : local;
+      final m = n(0), dt = opt(1);
+      if (t.isNaN) return double.nan;
+      final tv = _dMakeDate(_dMakeDay(_dYearFromTime(at), m, dt ?? _dDateFromTime(at)), _dTimeWithinDay(at));
+      return set(isUtc ? tv : _dUtc(tv));
+    }
+    case 'setFullYear':
+    case 'setUTCFullYear': {
+      final isUtc = name == 'setUTCFullYear';
+      final at = t.isNaN ? 0.0 : isUtc ? t : local;
+      final y = n(0), m = opt(1), dt = opt(2);
+      final tv = _dMakeDate(_dMakeDay(y, m ?? _dMonthFromTime(at), dt ?? _dDateFromTime(at)), _dTimeWithinDay(at));
+      return set(isUtc ? tv : _dUtc(tv));
+    }
+    case 'toISOString': return _jsDateIsoText(t);
+    case 'toJSON': return t.isFinite ? _jsDateIsoText(t) : <String, dynamic>{'__js': 'null'};
+    case 'toString': return _jsDateText(t);
+    case 'toDateString': return t.isNaN ? 'Invalid Date' : _dDateText(local);
+    case 'toTimeString': return t.isNaN ? 'Invalid Date' : _dTimeText(t, local);
+    case 'toUTCString':
+    case 'toGMTString':
+      return t.isNaN ? 'Invalid Date' : '${_jsDays[_dWeekDay(t).toInt()]}, ${_p(_dDateFromTime(t), 2)} ${_jsMonths[_dMonthFromTime(t).toInt()]} ${_dYearText(_dYearFromTime(t))} ${_p(_dHour(t), 2)}:${_p(_dMin(t), 2)}:${_p(_dSec(t), 2)} GMT';
+  }
+  throw Exception('TypeError: date.$name is not a function');
+}

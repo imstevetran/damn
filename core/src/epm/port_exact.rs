@@ -4362,7 +4362,7 @@ impl Porter {
             let a = self.args(args);
             return (format!("js.typedArray(js.arrayFrom({}, {}))", a[0], a.get(1).cloned().unwrap_or_else(|| "nil".into())), Kind::Any);
         }
-        if let Some(o) = m.obj.as_ident().filter(|o| matches!(&*o.sym, "Math" | "JSON" | "Object" | "Array" | "Number" | "String")) {
+        if let Some(o) = m.obj.as_ident().filter(|o| matches!(&*o.sym, "Math" | "JSON" | "Object" | "Array" | "Number" | "String" | "Date")) {
             let a = self.args(args);
             let math = |f: &str| format!("math.{}({})", f, a.join(", "));
             match (&*o.sym, method) {
@@ -4374,6 +4374,10 @@ impl Porter {
                 ("Math", "max") if a.len() == 2 => return (math("max"), Kind::Num),
                 ("Math", "min") if a.len() == 2 => return (math("min"), Kind::Num),
                 ("Math", "round") => return (format!("js.round({})", a.join(", ")), Kind::Num),
+                // JavaScript's Date: `Date.now()`, `Date.UTC(y, m, d)`, `Date.parse(text)`.
+                ("Date", "now") => return ("js.dateNow()".into(), Kind::Num),
+                ("Date", "UTC") => return (format!("js.dateUTC([{}])", a.join(", ")), Kind::Num),
+                ("Date", "parse") if a.len() == 1 => return (format!("js.dateParse({})", a[0]), Kind::Num),
                 ("Number", "isFinite") if a.len() == 1 => return (format!("js.numberIsFinite({})", a[0]), Kind::Bool),
                 ("Number", "parseInt") if !a.is_empty() => {
                     return (format!("js.parseInt({}, {})", a[0], a.get(1).cloned().unwrap_or_else(|| "nil".into())), Kind::Num)
@@ -4466,6 +4470,8 @@ impl Porter {
             ("startsWith", 1) => (string("startsWith", &a), Kind::Bool),
             ("endsWith", 1) => (string("endsWith", &a), Kind::Bool),
             ("toString", 0) => (format!("js.toString({})", target), Kind::Any),
+            // `d.valueOf()`: a date's time, anything else itself.
+            ("valueOf", 0) if !target.contains('(') => (format!("(if js.builtInstanceOf({t}, \"Date\") {{ js.number({t}) }} else {{ {t} }})", t = target), Kind::Any),
             // A buffer's bytes as text: one character a byte (latin1), or UTF-8.
             ("toString", 1) if matches!(args[0].expr.unwrap_parens(), Expr::Lit(Lit::Str(s)) if matches!(&*s.value.to_string_lossy(), "latin1" | "binary" | "ascii")) => {
                 (format!("js.fromCharCode({})", target), Kind::Str)
@@ -4556,6 +4562,14 @@ impl Porter {
                 let kind = if &*i.sym == "Set" { "set" } else { "map" };
                 return (format!("js.collection({}, {})", quote(kind), args.first().cloned().unwrap_or_else(|| "nil".into())), Kind::Any);
             }
+        }
+        // `new Date(...)`: JavaScript's dates (see the `js` module). `new
+        // d.constructor(v)`, for a date d (date-fns' `constructFrom`), too.
+        let is_date = matches!(&*n.callee, Expr::Ident(i) if &*i.sym == "Date" && self.is_global(&n.callee, "Date"))
+            || matches!(&*n.callee, Expr::Member(m) if matches!(&m.prop, MemberProp::Ident(p) if &*p.sym == "constructor"));
+        if is_date {
+            let args = self.args(n.args.as_deref().unwrap_or(&[]));
+            return (format!("js.date([{}])", args.join(", ")), Kind::Any);
         }
         // `new Array(n)`: a list of n empty places.
         if matches!(&*n.callee, Expr::Ident(i) if &*i.sym == "Array") && n.args.as_ref().is_some_and(|a| a.len() == 1) {

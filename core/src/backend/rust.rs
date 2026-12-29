@@ -44,6 +44,7 @@ pub const RUNTIME_FILES: &[(&str, &str)] = &[
     ("src/pads.rs", include_str!("../../elysium-rt/src/pads.rs")),
     ("src/spawn.rs", include_str!("../../elysium-rt/src/spawn.rs")),
     ("src/jscompat.rs", include_str!("../../elysium-rt/src/jscompat.rs")),
+    ("src/jsdate.rs", include_str!("../../elysium-rt/src/jsdate.rs")),
     ("src/video.rs", include_str!("../../elysium-rt/src/video.rs")),
     ("src/host.rs", include_str!("../../elysium-rt/src/host.rs")),
     ("src/modules.rs", include_str!("../../elysium-rt/src/modules.rs")),
