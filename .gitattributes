@@ -1,3 +1,10 @@
+# Every text file is LF on every OS. The compiler embeds its runtimes, docs
+# and guide cards (include_str!) and parses them, and tests compare program
+# output byte for byte: a CRLF checkout on Windows broke both.
+* text=auto eol=lf
+# Windows' own scripts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
 # Expected program output is compared byte for byte: keep LF on every OS.
 *.out text eol=lf
 *.exit text eol=lf
