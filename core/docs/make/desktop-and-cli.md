@@ -62,6 +62,6 @@ func main() {
 
 ## Read next
 
-- [The language on one screen](https://elysiumlang.github.io/ai.md)
-- [The standard library](https://elysiumlang.github.io/std/)
-- [Other things to make](https://elysiumlang.github.io/build.html)
+- [The language on one screen](https://damnlang.org/ai.md)
+- [The standard library](https://damnlang.org/std/)
+- [Other things to make](https://damnlang.org/build.html)

@@ -259,6 +259,6 @@ doesn't understand.
 
 ## Read next
 
-- [The language on one screen](https://elysiumlang.github.io/ai.md)
+- [The language on one screen](https://damnlang.org/ai.md)
 - [Make a web app](web-app.html), for the screens that call it
-- [Other things to make](https://elysiumlang.github.io/build.html)
+- [Other things to make](https://damnlang.org/build.html)

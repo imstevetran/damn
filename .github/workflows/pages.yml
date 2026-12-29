@@ -1,5 +1,5 @@
 # imstevetran.github.io/elysium sends visitors to the website,
-# elysiumlang.github.io (built from core/docs by docs-mirror.yml), keeping
+# damnlang.org (built from core/docs by docs-mirror.yml), keeping
 # the page they asked for.
 name: Pages
 
@@ -33,16 +33,16 @@ jobs:
           <html lang="en">
           <head>
             <meta charset="utf-8">
-            <title>Damn has moved to elysiumlang.github.io</title>
-            <link rel="canonical" href="https://elysiumlang.github.io/">
-            <meta http-equiv="refresh" content="0; url=https://elysiumlang.github.io/">
+            <title>Damn has moved to damnlang.org</title>
+            <link rel="canonical" href="https://damnlang.org/">
+            <meta http-equiv="refresh" content="0; url=https://damnlang.org/">
             <script>
               var rest = location.pathname.replace(/^\/elysium\/?/, "");
-              location.replace("https://elysiumlang.github.io/" + rest + location.search + location.hash);
+              location.replace("https://damnlang.org/" + rest + location.search + location.hash);
             </script>
           </head>
           <body>
-            <p>Damn's website is now <a href="https://elysiumlang.github.io/">elysiumlang.github.io</a>.</p>
+            <p>Damn's website is now <a href="https://damnlang.org/">damnlang.org</a>.</p>
           </body>
           </html>
           HTML

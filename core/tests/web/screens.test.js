@@ -23,5 +23,5 @@ export default async (t) => {
   t.eq(heading(), "About", "a typed address shows its screen");
   t.eq(document.title, "About", "the Screen's title names the tab");
   const web = link("Damn");
-  t.eq(web.getAttribute("href") + " " + web.target, "https://elysiumlang.github.io _blank", "a web address opens in a new tab");
+  t.eq(web.getAttribute("href") + " " + web.target, "https://damnlang.org _blank", "a web address opens in a new tab");
 };

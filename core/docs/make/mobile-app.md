@@ -84,6 +84,6 @@ when the team already knows them well.
 
 ## Read next
 
-- [UI, components and targets](https://elysiumlang.github.io/UI.md)
-- [The language on one screen](https://elysiumlang.github.io/ai.md)
-- [Other things to make](https://elysiumlang.github.io/build.html)
+- [UI, components and targets](https://damnlang.org/UI.md)
+- [The language on one screen](https://damnlang.org/ai.md)
+- [Other things to make](https://damnlang.org/build.html)

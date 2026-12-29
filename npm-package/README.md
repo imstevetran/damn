@@ -6,10 +6,10 @@ code (through Rust and LLVM), the web (JavaScript, or WebAssembly with
 WebGPU), Flutter, native SwiftUI and Jetpack Compose, or an ESP32. The same
 source gives the same output on every target.
 
-- Website and docs: https://elysiumlang.github.io
-- Try the examples in your browser: https://elysiumlang.github.io/play/
+- Website and docs: https://damnlang.org
+- Try the examples in your browser: https://damnlang.org/play/
 - Source: https://github.com/imstevetran/elysium
-- For AI assistants: https://elysiumlang.github.io/llms.txt
+- For AI assistants: https://damnlang.org/llms.txt
 
 ## Quick start
 

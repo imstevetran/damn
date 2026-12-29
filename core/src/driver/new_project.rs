@@ -492,7 +492,7 @@ const ASSETS: &str = "Pictures (PNG), sounds (WAV) and videos (MP4) for the game
 
 const APP_README: &str = r##"# {Title}
 
-An app written in [Damn](https://elysiumlang.github.io): one language, compiled to each platform's own technology.
+An app written in [Damn](https://damnlang.org): one language, compiled to each platform's own technology.
 
 ```sh
 elysium dev {entry}                                  # in the browser, reloading on save
@@ -506,7 +506,7 @@ elysium test {entry}                                 # the spec blocks
 
 const WEB_README: &str = r##"# {Title}
 
-A web app written in [Damn](https://elysiumlang.github.io).
+A web app written in [Damn](https://damnlang.org).
 
 ```sh
 elysium dev {entry}                                       # serve it, rebuild and reload on every save
@@ -519,7 +519,7 @@ The same source also builds for phones: `damn build --target flutter {entry} -o 
 
 const GAME_README: &str = r##"# {Title}
 
-A 2D game written in [Damn](https://elysiumlang.github.io). Its menu and score are components the game draws itself.
+A 2D game written in [Damn](https://damnlang.org). Its menu and score are components the game draws itself.
 
 ```sh
 elysium run {entry}                                   # a window (wgpu: Metal, Vulkan or DirectX)
@@ -619,7 +619,7 @@ const PAGE: &str = r##"<!doctype html>
 
 const SERVER_README: &str = r##"# {Title}
 
-A web service written in [Damn](https://elysiumlang.github.io): a page
+A web service written in [Damn](https://damnlang.org): a page
 and a JSON API. It runs natively, or on Node.
 
 ```sh
@@ -688,7 +688,7 @@ spec "the job" {
 
 const SERVICE_README: &str = r##"# {Title}
 
-A background service written in [Damn](https://elysiumlang.github.io):
+A background service written in [Damn](https://damnlang.org):
 a job that runs on a schedule, and a health page for the host to check.
 It runs natively, or on Node.
 
@@ -707,7 +707,7 @@ The schedule is the string after `schedule`: `"every 30 seconds"`,
 
 const CLI_README: &str = r##"# {Title}
 
-A program written in [Damn](https://elysiumlang.github.io), built native.
+A program written in [Damn](https://damnlang.org), built native.
 
 ```sh
 elysium run {entry}                  # count the words in notes.txt

@@ -75,7 +75,7 @@ func main() {
 - Background work with `spawn`: threads natively, Web Workers in the browser.
 - Specs that run the game's rules without a window: `damn test src/game.dnx`.
 
-[Play the examples in your browser](https://elysiumlang.github.io/play/).
+[Play the examples in your browser](https://damnlang.org/play/).
 *Starminer* has an intro video, sound and background tasks.
 
 ## Compared with the usual choices
@@ -97,6 +97,6 @@ Unity** for rich 3D, or when a visual scene editor matters more than code.
 
 ## Read next
 
-- [The game module, all of it](https://elysiumlang.github.io/UI.md) (the "Games" section)
-- [The language on one screen](https://elysiumlang.github.io/ai.md)
-- [Other things to make](https://elysiumlang.github.io/build.html)
+- [The game module, all of it](https://damnlang.org/UI.md) (the "Games" section)
+- [The language on one screen](https://damnlang.org/ai.md)
+- [Other things to make](https://damnlang.org/build.html)

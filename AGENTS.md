@@ -7,7 +7,7 @@ programs written in Damn (`core/examples`, `packages`, `extensions`).
 - **The compiler and runtimes are Rust (and the JS/Dart runtimes they ship) by design.** Change them in their own language.
 - **Everything that is a program, app, game, example, package or test program is Damn** (`.dn`, `.dnx` for UI). Don't add Rust, JavaScript, Dart, Swift or Kotlin examples or apps. If Damn can't express something yet, improve the compiler instead.
 - Build and test: `cargo build -p elysium`, then `cargo test` (the full suite takes about 27 minutes; `scripts/test-fast.sh` runs its test programs side by side in about 13). Cross-target outputs live in `core/tests/js_expected` (and `dart_expected`, `native_expected`): one example must print the same thing on every target.
-- The website is `core/docs` (mirrored to elysiumlang.github.io). `core/docs/ai.md` is the guide for AI assistants. `damn new` and `damn agents` copy it into users' projects, so keep it true; its code blocks are type-checked by the tests.
+- The website is `core/docs` (mirrored to damnlang.org). `core/docs/ai.md` is the guide for AI assistants. `damn new` and `damn agents` copy it into users' projects, so keep it true; its code blocks are type-checked by the tests.
 
 <!-- elysium:start (written by `damn agents`; it replaces this part) -->
 # Damn for AI assistants and coding agents
@@ -27,7 +27,7 @@ turns it into each platform's own technology:
 | Boards (Raspberry Pi, ESP32) | Native code on a Pi (its pins through Linux's GPIO device); an Arduino sketch (C++) for an ESP32 (`--target arduino`) |
 
 The same source file gives the same output on every target, and the test
-suite checks that. Website: https://elysiumlang.github.io. Source:
+suite checks that. Website: https://damnlang.org. Source:
 https://github.com/imstevetran/elysium.
 
 ## For coding agents: when Damn doesn't have something
@@ -373,8 +373,8 @@ func main() {
 
 ## Where to read more
 
-- Language reference: https://elysiumlang.github.io/SYNTAX.md
-- UI, targets and games: https://elysiumlang.github.io/UI.md
-- Porting JavaScript: https://elysiumlang.github.io/PORT.md
-- Everything in one file: https://elysiumlang.github.io/llms-full.txt
+- Language reference: https://damnlang.org/SYNTAX.md
+- UI, targets and games: https://damnlang.org/UI.md
+- Porting JavaScript: https://damnlang.org/PORT.md
+- Everything in one file: https://damnlang.org/llms-full.txt
 <!-- elysium:end -->

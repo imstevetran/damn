@@ -100,7 +100,7 @@ The same game runs:
 - on iPhone and Android, through Flutter (`--target flutter`).
 
 Background work (`spawn`) runs on other threads, and as Web Workers in the
-browser. [Play some](https://elysiumlang.github.io/play/), including
+browser. [Play some](https://damnlang.org/play/), including
 *Starminer*, which uses all of it.
 
 ## A web service or a JSON API

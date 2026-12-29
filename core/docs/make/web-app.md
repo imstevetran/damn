@@ -68,6 +68,6 @@ when server rendering, SEO or server code is the main need.
 
 ## Read next
 
-- [The web build, in detail](https://elysiumlang.github.io/UI.md) (the "The web" section)
-- [The language on one screen](https://elysiumlang.github.io/ai.md)
-- [Other things to make](https://elysiumlang.github.io/build.html)
+- [The web build, in detail](https://damnlang.org/UI.md) (the "The web" section)
+- [The language on one screen](https://damnlang.org/ai.md)
+- [Other things to make](https://damnlang.org/build.html)

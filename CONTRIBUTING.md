@@ -190,4 +190,4 @@ Registry index (`registry.json`) includes `orgs` (owner GitHub login) and per-pa
    - Builds native binaries for Linux x64, macOS ARM64, Windows x64
    - Creates a GitHub Release with binaries attached
    - Publishes to npm via Trusted Publishing (OIDC)
-   - Docs mirror to `elysiumlang.github.io` is handled by `docs-mirror.yml` on `main` (not on release tags)
+   - Docs mirror to `damnlang.org` is handled by `docs-mirror.yml` on `main` (not on release tags)

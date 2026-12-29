@@ -40,12 +40,12 @@ component App {
 }
 ```
 
-- **[What do you want to make?](https://elysiumlang.github.io/build.html)**: apps, web apps, games, terminal tools, step by step
-- **[Questions](https://elysiumlang.github.io/faq.html)**: how it compares with Flutter, React Native and Rust
-- **[Play the examples](https://elysiumlang.github.io/play/)** in the browser
-- **[Templates](https://elysiumlang.github.io/templates/)**: projects to start from (games of common genres, apps, web pages, boards), each running on the page; `damn new games platformer my-game` makes one
+- **[What do you want to make?](https://damnlang.org/build.html)**: apps, web apps, games, terminal tools, step by step
+- **[Questions](https://damnlang.org/faq.html)**: how it compares with Flutter, React Native and Rust
+- **[Play the examples](https://damnlang.org/play/)** in the browser
+- **[Templates](https://damnlang.org/templates/)**: projects to start from (games of common genres, apps, web pages, boards), each running on the page; `damn new games platformer my-game` makes one
 - **With a coding agent:** `claude mcp add elysium -- damn mcp` gives Claude Code (or any MCP client) tools to check, run, test and build Damn, add libraries and look up the docs.
-- **For AI assistants and coding agents:** [ai.md](core/docs/ai.md) and [llms.txt](https://elysiumlang.github.io/llms.txt). Projects made with `damn new` include `AGENTS.md`, a Damn skill, and the rules files of Claude Code, Cursor, Copilot, Gemini, Windsurf, Cline, Kiro, Amazon Q, Continue, Junie and Aider, all from one guide, so agents write Damn in them; `damn agents` adds them to an existing project.
+- **For AI assistants and coding agents:** [ai.md](core/docs/ai.md) and [llms.txt](https://damnlang.org/llms.txt). Projects made with `damn new` include `AGENTS.md`, a Damn skill, and the rules files of Claude Code, Cursor, Copilot, Gemini, Windsurf, Cline, Kiro, Amazon Q, Continue, Junie and Aider, all from one guide, so agents write Damn in them; `damn agents` adds them to an existing project.
 
 Need a library Damn doesn't have? `damn add <npm package>` takes it from the Damn registry, or ports the npm package to Damn on the spot (its license kept, its tests ported and run). Editors get problems as you type, completion, go-to-definition and hover from `damn lsp`; `damn fmt` fixes indentation and blank lines.
 
@@ -69,7 +69,7 @@ Damn is built by one developer, in the open and free to use. If it saves you tim
 
 | | |
 | --- | --- |
-| [What do you want to make?](https://elysiumlang.github.io/build.html) | Apps, web apps, games, terminal tools, services and boards, step by step |
+| [What do you want to make?](https://damnlang.org/build.html) | Apps, web apps, games, terminal tools, services and boards, step by step |
 | [Language reference](core/docs/SYNTAX.md) | Every construct, with examples |
 | [UI, targets and games](core/docs/UI.md) | Components, each platform's backend, games and controls |
 | [Porting JavaScript](core/docs/PORT.md) | How `damn add` and `damn port` turn npm packages into Damn |
@@ -87,7 +87,7 @@ Damn is built by one developer, in the open and free to use. If it saves you tim
 | `core/src/std` | Standard modules written in Damn (`input`) |
 | `core/elysium-rt` | The runtime native programs link with (games, servers, boards) |
 | `core/examples` | Example programs; `core/tests/js_expected` holds what each must print, the same on every target |
-| `core/docs` | The website, mirrored to [elysiumlang.github.io](https://elysiumlang.github.io) |
+| `core/docs` | The website, mirrored to [damnlang.org](https://damnlang.org) |
 | `packages/@elysium` | Official packages (sensors, BLE, Zigbee, auth) |
 | `npm-package` | The `elysium-lang` npm package |
 

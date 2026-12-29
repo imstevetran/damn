@@ -5,7 +5,7 @@
 # Usage: scripts/site-extras.sh <site folder>   (the copy that gets published)
 set -euo pipefail
 SITE="${1:?the site folder}"
-BASE="https://elysiumlang.github.io"
+BASE="https://damnlang.org"
 TODAY="$(date -u +%Y-%m-%d)"
 
 {

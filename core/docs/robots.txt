@@ -33,4 +33,4 @@ Allow: /
 User-agent: CCBot
 Allow: /
 
-Sitemap: https://elysiumlang.github.io/sitemap.xml
+Sitemap: https://damnlang.org/sitemap.xml
