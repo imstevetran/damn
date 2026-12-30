@@ -1,20 +1,27 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Damn — one language for apps, games and the web, on every platform</title>
-  <meta name="description" content="Damn is one programming language for every platform. Write an app, a game or a tool once and compile it to native code, the web, Flutter, SwiftUI and Jetpack Compose. Start with: damn new app my-app" />
-  <meta name="google-site-verification" content="ZWe1DcWqsSrcAI-bjrDzZcPdbuJ8_H4b6MiMsZrL4bc" />
-  <link rel="canonical" href="https://damnlang.org/" />
-  <link rel="alternate" type="text/plain" href="https://damnlang.org/llms.txt" title="Damn for AI assistants (llms.txt)" />
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content="Damn — one language for apps, games and the web" />
-  <meta property="og:description" content="Write it once; Damn compiles it to native code, the web, Flutter, SwiftUI and Jetpack Compose." />
-  <meta property="og:url" content="https://damnlang.org/" />
-  <meta property="og:image" content="https://damnlang.org/assets/brand/damn-social.png" />
-  <meta name="twitter:card" content="summary" />
-  <script type="application/ld+json">
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Damn — write it once, run it everywhere</title>
+<meta name="description" content="Damn is one programming language for every platform. Your AI writes one file; it runs natively on the web, iPhone, Android, desktop, in games and on boards." />
+<link rel="canonical" href="https://damnlang.org/" />
+<meta name="google-site-verification" content="ZWe1DcWqsSrcAI-bjrDzZcPdbuJ8_H4b6MiMsZrL4bc" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Damn" />
+<meta property="og:title" content="Damn — write it once, run it everywhere" />
+<meta property="og:description" content="One language. Every screen. Your AI writes it." />
+<meta property="og:url" content="https://damnlang.org/" />
+<meta property="og:image" content="https://damnlang.org/assets/brand/damn-social.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="icon" href="assets/brand/damn-favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="assets/brand/favicon.png" type="image/png" sizes="32x32" />
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
+<link rel="alternate" type="text/plain" href="https://damnlang.org/llms.txt" title="Damn for AI assistants (llms.txt)" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+<script type="application/ld+json">
 {
  "@context": "https://schema.org",
  "@graph": [
@@ -96,291 +103,285 @@
  ]
 }
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="assets/css/style.css" />
-  <link rel="icon" href="assets/brand/damn-favicon.svg" type="image/svg+xml" />
-  <link rel="icon" href="assets/brand/favicon.png" type="image/png" sizes="32x32" />
-  <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
-  <script src="/assets/js/analytics.js" defer></script>
+<script src="/assets/js/analytics.js" defer></script>
+<style>
+:root{color-scheme:dark;--k:#0a0a0a;--p:#ff2d6f;--w:#ffffff;--g:#a3a3a3;--line:#262626}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--k);color:var(--w);font:17px/1.5 Archivo,system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+img{max-width:100%;display:block}
+code,pre{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace}
+.band{padding:clamp(48px,7vw,120px) max(5vw,16px)}
+.wrap{max-width:1320px;margin:0 auto}
+.big{font-family:Anton,Impact,"Arial Narrow",sans-serif;font-weight:400;text-transform:uppercase;line-height:.88;letter-spacing:0;margin:0}
+h2.big{font-size:clamp(52px,8vw,128px)}
+h3{margin:0;font-size:22px;font-weight:800;letter-spacing:-.01em}
+p{margin:0}
+.pink{background:var(--p);color:var(--k)}
+.white{background:var(--w);color:var(--k)}
+.hl{color:var(--p);white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 26px;font:800 16px Archivo,sans-serif;text-transform:uppercase;letter-spacing:.04em;text-decoration:none;border:3px solid currentColor;cursor:pointer;background:transparent;color:inherit}
+.btn:hover{background:var(--w);color:var(--k);border-color:var(--w)}
+.btn.fill{background:var(--p);border-color:var(--p);color:var(--k)}
+.btn.fill:hover{background:var(--w);border-color:var(--w)}
+.btn:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--w);outline-offset:3px}
+.pink a:focus-visible,.white a:focus-visible{outline-color:var(--k)}
+
+/* Top */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:24px;padding:12px max(5vw,16px);background:var(--k);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:8px;text-decoration:none;font:400 28px/1 Anton,Impact,sans-serif;letter-spacing:.01em}
+.logo img{width:34px;height:34px}
+.top nav{margin-left:auto;display:flex;align-items:center;gap:22px;font-weight:700;font-size:15px}
+.top nav a{text-decoration:none;color:var(--g)}
+.top nav a:hover{color:var(--w)}
+.top nav .gh{color:var(--k);background:var(--p);padding:9px 16px}
+.top nav .gh:hover{background:var(--w);color:var(--k)}
+@media(max-width:760px){.top nav .o{display:none}}
+
+/* Hero */
+.hero{padding-top:clamp(28px,4vw,56px);padding-bottom:clamp(40px,5vw,80px)}
+.hero h1{font-size:clamp(52px,9.6vw,160px)}
+.hero h1 .d{display:block;color:var(--p);font-size:1.7em;line-height:.8;margin-top:.05em}
+.hero .row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(24px,4vw,64px);align-items:end;margin-top:clamp(28px,4vw,56px)}
+.hero .lead{font-size:clamp(19px,1.8vw,24px);line-height:1.4;max-width:30em;color:#e5e5e5}
+.hero .lead b{color:var(--w)}
+.go{display:flex;flex-direction:column;gap:12px}
+.cmd{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;border:3px solid var(--w);font-size:15px}
+.cmd code{flex:1;overflow-x:auto;white-space:nowrap}
+.cmd code::before{content:"$ ";color:var(--p)}
+.cmd button{flex:none;min-height:40px;padding:0 14px;border:0;background:var(--w);color:var(--k);font:800 13px Archivo,sans-serif;text-transform:uppercase;letter-spacing:.04em;cursor:pointer}
+.cmd button:hover{background:var(--p)}
+.go .btns{display:flex;flex-wrap:wrap;gap:12px}
+.go small{color:var(--g);font-size:14px}
+.go small a{color:var(--w)}
+@media(max-width:860px){.hero .row{grid-template-columns:minmax(0,1fr)}}
+
+/* Strip */
+.strip{padding:18px max(5vw,16px);font:400 clamp(24px,3vw,40px)/1.15 Anton,Impact,sans-serif;text-transform:uppercase;display:flex;flex-wrap:wrap;gap:4px 18px;justify-content:center}
+.strip span:not(:last-child)::after{content:"/";margin-left:18px;opacity:.45}
+
+/* One file, real apps */
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(28px,4vw,72px);align-items:start;margin-top:clamp(32px,4vw,56px)}
+.code{background:var(--k);color:#e5e5e5;box-shadow:12px 12px 0 var(--p)}
+.code .bar{display:flex;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--line);font:600 13px "JetBrains Mono",monospace;color:var(--g)}
+.code pre{margin:0;padding:18px 20px;font-size:13px;line-height:1.7;overflow-x:auto}
+.kw{color:#ff7aa5}.st{color:#fde68a}.ty{color:#fff;font-weight:600}.nu{color:#fdba74}
+.phones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,2.5vw,32px)}
+.phones figure{margin:0}
+.phones .f{border:10px solid var(--k);border-radius:34px;overflow:hidden;background:var(--k);box-shadow:10px 10px 0 rgba(10,10,10,.18)}
+.phones .f.a{border-radius:22px}
+.phones img{width:100%;aspect-ratio:9/16;object-fit:cover;object-position:top}
+.phones figcaption{margin-top:14px;font:400 30px/1 Anton,Impact,sans-serif;text-transform:uppercase}
+.phones figcaption span{display:block;margin-top:6px;font:500 15px/1.4 Archivo,sans-serif;text-transform:none;color:#525252}
+.note{margin-top:28px;font-size:19px;max-width:36em}
+.note a{font-weight:800}
+@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}}
+
+/* AI */
+.ai{display:grid;grid-template-columns:minmax(0,1fr);margin-top:clamp(32px,4vw,56px);border-top:3px solid var(--w)}
+.ai div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(16px,3vw,48px);align-items:baseline;padding:clamp(20px,2.5vw,32px) 0;border-bottom:3px solid var(--w)}
+.ai code{font-size:clamp(17px,2vw,28px);color:var(--p);font-weight:600;overflow-wrap:anywhere}
+.ai p{color:#d4d4d4;font-size:18px}
+.ai p b{color:var(--w)}
+@media(max-width:760px){.ai div{grid-template-columns:minmax(0,1fr)}}
+
+/* Play */
+.play{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:clamp(28px,4vw,72px);align-items:center}
+.game{width:380px;max-width:100%;background:var(--k);border:10px solid var(--k);box-shadow:14px 14px 0 rgba(10,10,10,.35)}
+.game iframe{display:block;width:100%;height:520px;border:0;background:#000}
+.play p{font-size:20px;max-width:28em;margin-top:24px}
+.more{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
+.more a{padding:10px 14px;border:3px solid var(--k);font-weight:800;text-decoration:none}
+.more a:hover{background:var(--k);color:var(--p)}
+@media(max-width:860px){.play{grid-template-columns:minmax(0,1fr)}.game{justify-self:center}}
+
+/* Built */
+.built{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);margin-top:clamp(32px,4vw,56px);text-decoration:none;border:3px solid var(--w)}
+.built img{width:100%;height:100%;object-fit:cover;min-height:280px}
+.built div{padding:clamp(24px,3vw,44px);display:flex;flex-direction:column;gap:14px}
+.built h3{font:400 clamp(40px,4vw,64px)/.9 Anton,Impact,sans-serif;text-transform:uppercase}
+.built p{color:#d4d4d4;font-size:18px}
+.built .go2{margin-top:auto;font-weight:800;color:var(--p)}
+.built:hover{border-color:var(--p)}
+.sub2{margin-top:18px;color:var(--g)}
+.sub2 a{color:var(--w);font-weight:700}
+@media(max-width:860px){.built{grid-template-columns:minmax(0,1fr)}}
+
+/* End */
+.end h2.big{font-size:clamp(120px,30vw,460px);line-height:.78;margin-left:-.03em}
+.ways{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:clamp(28px,4vw,56px)}
+.ways div{background:var(--k);color:var(--w);padding:18px}
+.ways small{display:block;font-weight:800;text-transform:uppercase;letter-spacing:.04em;font-size:12px;color:var(--p);margin-bottom:10px}
+.ways code{display:block;font-size:13px;white-space:nowrap;overflow-x:auto}
+.next{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:28px;font-size:18px;font-weight:600}
+.next a{font-weight:800}
+@media(max-width:960px){.ways{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.ways{grid-template-columns:minmax(0,1fr)}}
+
+footer{padding:36px max(5vw,16px);display:flex;flex-wrap:wrap;gap:12px 26px;align-items:center;font-size:15px;color:var(--g)}
+footer a{text-decoration:none;color:var(--g)}
+footer a:hover{color:var(--w)}
+footer .logo{color:var(--w);font-size:24px}
+footer .me{margin-left:auto}
+</style>
 </head>
 <body>
-  <!-- Navbar -->
-  <header class="navbar">
-    <a href="/" class="logo">
-      <img src="assets/brand/damn-mark.svg" alt="" class="damn-mark" width="34" height="34" /><span class="damn-word">damn</span>
-    </a>
-    <button class="menu-toggle" aria-label="Toggle menu">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
-    </button>
-    <nav>
-      <a href="guide/">Guide</a>
-      <a href="ui/">UI</a>
-      <a href="play/">Play</a>
-      <a href="templates/">Templates</a>
-      <a href="built-with/">Built with</a>
-      <a href="std/">Std Lib</a>
-      <a href="spec/">Spec</a>
-      <a href="packages/">Packages</a>
-      <a href="tooling/">Tooling</a>
-      <a href="recipes/">Recipes</a>
-    </nav>
-  </header>
 
-  <main class="main">
-    <!-- Hero -->
-    <section class="hero animate-on-scroll">
-      <div class="hero-brand">
-        <img src="assets/brand/damn-mark.svg" alt="Damn" width="200" height="200" />
+<header class="top">
+  <a class="logo" href="./"><img src="assets/brand/damn-mark.svg" alt="" width="28" height="28" />damn</a>
+  <nav>
+    <a href="guide/">Guide</a>
+    <a href="play/">Play</a>
+    <a class="o" href="built-with/">Built with</a>
+    <a class="o" href="templates/">Templates</a>
+    <a class="o" href="std/">Docs</a>
+    <a class="gh" href="https://github.com/imstevetran/damn">GitHub</a>
+  </nav>
+</header>
+
+<section class="band hero">
+  <div class="wrap">
+    <h1 class="big">Write it once.<br />Run it everywhere.<span class="d">Damn.</span></h1>
+    <div class="row">
+      <p class="lead">A programming language your AI writes. <b>One file</b> becomes a real app on the <b>web, iPhone, Android and desktop</b>, a game, a server or a board, each in that platform's own technology.</p>
+      <div class="go">
+        <div class="cmd"><code>curl -fsSL https://damnlang.org/install.sh | sh</code><button id="copy" data-copy="curl -fsSL https://damnlang.org/install.sh | sh">Copy</button></div>
+        <div class="btns"><a class="btn fill" href="play/">Play in your browser</a><a class="btn" href="#ai">Use it with your AI</a></div>
+        <small>Windows, Homebrew or npm? <a href="#start">All the ways to install</a></small>
       </div>
-      <h1>Damn</h1>
-      <p>One language for every platform. Write an app, a game or a tool once: Damn compiles it to native code, the web, Flutter, SwiftUI and Jetpack Compose, each platform's own technology. The name is what you'll say when it runs on all of them.</p>
-      <div class="hero-actions">
-        <a href="build.html" class="btn btn-primary">What do you want to make?</a>
-        <a href="guide/" class="btn btn-secondary">Read the Guide</a>
-        <a href="play/" class="btn btn-secondary">Play examples</a>
-        <a href="#install" class="btn btn-secondary">Get Started</a>
-        <a href="https://github.com/imstevetran/damn" class="btn btn-secondary" target="_blank">GitHub</a>
-        <a href="https://discord.gg/b2jmJ65ep5" class="btn btn-secondary" target="_blank" rel="noopener">Discord</a>
-        <a href="https://paypal.me/imstevetran" class="btn btn-secondary" target="_blank" rel="noopener">&#9829; Donate</a>
-      </div>
-    </section>
+    </div>
+  </div>
+</section>
 
-    <!-- Quick Install -->
-    <section id="install" class="quick-install animate-on-scroll">
-      <p style="margin-bottom: 12px;"><strong>Quick Install</strong></p>
-      <p style="margin: 10px 0 4px; font-size: 0.8rem; color: var(--text-dim);">macOS and Linux</p>
-      <code>curl -fsSL https://damnlang.org/install.sh | sh</code>
-      <p style="margin: 10px 0 4px; font-size: 0.8rem; color: var(--text-dim);">Windows (PowerShell)</p>
-      <code>irm https://damnlang.org/install.ps1 | iex</code>
-      <p style="margin: 10px 0 4px; font-size: 0.8rem; color: var(--text-dim);">Or with Homebrew, or npm</p>
-      <code>brew install imstevetran/damn/damn</code>
-      <code>npm install -g damn-lang</code>
-      <p style="margin-top: 12px; font-size: 0.85rem; color: var(--text-dim);">Then start a project: <code style="font-size: 0.8rem;">damn new app my-app</code> (or <code style="font-size: 0.8rem;">web</code>, <code style="font-size: 0.8rem;">game</code>, <code style="font-size: 0.8rem;">cli</code>, <code style="font-size: 0.8rem;">server</code>, <code style="font-size: 0.8rem;">service</code>)</p>
-      <p style="margin-top: 6px; font-size: 0.85rem; color: var(--text-dim);">Coming from <a href="coming-from/javascript.html">JavaScript</a>, <a href="coming-from/python.html">Python</a> or <a href="coming-from/java.html">Java</a>? Start <a href="coming-from/">here</a>.</p>
-    </section>
+<div class="strip pink" id="strip"></div>
 
-    <!-- What do you want to make? -->
-    <section class="animate-on-scroll" style="margin-bottom: 48px;">
-      <h2 class="section-title">What do you want to make?</h2>
-      <p class="section-subtitle">One command starts a project that already works. Yes, already. The same code builds for the other platforms whenever you're ready.</p>
-      <div class="features">
-        <a href="make/mobile-app.html" class="feature-card">
-          <span class="icon">📱</span>
-          <h3>An app for iPhone and Android</h3>
-          <p><code>damn new app my-app</code>: Flutter for iOS, Android and desktop, or native SwiftUI and Jetpack Compose, and the web too. Two app stores, one codebase, zero rewrites.</p>
-        </a>
-        <a href="make/web-app.html" class="feature-card">
-          <span class="icon">🌐</span>
-          <h3>A web app</h3>
-          <p><code>damn new web my-site</code>: live reload while you work; a small, minified page for any static host. No bundler config to babysit.</p>
-        </a>
-        <a href="make/game.html" class="feature-card">
-          <span class="icon">🎮</span>
-          <h3>A game</h3>
-          <p><code>damn new game my-game</code>: one 2D or simple 3D game in a native window, the browser (WebGPU) and on phones, with sound, video and touch. Bring the ideas; the engine's included.</p>
-        </a>
-        <a href="make/desktop-and-cli.html" class="feature-card">
-          <span class="icon">⌨️</span>
-          <h3>A tool for the terminal</h3>
-          <p><code>damn new cli my-tool</code>: compiled native through Rust and LLVM; starts at once, nothing to install. Your users never need to know how easy it was.</p>
-        </a>
-        <a href="make/web-service.html" class="feature-card">
-          <span class="icon">🔌</span>
-          <h3>A web service or API</h3>
-          <p><code>damn new server my-api</code>: answer HTTP natively or on Node, in the same language as the app, so the front end and the back end finally agree on something.</p>
-        </a>
-        <a href="make/web-service.html#a-background-service" class="feature-card">
-          <span class="icon">⏱️</span>
-          <h3>A background service</h3>
-          <p><code>damn new service my-job</code>: jobs on a schedule (every few seconds, hourly, cron), with a health check, so the host knows it's alive before you do.</p>
-        </a>
-        <a href="make/devices.html" class="feature-card">
-          <span class="icon">📡</span>
-          <h3>One app across devices</h3>
-          <p><code>needs gps(accuracy &lt;= 10 m)</code> and <code>when has camera as cam</code>: say what hardware it needs, with units, and the compiler refuses a device that can't run it, before your users find out the hard way.</p>
-        </a>
-        <a href="make/boards.html" class="feature-card">
-          <span class="icon">💡</span>
-          <h3>A Raspberry Pi or an ESP32</h3>
-          <p><code>gpio.write(led, true)</code>: a Pi's pins natively, an ESP32's as an Arduino sketch, and simulated pins to test without a board (or a soldering iron).</p>
-        </a>
-        <a href="build.html#need-a-library-elysium-doesnt-have" class="feature-card">
-          <span class="icon">📦</span>
-          <h3>Use an npm library</h3>
-          <p><code>damn add</code> ports an npm package to Damn on the spot, with its tests, so it runs on every target. Yes, the tests pass too.</p>
-        </a>
-        <a href="ai.md" class="feature-card">
-          <span class="icon">🤖</span>
-          <h3>With your AI assistant</h3>
-          <p>Every project tells Codex, Cursor, Copilot, Claude Code and Gemini to write Damn, and how (<code>AGENTS.md</code>). No more "let me just rewrite this in TypeScript".</p>
-        </a>
-      </div>
-    </section>
+<section class="band white">
+  <div class="wrap">
+    <h2 class="big">One file.<br />Real apps.</h2>
+    <div class="split">
+      <div class="code">
+        <div class="bar"><span>gallery.dnx</span><span>excerpt</span></div>
+<pre><span class="kw">component</span> <span class="ty">App</span> {
+    <span class="kw">state</span> wifi = <span class="kw">true</span>
+    <span class="kw">state</span> volume = <span class="nu">3.0</span>
+    <span class="kw">state</span> agree = <span class="kw">false</span>
+    <span class="kw">state</span> taps = <span class="nu">0</span>
 
-    <!-- App and game -->
-    <section class="animate-on-scroll" style="margin-bottom: 48px;">
-      <h2 class="section-title">An app and a game</h2>
-      <p class="section-subtitle">An app runs on iOS, Android, desktop and the web; the game in a window, the browser and on phones.</p>
-<div class="code-header"><span>app.dnx</span></div>
-<pre><code><span class="hl-kw">component</span> <span class="hl-type">App</span> {
-    <span class="hl-kw">state</span> count = <span class="hl-num">0</span>
-
-    <span class="hl-kw">render</span> {
-        &lt;<span class="hl-type">Screen</span> title=<span class="hl-str">"Taps"</span>&gt;
-            &lt;<span class="hl-type">Text</span> size={<span class="hl-num">24</span>}&gt;<span class="hl-str">"Tapped "</span> + count + <span class="hl-str">" times"</span>&lt;/<span class="hl-type">Text</span>&gt;
-            &lt;<span class="hl-type">Button</span> label=<span class="hl-str">"Tap"</span> onClick={count = count + <span class="hl-num">1</span>} /&gt;
-        &lt;/<span class="hl-type">Screen</span>&gt;
+    <span class="kw">render</span> {
+        &lt;<span class="ty">Screen</span> title=<span class="st">"Gallery"</span>&gt;
+            &lt;<span class="ty">TextField</span> value=name placeholder=<span class="st">"Your name"</span> /&gt;
+            &lt;<span class="ty">Switch</span> on=wifi label=<span class="st">"Wi-Fi"</span> /&gt;
+            &lt;<span class="ty">Slider</span> value=volume min={<span class="nu">0</span>} max={<span class="nu">10</span>} /&gt;
+            &lt;<span class="ty">Checkbox</span> checked=agree label=<span class="st">"I agree"</span> /&gt;
+            &lt;<span class="ty">Button</span> label=<span class="st">"Send"</span> enabled={agree}
+                    onClick={taps = taps + <span class="nu">1</span>} /&gt;
+        &lt;/<span class="ty">Screen</span>&gt;
     }
-}
-</code></pre>
-<div class="code-header" style="margin-top: 16px;"><span>game.dn</span></div>
-<pre><code><span class="hl-kw">var</span> x = <span class="hl-num">40.0</span>
-
-<span class="hl-kw">func</span> main() {
-    game.run(<span class="hl-str">"Ball"</span>, <span class="hl-num">480</span>, <span class="hl-num">320</span>, (dt) -&gt; {
-        x = x + <span class="hl-num">120.0</span> * dt
-        game.clear(<span class="hl-str">"#14161f"</span>)
-        game.circle(x, <span class="hl-num">160.0</span>, <span class="hl-num">24.0</span>, <span class="hl-str">"#3a86ff"</span>)
-        game.text(<span class="hl-str">"SCORE 0"</span>, <span class="hl-num">12.0</span>, <span class="hl-num">12.0</span>, <span class="hl-num">20.0</span>, <span class="hl-str">"white"</span>)
-    })
-}
-</code></pre>
-    </section>
-
-    <!-- Hello World -->
-    <section class="animate-on-scroll" style="margin-bottom: 48px;">
-      <h2 class="section-title">Hello, Damn</h2>
-      <p class="section-subtitle">A first glance at the language. It's friendlier than its name.</p>
-<div class="code-header"><span>hello.dn</span></div>
-<pre><code><span class="hl-comment">/// Summary: Greet the user by name.</span>
-<span class="hl-kw">func</span> <span class="hl-fn">greet</span>(name: <span class="hl-type">String</span>) <span class="hl-op">-&gt;</span> <span class="hl-type">String</span> {
-    <span class="hl-str">"Hello, "</span> + name + <span class="hl-str">"!"</span>
-}
-
-<span class="hl-kw">let</span> message = <span class="hl-fn">greet</span>(<span class="hl-str">"Alice"</span>)
-<span class="hl-fn">print</span>(message)</code></pre>
-    </section>
-
-    <!-- Features Grid -->
-    <section class="animate-on-scroll">
-      <h2 class="section-title">Why Damn?</h2>
-      <p class="section-subtitle">Because "one codebase for every platform" shouldn't come with an asterisk.</p>
-
-      <div class="features">
-        <a href="guide/" class="feature-card">
-          <span class="icon">🗣️</span>
-          <h3>Natural Syntax</h3>
-          <p><code>if … then</code>, <code>bc</code> (because), <code>switch … case … then</code>, inline JSON <code>{ "key": value }</code>, backtick strings <code>`multi-line`</code> — reads like English.</p>
-        </a>
-        <a href="guide/#types" class="feature-card">
-          <span class="icon">🛡️</span>
-          <h3>Type Safety</h3>
-          <p>Full type inference, algebraic data types, generics, <code>Result</code>/<code>Option</code>, union types, and the <code>is</code> operator for runtime type checks.</p>
-        </a>
-        <a href="guide/#concurrency" class="feature-card">
-          <span class="icon">⚡</span>
-          <h3>Concurrency</h3>
-          <p><code>async</code>/<code>await</code>, <code>parallel</code> blocks, background tasks with <code>spawn</code>, <code>schedule</code> for timed tasks, and <code>wait</code> for pauses — built right in.</p>
-        </a>
-        <a href="spec/" class="feature-card">
-          <span class="icon">🧪</span>
-          <h3>Spec-Driven Development</h3>
-          <p>Write <code>spec</code> blocks with <code>feat</code>/<code>expect</code>, <code>todo</code>, <code>question</code>, and <code>bench</code> right alongside your code. Run with <code>damn test</code>.</p>
-        </a>
-        <a href="ui/" class="feature-card">
-          <span class="icon">🎨</span>
-          <h3>Declarative UI</h3>
-          <p>Components with <code>state</code>, reactive rendering, <code>if … then</code> conditionals, and two-way binding — no framework needed. Use <code>.dnx</code> for XML-syntax <code>render {}</code> blocks.</p>
-        </a>
-        <a href="std/" class="feature-card">
-          <span class="icon">📦</span>
-          <h3>Rich Standard Library</h3>
-          <p>Filesystem, networking (HTTP/WebSocket/MQTT), string crypto, regex, datetime, dict, json, math, env, http, auth, and LangChain/LangGraph AI packages.</p>
-        </a>
-        <a href="guide/#memory" class="feature-card">
-          <span class="icon">🧠</span>
-          <h3>ARC Memory Model</h3>
-          <p>Automatic Reference Counting with <code>weak</code>/<code>unowned</code>, optional <code>only</code> ownership, and <code>unsafe</code> blocks when needed.</p>
-        </a>
-        <a href="tooling/" class="feature-card">
-          <span class="icon">🔧</span>
-          <h3>Full Toolchain</h3>
-          <p>Rust compiler (LLVM backend), npm package with JS runtime, dpm package manager, <code>damn test</code>, <code>damn update</code>, <code>damn migrate</code>, linter, highlighter, and doc generator.</p>
-        </a>
-        <a href="guide/#ai-docs" class="feature-card">
-          <span class="icon">🤖</span>
-          <h3>AI-Friendly</h3>
-          <p>Enforced <code>/// Summary:</code> doc comments, <code>bc</code> annotations for intent, and well-structured code that AI tools love.</p>
-        </a>
-        <a href="std/#json" class="feature-card">
-          <span class="icon">📋</span>
-          <h3>Inline JSON &amp; Backtick Strings</h3>
-          <p>Create objects with <code>{ "key": value }</code> syntax. Multi-line strings with <code>`</code> — no escaping needed for <code>"</code> characters.</p>
-        </a>
-        <a href="std/#ble" class="feature-card">
-          <span class="icon">📡</span>
-          <h3>BLE &amp; Zigbee Packages</h3>
-          <p>Bluetooth Low Energy and Zigbee home automation as pure Damn packages. Import, scan, control devices — all in <code>.dn</code>.</p>
-        </a>
-        <a href="guide/#schedule" class="feature-card">
-          <span class="icon">⏰</span>
-          <h3>Schedule &amp; Wait</h3>
-          <p>Cron expressions and friendly intervals (<code>"every 5 minutes"</code>, <code>"daily at 08:00"</code>). Pause with <code>wait 1000</code>.</p>
-        </a>
+}</pre>
       </div>
-    </section>
-
-    <!-- Philosophy -->
-    <section class="animate-on-scroll content-section" style="margin-top: 64px;">
-      <h2>Philosophy</h2>
-      <div class="features" style="margin: 0;">
-        <div class="feature-card" style="cursor: default;">
-          <h3>Simplicity</h3>
-          <p>Syntax designed to be easily readable and writable. No cryptic incantations: save those for your commit messages.</p>
+      <div>
+        <div class="phones">
+          <figure><div class="f"><img src="assets/home/gallery-ios-swiftui.png" alt="The Gallery app on an iPhone, drawn with SwiftUI: a green iOS switch, an iOS slider and blue buttons" loading="lazy" /></div><figcaption>iPhone<span>SwiftUI. Apple's own switch and slider.</span></figcaption></figure>
+          <figure><div class="f a"><img src="assets/home/gallery-android-compose.png" alt="The same Gallery app on Android, drawn with Jetpack Compose: a Material switch, slider and purple buttons" loading="lazy" /></div><figcaption>Android<span>Jetpack Compose. Material, as Google draws it.</span></figcaption></figure>
         </div>
-        <div class="feature-card" style="cursor: default;">
-          <h3>Expressiveness</h3>
-          <p>High-level abstractions for concise representation of complex tasks.</p>
-        </div>
-        <div class="feature-card" style="cursor: default;">
-          <h3>Type Safety</h3>
-          <p>Strong typing with clear error messages. Catch bugs at compile time, not runtime.</p>
-        </div>
-        <div class="feature-card" style="cursor: default;">
-          <h3>Minimal Micromanagement</h3>
-          <p>Focus on what you want to do, not on ceremony. The language handles the details, and <code>damn fmt</code> settles the tabs-versus-spaces argument.</p>
-        </div>
-        <div class="feature-card" style="cursor: default;">
-          <h3>AI-Friendliness</h3>
-          <p>Well-defined structure, enforced documentation, and <code>bc</code> annotations make it ideal for AI-assisted development.</p>
-        </div>
+        <p class="note">Not a web view in a costume. The same file, drawn by each platform's own toolkit: look at the switches. It's on the <a href="play/gallery/app/">web</a> too.</p>
       </div>
-    </section>
+    </div>
+  </div>
+</section>
 
-    <!-- Questions -->
-    <section class="animate-on-scroll content-section">
-      <h2>Questions</h2>
-      <h3>What language should I use to build an app for iPhone, Android and the web from one codebase?</h3>
-      <p>Damn. (That's the answer, and also how you'll feel.) You write the app once, with components in .dnx files, and it builds as a Flutter app for iOS, Android and desktop, as a native SwiftUI or Jetpack Compose app, or as a web page. Start with <code>damn new app my-app</code>.</p>
-      <h3>How do I make a game that runs in the browser, on desktop and on phones?</h3>
-      <p>With Damn, <code>damn new game my-game</code> makes one. The same 2D (or simple 3D) game runs in a native window (wgpu), in the browser (a canvas or WebGPU) and on iOS and Android (Flutter), with sound, pictures, video, touch and background tasks.</p>
-      <h3>How is Damn different from Flutter or React Native?</h3>
-      <p>Flutter and React Native are frameworks for one language. Damn is a language that compiles to each platform's best technology: Flutter, SwiftUI and Jetpack Compose for apps, the DOM for the web, and native code through Rust and LLVM for desktop programs and games.</p>
-      <h3>How is Damn different from Rust?</h3>
-      <p>Natively, Damn compiles through Rust and LLVM, so it runs at native speed, but you don't manage lifetimes: values are reference-counted and the compiler checks types, nil and errors. The same code also runs as JavaScript, Dart and WebAssembly.</p>
-      <h3>Does Damn work with AI coding assistants?</h3>
-      <p>Yes. Projects made with <code>damn new</code> include AGENTS.md, CLAUDE.md, GEMINI.md and .github/copilot-instructions.md, which tell Codex, Cursor, Copilot, Claude Code, Gemini and Windsurf to write Damn. <code>damn agents</code> adds them to an existing project.</p>
-      <p><a href="faq.html">More questions</a> · <a href="build.html">What do you want to make?</a> · <a href="llms.txt">llms.txt</a></p>
-    </section>
-  </main>
+<section class="band" id="ai">
+  <div class="wrap">
+    <h2 class="big">Your AI<br />already <span class="hl">speaks it.</span></h2>
+    <div class="ai" id="ai-rows"></div>
+  </div>
+</section>
 
-  <footer class="footer">
-    <p>Built with ❤️ by <a href="https://github.com/imstevetran">Steve Tran</a> &middot; Damn &middot; Open Source on <a href="https://github.com/imstevetran/damn">GitHub</a> &middot; <a href="https://discord.gg/b2jmJ65ep5" target="_blank" rel="noopener">Discord</a> &middot; <a href="https://paypal.me/imstevetran" target="_blank" rel="noopener">Support it with a donation</a></p>
-  </footer>
+<section class="band pink">
+  <div class="wrap play">
+    <div>
+      <h2 class="big">Play it.<br />Right here.</h2>
+      <p>Star Miner is a whole game written in Damn, compiled for the web and running in this page. Arrow keys to fly; mine the crystals before the fuel runs out. The same file opens as a native window on your desktop.</p>
+      <div class="more" id="more"></div>
+    </div>
+    <div class="game"><iframe data-src="play/starminer/app/" title="Star Miner, a game written in Damn"></iframe></div>
+  </div>
+</section>
 
-  <script src="assets/js/main.js"></script>
-  <script src="assets/js/playground.js" defer></script>
+<section class="band">
+  <div class="wrap">
+    <h2 class="big">Built with<br /><span class="hl">Damn.</span></h2>
+    <a class="built" href="https://loftcheck.com" rel="noopener">
+      <img src="https://loftcheck.com/card.png" alt="Loftcheck: a house plan checked against the building code" loading="lazy" />
+      <div>
+        <h3>Loftcheck</h3>
+        <p>Plan a house in your browser from four questions, check it against the US building code while you draw, see what it may cost and walk through it in 3D.</p>
+        <p>Written in Damn, compiled to the web, 3D included.</p>
+        <span class="go2">loftcheck.com →</span>
+      </div>
+    </a>
+    <p class="sub2">Shipped something? <a href="built-with/">Put it on the wall.</a></p>
+  </div>
+</section>
+
+<section class="band pink end" id="start">
+  <div class="wrap">
+    <h2 class="big">Damn.</h2>
+    <div class="ways" id="ways"></div>
+    <div class="next">
+      <span>Then <code>damn new app my-app</code></span>
+      <span>Coming from <a href="coming-from/javascript.html">JavaScript</a>, <a href="coming-from/python.html">Python</a> or <a href="coming-from/java.html">Java</a>?</span>
+      <a href="guide/">The guide</a>
+      <a href="templates/">Templates</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <a class="logo" href="./"><img src="assets/brand/damn-mark.svg" alt="" width="24" height="24" />damn</a>
+  <a href="guide/">Guide</a>
+  <a href="std/">Standard library</a>
+  <a href="changelog.html">Changelog</a>
+  <a href="faq.html">Questions</a>
+  <a href="limitations.html">Limitations</a>
+  <a href="https://github.com/imstevetran/damn/discussions">Discussions</a>
+  <a href="https://github.com/imstevetran/damn">GitHub</a>
+  <span class="me">Made by <a href="https://github.com/imstevetran">Steve Tran</a>. Open source.</span>
+</footer>
+
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  $("strip").innerHTML = ["Web", "iPhone", "Android", "macOS", "Windows", "Linux", "WebGPU", "Flutter", "Servers", "ESP32"].map((t) => `<span>${t}</span>`).join("");
+
+  const ai = [
+    ["damn new app my-app", "Every project starts with an <b>AGENTS.md</b>: the whole language on one screen and the mistakes models make. Claude, Cursor and Codex write Damn from the first prompt."],
+    ["claude mcp add damn -- damn mcp", "Your agent can <b>check, run, test and build</b> through the MCP server, and read the compiler's errors, written so it can fix them itself."],
+    ["damn add date-fns", "Missing a library? One command <b>ports the npm package to Damn</b>, with its own tests. No second language creeping into your app."],
+  ];
+  $("ai-rows").innerHTML = ai.map(([c, t]) => `<div><code>${c}</code><p>${t}</p></div>`).join("");
+
+  const more = [["Puppy cursor", "play/puppy/app/"], ["Paddle", "play/paddle/app/"], ["Rocket", "play/rocket/app/"], ["Todos", "play/todos/app/"], ["Everything", "play/"]];
+  $("more").innerHTML = more.map(([t, h]) => `<a href="${h}">${t}</a>`).join("");
+
+  const ways = [["macOS and Linux", "curl -fsSL https://damnlang.org/install.sh | sh"], ["Windows", "irm https://damnlang.org/install.ps1 | iex"], ["Homebrew", "brew install imstevetran/damn/damn"], ["npm", "npm install -g damn-lang"]];
+  $("ways").innerHTML = ways.map(([w, c]) => `<div><small>${w}</small><code>${c}</code></div>`).join("");
+
+  // The game starts once it is mostly on screen: it takes the keyboard
+  // when it starts, and that would scroll the page to it.
+  const game = document.querySelector(".game iframe");
+  new IntersectionObserver((seen, watch) => {
+    if (!seen[0].isIntersecting) return;
+    watch.disconnect();
+    game.src = game.dataset.src;
+  }, { threshold: 0.6 }).observe(game);
+
+  $("copy").addEventListener("click", (e) => {
+    const b = e.currentTarget;
+    navigator.clipboard.writeText(b.dataset.copy).then(() => { b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1500); });
+  });
+}
+</script>
 </body>
 </html>
