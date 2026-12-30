@@ -173,8 +173,13 @@ jobs:
     name: Publish the VS Code extension
     needs: check-install
     runs-on: ubuntu-latest
+    # The Marketplace takes it by Trusted Publishing: this workflow's GitHub
+    # token, with no stored secret (the publisher's policy names
+    # imstevetran/damn and release.yml).
+    permissions:
+      contents: read
+      id-token: write
     env:
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
       OVSX_PAT: ${{ secrets.OVSX_PAT }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -185,7 +190,7 @@ jobs:
 
       - name: Package
         working-directory: vscode-elysium
-        run: npx --yes @vscode/vsce@3 package -o elysium.vsix
+        run: npx --yes @vscode/vsce@4 package -o elysium.vsix
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -193,9 +198,8 @@ jobs:
           path: vscode-elysium/elysium.vsix
 
       - name: VS Code Marketplace
-        if: env.VSCE_PAT != ''
         working-directory: vscode-elysium
-        run: npx --yes @vscode/vsce@3 publish --packagePath elysium.vsix
+        run: npx --yes @vscode/vsce@4 publish --oidc --packagePath elysium.vsix --skip-duplicate
 
       - name: Open VSX
         if: env.OVSX_PAT != ''

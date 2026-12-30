@@ -50,7 +50,7 @@ Commands are also available via the right-click context menu on `.dn`/`.dnx` fil
 
 ```bash
 npx @vscode/vsce package
-code --install-extension elysium-lang-0.1.0.vsix
+code --install-extension elysium-lang-0.7.1.vsix
 ```
 
 ## Color Theme Mapping
@@ -59,14 +59,14 @@ The grammar assigns standard TextMate scopes that integrate with any VS Code col
 
 | Damn construct | TextMate scope |
 |-------------------|----------------|
-| Control flow | `keyword.control.elysium` |
-| Declarations | `keyword.declaration.elysium` |
-| Function names | `entity.name.function.elysium` |
-| Class/component names | `entity.name.type.class.elysium` |
-| Type names | `storage.type.elysium` |
-| Builtin functions | `support.function.builtin.elysium` |
-| Strings | `string.quoted.double.elysium` |
-| Numbers | `constant.numeric.elysium` |
-| Comments | `comment.line.elysium` |
-| Doc comments | `comment.line.documentation.elysium` |
-| XML tags (.dnx) | `meta.tag.elysium` |
+| Control flow | `keyword.control.damn` |
+| Declarations | `keyword.declaration.damn` |
+| Function names | `entity.name.function.damn` |
+| Class/component names | `entity.name.type.class.damn` |
+| Type names | `storage.type.damn` |
+| Builtin functions | `support.function.builtin.damn` |
+| Strings | `string.quoted.double.damn` |
+| Numbers | `constant.numeric.damn` |
+| Comments | `comment.line.damn` |
+| Doc comments | `comment.line.documentation.damn` |
+| XML tags (.dnx) | `meta.tag.damn` |

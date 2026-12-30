@@ -15,7 +15,7 @@ const WAIT_MS = 250;
  * step with it. Returns something to dispose of when the extension stops.
  */
 function start(binary, context) {
-  const marks = vscode.languages.createDiagnosticCollection('elysium');
+  const marks = vscode.languages.createDiagnosticCollection('damn');
   let child;
   try {
     child = cp.spawn(binary, ['lsp'], { stdio: ['pipe', 'pipe', 'ignore'] });
@@ -79,7 +79,7 @@ function start(binary, context) {
           const r = d.range;
           const range = new vscode.Range(r.start.line, r.start.character, r.end.line, r.end.character);
           const mark = new vscode.Diagnostic(range, d.message, vscode.DiagnosticSeverity.Error);
-          mark.source = 'elysium';
+          mark.source = 'damn';
           return mark;
         })
       );
@@ -97,15 +97,15 @@ function start(binary, context) {
     answers.clear();
   });
 
-  const isElysium = (doc) => doc.languageId === 'elysium' && doc.uri.scheme === 'file';
+  const isDamn = (doc) => doc.languageId === 'damn' && doc.uri.scheme === 'file';
   const opened = (doc) => {
-    if (!isElysium(doc)) return;
+    if (!isDamn(doc)) return;
     versions.set(doc.uri.toString(), doc.version);
-    whenReady(() => send({ method: 'textDocument/didOpen', params: { textDocument: { uri: doc.uri.toString(), languageId: 'elysium', version: doc.version, text: doc.getText() } } }));
+    whenReady(() => send({ method: 'textDocument/didOpen', params: { textDocument: { uri: doc.uri.toString(), languageId: 'damn', version: doc.version, text: doc.getText() } } }));
   };
   const changed = (event) => {
     const doc = event.document;
-    if (!isElysium(doc)) return;
+    if (!isDamn(doc)) return;
     const uri = doc.uri.toString();
     clearTimeout(timers.get(uri));
     timers.set(
@@ -116,9 +116,9 @@ function start(binary, context) {
       }, WAIT_MS)
     );
   };
-  const saved = (doc) => isElysium(doc) && whenReady(() => send({ method: 'textDocument/didSave', params: { textDocument: { uri: doc.uri.toString() } } }));
+  const saved = (doc) => isDamn(doc) && whenReady(() => send({ method: 'textDocument/didSave', params: { textDocument: { uri: doc.uri.toString() } } }));
   const closed = (doc) => {
-    if (!isElysium(doc)) return;
+    if (!isDamn(doc)) return;
     const uri = doc.uri.toString();
     versions.delete(uri);
     marks.delete(doc.uri);
@@ -144,7 +144,7 @@ function start(binary, context) {
     }
   };
   const kinds = { 3: 'Function', 6: 'Variable', 7: 'Class', 8: 'Interface', 9: 'Module', 13: 'Enum', 14: 'Keyword', 20: 'EnumMember' };
-  const selector = { language: 'elysium', scheme: 'file' };
+  const selector = { language: 'damn', scheme: 'file' };
   context.subscriptions.push(
     vscode.languages.registerCompletionItemProvider(
       selector,

@@ -10,15 +10,23 @@ const cp = require('child_process');
 const fs = require('fs');
 
 /**
- * Find the elysium binary. Checks, in order:
- *  1. Local node_modules/.bin/elysium
+ * Find the damn binary (or elysium, its old name). Checks, in order:
+ *  1. Local node_modules/.bin/damn
  *  2. Global npm prefix
  *  3. PATH
- *  4. Cargo-built binary at core/target/release/elysium
+ *  4. Cargo-built binary at core/target/release/damn
  *  5. Cargo-built debug binary
  */
 function findBinary() {
-  const binName = process.platform === 'win32' ? 'elysium.exe' : 'elysium';
+  // damn first; elysium is its old name, for an older install.
+  for (const name of ['damn', 'elysium']) {
+    const found = findNamed(process.platform === 'win32' ? `${name}.exe` : name);
+    if (found) return found;
+  }
+  return 'damn'; // fallback to PATH
+}
+
+function findNamed(binName) {
 
   // 1. Local node_modules
   const local = path.join(vscode.workspace.rootPath || '', 'node_modules', '.bin', binName);
@@ -43,14 +51,14 @@ function findBinary() {
   const debug = path.join(__dirname, '..', '..', 'core', 'target', 'debug', binName);
   if (fs.existsSync(debug)) return debug;
 
-  return 'elysium'; // fallback to PATH
+  return null;
 }
 
 /**
- * Run the elysium CLI binary with given args.
+ * Run the damn CLI binary with given args.
  * Shows output in a VS Code terminal.
  */
-function runElysium(args) {
+function runDamn(args) {
   const terminal = vscode.window.createTerminal({
     name: `Damn ${args[0] || ''}`,
     cwd: vscode.workspace.rootPath,
@@ -85,59 +93,59 @@ function activate(context) {
   // Register commands
   const commands = [
     {
-      id: 'elysium.run',
+      id: 'damn.run',
       label: 'Damn: Run',
       args: () => {
         const file = getActiveFile();
-        if (file) runElysium(['run', file]);
+        if (file) runDamn(['run', file]);
       },
     },
     {
-      id: 'elysium.build',
+      id: 'damn.build',
       label: 'Damn: Build',
       args: () => {
         const file = getActiveFile();
-        if (file) runElysium(['build', file]);
+        if (file) runDamn(['build', file]);
       },
     },
     {
-      id: 'elysium.check',
+      id: 'damn.check',
       label: 'Damn: Check',
       args: () => {
         const file = getActiveFile();
-        if (file) runElysium(['check', file]);
+        if (file) runDamn(['check', file]);
       },
     },
     {
-      id: 'elysium.test',
+      id: 'damn.test',
       label: 'Damn: Test',
-      args: () => runElysium(['test']),
+      args: () => runDamn(['test']),
     },
     {
-      id: 'elysium.init',
+      id: 'damn.init',
       label: 'Damn: Init Package',
       args: async () => {
         const name = await promptInput('Package name (e.g. my-package)');
-        if (name) runElysium(['init', name]);
+        if (name) runDamn(['init', name]);
       },
     },
     {
-      id: 'elysium.install',
+      id: 'damn.install',
       label: 'Damn: Install Package',
       args: async () => {
         const pkg = await promptInput('Package name (e.g. langchain)');
-        if (pkg) runElysium(['install', pkg]);
+        if (pkg) runDamn(['install', pkg]);
       },
     },
     {
-      id: 'elysium.publish',
+      id: 'damn.publish',
       label: 'Damn: Publish Package',
-      args: () => runElysium(['publish']),
+      args: () => runDamn(['publish']),
     },
     {
-      id: 'elysium.update',
+      id: 'damn.update',
       label: 'Damn: Update Packages',
-      args: () => runElysium(['update']),
+      args: () => runDamn(['update']),
     },
   ];
 
@@ -147,7 +155,9 @@ function activate(context) {
   }
 
   // Problems as you type, from the language server.
-  if (vscode.workspace.getConfiguration('elysium').get('languageServer', true)) {
+  // damn.languageServer (elysium.languageServer is its old name, still read).
+  const old = vscode.workspace.getConfiguration('elysium').get('languageServer', true);
+  if (vscode.workspace.getConfiguration('damn').get('languageServer', old)) {
     context.subscriptions.push(require('./lsp-client').start(findBinary(), context));
   }
 
