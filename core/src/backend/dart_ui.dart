@@ -789,6 +789,28 @@ class GameView extends StatefulWidget {
   State<GameView> createState() => _GameViewState();
 }
 
+/// The editing keys while a game menu's TextField has the typing, as
+/// letters of Unicode's private use area (the native game's
+/// game_ui::keys; Shift's own are 0x10 on): arrows, Home, End, Delete,
+/// select all, copy, cut. Alt (Option) or Ctrl with an arrow goes by
+/// words; Cmd with one, on a Mac, to an end.
+String? _editKey(PhysicalKeyboardKey k) {
+  final hw = HardwareKeyboard.instance;
+  final mac = defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.iOS;
+  final sh = hw.isShiftPressed ? 0x10 : 0;
+  final word = hw.isAltPressed || (hw.isControlPressed && !mac), toEnd = hw.isMetaPressed && mac;
+  final cmd = (hw.isControlPressed || hw.isMetaPressed) && !hw.isAltPressed;
+  final code = k == PhysicalKeyboardKey.arrowLeft ? (toEnd ? 0xE002 : word ? 0xE005 : 0xE000) + sh
+      : k == PhysicalKeyboardKey.arrowRight ? (toEnd ? 0xE003 : word ? 0xE006 : 0xE001) + sh
+      : k == PhysicalKeyboardKey.home ? 0xE002 + sh
+      : k == PhysicalKeyboardKey.end ? 0xE003 + sh
+      : k == PhysicalKeyboardKey.delete ? 0xE004
+      : cmd && k == PhysicalKeyboardKey.keyA ? 0xE020
+      : cmd && k == PhysicalKeyboardKey.keyC ? 0xE021
+      : cmd && k == PhysicalKeyboardKey.keyX ? 0xE022 : 0;
+  return code == 0 ? null : String.fromCharCode(code);
+}
+
 /// Pasted text in a TextField: one line (line breaks and tabs become spaces).
 String _oneLine(String t) => t.replaceAll(RegExp(r'\r\n|[\r\n\t]'), ' ').replaceAll(RegExp(r'[\x00-\x1f\x7f]'), '');
 
@@ -987,7 +1009,10 @@ class _GameViewState extends State<GameView> with SingleTickerProviderStateMixin
       focusNode: _focus,
       autofocus: !_embedded,
       onKeyEvent: (node, e) {
-        if (e is KeyDownEvent || e is KeyRepeatEvent) {
+        final edit = ely.uiTyping && (e is KeyDownEvent || e is KeyRepeatEvent) ? _editKey(e.physicalKey) : null;
+        if (edit != null) {
+          g.typed += edit;
+        } else if (e is KeyDownEvent || e is KeyRepeatEvent) {
           if (e.physicalKey == PhysicalKeyboardKey.backspace) {
             g.typed += '\b';
           } else if (e.physicalKey == PhysicalKeyboardKey.enter || e.physicalKey == PhysicalKeyboardKey.numpadEnter) {

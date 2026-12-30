@@ -3593,6 +3593,17 @@ const __ely = (() => {
     let fields = [], typing = false, typist = null;
     // Pasted text in a TextField: one line (line breaks and tabs become spaces).
     const oneLine = (t) => String(t ?? "").replace(/\r\n|[\r\n\t]/g, " ").replace(/[\u0000-\u001f\u007f]/g, "");
+    // The editing keys while a TextField has the typing, as letters of
+    // Unicode's private use area (the native game's game_ui::keys; Shift's
+    // own are 0x10 on): arrows, Home, End, Delete, select all, copy, cut.
+    const editKey = (e) => {
+      const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || ""), sh = e.shiftKey ? 16 : 0;
+      const word = e.altKey || (e.ctrlKey && !mac), toEnd = e.metaKey && mac, cmd = (e.ctrlKey || e.metaKey) && !e.altKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const code = k === "ArrowLeft" ? (toEnd ? 0xE002 : word ? 0xE005 : 0xE000) + sh : k === "ArrowRight" ? (toEnd ? 0xE003 : word ? 0xE006 : 0xE001) + sh
+        : k === "Home" ? 0xE002 + sh : k === "End" ? 0xE003 + sh : k === "Delete" ? 0xE004
+        : cmd && k === "a" ? 0xE020 : cmd && k === "c" ? 0xE021 : cmd && k === "x" ? 0xE022 : 0;
+      return code ? String.fromCharCode(code) : null;
+    };
     // A hidden text box that has the keyboard while a game menu's TextField
     // has the typing: a phone shows its keyboard for it, and what phone
     // keyboards and IMEs send without key presses arrives through it. It
@@ -3794,7 +3805,9 @@ const __ely = (() => {
       addEventListener("keydown", (e) => {
         // (In the hidden text box, letters and Backspace come as its input.)
         const inField = typist && typist.has(e);
-        if (e.isComposing || e.keyCode === 229) {}
+        const edit = typing && !e.isComposing ? editKey(e) : null;
+        if (edit) { typed += edit; e.preventDefault(); }
+        else if (e.isComposing || e.keyCode === 229) {}
         else if (e.key === "Enter") typed += "\n";
         else if (inField) {}
         else if (e.key === "Backspace") typed += "\b";
@@ -3938,7 +3951,9 @@ const __ely = (() => {
       const key = (e) => e.code || e.key;
       const keyDown = (e) => {
         const inField = st.typist && st.typist.has(e);
-        if (e.isComposing || e.keyCode === 229) {}
+        const edit = st.typing && !e.isComposing ? editKey(e) : null;
+        if (edit) { st.typed += edit; e.preventDefault(); }
+        else if (e.isComposing || e.keyCode === 229) {}
         else if (e.key === "Enter") st.typed += "\n";
         else if (inField) {}
         else if (e.key === "Backspace") st.typed += "\b";
@@ -5599,7 +5614,7 @@ const __ely = (() => {
         for (const [k, a] of Array.isArray(list) ? list : []) if (k === "material" || k === "preload") api[k](...a);
         return null;
       },
-      _draw: () => ({ ctx, picture, shade, col, role, themeValue, wantCursor: (c) => { cursorUi = c; }, mouse: () => [mx, my, mpressed, mdown], used: () => { mpressed = false; }, typed: () => { const t = typed; typed = ""; return t; }, field: (x, y, w, h) => { fields.push([x, y, w, h]); }, typing: (on) => { typing = on; } }),
+      _draw: () => ({ ctx, picture, shade, col, role, themeValue, wantCursor: (c) => { cursorUi = c; }, mouse: () => [mx, my, mpressed, mdown], used: () => { mpressed = false; }, typed: () => { const t = typed; typed = ""; return t; }, field: (x, y, w, h) => { fields.push([x, y, w, h]); }, typing: (on) => { typing = on; }, shift: () => down.has("ShiftLeft") || down.has("ShiftRight") }),
       ...three,
     };
     // 3D goes under 2D: the triangles so far are drawn before any 2D drawing.
@@ -5815,6 +5830,64 @@ const __ely = (() => {
     // The control being dragged (a Slider) and the TextField typed into, by
     // component and place in the walk.
     let grabbed = null, focused = null;
+    // The focused TextField's caret and the other end of its selection
+    // (letters from the start), and the first letter it shows.
+    let caret = [0, 0, 0];
+    // One edit of a field's letters at the caret (as damn-rt's
+    // game_ui::edit): gives [letters, caret, anchor, copied, enter].
+    const edit = (chars, c, a, ch) => {
+      const len = chars.length;
+      c = Math.min(c, len); a = Math.min(a, len);
+      const lo = Math.min(c, a), hi = Math.max(c, a), code = ch.codePointAt(0);
+      const cut = () => [chars.slice(0, lo).concat(chars.slice(hi)), lo, lo];
+      const sp = (x) => /\s/.test(x);
+      const wordLeft = (i) => { while (i > 0 && sp(chars[i - 1])) i--; while (i > 0 && !sp(chars[i - 1])) i--; return i; };
+      const wordRight = (i) => { while (i < len && sp(chars[i])) i++; while (i < len && !sp(chars[i])) i++; return i; };
+      if (ch === "\b") {
+        if (lo < hi) return [...cut(), null, false];
+        if (c > 0) return [chars.slice(0, c - 1).concat(chars.slice(c)), c - 1, c - 1, null, false];
+        return [chars, c, a, null, false];
+      }
+      if (ch === "\n") return [chars, c, a, null, true];
+      if (code === 0xE004) {
+        if (lo < hi) return [...cut(), null, false];
+        return [c < len ? chars.slice(0, c).concat(chars.slice(c + 1)) : chars, c, c, null, false];
+      }
+      if (code === 0xE020) return [chars, len, 0, null, false];
+      if (code === 0xE021) return [chars, c, a, lo < hi ? chars.slice(lo, hi).join("") : null, false];
+      if (code === 0xE022) return lo < hi ? [...cut(), chars.slice(lo, hi).join(""), false] : [chars, c, a, null, false];
+      if ((code >= 0xE000 && code <= 0xE006) || (code >= 0xE010 && code <= 0xE016)) {
+        const shift = code >= 0xE010, k = code - (shift ? 0x10 : 0);
+        const to = k === 0xE000 && !shift && lo < hi ? lo : k === 0xE001 && !shift && lo < hi ? hi
+          : k === 0xE000 ? Math.max(0, c - 1) : k === 0xE001 ? Math.min(len, c + 1) : k === 0xE002 ? 0 : k === 0xE003 ? len
+          : k === 0xE005 ? wordLeft(c) : k === 0xE006 ? wordRight(c) : c;
+        return [chars, to, shift ? a : to, null, false];
+      }
+      if (code >= 0xE000 && code <= 0xF8FF) return [chars, c, a, null, false];
+      const [rest, at] = lo < hi ? [chars.slice(0, lo).concat(chars.slice(hi)), lo] : [chars, c];
+      return [rest.slice(0, at).concat([ch], rest.slice(at)), at + 1, at + 1, null, false];
+    };
+    const fieldRoom = (w) => w - 16 - game.textWidth("M", 16) + 16 * 0.6e-6;
+    const widthOf = (chars, a, b) => game.textWidth(chars.slice(a, b).join(""), 16);
+    // The first letter shown with nothing chosen yet: as much before the caret as fits.
+    const fieldFrom = (chars, c, w) => { let f = Math.min(c, chars.length); while (f > 0 && widthOf(chars, f - 1, c) <= fieldRoom(w)) f--; return f; };
+    // Once the caret moved: it stays in sight, and the field shows as much as it can.
+    const scrolled = (chars, c, f, w) => {
+      f = Math.min(f, chars.length, c);
+      while (f > 0 && widthOf(chars, f - 1, chars.length) <= fieldRoom(w)) f--;
+      while (f < c && widthOf(chars, f, c) > fieldRoom(w)) f++;
+      return f;
+    };
+    // The caret's place nearest x, for letters shown from `from` at `left`.
+    const indexAt = (chars, from, left, x) => {
+      let best = from, gap = Infinity;
+      for (let i = from; i <= chars.length; i++) {
+        const at = left + widthOf(chars, from, i);
+        if (Math.abs(at - x) < gap) { gap = Math.abs(at - x); best = i; }
+        if (at > x) break;
+      }
+      return best;
+    };
     const controls = new Set(["Slider", "Switch", "TextField", "Picker"]);
     function ui(name, x, y, w, h, props) {
       const view = render(name, props && typeof props === "object" ? props : {});
@@ -5839,7 +5912,15 @@ const __ely = (() => {
           used = true;
           if (v.name === "Slider") grabbed = id;
           if (v.name === "Switch" && typeof v.on.onChange === "function") calls.push([v.on.onChange, v.a.on !== true]);
-          if (v.name === "TextField") { focused = id; focusHere = true; }
+          if (v.name === "TextField") {
+            const before = focused === id;
+            focused = id; grabbed = id; focusHere = true;
+            // The caret goes where it's pressed (Shift: the selection grows to there).
+            const chars = [...(v.a.value === null || v.a.value === undefined ? "" : txt(v.a.value))];
+            if (!before) caret = [chars.length, chars.length, fieldFrom(chars, chars.length, bw)];
+            const at = indexAt(chars, Math.min(caret[2], chars.length), bx + 8, mx);
+            caret = [at, before && d.shift() ? caret[1] : at, caret[2]];
+          }
           // A Picker in a game steps through its options: its left half back, its right half on.
           if (v.name === "Picker" && typeof v.on.onChange === "function") {
             const opts = pickerOptions(v);
@@ -5881,23 +5962,37 @@ const __ely = (() => {
         }
         if (v.name === "TextField") {
           if (on) d.field(bx, by, bw, bh);
-          let value = v.a.value === null || v.a.value === undefined ? "" : txt(v.a.value);
-          if (focused === id && typed && on) {
-            for (const ch of typed) {
-              if (ch === "\b") value = [...value].slice(0, -1).join("");
-              else if (ch === "\n") { if (typeof v.on.onSubmit === "function") calls.push([v.on.onSubmit, value]); }
-              else value += ch;
+          const old = v.a.value === null || v.a.value === undefined ? "" : txt(v.a.value);
+          let chars = [...old], [c, a, from] = caret;
+          if (focused === id) {
+            // Dragged across: the selection follows the pointer.
+            if (held && !pressed && grabbed === id) c = indexAt(chars, Math.min(from, chars.length), bx + 8, mx);
+            if (typed && on) {
+              for (const ch of typed) {
+                let copied, enter;
+                [chars, c, a, copied, enter] = edit(chars, c, a, ch);
+                if (copied !== null) clipboard.copy(copied);
+                if (enter && typeof v.on.onSubmit === "function") calls.push([v.on.onSubmit, chars.join("")]);
+              }
+              if (typeof v.on.onChange === "function" && chars.join("") !== old) calls.push([v.on.onChange, chars.join("")]);
             }
-            if (typeof v.on.onChange === "function" && value !== (v.a.value ?? "")) calls.push([v.on.onChange, value]);
+            c = Math.min(c, chars.length); a = Math.min(a, chars.length);
+            from = scrolled(chars, c, from, bw);
+            caret = [c, a, from];
           }
           game.rect(bx, by, bw, bh, colour(v.a.background) ?? themed("surface", "#1f2230"));
           game.rect(bx, by + bh - 2, bw, 2, focused === id ? themed("primary", "#3b82f6") : themed("border", "#4b5563"));
-          // What fits: the end of the text, so the caret's side shows.
-          // (One letter's room is kept for the caret.)
-          const room = bw - 16 - game.textWidth("M", 16) + 16 * 0.6e-6, chars = [...value];
-          let from = chars.length;
-          while (from > 0 && game.textWidth(chars.slice(from - 1).join(""), 16) <= room) from--;
-          const shown = chars.slice(from).join("");
+          // What fits: from the first letter shown (the end of the text
+          // when it isn't being typed into), up to the box's edge.
+          const first = focused === id ? from : fieldFrom(chars, chars.length, bw);
+          let to = first;
+          while (to < chars.length && widthOf(chars, first, to + 1) <= bw - 16 + 16 * 0.6e-6) to++;
+          const shown = chars.slice(first, to).join("");
+          const xOf = (i) => bx + 8 + widthOf(chars, first, Math.min(to, Math.max(first, i)));
+          if (focused === id && c !== a) {
+            const x0 = xOf(Math.min(c, a)), x1 = xOf(Math.max(c, a));
+            game.rect(x0, by + 6, x1 - x0, 20, d.role("primary") ? "primary/40" : "#3b82f666");
+          }
           if (shown) game.text(shown, bx + 8, by + 8, 16, colour(v.a.color) ?? themed("text", "#e8e6f0"));
           else if (v.a.placeholder !== undefined && v.a.placeholder !== null) {
             const all = [...txt(v.a.placeholder)];
@@ -5905,7 +6000,7 @@ const __ely = (() => {
             while (n < all.length && game.textWidth(all.slice(0, n + 1).join(""), 16) <= bw - 16 + 16 * 0.6e-6) n++;
             game.text(all.slice(0, n).join(""), bx + 8, by + 8, 16, "#6b7280");
           }
-          if (focused === id) game.rect(bx + 8 + game.textWidth(shown, 16), by + 7, 2, 18, "#e8e6f0");
+          if (focused === id) game.rect(xOf(c), by + 7, 2, 18, "#e8e6f0");
           return;
         }
         let bg = colour(v.a.background) ??

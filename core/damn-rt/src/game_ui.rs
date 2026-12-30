@@ -52,6 +52,144 @@ thread_local! {
     static FIELDS: RefCell<Vec<[f64; 4]>> = const { RefCell::new(Vec::new()) };
     /// Those of the frame before, while this one is drawn.
     static FIELDS_SHOWN: RefCell<Vec<[f64; 4]>> = const { RefCell::new(Vec::new()) };
+    /// The focused TextField's caret and the other end of its selection
+    /// (letters from the start), and the first letter shown.
+    static CARET: RefCell<(usize, usize, usize)> = const { RefCell::new((0, 0, 0)) };
+}
+
+/// Editing keys in what's typed, as the runtimes send them (a letter of
+/// Unicode's private use area each, beside "\u{8}" for Backspace and "\n"
+/// for Enter). Shift's own are 0x10 on.
+pub mod keys {
+    pub const LEFT: char = '\u{E000}';
+    pub const RIGHT: char = '\u{E001}';
+    pub const HOME: char = '\u{E002}';
+    pub const END: char = '\u{E003}';
+    pub const DELETE: char = '\u{E004}';
+    pub const WORD_LEFT: char = '\u{E005}';
+    pub const WORD_RIGHT: char = '\u{E006}';
+    pub const SELECT_ALL: char = '\u{E020}';
+    pub const COPY: char = '\u{E021}';
+    pub const CUT: char = '\u{E022}';
+    /// The key's code with Shift held: it moves the caret and keeps the
+    /// selection's other end.
+    pub fn shifted(k: char) -> char {
+        char::from_u32(k as u32 + 0x10).unwrap_or(k)
+    }
+}
+
+/// One edit of a text field's letters: what's typed (letters, Backspace,
+/// the editing keys) at the caret, with the selection from `anchor`.
+/// Gives the text copied (Ctrl+C, Ctrl+X) and whether Enter was pressed.
+pub fn edit(chars: &mut Vec<char>, caret: &mut usize, anchor: &mut usize, ch: char) -> (Option<String>, bool) {
+    let len = chars.len();
+    *caret = (*caret).min(len);
+    *anchor = (*anchor).min(len);
+    let (lo, hi) = ((*caret).min(*anchor), (*caret).max(*anchor));
+    let cut = |chars: &mut Vec<char>, caret: &mut usize, anchor: &mut usize| {
+        chars.drain(lo..hi);
+        *caret = lo;
+        *anchor = lo;
+    };
+    let space = |c: char| c.is_whitespace();
+    let word_left = |chars: &[char], mut i: usize| {
+        while i > 0 && space(chars[i - 1]) {
+            i -= 1;
+        }
+        while i > 0 && !space(chars[i - 1]) {
+            i -= 1;
+        }
+        i
+    };
+    let word_right = |chars: &[char], mut i: usize| {
+        while i < chars.len() && space(chars[i]) {
+            i += 1;
+        }
+        while i < chars.len() && !space(chars[i]) {
+            i += 1;
+        }
+        i
+    };
+    let code = ch as u32;
+    match ch {
+        '\u{8}' => {
+            if lo < hi {
+                cut(chars, caret, anchor);
+            } else if *caret > 0 {
+                chars.remove(*caret - 1);
+                *caret -= 1;
+                *anchor = *caret;
+            }
+        }
+        '\n' => return (None, true),
+        keys::DELETE => {
+            if lo < hi {
+                cut(chars, caret, anchor);
+            } else if *caret < len {
+                chars.remove(*caret);
+            }
+        }
+        keys::SELECT_ALL => {
+            *anchor = 0;
+            *caret = len;
+        }
+        keys::COPY => return ((lo < hi).then(|| chars[lo..hi].iter().collect()), false),
+        keys::CUT => {
+            if lo < hi {
+                let text: String = chars[lo..hi].iter().collect();
+                cut(chars, caret, anchor);
+                return (Some(text), false);
+            }
+        }
+        _ if (0xE000..=0xE006).contains(&code) || (0xE010..=0xE016).contains(&code) => {
+            let shift = code >= 0xE010;
+            let k = char::from_u32(code - if shift { 0x10 } else { 0 }).unwrap_or(ch);
+            let to = match k {
+                // Without Shift, an arrow first lets a selection go, at its side.
+                keys::LEFT if !shift && lo < hi => lo,
+                keys::RIGHT if !shift && lo < hi => hi,
+                keys::LEFT => caret.saturating_sub(1),
+                keys::RIGHT => (*caret + 1).min(len),
+                keys::HOME => 0,
+                keys::END => len,
+                keys::WORD_LEFT => word_left(chars, *caret),
+                keys::WORD_RIGHT => word_right(chars, *caret),
+                _ => *caret,
+            };
+            *caret = to;
+            if !shift {
+                *anchor = to;
+            }
+        }
+        c if (0xE000..=0xF8FF).contains(&(c as u32)) => {}
+        c => {
+            if lo < hi {
+                cut(chars, caret, anchor);
+            }
+            chars.insert(*caret, c);
+            *caret += 1;
+            *anchor = *caret;
+        }
+    }
+    (None, false)
+}
+
+/// The caret's place (letters from the start) nearest x, for letters
+/// shown from `from`, at `left`.
+fn index_at(chars: &[char], from: usize, left: f32, x: f32) -> usize {
+    let mut best = from;
+    let mut gap = f32::MAX;
+    for i in from..=chars.len() {
+        let at = left + game::text_width(&chars[from..i].iter().collect::<String>(), 16.0);
+        if (at - x).abs() < gap {
+            gap = (at - x).abs();
+            best = i;
+        }
+        if at > x {
+            break;
+        }
+    }
+    best
 }
 
 fn key(v: &V, k: &str) -> V {
@@ -426,8 +564,25 @@ pub fn ui(a: &[V]) -> R {
                 "Slider" => GRABBED.with(|g| *g.borrow_mut() = Some(id.clone())),
                 "Switch" if !matches!(change, V::Nil) => calls.push((change.clone(), V::Bool(!matches!(key(&v.args, "on"), V::Bool(true))))),
                 "TextField" => {
+                    let before = FOCUSED.with(|f| f.borrow().as_deref() == Some(id.as_str()));
                     FOCUSED.with(|f| *f.borrow_mut() = Some(id.clone()));
+                    GRABBED.with(|g| *g.borrow_mut() = Some(id.clone()));
                     focus_here = true;
+                    // The caret goes where it's pressed (Shift: the selection grows to there).
+                    let chars: Vec<char> = text(&key(&v.args, "value")).chars().collect();
+                    let chars = if matches!(key(&v.args, "value"), V::Nil) { Vec::new() } else { chars };
+                    let shift = STATE.with(|s| s.borrow().down.contains("ShiftLeft") || s.borrow().down.contains("ShiftRight"));
+                    CARET.with(|c| {
+                        let mut c = c.borrow_mut();
+                        if !before {
+                            *c = (chars.len(), chars.len(), field_from(&chars, chars.len(), b.2));
+                        }
+                        let at = index_at(&chars, c.2.min(chars.len()), b.0 + 8.0, mouse.0);
+                        c.0 = at;
+                        if !(shift && before) {
+                            c.1 = at;
+                        }
+                    });
                 }
                 // A Picker in a game steps through its options: its left half back, its right half on.
                 "Picker" if !matches!(change, V::Nil) => {
@@ -512,25 +667,35 @@ pub fn ui(a: &[V]) -> R {
                 if on {
                     FIELDS.with(|f| f.borrow_mut().push([bx as f64, by as f64, bw as f64, bh as f64]));
                 }
-                let mut value = old.clone();
-                if focused && on && !typed.is_empty() {
-                    for ch in typed.chars() {
-                        match ch {
-                            '\u{8}' => {
-                                value.pop();
+                let mut chars: Vec<char> = old.chars().collect();
+                let (mut caret, mut anchor, mut from) = CARET.with(|c| *c.borrow());
+                if focused {
+                    // Dragged across: the selection follows the pointer.
+                    if held && !pressed && GRABBED.with(|g| g.borrow().as_deref() == Some(id.as_str())) {
+                        caret = index_at(&chars, from.min(chars.len()), bx + 8.0, mouse.0);
+                    }
+                    if on && !typed.is_empty() {
+                        for ch in typed.chars() {
+                            let (copied, enter) = edit(&mut chars, &mut caret, &mut anchor, ch);
+                            if let Some(t) = copied {
+                                let _ = crate::share::clipboard("copy", &[s(&t)]);
                             }
-                            '\n' => {
+                            if enter {
                                 let submit = key(&v.on, "onSubmit");
                                 if !matches!(submit, V::Nil) {
-                                    calls.push((submit, s(&value)));
+                                    calls.push((submit, s(&chars.iter().collect::<String>())));
                                 }
                             }
-                            c => value.push(c),
+                        }
+                        let value: String = chars.iter().collect();
+                        if value != old && !matches!(change, V::Nil) {
+                            calls.push((change.clone(), s(&value)));
                         }
                     }
-                    if value != old && !matches!(change, V::Nil) {
-                        calls.push((change.clone(), s(&value)));
-                    }
+                    caret = caret.min(chars.len());
+                    anchor = anchor.min(chars.len());
+                    from = scrolled(&chars, caret, from, bw);
+                    CARET.with(|c| *c.borrow_mut() = (caret, anchor, from));
                 }
                 let bg = match key(&v.args, "background") {
                     V::Nil => game::color(&themed("surface", "#1f2230")),
@@ -539,15 +704,20 @@ pub fn ui(a: &[V]) -> R {
                 game::fill(bx, by, bw, bh, bg);
                 let line = if focused { themed("primary", "#3b82f6") } else { themed("border", "#4b5563") };
                 game::fill(bx, by + bh - 2.0, bw, 2.0, game::color(&line));
-                // What fits: the end of the text, so the caret's side shows
-                // (one letter's room is kept for it).
-                let room = bw - 16.0 - game::text_width("M", 16.0) + 16.0 * 0.6e-4;
-                let chars: Vec<char> = value.chars().collect();
-                let mut from = chars.len();
-                while from > 0 && game::text_width(&chars[from - 1..].iter().collect::<String>(), 16.0) <= room {
-                    from -= 1;
+                // What fits: from the first letter shown (the end of the
+                // text when it isn't being typed into), up to the box's edge.
+                let from = if focused { from } else { field_from(&chars, chars.len(), bw) };
+                let mut to = from;
+                while to < chars.len() && game::text_width(&chars[from..to + 1].iter().collect::<String>(), 16.0) <= bw - 16.0 + 16.0 * 0.6e-4 {
+                    to += 1;
                 }
-                let shown: String = chars[from..].iter().collect();
+                let shown: String = chars[from..to].iter().collect();
+                let x_of = |i: usize| bx + 8.0 + game::text_width(&chars[from..i.max(from).min(to)].iter().collect::<String>(), 16.0);
+                if focused && caret != anchor {
+                    let (lo, hi) = (caret.min(anchor), caret.max(anchor));
+                    let (x0, x1) = (x_of(lo), x_of(hi));
+                    game::fill(x0, by + 6.0, x1 - x0, 20.0, game::color(&s(if crate::theme::role("primary").is_some() { "primary/40" } else { "#3b82f666" })));
+                }
                 if !shown.is_empty() {
                     let c = match key(&v.args, "color") {
                         V::Nil => game::color(&themed("text", "#e8e6f0")),
@@ -564,7 +734,7 @@ pub fn ui(a: &[V]) -> R {
                     game::write(&p, bx + 8.0, by + 8.0, 16.0, game::color(&s("#6b7280")));
                 }
                 if focused {
-                    game::fill(bx + 8.0 + game::text_width(&shown, 16.0), by + 7.0, 2.0, 18.0, game::color(&s("#e8e6f0")));
+                    game::fill(x_of(caret), by + 7.0, 2.0, 18.0, game::color(&s("#e8e6f0")));
                 }
             }
             _ => draw_view(v, *b, answers && inside(b), held),
@@ -588,6 +758,33 @@ pub fn ui(a: &[V]) -> R {
         STATE.with(|s| s.borrow_mut().mouse_pressed = false);
     }
     Ok(V::Nil)
+}
+
+/// The first letter a field of width `w` shows with nothing chosen yet:
+/// as much of the text before the caret as fits (one letter's room kept
+/// for the caret).
+fn field_from(chars: &[char], caret: usize, w: f32) -> usize {
+    let room = w - 16.0 - game::text_width("M", 16.0) + 16.0 * 0.6e-4;
+    let mut from = caret.min(chars.len());
+    while from > 0 && game::text_width(&chars[from - 1..caret].iter().collect::<String>(), 16.0) <= room {
+        from -= 1;
+    }
+    from
+}
+
+/// The first letter shown once the caret has moved: the caret stays in
+/// sight, and the field shows as much as it can.
+fn scrolled(chars: &[char], caret: usize, from: usize, w: f32) -> usize {
+    let room = w - 16.0 - game::text_width("M", 16.0) + 16.0 * 0.6e-4;
+    let width = |a: usize, b: usize| game::text_width(&chars[a..b].iter().collect::<String>(), 16.0);
+    let mut from = from.min(chars.len()).min(caret);
+    while from > 0 && width(from - 1, chars.len()) <= room {
+        from -= 1;
+    }
+    while from < caret && width(from, caret) > room {
+        from += 1;
+    }
+    from
 }
 
 /// The theme's role when the app's theme has it (resolved when drawn), else
@@ -721,6 +918,50 @@ pub fn ui_layout(a: &[V]) -> R {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Types `keys` into a field holding `text` with the caret at its end;
+    /// gives the text, the caret, the selection's other end, and what was copied.
+    fn typed(text: &str, keys: &str) -> (String, usize, usize, Vec<String>) {
+        let mut chars: Vec<char> = text.chars().collect();
+        let (mut caret, mut anchor) = (chars.len(), chars.len());
+        let mut copied = Vec::new();
+        for ch in keys.chars() {
+            if let (Some(t), _) = edit(&mut chars, &mut caret, &mut anchor, ch) {
+                copied.push(t);
+            }
+        }
+        (chars.into_iter().collect(), caret, anchor, copied)
+    }
+
+    #[test]
+    fn a_field_edits_at_its_caret() {
+        let (l, r, h, e, d) = (keys::LEFT.to_string(), keys::RIGHT.to_string(), keys::HOME.to_string(), keys::END.to_string(), keys::DELETE.to_string());
+        let sl = keys::shifted(keys::LEFT).to_string();
+        // Letters and Backspace where the caret is, not at the end.
+        assert_eq!(typed("helo", &format!("{}l", l)), ("hello".into(), 4, 4, vec![]));
+        assert_eq!(typed("hello", &format!("{}{}\u{8}", l, l)), ("helo".into(), 2, 2, vec![]));
+        assert_eq!(typed("hello", &format!("{}{}", h, d)), ("ello".into(), 0, 0, vec![]));
+        assert_eq!(typed("hello", &format!("{}X{}!", h, e)), ("Xhello!".into(), 7, 7, vec![]));
+        assert_eq!(typed("ab", &format!("{}{}{}{}", l, l, l, r)), ("ab".into(), 1, 1, vec![]));
+        // Shift+arrows select; typing replaces the selection, Backspace takes it.
+        assert_eq!(typed("hello", &format!("{}{}", sl, sl)), ("hello".into(), 3, 5, vec![]));
+        assert_eq!(typed("hello", &format!("{}{}p!", sl, sl)), ("help!".into(), 5, 5, vec![]));
+        assert_eq!(typed("hello", &format!("{}{}\u{8}", sl, sl)), ("hel".into(), 3, 3, vec![]));
+        // An arrow without Shift lets the selection go at its side.
+        assert_eq!(typed("hello", &format!("{}{}{}", sl, sl, l)), ("hello".into(), 3, 3, vec![]));
+        // Select all, copy, cut.
+        let (all, copy, cut) = (keys::SELECT_ALL.to_string(), keys::COPY.to_string(), keys::CUT.to_string());
+        assert_eq!(typed("hello", &format!("{}{}", all, copy)), ("hello".into(), 5, 0, vec!["hello".to_string()]));
+        assert_eq!(typed("hello", &format!("{}{}{}", sl, sl, cut)), ("hel".into(), 3, 3, vec!["lo".to_string()]));
+        assert_eq!(typed("hello", &copy), ("hello".into(), 5, 5, vec![]));
+        // By words, and Shift with them.
+        let wl = keys::WORD_LEFT.to_string();
+        assert_eq!(typed("one two  three", &format!("{}{}", wl, wl)), ("one two  three".into(), 4, 4, vec![]));
+        assert_eq!(typed("one two", &format!("{}{}", h, keys::WORD_RIGHT)), ("one two".into(), 3, 3, vec![]));
+        assert_eq!(typed("one two", &format!("{}\u{8}", keys::shifted(keys::WORD_LEFT))), ("one ".into(), 4, 4, vec![]));
+        // Letters past the end of Unicode's own: multi-byte ones are one letter each.
+        assert_eq!(typed("日本", &format!("{}\u{8}", l)), ("本".into(), 0, 0, vec![]));
+    }
 
     fn el(name: &str, args: Vec<(&str, V)>, values: Vec<V>, children: Vec<View>) -> View {
         View { name: name.into(), args: rec(args), values, children, on: rec(vec![]) }

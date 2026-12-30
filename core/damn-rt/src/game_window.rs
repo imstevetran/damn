@@ -2775,7 +2775,22 @@ impl ApplicationHandler for App {
                     // Ctrl (or Cmd) held, not as AltGr: a shortcut, not a letter.
                     let held = |a: &str, b: &str| STATE.with(|s| s.borrow().down.contains(a) || s.borrow().down.contains(b));
                     let command = (held("ControlLeft", "ControlRight") || held("SuperLeft", "SuperRight")) && !held("AltLeft", "AltRight");
+                    let editing = crate::game_ui::typing();
+                    let shift = held("ShiftLeft", "ShiftRight");
+                    // Alt (Option) or Ctrl with an arrow goes by words; Cmd with one to an end.
+                    let by_word = held("AltLeft", "AltRight") || (held("ControlLeft", "ControlRight") && !cfg!(target_os = "macos"));
+                    let to_end = held("SuperLeft", "SuperRight") && cfg!(target_os = "macos");
+                    use crate::game_ui::keys;
+                    let key_code = |k: char| Some((if shift { keys::shifted(k) } else { k }).to_string());
                     let typed = match event.physical_key {
+                        PhysicalKey::Code(winit::keyboard::KeyCode::ArrowLeft) if editing => key_code(if to_end { keys::HOME } else if by_word { keys::WORD_LEFT } else { keys::LEFT }),
+                        PhysicalKey::Code(winit::keyboard::KeyCode::ArrowRight) if editing => key_code(if to_end { keys::END } else if by_word { keys::WORD_RIGHT } else { keys::RIGHT }),
+                        PhysicalKey::Code(winit::keyboard::KeyCode::Home) if editing => key_code(keys::HOME),
+                        PhysicalKey::Code(winit::keyboard::KeyCode::End) if editing => key_code(keys::END),
+                        PhysicalKey::Code(winit::keyboard::KeyCode::Delete) if editing => Some(keys::DELETE.to_string()),
+                        PhysicalKey::Code(winit::keyboard::KeyCode::KeyA) if editing && command => Some(keys::SELECT_ALL.to_string()),
+                        PhysicalKey::Code(winit::keyboard::KeyCode::KeyC) if editing && command => Some(keys::COPY.to_string()),
+                        PhysicalKey::Code(winit::keyboard::KeyCode::KeyX) if editing && command => Some(keys::CUT.to_string()),
                         PhysicalKey::Code(winit::keyboard::KeyCode::Backspace) => Some("\u{8}".to_string()),
                         PhysicalKey::Code(winit::keyboard::KeyCode::Enter | winit::keyboard::KeyCode::NumpadEnter) => Some("\n".to_string()),
                         // A paste (on a page the hidden text box takes it).
@@ -3329,7 +3344,21 @@ el.addEventListener("compositionstart", () => { composing = true; });
 el.addEventListener("compositionend", () => { composing = false; take(); });
 el.addEventListener("input", () => { if (!composing) take(); });
 el.addEventListener("paste", (e) => { e.preventDefault(); sink(oneLine(e.clipboardData && e.clipboardData.getData("text"))); });
-el.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) sink("\n"); });
+// The editing keys, as game_ui::keys has them (Shift's own are 0x10 on).
+const editKey = (e) => {
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform || ""), sh = e.shiftKey ? 16 : 0;
+  const word = e.altKey || (e.ctrlKey && !mac), toEnd = e.metaKey && mac, cmd = (e.ctrlKey || e.metaKey) && !e.altKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const code = k === "ArrowLeft" ? (toEnd ? 0xE002 : word ? 0xE005 : 0xE000) + sh : k === "ArrowRight" ? (toEnd ? 0xE003 : word ? 0xE006 : 0xE001) + sh
+    : k === "Home" ? 0xE002 + sh : k === "End" ? 0xE003 + sh : k === "Delete" ? 0xE004
+    : cmd && k === "a" ? 0xE020 : cmd && k === "c" ? 0xE021 : cmd && k === "x" ? 0xE022 : 0;
+  return code ? String.fromCharCode(code) : null;
+};
+el.addEventListener("keydown", (e) => {
+  if (e.isComposing) return;
+  if (e.key === "Enter") { sink("\n"); return; }
+  const k = editKey(e);
+  if (k) { e.preventDefault(); sink(k); }
+});
 document.body.appendChild(el);
 return el;
 "#;

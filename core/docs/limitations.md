@@ -33,10 +33,10 @@ on [Discord](https://discord.gg/b2jmJ65ep5) or in an issue.
 
 - 3D is simple: shapes, glTF and OBJ models, a few lights, shadows on the
   ground and animated glTF models. No scene editor, physics or particles.
-- A text field in a game's menus (`game.ui`) takes typing, a paste and a
-  phone's keyboard, but it has no caret to move, no selection and no
-  right-click menu: it adds at the end and Backspace takes from the end.
-  An app's own screens (`.dnx`) have full text fields everywhere.
+- A text field in a game's menus (`game.ui`) has a caret, a selection, and
+  copy, cut and paste by the keys, but no right-click menu, no double-click
+  to pick a word, and no caret drag handles on a phone. An app's own screens
+  (`.dnx`) have full text fields everywhere.
 
 ## Boards
 

@@ -3783,6 +3783,107 @@ _UiView? _uiTree(String cls, dynamic props) {
 /// place in the walk (`Menu#3`).
 String? _uiGrabbed, _uiFocused;
 
+/// The focused TextField's caret and the other end of its selection
+/// (letters from the start), and the first letter it shows.
+var _uiCaret = [0, 0, 0];
+
+/// One edit of a field's letters at the caret (as damn-rt's
+/// game_ui::edit): the letters, caret, anchor, what was copied, and
+/// whether Enter was pressed.
+(List<int>, int, int, String?, bool) _uiEdit(List<int> chars, int c, int a, int ch) {
+  final len = chars.length;
+  c = math_.min(c, len);
+  a = math_.min(a, len);
+  final lo = math_.min(c, a), hi = math_.max(c, a);
+  List<int> without() => [...chars.sublist(0, lo), ...chars.sublist(hi)];
+  bool sp(int x) => String.fromCharCode(x).trim().isEmpty;
+  int wordLeft(int i) {
+    while (i > 0 && sp(chars[i - 1])) {
+      i--;
+    }
+    while (i > 0 && !sp(chars[i - 1])) {
+      i--;
+    }
+    return i;
+  }
+  int wordRight(int i) {
+    while (i < len && sp(chars[i])) {
+      i++;
+    }
+    while (i < len && !sp(chars[i])) {
+      i++;
+    }
+    return i;
+  }
+  if (ch == 8) {
+    if (lo < hi) return (without(), lo, lo, null, false);
+    if (c > 0) return ([...chars.sublist(0, c - 1), ...chars.sublist(c)], c - 1, c - 1, null, false);
+    return (chars, c, a, null, false);
+  }
+  if (ch == 10) return (chars, c, a, null, true);
+  if (ch == 0xE004) {
+    if (lo < hi) return (without(), lo, lo, null, false);
+    return (c < len ? [...chars.sublist(0, c), ...chars.sublist(c + 1)] : chars, c, c, null, false);
+  }
+  if (ch == 0xE020) return (chars, len, 0, null, false);
+  if (ch == 0xE021) return (chars, c, a, lo < hi ? String.fromCharCodes(chars.sublist(lo, hi)) : null, false);
+  if (ch == 0xE022) return lo < hi ? (without(), lo, lo, String.fromCharCodes(chars.sublist(lo, hi)), false) : (chars, c, a, null, false);
+  if ((ch >= 0xE000 && ch <= 0xE006) || (ch >= 0xE010 && ch <= 0xE016)) {
+    final shift = ch >= 0xE010, k = ch - (shift ? 0x10 : 0);
+    final to = k == 0xE000 && !shift && lo < hi ? lo
+        : k == 0xE001 && !shift && lo < hi ? hi
+        : k == 0xE000 ? math_.max(0, c - 1)
+        : k == 0xE001 ? math_.min(len, c + 1)
+        : k == 0xE002 ? 0
+        : k == 0xE003 ? len
+        : k == 0xE005 ? wordLeft(c)
+        : k == 0xE006 ? wordRight(c) : c;
+    return (chars, to, shift ? a : to, null, false);
+  }
+  if (ch >= 0xE000 && ch <= 0xF8FF) return (chars, c, a, null, false);
+  final rest = lo < hi ? without() : chars, at = lo < hi ? lo : c;
+  return ([...rest.sublist(0, at), ch, ...rest.sublist(at)], at + 1, at + 1, null, false);
+}
+
+double _uiRoom(double w) => w - 16 - _uiWidth('M', 16) + 16 * 0.6e-6;
+double _uiWidthOf(List<int> chars, int a, int b) => _uiWidth(String.fromCharCodes(chars.sublist(a, b)), 16);
+
+/// The first letter shown with nothing chosen yet: as much before the caret as fits.
+int _uiFieldFrom(List<int> chars, int c, double w) {
+  var f = math_.min(c, chars.length);
+  while (f > 0 && _uiWidthOf(chars, f - 1, c) <= _uiRoom(w)) {
+    f--;
+  }
+  return f;
+}
+
+/// Once the caret moved: it stays in sight, and the field shows as much as it can.
+int _uiScrolled(List<int> chars, int c, int f, double w) {
+  f = math_.min(math_.min(f, chars.length), c);
+  while (f > 0 && _uiWidthOf(chars, f - 1, chars.length) <= _uiRoom(w)) {
+    f--;
+  }
+  while (f < c && _uiWidthOf(chars, f, c) > _uiRoom(w)) {
+    f++;
+  }
+  return f;
+}
+
+/// The caret's place nearest x, for letters shown from `from` at `left`.
+int _uiIndexAt(List<int> chars, int from, double left, double x) {
+  var best = from;
+  var gap = double.infinity;
+  for (var i = from; i <= chars.length; i++) {
+    final at = left + _uiWidthOf(chars, from, i);
+    if ((at - x).abs() < gap) {
+      gap = (at - x).abs();
+      best = i;
+    }
+    if (at > x) break;
+  }
+  return best;
+}
+
 /// Whether a game menu's TextField has the typing (the keyboard is wanted).
 bool get uiTyping => _uiFocused != null;
 
@@ -4038,8 +4139,16 @@ final Map<String, dynamic Function(List<dynamic>)> gameUi = {
         if (v.name == 'Slider') _uiGrabbed = id;
         if (v.name == 'Switch' && change is Function) calls.add((change, v.a['on'] != true));
         if (v.name == 'TextField') {
+          final before = _uiFocused == id;
           _uiFocused = id;
+          _uiGrabbed = id;
           focusHere = true;
+          // The caret goes where it's pressed (Shift: the selection grows to there).
+          final chars = (v.a['value'] == null ? '' : _uiText(v.a['value'])).runes.toList();
+          if (!before) _uiCaret = [chars.length, chars.length, _uiFieldFrom(chars, chars.length, bw)];
+          final at = _uiIndexAt(chars, math_.min(_uiCaret[2], chars.length), bx + 8, mx);
+          final shift = g['keyDown']!(['ShiftLeft']) == true || g['keyDown']!(['ShiftRight']) == true;
+          _uiCaret = [at, before && shift ? _uiCaret[1] : at, _uiCaret[2]];
         }
         // A Picker in a game steps through its options: its left half back, its right half on.
         if (v.name == 'Picker' && change is Function) {
@@ -4084,33 +4193,44 @@ final Map<String, dynamic Function(List<dynamic>)> gameUi = {
       if (v.name == 'TextField') {
         final old = v.a['value'] == null ? '' : _uiText(v.a['value']);
         final focused = _uiFocused == id;
-        var value = old;
-        if (focused && on && typed.isNotEmpty) {
-          for (final r in typed.runes) {
-            final ch = String.fromCharCode(r);
-            if (ch == '\b') {
-              final rs = value.runes.toList();
-              if (rs.isNotEmpty) value = String.fromCharCodes(rs.sublist(0, rs.length - 1));
-            } else if (ch == '\n') {
+        var chars = old.runes.toList();
+        var c = _uiCaret[0], an = _uiCaret[1], from = _uiCaret[2];
+        if (focused) {
+          // Dragged across: the selection follows the pointer.
+          if (g['mouseDown']!([]) == true && !pressed && _uiGrabbed == id) c = _uiIndexAt(chars, math_.min(from, chars.length), bx + 8, mx);
+          if (on && typed.isNotEmpty) {
+            for (final r in typed.runes) {
+              final (next, c2, a2, copied, enter) = _uiEdit(chars, c, an, r);
+              chars = next;
+              c = c2;
+              an = a2;
+              if (copied != null) copyText(copied);
               final submit = v.on['onSubmit'];
-              if (submit is Function) calls.add((submit, value));
-            } else {
-              value += ch;
+              if (enter && submit is Function) calls.add((submit, String.fromCharCodes(chars)));
             }
+            final value = String.fromCharCodes(chars);
+            if (value != old && change is Function) calls.add((change, value));
           }
-          if (value != old && change is Function) calls.add((change, value));
+          c = math_.min(c, chars.length);
+          an = math_.min(an, chars.length);
+          from = _uiScrolled(chars, c, from, bw);
+          _uiCaret = [c, an, from];
         }
         g['rect']!([bx, by, bw, bh, v.a['background'] ?? _uiThemed('surface', '#1f2230')]);
         g['rect']!([bx, by + bh - 2, bw, 2.0, focused ? _uiThemed('primary', '#3b82f6') : _uiThemed('border', '#4b5563')]);
-        // What fits: the end of the text, so the caret's side shows.
-        // (One letter's room is kept for the caret.)
-        final room = bw - 16 - _uiWidth('M', 16) + 16 * 0.6e-6;
-        final chars = value.runes.toList();
-        var from = chars.length;
-        while (from > 0 && _uiWidth(String.fromCharCodes(chars.sublist(from - 1)), 16) <= room) {
-          from--;
+        // What fits: from the first letter shown (the end of the text
+        // when it isn't being typed into), up to the box's edge.
+        final first = focused ? from : _uiFieldFrom(chars, chars.length, bw);
+        var to = first;
+        while (to < chars.length && _uiWidthOf(chars, first, to + 1) <= bw - 16 + 16 * 0.6e-6) {
+          to++;
         }
-        final shown = String.fromCharCodes(chars.sublist(from));
+        final shown = String.fromCharCodes(chars.sublist(first, to));
+        double xOf(int i) => bx + 8 + _uiWidthOf(chars, first, math_.min(to, math_.max(first, i)));
+        if (focused && c != an) {
+          final x0 = xOf(math_.min(c, an)), x1 = xOf(math_.max(c, an));
+          g['rect']!([x0, by + 6, x1 - x0, 20.0, _uiThemed('primary', '') == 'primary' ? 'primary/40' : '#3b82f666']);
+        }
         if (shown.isNotEmpty) {
           g['text']!([shown, bx + 8, by + 8, 16.0, v.a['color'] ?? _uiThemed('text', '#e8e6f0')]);
         } else if (v.a['placeholder'] != null) {
@@ -4121,7 +4241,7 @@ final Map<String, dynamic Function(List<dynamic>)> gameUi = {
           }
           g['text']!([String.fromCharCodes(all.sublist(0, n)), bx + 8, by + 8, 16.0, '#6b7280']);
         }
-        if (focused) g['rect']!([bx + 8 + _uiWidth(shown, 16), by + 7, 2.0, 18.0, '#e8e6f0']);
+        if (focused) g['rect']!([xOf(c), by + 7, 2.0, 18.0, '#e8e6f0']);
         continue;
       }
       var bg = v.a['background'] ??
