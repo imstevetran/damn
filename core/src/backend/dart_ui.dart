@@ -644,6 +644,8 @@ class _Game {
     },
     'mouseX': (a) => mouseX,
     'touches': (a) => touches.length,
+    // Flutter draws the 3D a triangle at a time, on the CPU: no GPU effects.
+    'gpu': (a) => false,
     'touchX': (a) => touches.values.elementAtOrNull((a[0] as num).toInt())?.dx ?? 0.0,
     'touchY': (a) => touches.values.elementAtOrNull((a[0] as num).toInt())?.dy ?? 0.0,
     'mouseY': (a) => mouseY,
