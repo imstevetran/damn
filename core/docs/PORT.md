@@ -62,8 +62,9 @@ parent runs the subclass's `m`, a method read as a value
 (`const check = s.check`) keeps its object, and `x instanceof Parent` is
 true for a subclass's objects. `super.m(a)` in a method calls the parent's
 `m` on the same object (one the parent has from its own parent too), and
-in a static method the parent's static `m`. Not yet: static members passed
-down to a subclass.
+in a static method the parent's static `m`. A subclass has its parent's
+statics too (`Metre.parse`, where only `Unit` has `parse`), unless it has
+its own.
 
 Code written before classes ports too: a constructor that is a function
 (`function Parser(config) { this.parse = function (input) {...} }`), its

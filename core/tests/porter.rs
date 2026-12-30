@@ -193,6 +193,13 @@ fn an_es_module_package_passes_its_own_tests() {
     port_and_test("esm-words", &[("esmWords_test.dn", 2)]);
 }
 
+/// A subclass that has its parent's statics (methods and values), read in
+/// the module and by the tests, with its own kept over the parent's.
+#[test]
+fn passed_down_statics_pass_their_tests() {
+    port_and_test("static-inherit", &[("staticInherit_test.dn", 3)]);
+}
+
 /// Methods that call their parent's (`super.m()`): one the parent has, one
 /// it has from its own parent, and a static one.
 #[test]

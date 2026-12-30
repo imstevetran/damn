@@ -1571,10 +1571,38 @@ fn statics_as_names(out: &mut Vec<Stmt>, exported: Option<&str>) {
         let (Expr::Ident(c), MemberProp::Ident(k)) = (&*m.obj, &m.prop) else { return None };
         (a.op == AssignOp::Assign && &*k.sym != "prototype" && classes.iter().any(|x| *x == *c.sym)).then(|| (c.sym.to_string(), k.sym.to_string()))
     };
-    let statics: HashSet<(String, String)> = out.iter().filter_map(static_of).collect();
+    let mut statics: HashSet<(String, String)> = out.iter().filter_map(static_of).collect();
     if statics.is_empty() {
         return;
     }
+    // `class B extends A`: B has A's statics it doesn't set itself, so
+    // `B.k` reads A's `A__k` (or that of a class A extends).
+    let parents: HashMap<String, String> = out
+        .iter()
+        .filter_map(|s| match s {
+            Stmt::Expr(ExprStmt { expr, .. }) => match &**expr {
+                Expr::Lit(Lit::Str(k)) => k.value.to_string_lossy().strip_prefix(EXTENDS).and_then(|rest| rest.split_once(' ').map(|(c, p)| (c.to_string(), p.to_string()))),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    let own = statics.clone();
+    let mut passed: HashMap<(String, String), String> = HashMap::new();
+    for (child, _) in &parents {
+        let mut at = child.clone();
+        for _ in 0..32 {
+            let Some(parent) = parents.get(&at) else { break };
+            for (c, k) in own.iter().filter(|(c, _)| c == parent) {
+                let key = (child.clone(), k.clone());
+                if !own.contains(&key) && !passed.contains_key(&key) {
+                    passed.insert(key, static_name(c, k));
+                }
+            }
+            at = parent.clone();
+        }
+    }
+    statics.extend(passed.keys().cloned());
     for s in out.iter_mut() {
         let Some((c, k)) = static_of(s) else { continue };
         let Stmt::Expr(ExprStmt { expr, span }) = s else { unreachable!("checked") };
@@ -1592,14 +1620,20 @@ fn statics_as_names(out: &mut Vec<Stmt>, exported: Option<&str>) {
             }))),
         };
     }
-    struct Reads<'a>(&'a HashSet<(String, String)>);
+    struct Reads<'a>(&'a HashSet<(String, String)>, &'a HashMap<(String, String), String>);
+    impl Reads<'_> {
+        /// The name C's static k has: its own, or the parent's it has.
+        fn name(&self, c: &str, k: &str) -> String {
+            self.1.get(&(c.to_string(), k.to_string())).cloned().unwrap_or_else(|| static_name(c, k))
+        }
+    }
     impl VisitMut for Reads<'_> {
         fn visit_mut_expr(&mut self, e: &mut Expr) {
             e.visit_mut_children_with(self);
             if let Expr::Member(m) = e {
                 if let (Expr::Ident(c), MemberProp::Ident(k)) = (&*m.obj, &m.prop) {
                     if self.0.contains(&(c.sym.to_string(), k.sym.to_string())) {
-                        *e = Expr::Ident(Ident::new_no_ctxt(static_name(&c.sym, &k.sym).into(), m.span));
+                        *e = Expr::Ident(Ident::new_no_ctxt(self.name(&c.sym, &k.sym).into(), m.span));
                     }
                 }
             }
@@ -1609,13 +1643,13 @@ fn statics_as_names(out: &mut Vec<Stmt>, exported: Option<&str>) {
             if let SimpleAssignTarget::Member(m) = t {
                 if let (Expr::Ident(c), MemberProp::Ident(k)) = (&*m.obj, &m.prop) {
                     if self.0.contains(&(c.sym.to_string(), k.sym.to_string())) {
-                        *t = SimpleAssignTarget::Ident(BindingIdent { id: Ident::new_no_ctxt(static_name(&c.sym, &k.sym).into(), m.span), type_ann: None });
+                        *t = SimpleAssignTarget::Ident(BindingIdent { id: Ident::new_no_ctxt(self.name(&c.sym, &k.sym).into(), m.span), type_ann: None });
                     }
                 }
             }
         }
     }
-    let mut reads = Reads(&statics);
+    let mut reads = Reads(&statics, &passed);
     for s in out.iter_mut() {
         s.visit_mut_with(&mut reads);
     }
@@ -1632,6 +1666,7 @@ fn statics_as_names(out: &mut Vec<Stmt>, exported: Option<&str>) {
     sorted.sort();
     for (c, k) in sorted {
         let n = static_name(c, k);
+        let value = passed.get(&(c.clone(), k.clone())).cloned().unwrap_or_else(|| n.clone());
         let target = MemberExpr {
             span: Default::default(),
             obj: Box::new(Expr::Ident(Ident::new_no_ctxt("exports".into(), Default::default()))),
@@ -1643,7 +1678,7 @@ fn statics_as_names(out: &mut Vec<Stmt>, exported: Option<&str>) {
                 span: Default::default(),
                 op: AssignOp::Assign,
                 left: AssignTarget::Simple(SimpleAssignTarget::Member(target)),
-                right: Box::new(Expr::Ident(Ident::new_no_ctxt(n.into(), Default::default()))),
+                right: Box::new(Expr::Ident(Ident::new_no_ctxt(value.into(), Default::default()))),
             })),
         }));
     }
@@ -2549,7 +2584,9 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     rest.iter().for_each(|s| scan.stmt(s));
     let deep = constructed_anywhere(rest.iter().copied().chain(funcs.iter().flat_map(|(_, f)| f.body.iter().flat_map(|b| b.stmts.iter()))));
     for (n, _) in &funcs {
-        if scan.constructed.contains(n) || deep.iter().any(|c| escape_name(c) == *n) {
+        // (Or one a class of the module extends: `class Unit { static parse ... }`.)
+        let extended = p.extends.values().any(|e| !e.contains('.') && escape_name(e) == *n);
+        if scan.constructed.contains(n) || deep.iter().any(|c| escape_name(c) == *n) || extended {
             classes.entry(n.clone()).or_default();
         }
     }
