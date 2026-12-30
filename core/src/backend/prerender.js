@@ -326,6 +326,7 @@ const code = fs.readFileSync(file, "utf8").replace(/^\s*(import|export)\b.*$/gm,
     failed("the first draw", e);
     out = { ok: false, error: String(e && e.message ? e.message : e) };
   }
-  process.stdout.write(JSON.stringify(out) + "\n");
-  process.exit(0);
+  // Exit once it's all written: a pipe takes 64 KB at a time, and exiting
+  // right after write() would cut a big first draw short.
+  process.stdout.write(JSON.stringify(out) + "\n", () => process.exit(0));
 })();

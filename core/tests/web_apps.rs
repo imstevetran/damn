@@ -266,6 +266,13 @@ fn a_page_shows_its_first_draw_before_its_code() {
     std::fs::write(&kept, "var visits = 0\n\ncomponent App {\n    render {\n        <Text>\"Welcome back\"</Text>\n    }\n}\n").unwrap();
     let html = build(&kept, &work.join("kept"));
     assert!(html.contains("Welcome back") && !html.contains("<div id=\"ely-launch\""), "{}", html);
+    // A first draw past the pipe's 64 KB (a landing page): all of it, not
+    // the launch screen (gap 48).
+    let big = work.join("big.dnx");
+    let rows: String = (0..1200).map(|i| format!("            <Text>\"Row {} of a long page that has to reach the crawlers\"</Text>\n", i)).collect();
+    std::fs::write(&big, format!("component App {{\n    render {{\n        <Column>\n{}        </Column>\n    }}\n}}\n", rows)).unwrap();
+    let html = build(&big, &work.join("big"));
+    assert!(html.contains("Row 1199 of") && !html.contains("<div id=\"ely-launch\""), "the big first draw was cut short");
     // The splash: in the page, and where the app draws it.
     let dir = work.join("page");
     let html = build(&root.join("examples/splash.dnx"), &dir);
