@@ -279,7 +279,12 @@ class _Game {
   /// What the last frame drew, as text (for tests): `circle 375 380 10 #f5b041`.
   final List<String> drawn = [];
   /// The last frame's 3D triangles, far to near: for tests.
-  List<List<double>> triangles3d = [];
+  // The last frame's 3D triangles (for tests): worked out only when asked.
+  List<ely.Tri3> _tris3 = [];
+  List<List<double>> get triangles3d => [
+        for (final t in _tris3)
+          [...t.pts, for (var ch = 0; ch < 3; ch++) t.rgba.length >= 12 ? (t.rgba[ch] + t.rgba[4 + ch] + t.rgba[8 + ch]) / 3 : t.rgba[ch]]
+      ];
 
   /// Sounds sent to the elysium_game plugin, by id (decision 28): it
   /// keeps their samples, so each is sent once. The plugin plays them; with
@@ -413,11 +418,7 @@ class _Game {
   void flush3() {
     final tris = three.take();
     if (tris.isEmpty) return;
-    // Its corners on the screen, then its red, green and blue (the corners' average), 0 to 1.
-    triangles3d = [
-      for (final t in tris)
-        [...t.pts, for (var ch = 0; ch < 3; ch++) t.rgba.length >= 12 ? (t.rgba[ch] + t.rgba[4 + ch] + t.rgba[8 + ch]) / 3 : t.rgba[ch]]
-    ];
+    _tris3 = tris;
     // Far to near, a run at a time: plain triangles with their colours,
     // and those with a picture through it, darkened by their light; cut to
     // the viewport if there is one.
@@ -440,7 +441,8 @@ class _Game {
         // One colour for the triangle, or one for each corner (a rounded shape).
         for (var k = 0; k < 3; k++) {
           final o = t.rgba.length >= 12 ? k * 4 : 0;
-          colors[i * 3 + k] = Color.from(alpha: t.rgba[o + 3], red: t.rgba[o].clamp(0, 1), green: t.rgba[o + 1].clamp(0, 1), blue: t.rgba[o + 2].clamp(0, 1)).toARGB32();
+          int byte(double v) => (v.clamp(0.0, 1.0) * 255).round();
+          colors[i * 3 + k] = byte(t.rgba[o + 3]) << 24 | byte(t.rgba[o]) << 16 | byte(t.rgba[o + 1]) << 8 | byte(t.rgba[o + 2]);
         }
       }
       if (image == null) {

@@ -2758,7 +2758,12 @@ class Scene3D {
       final out = outward;
       List<double> flatAt(P3 p) => out != null && ground == null ? shine(out, false, p) : shine(n, true, p);
       final flat = flatAt(middle);
-      List<double> lit(int k) => face.n == null || ground != null ? flatAt(t[k]) : shine(face.n![k], false, t[k]);
+      final fn = face.n;
+      // Corners with one normal, and no lamp or shadow that differs between
+      // them: lit once.
+      final same = fn != null && lamps.isEmpty && ground == null && _same(fn[0], fn[1]) && _same(fn[1], fn[2]);
+      final once = same ? shine(fn[0], false, middle) : null;
+      List<double> lit(int k) => once ?? (fn == null || ground != null ? flatAt(t[k]) : shine(fn[k], false, t[k]));
       final clip = [for (final p in t) [for (final row in m) row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3]]];
       // A triangle partly behind the eye is cut at the near plane (so the
       // floor and walls beside you stay); one wholly behind it is left out.
@@ -2790,6 +2795,8 @@ class Scene3D {
       }
     }
   }
+
+  static bool _same(P3 a, P3 b) => a[0] == b[0] && a[1] == b[1] && a[2] == b[2];
 
   /// The shine a smooth or metal triangle adds (red, green, blue, 0–1):
   /// each light's highlight and the sky's reflection (game_window.rs's shader).
@@ -2958,13 +2965,42 @@ class Scene3D {
     return [for (final t in tris) Face3(flip([for (final p in t.p) _at3(p)]), flip(t.uv), t.n == null ? null : flip([for (final v in t.n!) turn(v)]))];
   }
 
+  /// Whether triangles all lie in one level plane (facing up or down).
+  static bool _level(List<Face3> tris) {
+    if (tris.isEmpty) return false;
+    final y = tris[0].p[0][1];
+    for (final f in tris) {
+      for (final p in f.p) {
+        if ((p[1] - y).abs() > 1e-6) return false;
+      }
+    }
+    return true;
+  }
+
+  /// The depth of the farthest corner of `tris` (a plane's place in the
+  /// far-to-near order).
+  double _farthest(List<Face3> tris, double w, double h) {
+    final m = _matrix(w, h);
+    var far = -double.infinity;
+    for (final f in tris) {
+      for (final p in f.p) {
+        final z = m[2][0] * p[0] + m[2][1] * p[1] + m[2][2] * p[2] + m[2][3], cw = m[3][0] * p[0] + m[3][1] * p[1] + m[3][2] * p[2] + m[3][3];
+        if (cw >= _near) far = math_.max(far, z / cw);
+      }
+    }
+    return far.isFinite ? far : 0;
+  }
+
   static List<Face3> _pieces(List<Face3> tris) {
-    double len(P3 a, P3 b) => math_.sqrt(math_.pow(a[0] - b[0], 2) + math_.pow(a[1] - b[1], 2) + math_.pow(a[2] - b[2], 2));
+    double len2(P3 a, P3 b) {
+      final x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+      return x * x + y * y + z * z;
+    }
     List<double> half(List<double> a, List<double> b) => [for (var k = 0; k < a.length; k++) (a[k] + b[k]) / 2];
     final out = <Face3>[];
     void cut(Face3 f, int depth) {
       final p = f.p;
-      if (depth == 0 || math_.max(len(p[0], p[1]), math_.max(len(p[1], p[2]), len(p[2], p[0]))) <= 1.5) {
+      if (depth == 0 || math_.max(len2(p[0], p[1]), math_.max(len2(p[1], p[2]), len2(p[2], p[0]))) <= 2.25) {
         out.add(f);
         return;
       }
@@ -3233,25 +3269,43 @@ class Scene3D {
     return out;
   }
 
-  static List<Face3> sphereTris(P3 at, double r) {
-    const rings = 12, segs = 24;
-    P3 p(int i, int j) {
-      final th = i / rings * math_.pi, ph = j / segs * math_.pi * 2;
-      return [at[0] + r * math_.sin(th) * math_.cos(ph), at[1] + r * math_.cos(th), at[2] + r * math_.sin(th) * math_.sin(ph)];
-    }
-
-    List<double> uv(int i, int j) => [1 - j / segs, i / rings];
-    final out = <Face3>[];
-    for (var i = 0; i < rings; i++) {
-      for (var j = 0; j < segs; j++) {
-        final a = p(i, j), b = p(i + 1, j), c = p(i + 1, j + 1), d = p(i, j + 1);
-        // On a sphere the surface faces straight out from the middle.
-        P3 o(P3 q) => _norm(_sub(q, at));
-        if (i > 0) out.add(Face3([a, b, d], [uv(i, j), uv(i + 1, j), uv(i, j + 1)], [o(a), o(b), o(d)]));
-        if (i < rings - 1) out.add(Face3([b, c, d], [uv(i + 1, j), uv(i + 1, j + 1), uv(i, j + 1)], [o(b), o(c), o(d)]));
+  static List<Face3> sphereTris(P3 at, double r, [int rings = 12]) {
+    final segs = rings * 2;
+    // The unit sphere's corners, normals and picture places, worked out once
+    // for each number of rings.
+    final unit = _unitSpheres[rings] ??= () {
+      List<double> p(int i, int j) {
+        final th = i / rings * math_.pi, ph = j / segs * math_.pi * 2;
+        return [math_.sin(th) * math_.cos(ph), math_.cos(th), math_.sin(th) * math_.sin(ph)];
       }
-    }
-    return out;
+
+      List<double> uv(int i, int j) => [1 - j / segs, i / rings];
+      final out = <(List<List<double>>, List<List<double>>)>[];
+      for (var i = 0; i < rings; i++) {
+        for (var j = 0; j < segs; j++) {
+          final a = p(i, j), b = p(i + 1, j), c = p(i + 1, j + 1), d = p(i, j + 1);
+          if (i > 0) out.add(([a, b, d], [uv(i, j), uv(i + 1, j), uv(i, j + 1)]));
+          if (i < rings - 1) out.add(([b, c, d], [uv(i + 1, j), uv(i + 1, j + 1), uv(i, j + 1)]));
+        }
+      }
+      return out;
+    }();
+    // On a sphere the surface faces straight out from the middle: the unit
+    // corner is its normal.
+    return [
+      for (final (ps, uvs) in unit) Face3([for (final q in ps) [at[0] + r * q[0], at[1] + r * q[1], at[2] + r * q[2]]], uvs, ps),
+    ];
+  }
+
+  static final Map<int, List<(List<List<double>>, List<List<double>>)>> _unitSpheres = {};
+
+  /// How many rings a sphere needs: 12 up close, fewer when it's small on
+  /// the screen (each ring about 6 pixels at least), never under 6.
+  int _rings(P3 at, double r, double h) {
+    final d = math_.sqrt(_dot(_sub(at, eye), _sub(at, eye)));
+    if (d <= r) return 12;
+    final px = r / (d * math_.tan(fov * math_.pi / 360)) * h / 2;
+    return (px / 3).ceil().clamp(6, 12);
   }
 
   /// A Wavefront OBJ file's faces, as triangles (fans for bigger faces), with
@@ -3512,11 +3566,15 @@ class Scene3D {
           final n = _norm(_cross(_sub(q[1], q[0]), _sub(q[2], q[0])));
           t.add(Face3(q, [for (final c in q) [_times(c[0], rep(2)), _times(c[2], rep(2))]], [n, n, n]));
         }
-        // (Cut in pieces, as a closed shape's faces are, to sort among them.)
-        final moved = _pieces(_placed3(t));
+        final placed = _placed3(t);
+        // A flat, level mesh (a ground of any outline) is drawn as a plane
+        // is: whole, behind what is nearer than its far edge. Others are cut
+        // in pieces, as a closed shape's faces are, to sort among them.
+        final level = _level(placed);
+        final moved = level ? placed : _pieces(placed);
         cast(moved);
         _surface = surf(2);
-        emit(moved, col(2), pic(2), w, h);
+        emit(moved, col(2), pic(2), w, h, null, null, level ? _farthest(moved, w, h) : null);
       case 'viewport':
         viewport = n(2, 0) > 0 && n(3, 0) > 0 ? [n(0, 0), n(1, 0), n(2, 0), n(3, 0)] : null;
       case 'camera':
@@ -3606,7 +3664,7 @@ class Scene3D {
       case 'sphere':
         final mid = [n(0, 0), n(1, 0), n(2, 0)];
         final r = n(3, 1);
-        var t = sphereTris(mid, r);
+        var t = sphereTris(mid, r, _turned3 ? 12 : _rings(mid, r, h));
         // A repeating picture goes round it by its circumference, and over it by half that.
         if (rep(4) > 0) {
           final su = _times(2 * math_.pi * r, rep(4)), sv = _times(math_.pi * r, rep(4));
