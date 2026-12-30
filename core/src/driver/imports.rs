@@ -396,6 +396,15 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                         _ => None,
                     })
                     .collect();
+                // Its own functions, which a body can also use as values (`let f = twice`).
+                let own_functions: std::collections::HashSet<String> = imported_program
+                    .items
+                    .iter()
+                    .filter_map(|it| match &it.value {
+                        ast::Item::Function(f) => Some(f.name.clone()),
+                        _ => None,
+                    })
+                    .collect();
                 // Its own type names (typealiases, classes, enums), which get the
                 // prefix in its signatures too.
                 let own_types: std::collections::HashSet<String> = imported_program
@@ -480,6 +489,20 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                                     ast::declared_names(body, &mut locals);
                                     locals.extend(params.iter().map(|p| p.name.clone()));
                                 }
+                                // Names bound inside its lambdas too (`(t) -> { var extension_ = ... }`):
+                                // they hide the module's function of that name there.
+                                let mut in_lambdas = std::collections::HashSet::new();
+                                {
+                                    let mut copy = body.clone();
+                                    ast::walk_block_exprs_mut(&mut copy, &mut |e: &mut ast::Expr| {
+                                        if let ast::Expr::Lambda { params, body, .. } = e {
+                                            in_lambdas.extend(params.iter().map(|p| p.name.clone()));
+                                            if let ast::Expr::Block(b) = &body.value {
+                                                ast::declared_names(b, &mut in_lambdas);
+                                            }
+                                        }
+                                    });
+                                }
                                 let mut rename = |e: &mut ast::Expr| match e {
                                     ast::Expr::Call { callee, .. } => {
                                         if let ast::Expr::Identifier(n) = &mut callee.value {
@@ -489,7 +512,8 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                                         }
                                     }
                                     ast::Expr::Identifier(n) => {
-                                        if module_vars.contains(n.as_str()) && !locals.contains(n.as_str()) {
+                                        let is_function = own_functions.contains(n.as_str()) && !in_lambdas.contains(n.as_str());
+                                        if (module_vars.contains(n.as_str()) || is_function) && !locals.contains(n.as_str()) {
                                             *n = format!("{}_{}", alias_name, n);
                                         }
                                     }
