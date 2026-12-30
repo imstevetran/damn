@@ -29,7 +29,7 @@
   const SHELL = /^(\$ |npm |npx |cargo |elysium |cd |git |brew |curl |sudo |rustup |flutter |xcrun |adb |ELYSIUM_|export |set |pip |node |python)/;
   function isElysium(code, block) {
     const lang = (block.className + ' ' + (block.parentElement.parentElement?.className || '')).match(/language-([\w-]+)/);
-    if (lang) return lang[1] === 'elysium' || lang[1] === 'ely' || lang[1] === 'elyx';
+    if (lang) return ['damn', 'dn', 'dnx', 'elysium', 'ely', 'elyx'].includes(lang[1]);
     const text = code.trim();
     if (!text || text.startsWith('{') || text.startsWith('<!') || text.startsWith('[')) return false;
     if (isMarkup(text)) return true;
@@ -93,9 +93,59 @@
     return out + escHtml(src.slice(last)) + '\n';
   }
 
+  // Other languages' blocks (the Python, JavaScript or Java a guide sets
+  // beside Damn, shell commands, JSON): their keywords, strings, numbers and
+  // comments, in the same colours.
+  const OTHER = {
+    python: { kw: 'def class return if elif else for while in not and or is None True False import from as with try except finally raise lambda yield pass break continue global async await self', comment: '#' },
+    javascript: { kw: 'function const let var return if else for while of in new class extends import from export default async await try catch finally throw typeof instanceof null undefined true false this switch case break continue', comment: '//' },
+    java: { kw: 'public private protected static final class interface extends implements return if else for while new void int long double float boolean char String var record try catch finally throw throws import package null true false this switch case break continue', comment: '//' },
+    sh: { kw: 'cd export if then else fi for do done echo sudo', comment: '#' },
+    json: { kw: 'true false null', comment: null },
+  };
+  const ALIASES = { py: 'python', js: 'javascript', ts: 'javascript', typescript: 'javascript', jsx: 'javascript', tsx: 'javascript', kotlin: 'java', swift: 'java', dart: 'java', rust: 'java', bash: 'sh', shell: 'sh', zsh: 'sh', console: 'sh' };
+  function colourOther(src, lang) {
+    const spec = OTHER[ALIASES[lang] || lang];
+    if (!spec) return null;
+    const kw = new Set(spec.kw.split(' '));
+    const c = spec.comment === '#' ? '#[^\\n]*' : spec.comment === '//' ? '\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/' : '(?!)';
+    const re = new RegExp('(' + c + ')|("""[\\s\\S]*?"""|\'\'\'[\\s\\S]*?\'\'\'|"(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\'|`(?:\\\\.|[^`\\\\])*`)|(\\b\\d+(?:\\.\\d+)?\\b)|(@[A-Za-z_]\\w*)|(\\b[A-Za-z_]\\w*\\b)(\\s*\\()?', 'g');
+    const span = (cls, text) => `<span class="${cls}">${escHtml(text)}</span>`;
+    let out = '', last = 0, m;
+    while ((m = re.exec(src))) {
+      out += escHtml(src.slice(last, m.index));
+      const [, comment, str, num, deco, word, call] = m;
+      if (comment) out += span('hl-comment', comment);
+      else if (str) out += span('hl-str', str);
+      else if (num) out += span('hl-num', num);
+      else if (deco) out += span('hl-type', deco);
+      else {
+        const cls = kw.has(word) ? 'hl-kw' : /^[A-Z]/.test(word) ? 'hl-type' : call ? 'hl-fn' : '';
+        out += cls ? span(cls, word) : escHtml(word);
+        if (call) out += escHtml(call);
+      }
+      last = re.lastIndex;
+    }
+    return out + escHtml(src.slice(last));
+  }
+
+  // A block written without colours (a Markdown page's) gets them here.
+  function paintBlock(block, damn) {
+    if (block.querySelector('span')) return;
+    const src = block.textContent;
+    if (damn) {
+      block.innerHTML = colour(src).replace(/\n$/, '');
+      return;
+    }
+    const lang = (block.className + ' ' + (block.parentElement.parentElement?.className || '')).match(/language-([\w-]+)/);
+    const html = lang && colourOther(src, lang[1]);
+    if (html != null) block.innerHTML = html;
+  }
+
   function attach(block) {
     const pre = block.parentElement;
     const original = block.textContent;
+    paintBlock(block, isElysium(original, block));
     if (pre.classList.contains('no-run') || !isElysium(original, block)) return;
     // Files, the network, processes, databases and devices aren't there in a
     // browser tab: no Run button for code that needs them.
