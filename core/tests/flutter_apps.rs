@@ -100,3 +100,22 @@ fn example_apps_pass_analyze_and_widget_tests() {
     let _ = std::fs::remove_dir_all(&work);
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
+
+/// A game that reads controllers starts Flutter's binding before the
+/// gamepads plugin listens: the app's main() makes the controllers first,
+/// and the plugin asserted there, leaving a white screen (on iOS and Android).
+#[test]
+fn a_game_with_controllers_starts_flutter_first() {
+    let work = std::env::temp_dir().join(format!("ely-flutter-pads-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    let src = work.join("pads.dn");
+    std::fs::write(&src, "func main() {\n    input.bind(\"jump\", [\"Space\", \"pad:A\"])\n    game.run(\"Pads\", 320, 240, (dt) -> {\n        game.clear(if input.down(\"jump\") { \"#ff2d6f\" } else { \"#111111\" })\n    })\n}\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "flutter"]).arg(&src).arg("-o").arg(work.join("app")).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let pads = std::fs::read_to_string(work.join("app/lib/elysium_pads.dart")).unwrap();
+    let binding = pads.find("WidgetsFlutterBinding.ensureInitialized()").expect("the binding is started");
+    let listen = pads.find("Gamepads.list()").unwrap();
+    assert!(binding < listen, "the binding starts before the plugin listens");
+    let _ = std::fs::remove_dir_all(&work);
+}
