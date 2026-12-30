@@ -142,7 +142,7 @@ async function installBinary(label) {
     const target = getTarget();
     await downloadBinary(label, target);
   } catch (e) {
-    console.log(`${label} prebuilt binary unavailable: ${e.message}`);
+    console.log(`${label} prebuilt binary unavailable: ${String(e && e.message).replace(/[\r\n]+/g, ' ')}`);
     buildFromSource(label);
   }
 }

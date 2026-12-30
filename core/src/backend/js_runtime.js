@@ -1095,9 +1095,13 @@ const __ely = (() => {
       let dir = path.join(os.homedir(), "Downloads");
       if (!nodeFs.existsSync(dir)) dir = ".";
       const dot = n.lastIndexOf("."), stem = dot > 0 ? n.slice(0, dot) : n, ext = dot > 0 ? n.slice(dot) : "";
-      let p = path.join(dir, n);
-      for (let k = 2; nodeFs.existsSync(p); k++) p = path.join(dir, `${stem} (${k})${ext}`);
-      try { nodeFs.writeFileSync(p, data); return p; } catch { return null; }
+      // "wx" creates the file only if it isn't there, so nothing written in
+      // between is overwritten: on EEXIST, the next name.
+      for (let k = 1; k < 1000; k++) {
+        const p = path.join(dir, k === 1 ? n : `${stem} (${k})${ext}`);
+        try { nodeFs.writeFileSync(p, data, { flag: "wx" }); return p; } catch (e) { if (!e || e.code !== "EEXIST") return null; }
+      }
+      return null;
     },
     // A browser with Web Share opens its share sheet (from a click); one
     // without, and Node, copy it (a link: its address).
@@ -1126,12 +1130,16 @@ const __ely = (() => {
     const copyPng = (png) => {
       if (process.platform !== "darwin" && process.platform !== "win32") return run("wl-copy", ["--type", "image/png"], png) || run("xclip", ["-selection", "clipboard", "-t", "image/png"], png);
       const path = nodeRequire("path"), os = nodeRequire("os");
-      const file = path.join(os.tmpdir(), `elysium-copy-${process.pid}.png`);
-      try { nodeFs.writeFileSync(file, png); } catch { return false; }
+      let tmp, file;
+      try {
+        tmp = nodeFs.mkdtempSync(path.join(os.tmpdir(), "damn-copy-"));
+        file = path.join(tmp, "picture.png");
+        nodeFs.writeFileSync(file, png, { flag: "wx", mode: 0o600 });
+      } catch { return false; }
       const ok = process.platform === "darwin"
-        ? run("osascript", ["-e", `set the clipboard to (read (POSIX file "${file.replace(/"/g, '\\"')}") as «class PNGf»)`], "")
+        ? run("osascript", ["-e", `set the clipboard to (read (POSIX file "${file.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}") as «class PNGf»)`], "")
         : run("powershell", ["-NoProfile", "-STA", "-Command", `Add-Type -AssemblyName System.Windows.Forms, System.Drawing; [System.Windows.Forms.Clipboard]::SetImage([System.Drawing.Image]::FromFile('${file.replace(/'/g, "''")}'))`], "");
-      try { nodeFs.unlinkSync(file); } catch {}
+      try { nodeFs.rmSync(tmp, { recursive: true, force: true }); } catch {}
       return ok;
     };
     return {
@@ -2710,7 +2718,7 @@ const __ely = (() => {
     for (const part of String(q || "").replace(/^\?/, "").split("&")) {
       if (!part) continue;
       const i = part.indexOf("=");
-      out[dec(i < 0 ? part : part.slice(0, i))] = dec(i < 0 ? "" : part.slice(i + 1));
+      Object.defineProperty(out, dec(i < 0 ? part : part.slice(0, i)), { value: dec(i < 0 ? "" : part.slice(i + 1)), enumerable: true, writable: true, configurable: true });
     }
     return out;
   };
@@ -3248,7 +3256,7 @@ const __ely = (() => {
   function serverRanged(range, ifRange, [status, h, body]) {
     if (status !== 200 || !range || h["content-range"] || h["content-encoding"]) return [status, h, body];
     if (ifRange && h.etag !== ifRange && h["last-modified"] !== ifRange) return [status, h, body];
-    const m = /^\s*bytes=\s*(\d*)\s*-\s*(\d*)\s*$/.exec(range);
+    const m = range.length > 200 ? null : /^bytes=(\d*)-(\d*)$/.exec(range.replace(/\s+/g, ""));
     if (!m || (m[1] === "" && m[2] === "")) return [status, h, body];
     const buf = typeof body === "string" ? Buffer.from(body) : body, len = buf.length;
     let a, b;
