@@ -3264,6 +3264,36 @@ fn is_proto_method(e: &Expr, class: &str, method: &str) -> bool {
 /// A getter (`get range () {...}`) is the method `__get_range`, which a read
 /// of `r.range` calls when r is of a class that has it. A class with what
 /// that can't say (`extends`, setters, `#private`) stays, and is refused.
+/// `super.m(a)` in a class's method: `Parent.prototype.m.call(this, a)`,
+/// the parent's method on this object (as JavaScript wrote it before
+/// classes); in a static one, `Parent.m(a)`.
+struct SuperCalls {
+    parent: Box<Expr>,
+    is_static: bool,
+}
+
+impl swc_core::ecma::visit::VisitMut for SuperCalls {
+    fn visit_mut_expr(&mut self, e: &mut Expr) {
+        use swc_core::ecma::visit::VisitMutWith;
+        e.visit_mut_children_with(self);
+        let Expr::Call(c) = e else { return };
+        let Callee::Expr(callee) = &c.callee else { return };
+        let Expr::SuperProp(sp) = &**callee else { return };
+        let SuperProp::Ident(m) = &sp.prop else { return };
+        let span = c.span;
+        let member = |obj: Box<Expr>, key: &str| Box::new(Expr::Member(MemberExpr { span, obj, prop: MemberProp::Ident(IdentName::new(key.into(), span)) }));
+        if self.is_static {
+            c.callee = Callee::Expr(member(self.parent.clone(), &m.sym));
+        } else {
+            let method = member(member(self.parent.clone(), "prototype"), &m.sym);
+            c.callee = Callee::Expr(member(method, "call"));
+            c.args.insert(0, ExprOrSpread { spread: None, expr: Box::new(Expr::This(ThisExpr { span })) });
+        }
+    }
+    // A function of its own has no `super` of this class's.
+    fn visit_mut_function(&mut self, _: &mut Function) {}
+}
+
 fn class_as_functions(s: Stmt) -> Vec<Stmt> {
     let Stmt::Decl(Decl::Class(c)) = &s else { return vec![s] };
     let class = &c.class;
@@ -3366,13 +3396,24 @@ fn class_as_functions(s: Stmt) -> Vec<Stmt> {
         function: Box::new(Function { params, span, body: Some(BlockStmt { span, stmts: fields, ..Default::default() }), ..Default::default() }),
     })));
     let on_class = |key: &str| MemberExpr { span, obj: Box::new(Expr::Ident(name.clone())), prop: MemberProp::Ident(IdentName::new(key.into(), span)) };
+    // `super.m(a)` in a method: the parent's method (see SuperCalls).
+    let supered = |f: &Function, is_static: bool| -> Box<Function> {
+        use swc_core::ecma::visit::VisitMutWith;
+        let mut f = Box::new(f.clone());
+        if let Some(sc) = class.super_class.as_ref() {
+            if let Some(body) = f.body.as_mut() {
+                body.visit_mut_children_with(&mut SuperCalls { parent: sc.clone(), is_static });
+            }
+        }
+        f
+    };
     for m in &class.body {
         match m {
             ClassMember::Method(m) if m.is_static && m.kind == MethodKind::Getter => {
                 out.push(assign(on_class(&key_name(&m.key)), Box::new(static_value(&m.function).expect("checked").clone())));
             }
             ClassMember::Method(m) if m.is_static => {
-                out.push(assign(on_class(&key_name(&m.key)), Box::new(Expr::Fn(FnExpr { ident: None, function: m.function.clone() }))));
+                out.push(assign(on_class(&key_name(&m.key)), Box::new(Expr::Fn(FnExpr { ident: None, function: supered(&m.function, true) }))));
             }
             ClassMember::Method(m) => {
                 let key = if m.kind == MethodKind::Getter { format!("__get_{}", key_name(&m.key)) } else { key_name(&m.key) };
@@ -3381,7 +3422,7 @@ fn class_as_functions(s: Stmt) -> Vec<Stmt> {
                     obj: Box::new(Expr::Member(MemberExpr { span, obj: Box::new(Expr::Ident(name.clone())), prop: MemberProp::Ident(IdentName::new("prototype".into(), span)) })),
                     prop: MemberProp::Ident(IdentName::new(key.into(), span)),
                 };
-                out.push(assign(target, Box::new(Expr::Fn(FnExpr { ident: None, function: m.function.clone() }))));
+                out.push(assign(target, Box::new(Expr::Fn(FnExpr { ident: None, function: supered(&m.function, false) }))));
             }
             ClassMember::ClassProp(p) if p.is_static => {
                 let value = p.value.clone().unwrap_or_else(|| Box::new(Expr::Ident(Ident::new_no_ctxt("undefined".into(), span))));
@@ -6224,6 +6265,19 @@ impl Porter {
         if method == "call" && args.len() == 1 && (is_proto_method(&m.obj, "Object", "toString") || m.obj.as_ident().is_some_and(|i| self.proto_names.get(&*i.sym).is_some_and(|p| p == "Object.toString"))) {
             return (format!("js.typeTag({})", self.expr(&args[0].expr).0), Kind::Str);
         }
+        // `C.prototype.m.call(o, a)` (what `super.m(a)` is): C's method, or
+        // the one C has from its parent, called on o.
+        if method == "call" && !args.is_empty() {
+            if let Expr::Member(pm) = &*m.obj {
+                if let MemberProp::Ident(name) = &pm.prop {
+                    if let Some((f, n)) = self.prototype_method(&pm.obj, &name.sym) {
+                        let a = self.args(args);
+                        let a = self.pad_with(Some(n), a, span);
+                        return (format!("{}({})", f, a.join(", ")), Kind::Any);
+                    }
+                }
+            }
+        }
         // `String.prototype.replace.call(s, a, b)`, or a name for it: s.replace(a, b).
         if method == "call" && !args.is_empty() {
             let proto = match &*m.obj {
@@ -6742,9 +6796,21 @@ impl Porter {
         }
         let (prefix, class) = self.class_of(&c.sym)?;
         if prefix.is_empty() {
-            let f = format!("{}_{}", class, escape_name(method));
-            let n = *self.arity.get(&f)?;
-            return (!self.variadic.contains(&f)).then_some((f, n));
+            // Its own method, or the one it has from a parent (`super.m()`).
+            let mut class = class;
+            for _ in 0..32 {
+                // (After the class's name a method keeps its own: `Shape_describe`.)
+                for f in [format!("{}_{}", class, method), format!("{}_{}", class, escape_name(method))] {
+                    if let Some(n) = self.arity.get(&f) {
+                        return (!self.variadic.contains(&f)).then_some((f, *n));
+                    }
+                }
+                match self.extends.get(&class) {
+                    Some(parent) if !parent.contains('.') => class = escape_name(parent),
+                    _ => return None,
+                }
+            }
+            return None;
         }
         let lib = self.picked.get(&*c.sym).map(|(_, lib, _)| lib).or_else(|| self.imports.get(&*c.sym).map(|i| &i.lib))?;
         let f = lib.classes.get(&class)?.get(method)?;

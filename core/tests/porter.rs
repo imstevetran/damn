@@ -193,6 +193,13 @@ fn an_es_module_package_passes_its_own_tests() {
     port_and_test("esm-words", &[("esmWords_test.dn", 2)]);
 }
 
+/// Methods that call their parent's (`super.m()`): one the parent has, one
+/// it has from its own parent, and a static one.
+#[test]
+fn super_methods_pass_their_tests() {
+    port_and_test("super-methods", &[("superMethods_test.dn", 3)]);
+}
+
 /// An index that passes on another module's names: `export * from` (every
 /// name) and `export { a as b } from` (some, renamed).
 #[test]

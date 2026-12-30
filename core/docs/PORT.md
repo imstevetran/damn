@@ -60,8 +60,10 @@ calls the parent's, and its fields are set after it, as JavaScript does. A
 method an object's class doesn't have is its parent's, `this.m()` in a
 parent runs the subclass's `m`, a method read as a value
 (`const check = s.check`) keeps its object, and `x instanceof Parent` is
-true for a subclass's objects. Not yet: `super.m()`, and static members
-passed down to a subclass.
+true for a subclass's objects. `super.m(a)` in a method calls the parent's
+`m` on the same object (one the parent has from its own parent too), and
+in a static method the parent's static `m`. Not yet: static members passed
+down to a subclass.
 
 Code written before classes ports too: a constructor that is a function
 (`function Parser(config) { this.parse = function (input) {...} }`), its
