@@ -12,4 +12,5 @@ func main() {
     print(h.split(" a, b "))
     print(h.describe(1))
     print(h.viaUno())
+    print(h.newFight().boss.hp)
 }

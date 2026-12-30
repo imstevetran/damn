@@ -32,3 +32,18 @@ func viaUno() -> Int {
 private func m() -> Int {
     9
 }
+
+/// Summary: A boss, at full health unless told.
+class Boss {
+    var hp: Int = 100
+}
+
+/// Summary: A fight, whose boss is made by its field's default.
+class Fight {
+    var boss: Boss = Boss()
+}
+
+/// Summary: A new fight, made in this file and read in another.
+func newFight() -> Fight {
+    Fight()
+}

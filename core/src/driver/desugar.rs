@@ -1487,27 +1487,46 @@ pub fn fill_class_defaults(program: &mut ast::Program) {
     if defaults.is_empty() {
         return;
     }
+    // A default that makes another class (`var b: Boss = Boss()`) gets that
+    // one's defaults first; a few rounds deep, so one that makes its own
+    // class stops.
+    for _ in 0..8 {
+        let snapshot = defaults.clone();
+        let mut changed = false;
+        for (_, values) in defaults.values_mut() {
+            for v in values.iter_mut() {
+                ast::walk_expr_mut(v, &mut |e: &mut ast::Expr| changed |= fill_call(e, &snapshot));
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
     let mut fill = |e: &mut ast::Expr| {
+        fill_call(e, &defaults);
+    };
+    fn fill_call(e: &mut ast::Expr, defaults: &HashMap<String, (usize, Vec<ast::Expr>)>) -> bool {
         let (name, args) = match e {
             ast::Expr::Call { callee, args } => match &callee.value {
                 ast::Expr::Identifier(n) => (n.clone(), args),
-                _ => return,
+                _ => return false,
             },
             ast::Expr::MethodCall { object, method, args } if method == "new" => match &object.value {
                 ast::Expr::Identifier(n) => (n.clone(), args),
-                _ => return,
+                _ => return false,
             },
-            _ => return,
+            _ => return false,
         };
-        let Some((needed, values)) = defaults.get(&name) else { return };
+        let Some((needed, values)) = defaults.get(&name) else { return false };
         let total = needed + values.len();
         if args.len() < *needed || args.len() >= total {
-            return;
+            return false;
         }
         for v in &values[args.len() - needed..] {
             args.push(ast::Node::new(v.clone(), crate::error::SourceSpan::new(0, 0)));
         }
-    };
+        true
+    }
     fn in_children(children: &mut [ast::ViewChild], f: &mut dyn FnMut(&mut ast::Expr)) {
         for c in children {
             match c {

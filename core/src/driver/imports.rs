@@ -984,6 +984,19 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                                     for m in &mut c.methods {
                                         let params = m.params.clone();
                                         rename_in(&mut m.body, &params, false);
+                                        // A field's default (`var b: Boss = Boss()`) is a
+                                        // parameter's, written in where the class is made:
+                                        // its names are renamed as a body's are.
+                                        for p in &mut m.params {
+                                            if let Some(d) = p.default.take() {
+                                                let span = crate::error::SourceSpan::new(0, 0);
+                                                let mut b = ast::Block { statements: vec![ast::Node::new(ast::Stmt::Expr(Box::new(ast::Node::new(d, span.clone()))), span)] };
+                                                rename_in(&mut b, &[], false);
+                                                if let Some(ast::Stmt::Expr(e)) = b.statements.pop().map(|s| s.value) {
+                                                    p.default = Some(e.value);
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 _ => {}
