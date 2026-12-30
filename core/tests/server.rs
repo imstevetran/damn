@@ -703,11 +703,16 @@ fn async_handlers_on_dart() {
     }
 }
 
+/// Whether this curl speaks HTTP/2 (its features list HTTP2).
+fn curl_has_http2() -> bool {
+    Command::new("curl").arg("--version").output().map(|o| String::from_utf8_lossy(&o.stdout).contains("HTTP2")).unwrap_or(false)
+}
+
 /// HTTPS with no proxy: the server is given a certificate and key, and curl
 /// (trusting that certificate) gets the page. A client that connects and
 /// never starts the handshake holds up no one, and one speaking plain HTTP
 /// to the HTTPS port is turned away while the server goes on.
-fn secure(target: &str) {
+fn secure(target: &str, h2: bool) {
     let tls = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tls");
     let cert = tls.join("cert.pem").to_string_lossy().to_string();
     let key = tls.join("key.pem").to_string_lossy().to_string();
@@ -723,6 +728,21 @@ fn secure(target: &str) {
             String::from_utf8_lossy(&out.stdout).to_string()
         };
         assert_eq!(get("/"), "Hello over HTTPS");
+        // A client that offers HTTP/2 (as every browser does) gets it where
+        // the target speaks it, and one that asks for HTTP/1.1 still gets that.
+        if h2 && curl_has_http2() {
+            let version = |flag: &str| {
+                let out = Command::new("curl")
+                    .args(["-sS", "--max-time", "20", "--cacert", &cert, flag, "-w", "\n%{http_version}"])
+                    .arg(format!("https://localhost:{}/", port))
+                    .output()
+                    .unwrap();
+                assert!(out.status.success(), "curl {} failed: {}", flag, String::from_utf8_lossy(&out.stderr));
+                String::from_utf8_lossy(&out.stdout).to_string()
+            };
+            assert_eq!(version("--http2"), "Hello over HTTPS\n2");
+            assert_eq!(version("--http1.1"), "Hello over HTTPS\n1.1");
+        }
         let _silent = TcpStream::connect(("127.0.0.1", port)).unwrap();
         let mut plain = TcpStream::connect(("127.0.0.1", port)).unwrap();
         plain.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
@@ -743,21 +763,21 @@ fn secure(target: &str) {
 #[test]
 fn https_on_node() {
     if have("node") && have("curl") {
-        secure("js");
+        secure("js", true);
     }
 }
 
 #[test]
 fn https_natively() {
     if have("cargo") && have("curl") {
-        secure("native");
+        secure("native", false);
     }
 }
 
 #[test]
 fn https_on_dart() {
     if have("dart") && have("curl") {
-        secure("dart");
+        secure("dart", false);
     }
 }
 

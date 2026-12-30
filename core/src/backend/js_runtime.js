@@ -3475,7 +3475,7 @@ const __ely = (() => {
         const tooLarge = () => {
           refused = true;
           const text = "The request is larger than this server takes (" + maxBody + " bytes)";
-          res.writeHead(413, { "content-type": "text/plain; charset=utf-8", "content-length": Buffer.byteLength(text), connection: "close" });
+          res.writeHead(413, Object.assign({ "content-type": "text/plain; charset=utf-8", "content-length": Buffer.byteLength(text) }, req.httpVersionMajor >= 2 ? {} : { connection: "close" }));
           res.end(text);
           req.resume();
         };
@@ -3489,7 +3489,10 @@ const __ely = (() => {
           const query = {};
           for (const p of q.split("&")) if (p) { const i = p.indexOf("="); own(query, serverDecode(i < 0 ? p : p.slice(0, i)), i < 0 ? "" : serverDecode(p.slice(i + 1))); }
           const headers = {};
-          for (const [k, x] of Object.entries(req.headers)) own(headers, k, Array.isArray(x) ? x.join(", ") : String(x));
+          // (HTTP/2's own fields, `:path` and the rest, aren't headers: its
+          // `:authority` is the host.)
+          for (const [k, x] of Object.entries(req.headers)) if (k[0] !== ":") own(headers, k, Array.isArray(x) ? x.join(", ") : String(x));
+          if (headers.host == null && req.headers[":authority"] != null) own(headers, "host", String(req.headers[":authority"]));
           const whole = Buffer.concat(chunks);
           // The body as text, and its exact bytes (an upload, a picture).
           const record = { method: req.method, path: serverDecode(path), query, headers, body: whole.toString("utf8"), bytes: Array.from(whole) };
@@ -3503,12 +3506,12 @@ const __ely = (() => {
             try { out = serverToReply(got); } catch (e) { out = fail(e); }
             if (req.method === "GET") out = serverRanged(String(req.headers.range || ""), String(req.headers["if-range"] || ""), out);
             const [status, h, body] = out;
-            res.writeHead(status, Object.assign(h, { "content-length": Buffer.byteLength(body), connection: "close" }));
+            res.writeHead(status, Object.assign(h, { "content-length": Buffer.byteLength(body) }, req.httpVersionMajor >= 2 ? {} : { connection: "close" }));
             res.end(req.method === "HEAD" ? undefined : body);
           };
           const failed = (e) => {
             const [status, h, body] = fail(e);
-            res.writeHead(status, Object.assign(h, { "content-length": Buffer.byteLength(body), connection: "close" }));
+            res.writeHead(status, Object.assign(h, { "content-length": Buffer.byteLength(body) }, req.httpVersionMajor >= 2 ? {} : { connection: "close" }));
             res.end(req.method === "HEAD" ? undefined : body);
           };
           let got;
@@ -3519,7 +3522,9 @@ const __ely = (() => {
           else send(got);
         });
       };
-      const srv = tls ? nodeRequire("https").createServer(tls, onRequest) : nodeRequire("http").createServer(onRequest);
+      // HTTPS speaks HTTP/2 to a client that offers it (every browser), and
+      // HTTP/1.1 to the rest.
+      const srv = tls ? nodeRequire("http2").createSecureServer(Object.assign({ allowHTTP1: true }, tls), onRequest) : nodeRequire("http").createServer(onRequest);
       srv.on("upgrade", (req, socket) => {
         if (live == null || String(req.headers.upgrade || "").toLowerCase() !== "websocket") { socket.end("HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n"); return; }
         wsOpen(live, req, socket);
