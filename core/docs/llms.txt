@@ -32,6 +32,8 @@ Install with `npm install -g damn-lang`, then `damn run app.dn`. Files of the ol
 - [Recipes](https://damnlang.org/recipes/): short, complete programs
 - [Playable examples](https://damnlang.org/play/): games and apps built from Damn, running in the browser
 - [Templates](https://damnlang.org/templates/): projects to start from (games of common genres, apps, a landing page, boards), each made with `damn new <category> <template> <name>`
+- [Built with Damn](https://damnlang.org/built-with/): products and demos made with Damn (Loftcheck, the playground's games and apps)
+- [Coming from JavaScript, Python or Java](https://damnlang.org/coming-from/): each language's idioms mapped to Damn, side by side
 
 ## Optional
 
