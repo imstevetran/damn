@@ -6,7 +6,7 @@
 # against the release's checksums, puts `damn.exe` and the package manager
 # `dpm.exe` (with their old names, `elysium` and `epm`) in
 # %USERPROFILE%\.damn\bin (or $env:DAMN_INSTALL\bin), and adds that to
-# your PATH. $env:DAMN_VERSION = "0.7.0" picks a release.
+# your PATH. $env:DAMN_VERSION = "0.7.1" picks a release.
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'

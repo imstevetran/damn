@@ -1,6 +1,6 @@
 [package]
 name = "damn"
-version = "0.7.0"
+version = "0.7.1"
 edition = "2021"
 default-run = "elysium"
 description = "Damn compiler: a human-friendly, AI-compatible programming language"
