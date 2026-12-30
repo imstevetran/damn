@@ -53,7 +53,8 @@ without it. Destructuring (`const { a = 0, b: c } = o`,
 `f(a, ...list)` into a function's `...rest`, `Math.trunc` or `Math[name]`
 as a value, `delete o[k]`, `o[key](a)` and `Symbol.for(name)` port too.
 
-Classes port with their fields, getters and static members, and a class
+Classes port with their fields, getters, setters (`r.f = v` and `r.f += 1`
+call them), `#private` fields and methods, and static members, and a class
 can extend another of the package, in its file or another
 (`class EraParser extends _Parser.Parser`). `super(a)` in a constructor
 calls the parent's, and its fields are set after it, as JavaScript does. A

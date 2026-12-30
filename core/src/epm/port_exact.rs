@@ -3299,8 +3299,9 @@ fn is_proto_method(e: &Expr, class: &str, method: &str) -> bool {
 /// (`n = 0`) is set first in the constructor. What's `static` is a property of
 /// the class set after it (`C.ANY = ANY` for `static get ANY () { return ANY }`).
 /// A getter (`get range () {...}`) is the method `__get_range`, which a read
-/// of `r.range` calls when r is of a class that has it. A class with what
-/// that can't say (`extends`, setters, `#private`) stays, and is refused.
+/// of `r.range` calls when r is of a class that has it; a setter (`set f (v)`)
+/// is `__set_f`, which `r.f = v` calls. A class with what that can't say (a
+/// static setter, a computed key) stays, and is refused.
 /// `super.m(a)` in a class's method: `Parent.prototype.m.call(this, a)`,
 /// the parent's method on this object (as JavaScript wrote it before
 /// classes); in a static one, `Parent.m(a)`.
@@ -3348,7 +3349,7 @@ fn class_as_functions(s: Stmt) -> Vec<Stmt> {
     let can = class.body.iter().all(|m| match m {
             ClassMember::Constructor(k) => k.params.iter().all(|p| matches!(p, ParamOrTsParamProp::Param(_))),
             ClassMember::Method(m) if m.is_static && m.kind == MethodKind::Getter => plain_key(&m.key) && static_value(&m.function).is_some(),
-            ClassMember::Method(m) => matches!(m.kind, MethodKind::Method | MethodKind::Getter) && plain_key(&m.key),
+            ClassMember::Method(m) => !m.is_static && plain_key(&m.key) || matches!(m.kind, MethodKind::Method) && plain_key(&m.key),
             ClassMember::ClassProp(p) => plain_key(&p.key),
             ClassMember::Empty(_) => true,
             _ => false,
@@ -3453,7 +3454,11 @@ fn class_as_functions(s: Stmt) -> Vec<Stmt> {
                 out.push(assign(on_class(&key_name(&m.key)), Box::new(Expr::Fn(FnExpr { ident: None, function: supered(&m.function, true) }))));
             }
             ClassMember::Method(m) => {
-                let key = if m.kind == MethodKind::Getter { format!("__get_{}", key_name(&m.key)) } else { key_name(&m.key) };
+                let key = match m.kind {
+                    MethodKind::Getter => format!("__get_{}", key_name(&m.key)),
+                    MethodKind::Setter => format!("__set_{}", key_name(&m.key)),
+                    MethodKind::Method => key_name(&m.key),
+                };
                 let target = MemberExpr {
                     span,
                     obj: Box::new(Expr::Member(MemberExpr { span, obj: Box::new(Expr::Ident(name.clone())), prop: MemberProp::Ident(IdentName::new("prototype".into(), span)) })),
@@ -3831,7 +3836,13 @@ impl Scan {
                     AssignTarget::Simple(SimpleAssignTarget::Ident(i)) => {
                         self.assigned.insert(i.id.sym.to_string());
                     }
-                    AssignTarget::Simple(SimpleAssignTarget::Member(m)) => self.expr(&Expr::Member(m.clone())),
+                    AssignTarget::Simple(SimpleAssignTarget::Member(m)) => {
+                        self.expr(&Expr::Member(m.clone()));
+                        // `r.f = v` may be a class's setter, which may throw.
+                        if let MemberProp::Ident(p) = &m.prop {
+                            self.calls.insert(format!("#__set_{}", p.sym));
+                        }
+                    }
                     _ => {}
                 }
                 self.expr(&a.right);
@@ -5129,6 +5140,34 @@ impl Porter {
                 let value = self.expr(&a.right).0;
                 let value = self.compound(a, &current, value);
                 self.line(&format!("js.set({}, \"lastIndex\", {})", state, value));
+                return;
+            }
+        }
+        // `r.f = v`, where a class has the setter `f`: its setter when r is
+        // of that class, else r's field.
+        if let MemberProp::Ident(p) = &m.prop {
+            let candidates = self.method_candidates(&format!("__set_{}", p.sym));
+            if !candidates.is_empty() {
+                let target = if pure(&m.obj) {
+                    self.expr(&m.obj).0
+                } else {
+                    let v = self.expr(&m.obj).0;
+                    self.fresh += 1;
+                    let t = format!("target{}", self.fresh);
+                    self.line(&format!("var {}: Any = {}", t, v));
+                    t
+                };
+                let current = if a.op == AssignOp::Assign { String::new() } else { self.expr(&Expr::Member(m.clone())).0 };
+                let value = self.expr(&a.right).0;
+                let value = self.compound(a, &current, value);
+                self.fresh += 1;
+                let v = format!("value{}", self.fresh);
+                self.line(&format!("var {}: Any = {}", v, value));
+                let mut set = format!("{}[{}] = {}", wrap(&target), quote(&p.sym), v);
+                for (class, f, _) in candidates.into_iter().rev() {
+                    set = format!("if js.instanceOf({}, {}) {{ {}({}, {}) }} else {{ {} }}", target, quote(&class), f, target, v, set);
+                }
+                self.line(&set);
                 return;
             }
         }

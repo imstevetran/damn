@@ -17,7 +17,7 @@ on [Discord](https://discord.gg/b2jmJ65ep5) or in an issue.
   stops sooner there.
 - **A young registry.** Many npm packages port with `damn add` on the
   spot, but not all: see [Porting JavaScript](PORT.md) for what the porter
-  doesn't handle yet (for example a setter, or a `#private` field).
+  doesn't handle yet (for example a static setter).
 
 ## Servers
 

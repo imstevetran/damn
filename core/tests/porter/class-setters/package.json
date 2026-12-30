@@ -1,0 +1,8 @@
+{
+  "name": "class-setters",
+  "version": "1.0.0",
+  "description": "A test fixture for damn port: a class with a setter, private fields and a private method.",
+  "main": "index.js",
+  "license": "MIT",
+  "scripts": { "test": "mocha" }
+}
