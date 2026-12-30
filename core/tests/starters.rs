@@ -139,8 +139,9 @@ fn the_guides_code_type_checks() {
     let mut blocks: Vec<(String, String, std::path::PathBuf)> = Vec::new();
     for guide in &guides {
         // Windows checkouts may have CRLF line ends.
-        let text = std::fs::read_to_string(root.join(guide.as_str())).unwrap().replace("\r\n", "\n");
-        for block in text.split("```elysium\n").skip(1) {
+        // (A block is ```damn, or ```elysium from before the rename.)
+        let text = std::fs::read_to_string(root.join(guide.as_str())).unwrap().replace("\r\n", "\n").replace("```elysium\n", "```damn\n");
+        for block in text.split("```damn\n").skip(1) {
             let code = block.split("```").next().unwrap();
             // A spec block on its own needs the code it tests: those are shown, not checked.
             if code.trim_start().starts_with("spec ") {

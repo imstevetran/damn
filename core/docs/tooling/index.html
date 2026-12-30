@@ -277,17 +277,17 @@ dpm publish</code></pre>
       <h2>Coding Agents (MCP)</h2>
       <p><code>damn mcp</code> is a <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server: Claude Code, Cursor and other coding agents use Damn through it with no shell needed. Its tools:</p>
       <ul>
-        <li><code>elysium_check</code> — type-check a file or a snippet; each problem with its line</li>
-        <li><code>elysium_run</code> — run a program (js, native or dart) with arguments and input, and give what it printed</li>
-        <li><code>elysium_test</code> — run a file's <code>spec</code> blocks</li>
-        <li><code>elysium_build</code> — build for web, webgpu, flutter, swiftui, compose, xcode, arduino or native</li>
-        <li><code>elysium_add</code> — add a library from the registry, or port it from npm</li>
-        <li><code>elysium_docs</code> — look up a module, a function, a view or syntax in the reference</li>
-        <li><code>elysium_diagram</code> — draw the program as Mermaid: a flow chart, the call graph, the module chart, a UML class diagram or its infrastructure</li>
-        <li><code>elysium_template</code> — the template gallery: the list, or a project made from one, to change into what was asked for</li>
+        <li><code>damn_check</code> — type-check a file or a snippet; each problem with its line</li>
+        <li><code>damn_run</code> — run a program (js, native or dart) with arguments and input, and give what it printed</li>
+        <li><code>damn_test</code> — run a file's <code>spec</code> blocks</li>
+        <li><code>damn_build</code> — build for web, webgpu, flutter, swiftui, compose, xcode, arduino or native</li>
+        <li><code>damn_add</code> — add a library from the registry, or port it from npm</li>
+        <li><code>damn_docs</code> — look up a module, a function, a view or syntax in the reference</li>
+        <li><code>damn_diagram</code> — draw the program as Mermaid: a flow chart, the call graph, the module chart, a UML class diagram or its infrastructure</li>
+        <li><code>damn_template</code> — the template gallery: the list, or a project made from one, to change into what was asked for</li>
       </ul>
       <p>It uses only the files of the project it was started in, and stops a program that runs past its time limit (60 seconds unless the agent asks for more). <code>damn new</code> and <code>damn agents</code> list it in <code>.mcp.json</code> and <code>.cursor/mcp.json</code>; the agent asks you before it starts a project's server. To add it by hand:</p>
-<pre class="no-run"><code>claude mcp add elysium -- damn mcp</code></pre>
+<pre class="no-run"><code>claude mcp add damn -- damn mcp</code></pre>
     </section>
 
     <section id="linter" class="content-section animate-on-scroll">

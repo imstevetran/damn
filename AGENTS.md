@@ -45,7 +45,7 @@ damn add pypi:inflection # a Python package from PyPI
 made or ported it. Otherwise it fetches the npm package (or, for `pypi:`, the Python package's source from PyPI), checks that its
 license allows porting (any open-source license does), and ports it to
 Damn on the spot. The license is kept, and the package's own tests are
-ported and run. It's installed in `elysium_modules/`, recorded in
+ported and run. It's installed in `damn_modules/`, recorded in
 `damn.json`, and the output shows how to use it:
 
 ```text
@@ -80,6 +80,33 @@ whether or not the project uses Damn yet.
 - Drop to a lower-level language only when Damn truly can't do it yet: a platform API with no Damn module, or a driver. Keep that code small, put it behind a module that Damn code calls, and say why in a comment.
 - Don't edit generated output (`target/`, build folders, the `*_xcode` and Android projects the compiler writes). Change the `.dn`/`.dnx` source and build again.
 
+## For coding agents: when Damn itself is wrong
+
+Sometimes the bug is in Damn, not in the program: code that the docs say
+works fails to build, or prints something else on one target than on the
+others. Don't stop, and don't switch languages. Do this:
+
+1. **Make it small.** Cut the program down to a few lines that still go
+   wrong on their own, with nothing private in them.
+2. **Keep it and write the issue.** `damn bug new repro.dn --expect "3"`
+   (what it should print, `\n` between lines; `--target native` or `dart`
+   if it fails only there) keeps it in `damn-bugs/<id>/` with what it
+   printed, and writes `report.md` and a link that opens the issue at
+   github.com/imstevetran/damn. Filing it is public: show the user
+   report.md and let them file it, then `damn bug link <id> <address>`.
+3. **Work around it meanwhile**, the smallest way, and mark each place:
+   `// damn-bug: <id>` with a few words on what the workaround is.
+   `damn bug list` shows the bugs and their marked places.
+4. **Check after each Damn update.** `damn bug check` runs each kept
+   program on the Damn installed now. For a fixed one it names the marked
+   places: take each workaround out, run the project's specs, and delete
+   its folder in `damn-bugs/`.
+5. **Offer to fix it in Damn.** `damn bug contribute <id>` gives the steps:
+   the kept program becomes one of Damn's tests, the fix goes in its
+   compiler or runtime, and the whole test suite runs before a pull
+   request. Ask the user before opening it. A fix that lands helps every
+   project, and the next `damn bug check` takes the workaround out here.
+
 ## For coding agents: the MCP server
 
 `damn mcp` serves the Model Context Protocol, so an agent can use
@@ -87,14 +114,15 @@ Damn through tools instead of a shell:
 
 | Tool | What it does |
 | --- | --- |
-| `elysium_check` | Type-check a file or a snippet: each problem with its line, or "no problems" |
-| `elysium_run` | Run a program (`js`, `native` or `dart`) with arguments and input; gives what it printed |
-| `elysium_test` | Run a file's `spec` blocks |
-| `elysium_build` | Build for a target (web, webgpu, flutter, swiftui, compose, xcode, arduino, native) |
-| `elysium_add` | Add a library: from the registry, or ported from npm |
-| `elysium_docs` | Look up a module, a function, a view or syntax in the reference |
-| `elysium_diagram` | Draw the program as Mermaid: a function's flow chart, the call graph, the module chart, a UML class diagram, or its infrastructure |
-| `elysium_template` | The template gallery: the list, or a project made from one (a platformer, a top-down arena...) to change into what was asked for |
+| `damn_check` | Type-check a file or a snippet: each problem with its line, or "no problems" |
+| `damn_run` | Run a program (`js`, `native` or `dart`) with arguments and input; gives what it printed |
+| `damn_test` | Run a file's `spec` blocks |
+| `damn_build` | Build for a target (web, webgpu, flutter, swiftui, compose, xcode, arduino, native) |
+| `damn_add` | Add a library: from the registry, or ported from npm |
+| `damn_docs` | Look up a module, a function, a view or syntax in the reference |
+| `damn_diagram` | Draw the program as Mermaid: a function's flow chart, the call graph, the module chart, a UML class diagram, or its infrastructure |
+| `damn_bug` | When Damn itself is wrong: keep a program that shows it and write the issue, list the kept bugs, check which an update fixed, or get the steps to fix it in Damn |
+| `damn_template` | The template gallery: the list, or a project made from one (a platformer, a top-down arena...) to change into what was asked for |
 
 It works on the project it was started in (only its files), and stops a
 program that runs past its time limit. `damn new` and `damn agents`
@@ -102,7 +130,7 @@ list it in `.mcp.json` (Claude Code) and `.cursor/mcp.json` (Cursor), and
 the agent asks before starting it. To add it yourself:
 
 ```sh
-claude mcp add elysium -- damn mcp
+claude mcp add damn -- damn mcp
 ```
 
 ## Commands
@@ -145,7 +173,7 @@ damn clean                          # empty the build cache (frees disk space)
 
 ## The language in one screen
 
-```elysium
+```damn
 enum Shape { Circle(r: Float), Square(side: Float) }
 
 /// Summary: The area of a shape.
@@ -180,7 +208,7 @@ spec "area" {
 
 A component (`counter.dnx`):
 
-```elysium
+```damn
 component Counter {
     state count = 0
 
@@ -211,11 +239,11 @@ To print (a receipt, a report), `screen.print()` opens the browser's print dialo
 
 `app.onError((e) -> { ... })` is told of each error nothing caught (a panic or an uncaught `throw`, in `main`, a click, a timer or an `async` function), as `{type, message, file, line}`, on the web, Node, natively and in Flutter apps: the place to show an error screen or report it. The error is still printed, and an app goes on.
 
-An app in several languages keeps its text in `messages/en.json`, `messages/es.json` and so on, and shows it with `locale.t("nav.home")` or `locale.tWith("cart.items", {"count": n})` (ICU plurals: `"{count, plural, one {# item} other {# items}}"`); `locale.current()` is the user's language when the project has it, `locale.set("es")` switches, and `locale.number(n)`, `locale.currency(amount, "EUR")` and `locale.date(seconds, "long")` write numbers, prices and dates the language's way (no import). To keep things between visits (a draft, a setting, what the user built), `storage.set(key, text)` and `storage.get(key)` (`String?`) work on every target: localStorage on the web, shared_preferences on Flutter, a file on computers and phones. Keep a record as `json.stringify` of it. A page's keys start with `elysium:`; `"storagePrefix": ""` in damn.json uses the keys an older site already keeps in localStorage, as they are (or give another prefix). For files the user chooses, `files.pick({"accept": ["image/*", ".pdf"], "multiple": true}, (got) -> { ... })` gives each as `{name, type, size, bytes}` (the browser's chooser, the system's file dialog, a phone's Photos or Files, or its camera with `"camera": "back"`), and in a web page any view takes `onDrop={(got) -> ...}` and `onPaste` the same way. `screen.capture((png) -> { ... })` gives the app's own screen as PNG bytes (in pages and Flutter apps), and `screen.captureDisplay((png) -> ...)` a screen, window or tab the user picks (on the web, from a click); elsewhere the build says so. Files of bytes (a picture, a sound) are `fs.readBytes(path)` (`[Int]?`) and `fs.writeBytes(path, bytes)`; over HTTP a list of numbers is sent as those bytes (`http.fetch("POST", url, bytes, headers)`), a reply's `bytes` are its body as it came, a server's `req.bytes` are what it was sent, `multipart.body(parts)` and `multipart.parse(req)` make and read forms with files, `http.download(url, path, {"retries": 3})` saves a file and carries on where a dropped connection stopped, and `await upload.send(url, path, {})` with `upload.receive(req, folder, {})` on the server are uploads that survive one (the tus protocol). The `image` module (no import) reads, changes and makes pictures: `image.decode(bytes)` reads a PNG or JPEG (a photo turned upright), `image.fit(img, 1600, 1600)`, `image.crop`, `image.rotate(img, 90)`, `image.blur(img, x, y, w, h, 12)`, `image.text(img, "Note", 8, 8, 28, "white")` and `image.jpeg(img, 80)` (its bytes) change and save one, and `let img = image.new(64, 64)`, `image.set(img, x, y, "#8a5a2b")`, `image.savePng(img, "oak.png")` make one in code. An `Int` is exact up to 2^53 on every target; past that, or for money, use the `big` module (no import): `big.parse("123456789012345678901234567890")` and `big.of(2).pow(200)` are whole numbers of any size (`a.plus(b)`, `a.times(b)`, `.toString()`), and `big.decimal("19.99")` is an exact decimal (`price.times(big.decimalOf(3)).round(2, "halfUp")`, so 0.1 + 0.2 is 0.3). The `compress` module gzips bytes (`compress.gzip(bytes)`, `compress.gunzip(bytes)` gives `[Int]?`, `compress.gzipText(text)`), and `string.toBytes(text)` and `string.fromBytes(bytes)` turn text into its UTF-8 bytes and back. `share.file("house.png", bytes)` gives the user a file (a download on a page, the share sheet on a phone, the Downloads folder on a computer, where it returns the path), `share.link(url, title)` and `share.text(text)` open the share sheet (on a phone, or a browser's `navigator.share`) or else copy, and `clipboard.copy(text)` and `clipboard.copyPicture(png)` copy. For caching, `memcache.local(1000)` keeps values in memory for some seconds (`cache.set(key, value, 60)`, `cache.get(key)`, `cache.remember(key, 60, () -> slowWork())`), and `memcache.connect("127.0.0.1:11211")` shares them through a memcached server. A database is `sql.open("app.db")` (SQLite, on every computer target) or `sql.open("postgres://user:password@host:5432/db")` (PostgreSQL), with the same calls for both: `db.query("SELECT * FROM users WHERE age > ?", [18])` gives rows as records, `db.run(...)` changes rows, and `db.table("users").where("age", ">", 18).orderBy("name", "asc").all()` builds the SQL, with `insert`, `update`, `delete`, `find`, `count`, `join` and `groupBy`; `db.migrate([...])` brings the tables up to date. That builder is Damn's ORM: npm ORMs (Prisma, Drizzle, Knex, Sequelize, TypeORM) stand on Node's own database drivers, so use `sql` instead of porting one.
+An app in several languages keeps its text in `messages/en.json`, `messages/es.json` and so on, and shows it with `locale.t("nav.home")` or `locale.tWith("cart.items", {"count": n})` (ICU plurals: `"{count, plural, one {# item} other {# items}}"`); `locale.current()` is the user's language when the project has it, `locale.set("es")` switches, and `locale.number(n)`, `locale.currency(amount, "EUR")` and `locale.date(seconds, "long")` write numbers, prices and dates the language's way (no import). To keep things between visits (a draft, a setting, what the user built), `storage.set(key, text)` and `storage.get(key)` (`String?`) work on every target: localStorage on the web, shared_preferences on Flutter, a file on computers and phones. Keep a record as `json.stringify` of it. A page's keys start with `damn:`; `"storagePrefix": ""` in damn.json uses the keys an older site already keeps in localStorage, as they are (or give another prefix). For files the user chooses, `files.pick({"accept": ["image/*", ".pdf"], "multiple": true}, (got) -> { ... })` gives each as `{name, type, size, bytes}` (the browser's chooser, the system's file dialog, a phone's Photos or Files, or its camera with `"camera": "back"`), and in a web page any view takes `onDrop={(got) -> ...}` and `onPaste` the same way. `screen.capture((png) -> { ... })` gives the app's own screen as PNG bytes (in pages and Flutter apps), and `screen.captureDisplay((png) -> ...)` a screen, window or tab the user picks (on the web, from a click); elsewhere the build says so. Files of bytes (a picture, a sound) are `fs.readBytes(path)` (`[Int]?`) and `fs.writeBytes(path, bytes)`; over HTTP a list of numbers is sent as those bytes (`http.fetch("POST", url, bytes, headers)`), a reply's `bytes` are its body as it came, a server's `req.bytes` are what it was sent, `multipart.body(parts)` and `multipart.parse(req)` make and read forms with files, `http.download(url, path, {"retries": 3})` saves a file and carries on where a dropped connection stopped, and `await upload.send(url, path, {})` with `upload.receive(req, folder, {})` on the server are uploads that survive one (the tus protocol). The `image` module (no import) reads, changes and makes pictures: `image.decode(bytes)` reads a PNG or JPEG (a photo turned upright), `image.fit(img, 1600, 1600)`, `image.crop`, `image.rotate(img, 90)`, `image.blur(img, x, y, w, h, 12)`, `image.text(img, "Note", 8, 8, 28, "white")` and `image.jpeg(img, 80)` (its bytes) change and save one, and `let img = image.new(64, 64)`, `image.set(img, x, y, "#8a5a2b")`, `image.savePng(img, "oak.png")` make one in code. An `Int` is exact up to 2^53 on every target; past that, or for money, use the `big` module (no import): `big.parse("123456789012345678901234567890")` and `big.of(2).pow(200)` are whole numbers of any size (`a.plus(b)`, `a.times(b)`, `.toString()`), and `big.decimal("19.99")` is an exact decimal (`price.times(big.decimalOf(3)).round(2, "halfUp")`, so 0.1 + 0.2 is 0.3). The `compress` module gzips bytes (`compress.gzip(bytes)`, `compress.gunzip(bytes)` gives `[Int]?`, `compress.gzipText(text)`), and `string.toBytes(text)` and `string.fromBytes(bytes)` turn text into its UTF-8 bytes and back. `share.file("house.png", bytes)` gives the user a file (a download on a page, the share sheet on a phone, the Downloads folder on a computer, where it returns the path), `share.link(url, title)` and `share.text(text)` open the share sheet (on a phone, or a browser's `navigator.share`) or else copy, and `clipboard.copy(text)` and `clipboard.copyPicture(png)` copy. For caching, `memcache.local(1000)` keeps values in memory for some seconds (`cache.set(key, value, 60)`, `cache.get(key)`, `cache.remember(key, 60, () -> slowWork())`), and `memcache.connect("127.0.0.1:11211")` shares them through a memcached server. A database is `sql.open("app.db")` (SQLite, on every computer target) or `sql.open("postgres://user:password@host:5432/db")` (PostgreSQL), with the same calls for both: `db.query("SELECT * FROM users WHERE age > ?", [18])` gives rows as records, `db.run(...)` changes rows, and `db.table("users").where("age", ">", 18).orderBy("name", "asc").all()` builds the SQL, with `insert`, `update`, `delete`, `find`, `count`, `join` and `groupBy`; `db.migrate([...])` brings the tables up to date. That builder is Damn's ORM: npm ORMs (Prisma, Drizzle, Knex, Sequelize, TypeORM) stand on Node's own database drivers, so use `sql` instead of porting one.
 
 A game:
 
-```elysium
+```damn
 var x = 40.0
 
 func main() {
@@ -240,7 +268,7 @@ players can remap them. A binding is a key or a button (`"Space"`,
 sequence (`"Down, Right, pad:A"`, each step within half a second). Ask
 `input.pressed` every frame.
 
-```elysium
+```damn
 func main() {
     input.bind("jump", ["Space", "pad:A"])
     input.bind("save", ["Ctrl+S"])
@@ -268,7 +296,7 @@ writes the help (`-h`), says what's wrong with a bad line (and stops with
 code 2), and makes shell completion (`app.completion("zsh")`).
 `process.exit(code)` stops a program with an exit code.
 
-```elysium
+```damn
 func main() {
     let app = cli.app("todo", "Keep a to-do list")
     app.flag("verbose", "v", "Say what it does")
@@ -285,7 +313,7 @@ func main() {
 
 A web service (`damn new server my-api`):
 
-```elysium
+```damn
 /// Summary: The reply to one request: text, a record (sent as JSON), or nil (404).
 func handle(req: Any) -> Any {
     let path: String = req.path
@@ -323,7 +351,7 @@ variables. A schedule is `"every 10 seconds"`, `"every 5 minutes"`,
 `"hourly"`, `"daily"`, a clock time (`"daily at 08:00"`, `"every monday at 9:00"`)
 or cron (`"*/5 * * * *"`).
 
-```elysium
+```damn
 var runs = 0
 
 schedule "every 10 seconds" func job() {
@@ -352,7 +380,7 @@ What the whole app needs goes in damn.json (`"needs": {"gps":
 {"accuracy": "<= 10 m"}}`), checked at start-up and against the chosen
 device's profile (`"device": "Esp32S3"`).
 
-```elysium
+```damn
 /// Summary: A GPS receiver: how close its fixes are, and how often they come.
 hardware gps {
     accuracy: m

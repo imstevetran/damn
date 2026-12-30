@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `damn bug`, for when Damn itself is wrong: `damn bug new repro.dn --expect "..."` keeps a small program that shows it, with what it should print, and writes the issue to file; `// damn-bug: <id>` marks a workaround; `damn bug check` runs the kept programs on each new Damn and names the workarounds to take out; `damn bug contribute` gives the steps to fix it in Damn. The MCP server has it as `damn_bug`, and the agent guide teaches the whole loop.
+- The last of the old name goes: the MCP tools are `damn_check`, `damn_run` and so on, saved data uses `damn:` keys and `Damn` folders, and code in hovers and guides is tagged `damn`.
 - `npm install -g damn-lang` runs nothing at install time: the compiler for your computer comes as its own package (`damn-lang-darwin-arm64`, `damn-lang-linux-x64`, `damn-lang-linux-arm64` or `damn-lang-windows-x64`), which npm picks by itself. It works with `--ignore-scripts`, and security scanners no longer flag the package for downloading at install.
 - Import names belong to the file that writes them: two files can each import their own file under the same name, a lambda parameter isn't taken for an alias of another file, and two files' `private let`s of one name are two values.
 - `"storagePrefix"` in damn.json: what a page's storage keys start with (`""` uses the keys an older site already keeps in localStorage).

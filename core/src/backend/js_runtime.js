@@ -759,7 +759,7 @@ const __ely = (() => {
   // nothing: when one value can't be kept (a function, a socket) or put
   // back (its class is gone), none is, so the state is never half old.
   let kept = null;
-  const keepKey = () => "elysium:keep:" + (typeof location !== "undefined" ? location.pathname : "");
+  const keepKey = () => "damn:keep:" + (typeof location !== "undefined" ? location.pathname : "");
   const CLASS = "\u0000class";
   const kindOf = (v) => (v === null || v === undefined ? "nil" : Array.isArray(v) ? "list" : typeof v === "object" && Object.getPrototypeOf(v) !== Object.prototype ? "class " + v.constructor.name : typeof v);
   function encodeKept(v, classes) {
@@ -1268,7 +1268,7 @@ const __ely = (() => {
   }
   const storage = (() => {
     // damn.json's "storagePrefix" sets it ("" for an older site's own keys).
-    const PREFIX = typeof globalThis.__elyStoragePrefix === "string" ? globalThis.__elyStoragePrefix : "elysium:";
+    const PREFIX = typeof globalThis.__elyStoragePrefix === "string" ? globalThis.__elyStoragePrefix : "damn:";
     let kept = null, file = null;
     const local = () => { try { return globalThis.localStorage ?? null; } catch (e) { return null; } };
     const folder = () => {
@@ -1281,7 +1281,7 @@ const __ely = (() => {
       const base = process.platform === "win32" ? (process.env.APPDATA || home)
         : process.platform === "darwin" ? path.join(home, "Library", "Application Support")
         : (process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME) ? process.env.XDG_DATA_HOME : path.join(home, ".local", "share"));
-      return path.join(base, "Elysium", app);
+      return path.join(base, "Damn", app);
     };
     const load = () => {
       if (kept) return kept;

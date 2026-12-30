@@ -162,7 +162,7 @@ pub enum Commands {
     Lsp,
     /// Serve the Model Context Protocol on stdin and stdout, so a coding
     /// agent can check, run, test and build Damn, add packages and look
-    /// things up (`claude mcp add elysium -- damn mcp`)
+    /// things up (`claude mcp add damn -- damn mcp`)
     Mcp {
         /// The project folder (default: the current folder)
         #[arg(long)]
@@ -376,6 +376,53 @@ pub enum Commands {
     /// The registry's own tools: its automated reviewer and its merge driver
     #[command(subcommand)]
     Registry(RegistryCommand),
+    /// When Damn itself is wrong: keep a small program that shows it and file
+    /// the issue (new), work around it with `// damn-bug: <id>` comments,
+    /// see when a Damn update fixes it (check), or fix it in Damn (contribute)
+    #[command(subcommand)]
+    Bug(BugCommand),
+}
+
+#[derive(Subcommand)]
+pub enum BugCommand {
+    /// Keep a small program that shows the bug, with what it should print, in
+    /// damn-bugs/<id>/, and write the issue to file (the user files it)
+    New {
+        /// The program (.dn or .dnx), as small as still shows the bug
+        file: PathBuf,
+        /// What it should print (\n between lines)
+        #[arg(long)]
+        expect: Option<String>,
+        /// A file with what it should print
+        #[arg(long)]
+        expect_file: Option<PathBuf>,
+        /// The issue's title (default: the file's name)
+        #[arg(long)]
+        title: Option<String>,
+        /// Where it goes wrong: js, native or dart
+        #[arg(long, default_value = "js")]
+        target: String,
+    },
+    /// Record the issue a kept bug was filed as
+    Link {
+        /// The bug's id (its folder in damn-bugs/)
+        id: String,
+        /// The issue's address
+        url: String,
+    },
+    /// The kept bugs and the places marked `damn-bug: <id>` that work around them
+    List,
+    /// Run each kept program on the Damn installed now: fixed ones, and the
+    /// workarounds to take out
+    Check {
+        /// Only this bug
+        id: Option<String>,
+    },
+    /// How to fix a kept bug in Damn itself, with its program as the test
+    Contribute {
+        /// The bug's id
+        id: String,
+    },
 }
 
 #[derive(Subcommand)]

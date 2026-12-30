@@ -6,9 +6,9 @@ export default async (t) => {
   t.click("Keep");
   await tick();
   t.eq(t.texts(), ["Kept: Buy milk"], "kept");
-  t.eq(localStorage.getItem("elysium:note"), "Buy milk", "in localStorage");
+  t.eq(localStorage.getItem("damn:note"), "Buy milk", "in localStorage");
   t.click("Forget");
   await tick();
   t.eq(t.texts(), ["Nothing kept yet"], "forgotten");
-  t.eq(localStorage.getItem("elysium:note"), null, "gone from localStorage");
+  t.eq(localStorage.getItem("damn:note"), null, "gone from localStorage");
 };

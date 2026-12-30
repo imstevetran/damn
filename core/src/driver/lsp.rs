@@ -253,7 +253,7 @@ fn hover(qualifier: Option<&str>, word: &str, decls: &[Decl]) -> Value {
     };
     match shown {
         Some((code, doc)) => {
-            let mut text = format!("```elysium\n{}\n```", code);
+            let mut text = format!("```damn\n{}\n```", code);
             if let Some(doc) = doc {
                 text.push_str(&format!("\n\n{}", doc.trim().trim_start_matches("Summary:").trim()));
             }

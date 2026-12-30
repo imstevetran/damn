@@ -20,7 +20,7 @@ const RUNTIME: &str = include_str!("js_runtime.js");
 pub const UI_RUNTIME: &str = include_str!("js_ui.js");
 
 /// damn.json's "storagePrefix" for the program being built (nil: the
-/// runtime's own, "elysium:").
+/// runtime's own, "damn:").
 pub static STORAGE_PREFIX: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 /// The UI runtime for a page. A debug build has all of it; any other leaves

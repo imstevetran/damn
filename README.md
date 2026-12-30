@@ -48,7 +48,7 @@ component App {
 - **[Questions](https://damnlang.org/faq.html)**: how it compares with Flutter, React Native and Rust
 - **[Play the examples](https://damnlang.org/play/)** in the browser
 - **[Templates](https://damnlang.org/templates/)**: projects to start from (games of common genres, apps, web pages, boards), each running on the page; `damn new games platformer my-game` makes one
-- **With a coding agent:** `claude mcp add elysium -- damn mcp` gives Claude Code (or any MCP client) tools to check, run, test and build Damn, add libraries and look up the docs.
+- **With a coding agent:** `claude mcp add damn -- damn mcp` gives Claude Code (or any MCP client) tools to check, run, test and build Damn, add libraries and look up the docs.
 - **For AI assistants and coding agents:** [ai.md](core/docs/ai.md) and [llms.txt](https://damnlang.org/llms.txt). Projects made with `damn new` include `AGENTS.md`, a Damn skill, and the rules files of Claude Code, Cursor, Copilot, Gemini, Windsurf, Cline, Kiro, Amazon Q, Continue, Junie and Aider, all from one guide, so agents write Damn in them; `damn agents` adds them to an existing project.
 
 Need a library Damn doesn't have? `damn add <npm package>` takes it from the Damn registry, or ports the npm package to Damn on the spot (its license kept, its tests ported and run). Editors get problems as you type, completion, go-to-definition and hover from `damn lsp`; `damn fmt` fixes indentation and blank lines.

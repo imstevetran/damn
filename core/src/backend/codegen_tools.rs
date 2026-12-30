@@ -262,7 +262,7 @@ pub fn generate_doc(source: &str, program: &Program) -> String {
             }
             Item::TypeAlias(ta) => {
                 out.push_str(&format!("## `typealias {}`\n\n", ta.name));
-                out.push_str("```elysium\ntypealias ");
+                out.push_str("```damn\ntypealias ");
                 out.push_str(&ta.name);
                 out.push_str(" = ");
                 push_type(&ta.type_expr, &mut out);
@@ -308,7 +308,7 @@ fn doc_fn(out: &mut String, _source: &str, f: &Function, doc: &str) {
         out.push_str(doc);
         out.push_str("\n\n");
     }
-    out.push_str("**Signature:**\n\n```elysium\nfunc ");
+    out.push_str("**Signature:**\n\n```damn\nfunc ");
     out.push_str(&f.name);
     out.push('(');
     for (i, p) in f.params.iter().enumerate() {
