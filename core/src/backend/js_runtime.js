@@ -942,14 +942,26 @@ const __ely = (() => {
   };
   const string = {};
   for (const k of Object.keys(stringMethods)) string[k] = (s, ...a) => stringMethods[k](String(s), ...a);
-  // regex: the pattern comes first.
+  // regex: the pattern comes first. Patterns mean what they mean natively
+  // (Rust's regex): Unicode-aware (`\p{L}`, `.` over a whole character) and
+  // with inline flags at the start (`(?i)`, `(?s)`, `(?m)`), which JavaScript
+  // writes as flags instead.
+  const dnRegex = (p, extra) => {
+    let src = String(p), flags = extra || "";
+    const lead = /^\(\?([imsx]+)\)/.exec(src);
+    if (lead) {
+      src = src.slice(lead[0].length);
+      for (const f of lead[1]) if (f !== "x" && !flags.includes(f)) flags += f;
+    }
+    try { return new RegExp(src, flags + "u"); } catch (_) { return new RegExp(src, flags); }
+  };
   const regex = {
-    test: (p, s) => new RegExp(p).test(s),
-    match: (p, s) => { const m = String(s).match(new RegExp(p)); return m ? m[0] : null; },
-    matchAll: (p, s) => [...String(s).matchAll(new RegExp(p, "g"))].map((m) => m[0]),
-    search: (p, s) => String(s).search(new RegExp(p)),
-    replace: (p, s, r) => String(s).replace(new RegExp(p, "g"), r),
-    split: (p, s) => String(s).split(new RegExp(p)),
+    test: (p, s) => dnRegex(p).test(s),
+    match: (p, s) => { const m = String(s).match(dnRegex(p)); return m ? m[0] : null; },
+    matchAll: (p, s) => [...String(s).matchAll(dnRegex(p, "g"))].map((m) => m[0]),
+    search: (p, s) => String(s).search(dnRegex(p)),
+    replace: (p, s, r) => String(s).replace(dnRegex(p, "g"), r),
+    split: (p, s) => String(s).split(dnRegex(p)),
   };
   const pad = (n) => String(n).padStart(2, "0");
   // datetime: whole seconds since 1970 (Unix time), read in local time,

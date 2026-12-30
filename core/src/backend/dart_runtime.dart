@@ -1330,12 +1330,12 @@ final Map<String, Map<String, Fn>> modules = {
     },
   },
   'regex': {
-    'test': (a) => RegExp(a[0]).hasMatch('${a[1]}'),
-    'match': (a) => RegExp(a[0]).firstMatch('${a[1]}')?.group(0),
-    'matchAll': (a) => <dynamic>[...RegExp(a[0]).allMatches('${a[1]}').map((m) => m.group(0))],
-    'search': (a) => RegExp(a[0]).firstMatch('${a[1]}')?.start ?? -1,
-    'replace': (a) => '${a[1]}'.replaceAll(RegExp(a[0]), '${a[2]}'),
-    'split': (a) => <dynamic>['${a[1]}'.split(RegExp(a[0]))].expand((x) => x).toList(),
+    'test': (a) => _dnRegex(a[0]).hasMatch('${a[1]}'),
+    'match': (a) => _dnRegex(a[0]).firstMatch('${a[1]}')?.group(0),
+    'matchAll': (a) => <dynamic>[..._dnRegex(a[0]).allMatches('${a[1]}').map((m) => m.group(0))],
+    'search': (a) => _dnRegex(a[0]).firstMatch('${a[1]}')?.start ?? -1,
+    'replace': (a) => '${a[1]}'.replaceAll(_dnRegex(a[0]), '${a[2]}'),
+    'split': (a) => <dynamic>['${a[1]}'.split(_dnRegex(a[0]))].expand((x) => x).toList(),
   },
   'datetime': {
     'now': (a) => DateTime.now().millisecondsSinceEpoch ~/ 1000,
@@ -7874,4 +7874,24 @@ List<dynamic> _jsKeyOrder(List<String> keys) {
   }
   indexes.sort((a, b) => int.parse(a).compareTo(int.parse(b)));
   return <dynamic>[...indexes, ...names];
+}
+
+// A pattern as it means natively (Rust's regex): Unicode-aware, with inline
+// flags at the start (`(?i)`, `(?s)`, `(?m)`) turned into Dart's options.
+RegExp _dnRegex(dynamic p) {
+  var src = '$p';
+  var i = false, m = false, s = false;
+  final lead = RegExp(r'^\(\?([imsx]+)\)').firstMatch(src);
+  if (lead != null) {
+    src = src.substring(lead.group(0)!.length);
+    final f = lead.group(1)!;
+    i = f.contains('i');
+    m = f.contains('m');
+    s = f.contains('s');
+  }
+  try {
+    return RegExp(src, caseSensitive: !i, multiLine: m, dotAll: s, unicode: true);
+  } on FormatException {
+    return RegExp(src, caseSensitive: !i, multiLine: m, dotAll: s);
+  }
 }
