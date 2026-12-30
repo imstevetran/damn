@@ -56,6 +56,28 @@ runtimes are Rust (and the JS/Dart runtimes they ship); programs, examples
 and packages are Damn. If Damn can't express something, improve the
 compiler rather than writing the program in another language.
 
+## Show your project
+
+Built something with Damn? Add it to [Built with Damn](https://damnlang.org/built-with/) with a pull request that adds one entry to `core/docs/data/showcase.json` (on GitHub, the pencil on that file makes the fork and the pull request for you):
+
+```json
+{
+  "name": "Your project",
+  "url": "https://example.com",
+  "image": "https://example.com/card.png",
+  "kind": "Web app",
+  "description": "One or two sentences on what it does, for someone who has never heard of it.",
+  "built": ["Which parts are Damn, e.g. the whole app, or its server"],
+  "author": "your-github-name",
+  "source": "https://github.com/you/your-project"
+}
+```
+
+- `name`, `url`, `kind`, `description` (300 characters at most) and `author` are needed; `image` (about 1200×630), `built` (up to 4 short lines) and `source` are welcome.
+- `kind` is one of: Web app, Website, Mobile app, Desktop app, Game, Command-line tool, Service, Library, Board.
+- Plain text only, https links only. `damn run scripts/check-showcase.dn` checks an entry the way the pull request's check does.
+- A maintainer tries it and merges. We decline projects that aren't built with Damn, aren't reachable, or that we wouldn't want our name next to. `featured` is set by maintainers.
+
 ## Pull requests
 
 - One change per pull request, with a test that fails without it.

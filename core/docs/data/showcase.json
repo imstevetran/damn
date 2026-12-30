@@ -1,0 +1,18 @@
+{
+  "about": "Projects built with Damn, shown on https://damnlang.org/built-with/. To add yours, open a pull request that adds one entry to \"projects\" (see CONTRIBUTING.md, 'Show your project').",
+  "projects": [
+    {
+      "name": "Loftcheck",
+      "url": "https://loftcheck.com",
+      "image": "https://loftcheck.com/card.png",
+      "kind": "Web app",
+      "description": "Plan a house in your browser from four questions, check it against the US building code (2021 IRC and 2023 NEC) while you draw, see what it may cost, and walk through it in 3D, before paying for a single drawing.",
+      "built": [
+        "The app, 3D walk-through included, is Damn compiled to JavaScript and the DOM",
+        "Its Cloudflare Worker is written in Damn too"
+      ],
+      "author": "imstevetran",
+      "featured": true
+    }
+  ]
+}
