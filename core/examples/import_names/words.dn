@@ -1,3 +1,7 @@
+// one.dn again, under another name; lib.dn reached it first as `m`, and
+// this file has a private `m` of its own.
+import "./one.dn" as uno
+
 /// Summary: The words between commas, trimmed. Its lambda's `h` is a word,
 /// whatever other files import `as h`.
 func split(s: String) -> [String] {
@@ -18,4 +22,13 @@ func describe(n: Int) -> String {
 
 private func status(d: Int) -> String {
     "s" + d
+}
+
+/// Summary: one.dn's value, through this file's own name for it.
+func viaUno() -> Int {
+    uno.value()
+}
+
+private func m() -> Int {
+    9
 }

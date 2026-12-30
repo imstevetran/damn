@@ -157,8 +157,22 @@ pub fn with_std_modules(file: &PathBuf, source: &str, program: ast::Program) -> 
     Ok((ast::Program { items: state.items }, state.aliases))
 }
 
+/// The settings in the project's damn.json that a build of `file` reads:
+/// "storagePrefix", what a page's storage keys start with ("" for keys an
+/// older site already keeps in localStorage).
+pub fn project_settings(file: &Path) {
+    let prefix = std::fs::canonicalize(file)
+        .ok()
+        .and_then(|f| f.parent().and_then(find_project_root))
+        .and_then(|root| std::fs::read_to_string(manifest::project_file(&root)).ok())
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|json| json.get("storagePrefix").and_then(|v| v.as_str()).map(str::to_string));
+    *crate::backend::js::STORAGE_PREFIX.lock().unwrap() = prefix;
+}
+
 pub fn load_with_imports(file: &PathBuf) -> error::Result<(String, ast::Program, std::collections::HashSet<String>)> {
     let source = read_source(file)?;
+    project_settings(file);
 
     // Parse the root file
     let root_program = elyx::parse_file(file, &source)?;
@@ -633,6 +647,17 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                 state.stack.pop();
                 let renames = state.renamed.split_off(mark);
                 rename_aliases(&mut imported_program, &renames);
+                // The names this file's imports go by now (one may have become
+                // another file's alias for the same module): `num.plain` stays
+                // the module's, though the file has a private `num` of its own.
+                let file_aliases: std::collections::HashSet<String> = imported_program
+                    .items
+                    .iter()
+                    .filter_map(|it| match &it.value {
+                        ast::Item::Import(_, Some(a)) => Some(renames.iter().find(|(from, _)| from == a).map(|(_, to)| to.clone()).unwrap_or_else(|| a.clone())),
+                        _ => None,
+                    })
+                    .collect();
                 if alias.is_some() {
                     state.loaded.insert(alias.clone(), resolved.clone());
                 } else {
@@ -808,6 +833,15 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                                         let is_function = own_functions.contains(n.as_str()) && !in_lambdas.contains(n.as_str());
                                         if (module_vars.contains(n.as_str()) || is_function) && !locals.contains(n.as_str()) {
                                             *n = format!("{}_{}", alias_name, n);
+                                        }
+                                    }
+                                    // (Children are renamed first: an import's name in front
+                                    // of a dot goes back to being the import's.)
+                                    ast::Expr::MemberAccess { target, .. } | ast::Expr::MethodCall { object: target, .. } => {
+                                        if let ast::Expr::Identifier(n) = &mut target.value {
+                                            if let Some(a) = n.strip_prefix(&format!("{}_", alias_name)).filter(|a| file_aliases.contains(*a)) {
+                                                *n = a.to_string();
+                                            }
                                         }
                                     }
                                     _ => {}
