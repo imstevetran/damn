@@ -13,4 +13,8 @@ func main() {
     let [first, second] = list
     print(first)   // "a"
     print(second)  // "b"
+
+    // `let _ =` works out a value and keeps none of it
+    let _ = list.length
+    let _ = point
 }

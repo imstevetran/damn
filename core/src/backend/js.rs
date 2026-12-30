@@ -1195,6 +1195,13 @@ impl<'a> JsEmitter<'a> {
         match stmt {
             Stmt::Let(l) => {
                 let l = &l.value;
+                if l.name == "_" {
+                    if let Some(v) = l.value.as_ref() {
+                        let v = self.expr(v);
+                        self.line(&format!("void ({});", v));
+                    }
+                    return;
+                }
                 let name = mangle(&l.name);
                 if self.module_lets.contains(&(l as *const Let)) {
                     // Declared at the top of the program; set here, in order.

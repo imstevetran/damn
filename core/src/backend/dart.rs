@@ -871,6 +871,13 @@ impl<'a> DartEmitter<'a> {
         match stmt {
             Stmt::Let(l) => {
                 let l = &l.value;
+                if l.name == "_" {
+                    if let Some(v) = l.value.as_ref() {
+                        let v = self.expr(v);
+                        self.line(&format!("({});", v));
+                    }
+                    return;
+                }
                 if self.module_lets.contains(&(l as *const Let)) {
                     let v = l.value.as_ref().map(|v| self.expr(v)).unwrap_or_else(|| "null".into());
                     self.line(&format!("{} = {};", mangle(&l.name), v));
