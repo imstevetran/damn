@@ -97,6 +97,9 @@
     const pre = block.parentElement;
     const original = block.textContent;
     if (pre.classList.contains('no-run') || !isElysium(original, block)) return;
+    // Files, the network, processes, databases and devices aren't there in a
+    // browser tab: no Run button for code that needs them.
+    if (/\b(fs|http|process|sql|tcp|serial|gpio|i2c|spi|mqtt|wifi)\.[a-zA-Z]|\.md5\(|string\.md5/.test(original)) return;
     const run = el('button', 'pg-run', '▶ Run');
     run.type = 'button';
     run.title = 'Edit and run this code here';

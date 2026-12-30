@@ -104,7 +104,7 @@
         next.onclick = () => (row.dataset.moved = "1", row.scrollBy({ left: 356, behavior: "smooth" }));
         root.append(el("section", { className: "tpl-section", id: cat.name },
           el("div", { className: "tpl-head" },
-            el("div", {}, el("h2", { textContent: cat.name[0].toUpperCase() + cat.name.slice(1) }), el("p", { textContent: cat.about })),
+            el("div", {}, el("h2", { textContent: cat.name === "iot" ? "IoT" : cat.name[0].toUpperCase() + cat.name.slice(1) }), el("p", { textContent: cat.about })),
             el("div", { className: "tpl-nav" }, prev, " ", next)),
           row));
         for (const t of cat.templates) {
