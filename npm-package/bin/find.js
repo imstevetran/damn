@@ -14,7 +14,7 @@ const PLATFORM_PACKAGES = {
   'darwin arm64': 'damn-lang-darwin-arm64',
   'linux x64': 'damn-lang-linux-x64',
   'linux arm64': 'damn-lang-linux-arm64',
-  'win32 x64': 'damn-lang-win32-x64',
+  'win32 x64': 'damn-lang-windows-x64',
 };
 
 function binaryPath(label) {

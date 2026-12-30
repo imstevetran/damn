@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `npm install -g damn-lang` runs nothing at install time: the compiler for your computer comes as its own package (`damn-lang-darwin-arm64`, `damn-lang-linux-x64`, `damn-lang-linux-arm64` or `damn-lang-win32-x64`), which npm picks by itself. It works with `--ignore-scripts`, and security scanners no longer flag the package for downloading at install.
+- `npm install -g damn-lang` runs nothing at install time: the compiler for your computer comes as its own package (`damn-lang-darwin-arm64`, `damn-lang-linux-x64`, `damn-lang-linux-arm64` or `damn-lang-windows-x64`), which npm picks by itself. It works with `--ignore-scripts`, and security scanners no longer flag the package for downloading at install.
 
 ## 0.7.0
 

@@ -17,7 +17,7 @@ const TARGETS = {
   'damn-lang-darwin-arm64': 'aarch64-apple-darwin',
   'damn-lang-linux-x64': 'x86_64-unknown-linux-gnu',
   'damn-lang-linux-arm64': 'aarch64-unknown-linux-gnu',
-  'damn-lang-win32-x64': 'x86_64-pc-windows-msvc',
+  'damn-lang-windows-x64': 'x86_64-pc-windows-msvc',
 };
 
 const [from, out] = process.argv.slice(2);
