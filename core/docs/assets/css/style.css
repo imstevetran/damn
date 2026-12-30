@@ -124,6 +124,7 @@ body {
 /* ─── Quick Install ─── */
 .quick-install { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px 32px; margin: 0 0 48px; }
 .quick-install code { font-family: var(--font-mono); font-size: 0.9rem; color: var(--green); }
+.quick-install > code { display: block; margin: 2px 0; }
 
 /* ─── Section Headings ─── */
 .section-title { font-size: 1.8rem; font-weight: 700; margin: 48px 0 8px; }

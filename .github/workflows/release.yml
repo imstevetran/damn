@@ -79,10 +79,17 @@ jobs:
           awk -v v="$v" '$0 ~ "^## " v "( |$)" {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           test -s notes.md
 
+      # The install scripts (damnlang.org/install.sh and install.ps1) check
+      # each binary against this list.
+      - name: Checksums
+        run: sha256sum *.gz > checksums.txt && cat checksums.txt
+
       - name: Create Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          files: '*.gz'
+          files: |
+            *.gz
+            checksums.txt
           body_path: notes.md
 
   # What a new user does first, from the package npm would get.

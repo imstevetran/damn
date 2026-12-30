@@ -7,7 +7,7 @@ use crate::acl::{self, parse_scoped_package_name};
 use crate::auth;
 use crate::manifest::{Manifest, OrgEntry, RegistryEntry, RegistryIndex};
 
-const REGISTRY_URL: &str = "https://github.com/imstevetran/epm-registry.git";
+const REGISTRY_URL: &str = "https://github.com/imstevetran/dpm-registry.git";
 const REGISTRY_DIR_NAME: &str = ".epm-registry";
 const REGISTRY_INDEX_FILE: &str = "registry.json";
 const PACKAGES_DIR: &str = "packages";
@@ -86,7 +86,7 @@ fn write_and_push_registry(index: &RegistryIndex, registry_dir: &Path) -> Result
             .map_err(|e| format!("git push: {}", e))?;
         if !git_push.success() {
             return Err(
-                "git push failed — sign in with `epm login` and ensure you can push to the registry"
+                "git push failed — sign in with `dpm login` and ensure you can push to the registry"
                     .to_string(),
             );
         }
@@ -241,7 +241,7 @@ pub fn publish_package(
     } else if !acl::can_publish(github_login, entry) {
         return Err(format!(
             "You (@{}) do not have permission to publish '{}'. \
-             Ask owner @{} to run: epm grant <your-github-login>",
+             Ask owner @{} to run: dpm grant <your-github-login>",
             github_login, manifest.name, entry.owner
         ));
     }

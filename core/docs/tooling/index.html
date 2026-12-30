@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tooling — Damn programming language</title>
-  <meta name="description" content="Damn tooling — CLI compiler, EPM package manager, npm package, syntax highlighting, linting, and documentation generation." />
+  <meta name="description" content="Damn tooling — CLI compiler, dpm package manager, npm package, syntax highlighting, linting, and documentation generation." />
   <link rel="canonical" href="https://damnlang.org/tooling/" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Damn" />
   <meta property="og:title" content="Tooling — Damn programming language" />
-  <meta property="og:description" content="Damn tooling — CLI compiler, EPM package manager, npm package, syntax highlighting, linting, and documentation generation." />
+  <meta property="og:description" content="Damn tooling — CLI compiler, dpm package manager, npm package, syntax highlighting, linting, and documentation generation." />
   <meta property="og:url" content="https://damnlang.org/tooling/" />
   <meta property="og:image" content="https://damnlang.org/assets/brand/damn-social.png" />
   <meta name="twitter:card" content="summary" />
@@ -60,7 +60,7 @@
         <li><a href="#update">Update Command</a></li>
         <li><a href="#migrate">Migrate Command</a></li>
         <li><a href="#npm">npm Package</a></li>
-        <li><a href="#epm">EPM Package Manager</a></li>
+        <li><a href="#epm">dpm, the package manager</a></li>
         <li><a href="#manifest">Project Manifest (damn.json)</a></li>
         <li><a href="#agents">Coding Agents (MCP)</a></li>
         <li><a href="#linter">Linter</a></li>
@@ -83,7 +83,7 @@
         <tr><td><code>damn check &lt;files or folders&gt;</code></td><td>Type-check without code generation; <code>--format short</code> gives one line per problem with its fix, <code>--format json</code> a record, for coding agents</td></tr>
         <tr><td><code>elysium guide [topic]</code></td><td>The language on one screen and the common mistakes; with a topic (<code>sql</code>, <code>components</code>, <code>game</code>, ...), its <a href="../guide/">short guide</a> and its functions</td></tr>
         <tr><td><code>damn test [path]</code></td><td>Run spec-driven tests (scans <code>tests/</code> or given file)</td></tr>
-        <tr><td><code>elysium update [package]</code></td><td>Check EPM registry for newer dependency versions</td></tr>
+        <tr><td><code>elysium update [package]</code></td><td>Check dpm registry for newer dependency versions</td></tr>
         <tr><td><code>elysium migrate [path]</code></td><td>Auto-migrate source code to latest syntax</td></tr>
         <tr><td><code>elysium repl</code></td><td>Start an interactive REPL session</td></tr>
         <tr><td><code>elysium doc &lt;file&gt;</code></td><td>Generate documentation from <code>/// Summary:</code> comments</td></tr>
@@ -197,41 +197,41 @@ elysium.datetime.now()</code></pre>
     </section>
 
     <section id="epm" class="content-section animate-on-scroll">
-      <h2>EPM — Damn Package Manager</h2>
-      <p>EPM manages dependencies for Damn projects using flat dependency resolution. It ships as a Rust crate.</p>
+      <h2>dpm — Damn Package Manager</h2>
+      <p>dpm manages dependencies for Damn projects using flat dependency resolution. It ships as a Rust crate. (Its old name, <code>epm</code>, still works.)</p>
 
       <h3>Commands</h3>
       <table>
         <tr><th>Command</th><th>Description</th></tr>
-        <tr><td><code>epm init [name]</code></td><td>Scaffold a new package (creates <code>damn.json</code> + <code>main.dn</code>)</td></tr>
-        <tr><td><code>epm install [package]</code></td><td>Install all deps or a specific package</td></tr>
-        <tr><td><code>epm install --shake</code></td><td>Install and tree-shake in one step</td></tr>
-        <tr><td><code>epm install --legacy</code></td><td>Allow multiple versions of the same dependency</td></tr>
-        <tr><td><code>epm lock</code></td><td>Generate <code>elysium.lock</code> from current resolution</td></tr>
-        <tr><td><code>epm publish</code></td><td>Publish <code>@org/package</code> to the registry (GitHub sign-in required)</td></tr>
-        <tr><td><code>epm login</code></td><td>Sign in with GitHub via <code>gh</code> (EPM stores no secrets)</td></tr>
-        <tr><td><code>epm whoami</code></td><td>Show your GitHub username</td></tr>
-        <tr><td><code>epm org create &lt;org&gt;</code></td><td>Create an org scope you own</td></tr>
-        <tr><td><code>epm org list</code></td><td>List orgs you own</td></tr>
-        <tr><td><code>epm grant &lt;user&gt;</code></td><td>Grant publish access (package owner only)</td></tr>
-        <tr><td><code>epm search &lt;query&gt;</code></td><td>Search registry by name or description</td></tr>
-        <tr><td><code>epm info &lt;package&gt;</code></td><td>Show package details and versions</td></tr>
-        <tr><td><code>epm tree</code></td><td>Show the flat dependency tree</td></tr>
-        <tr><td><code>epm why &lt;package&gt;</code></td><td>Trace how a package is pulled in</td></tr>
-        <tr><td><code>epm shake [--dry-run]</code></td><td>Tree-shake installed packages</td></tr>
-        <tr><td><code>epm list</code></td><td>List installed packages in <code>elysium_modules/</code></td></tr>
+        <tr><td><code>dpm init [name]</code></td><td>Scaffold a new package (creates <code>damn.json</code> + <code>main.dn</code>)</td></tr>
+        <tr><td><code>dpm install [package]</code></td><td>Install all deps or a specific package</td></tr>
+        <tr><td><code>dpm install --shake</code></td><td>Install and tree-shake in one step</td></tr>
+        <tr><td><code>dpm install --legacy</code></td><td>Allow multiple versions of the same dependency</td></tr>
+        <tr><td><code>dpm lock</code></td><td>Generate <code>elysium.lock</code> from current resolution</td></tr>
+        <tr><td><code>dpm publish</code></td><td>Publish <code>@org/package</code> to the registry (GitHub sign-in required)</td></tr>
+        <tr><td><code>dpm login</code></td><td>Sign in with GitHub via <code>gh</code> (dpm stores no secrets)</td></tr>
+        <tr><td><code>dpm whoami</code></td><td>Show your GitHub username</td></tr>
+        <tr><td><code>dpm org create &lt;org&gt;</code></td><td>Create an org scope you own</td></tr>
+        <tr><td><code>dpm org list</code></td><td>List orgs you own</td></tr>
+        <tr><td><code>dpm grant &lt;user&gt;</code></td><td>Grant publish access (package owner only)</td></tr>
+        <tr><td><code>dpm search &lt;query&gt;</code></td><td>Search registry by name or description</td></tr>
+        <tr><td><code>dpm info &lt;package&gt;</code></td><td>Show package details and versions</td></tr>
+        <tr><td><code>dpm tree</code></td><td>Show the flat dependency tree</td></tr>
+        <tr><td><code>dpm why &lt;package&gt;</code></td><td>Trace how a package is pulled in</td></tr>
+        <tr><td><code>dpm shake [--dry-run]</code></td><td>Tree-shake installed packages</td></tr>
+        <tr><td><code>dpm list</code></td><td>List installed packages in <code>elysium_modules/</code></td></tr>
       </table>
 
       <h3>Publishing packages</h3>
-      <p>EPM is separate from the compiler. Publishing uses your <strong>GitHub account</strong> (no EPM signup, no PAT file in <code>~/.epm</code>). Install the <a href="https://cli.github.com/" target="_blank" rel="noopener">GitHub CLI</a>, then:</p>
-<pre><code>epm login
-epm org create myteam
-epm init --org myteam my-lib
-epm publish</code></pre>
-      <p>Package names must be scoped: <code>@org/name</code>. Only the org owner can publish <em>new</em> packages under that org. The publisher becomes the package owner. Only the owner can run <code>epm grant &lt;github-user&gt;</code> to let someone else publish updates.</p>
+      <p>dpm is separate from the compiler. Publishing uses your <strong>GitHub account</strong> (no dpm signup, no PAT file in <code>~/.epm</code>). Install the <a href="https://cli.github.com/" target="_blank" rel="noopener">GitHub CLI</a>, then:</p>
+<pre><code>dpm login
+dpm org create myteam
+dpm init --org myteam my-lib
+dpm publish</code></pre>
+      <p>Package names must be scoped: <code>@org/name</code>. Only the org owner can publish <em>new</em> packages under that org. The publisher becomes the package owner. Only the owner can run <code>dpm grant &lt;github-user&gt;</code> to let someone else publish updates.</p>
 
       <h3>Flat Dependency Resolution</h3>
-      <p>By default, EPM uses <strong>flat resolution</strong> — one version per package name. The algorithm walks all transitive dependencies, finds the highest semver version satisfying all constraints, and pins it in <code>elysium.lock</code>.</p>
+      <p>By default, dpm uses <strong>flat resolution</strong> — one version per package name. The algorithm walks all transitive dependencies, finds the highest semver version satisfying all constraints, and pins it in <code>elysium.lock</code>.</p>
       <p>Use <code>--legacy</code> to allow multiple versions (first-come-first-served).</p>
     </section>
 

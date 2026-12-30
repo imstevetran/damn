@@ -673,18 +673,18 @@ count = count + <span class="hl-num">1</span>
 <pre><code><span class="hl-kw">elysium init</span> my-pkg <span class="hl-op">--</span>description <span class="hl-str">"A useful library"</span> <span class="hl-op">--</span>author <span class="hl-str">"Me"</span></code></pre>
 
         <h4><code>damn install</code> — Install Dependencies</h4>
-        <p>Downloads packages from the EPM registry into <code>elysium_modules/</code> and generates <code>elysium.lock</code>:</p>
+        <p>Downloads packages from the dpm registry into <code>elysium_modules/</code> and generates <code>elysium.lock</code>:</p>
 <pre><code><span class="hl-kw">damn install</span>           <span class="hl-comment"># install all deps from damn.json</span>
 <span class="hl-kw">damn install</span> auth      <span class="hl-comment"># install a specific package</span>
 <span class="hl-kw">damn install</span> auth@0.2.0  <span class="hl-comment"># install a specific version</span></code></pre>
 
         <h4><code>damn publish</code> — Publish a Package</h4>
-        <p>Validates the package manifest and prepares it for publishing to the EPM registry:</p>
+        <p>Validates the package manifest and prepares it for publishing to the dpm registry:</p>
 <pre><code><span class="hl-kw">damn publish</span>                  <span class="hl-comment"># publish current directory's package</span>
 <span class="hl-kw">damn publish</span> ./packages/auth   <span class="hl-comment"># publish a specific package</span></code></pre>
 
         <h4><code>elysium update</code> — Check for Dependency Updates</h4>
-        <p>Queries the EPM registry for newer versions of declared dependencies (use <code>--apply</code> to write updates to <code>damn.json</code>):</p>
+        <p>Queries the dpm registry for newer versions of declared dependencies (use <code>--apply</code> to write updates to <code>damn.json</code>):</p>
 <pre><code><span class="hl-kw">elysium update</span>                    <span class="hl-comment"># check all deps</span>
 <span class="hl-kw">elysium update</span> auth <span class="hl-op">--</span>apply       <span class="hl-comment"># check and update auth</span></code></pre>
 

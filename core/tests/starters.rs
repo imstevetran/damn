@@ -183,7 +183,7 @@ fn publish_sends_a_package_of_ones_own() {
         (out.status.success(), String::from_utf8_lossy(&out.stdout).to_string() + &*String::from_utf8_lossy(&out.stderr))
     };
     let (ok, text) = publish(&root.join("packages/@elysium/bme280"));
-    assert!(ok && text.contains("a pull request to imstevetran/epm-registry would add @elysium/bme280 0.1.0"), "{}", text);
+    assert!(ok && text.contains("a pull request to imstevetran/dpm-registry would add @elysium/bme280 0.1.0"), "{}", text);
     let work = std::env::temp_dir().join(format!("ely-publish-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).unwrap();

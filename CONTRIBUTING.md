@@ -7,7 +7,7 @@ to help: trying it and saying what broke is the most useful thing there is.
 ## Ways to help
 
 - **Report** what broke or what's missing: [an issue](https://github.com/imstevetran/damn/issues/new/choose). Paste the `.dn` file (or the smallest part that shows it), the command and what it printed.
-- **Port a package**: `damn add <npm package>` ports it and opens a pull request to the [registry](https://github.com/imstevetran/epm-registry). Your own library: `damn publish packages/my-lib`.
+- **Port a package**: `damn add <npm package>` ports it and opens a pull request to the [registry](https://github.com/imstevetran/dpm-registry). Your own library: `damn publish packages/my-lib`.
 - **Write an example** in `core/examples` (`.dn`, or `.dnx` for UI). Examples are tests: each must print the same thing on every target.
 - **Fix or build** something: a [good first issue](https://github.com/imstevetran/damn/labels/good%20first%20issue) names the files and the test. Say on the issue that you're taking it.
 - **Docs**: the website is `core/docs`; `core/docs/ai.md` is the guide for coding agents (its code blocks are type-checked by the tests).
@@ -164,17 +164,17 @@ cargo run -- check examples/<name>.dn  # Type-check passes
 node -e "const e = require('./npm-package/runtime/index'); console.log(typeof e.<name>)"  # JS module loads
 ```
 
-## Adding a Package to EPM
+## Adding a Package to the registry (dpm)
 
-EPM is a **separate binary** (`core/epm`). Publishing uses **GitHub sign-in** via the GitHub CLI (`gh`); EPM does not store tokens.
+dpm is a **separate binary** (`core/epm`). Publishing uses **GitHub sign-in** via the GitHub CLI (`gh`); dpm does not store tokens.
 
-1. Sign in: `epm login` (runs `gh auth login` if needed)
-2. Create an org scope you own: `epm org create myorg`
-3. Scaffold a scoped package: `epm init --org myorg my-lib` → name `@myorg/my-lib`
+1. Sign in: `dpm login` (runs `gh auth login` if needed)
+2. Create an org scope you own: `dpm org create myorg`
+3. Scaffold a scoped package: `dpm init --org myorg my-lib` → name `@myorg/my-lib`
 4. Write library code in `.dn` files
-5. Publish: `epm publish` (only `@org/name` packages; ACL enforced in registry metadata)
-6. Grant a collaborator (owner only): `epm grant other-github-user`
-7. Consume: `epm install @myorg/my-lib`
+5. Publish: `dpm publish` (only `@org/name` packages; ACL enforced in registry metadata)
+6. Grant a collaborator (owner only): `dpm grant other-github-user`
+7. Consume: `dpm install @myorg/my-lib`
 
 Registry index (`registry.json`) includes `orgs` (owner GitHub login) and per-package `owner` + `collaborators`.
 

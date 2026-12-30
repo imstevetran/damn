@@ -21,7 +21,11 @@
 The same source gives the same output on every target, and the test suite checks it. Yes, the name is what you say when it works.
 
 ```sh
-npm install -g damn-lang
+curl -fsSL https://damnlang.org/install.sh | sh     # macOS and Linux
+irm https://damnlang.org/install.ps1 | iex          # Windows (PowerShell)
+brew install imstevetran/damn/damn                  # or Homebrew
+npm install -g damn-lang                            # or npm
+
 damn new app my-app      # or: web, game, cli, server, service
 cd my-app && damn dev src/app.dnx
 damn new --list          # or start from a template: a platformer, a dashboard, a thermostat...

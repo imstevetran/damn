@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(name = "epm", version, about = "Damn Package Manager")]
+#[command(name = "dpm", version, about = "Damn Package Manager (dpm; `epm` works too)")]
 pub struct Cli {
     /// Path to .env file (defaults to .env in current directory)
     #[arg(short = 'e', long = "env-file", default_value = ".env", global = true)]
@@ -60,7 +60,7 @@ pub enum Commands {
 
     /// Publish the current package to the registry (requires GitHub sign-in)
     Publish {
-        /// Registry URL (reserved; default registry is configured in EPM)
+        /// Registry URL (reserved; default registry is configured in dpm)
         #[arg(short, long)]
         registry: Option<String>,
     },
@@ -95,7 +95,7 @@ pub enum Commands {
         package: String,
     },
 
-    /// Sign in with your GitHub account (via GitHub CLI; no token stored by EPM)
+    /// Sign in with your GitHub account (via GitHub CLI; no token stored by dpm)
     Login,
 
     /// Sign out of GitHub on this machine (delegates to GitHub CLI)

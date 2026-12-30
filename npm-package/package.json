@@ -40,6 +40,7 @@
     "damn": "./bin/damn.js",
     "elysium": "./bin/elysium.js",
     "ely": "./bin/ely.js",
+    "dpm": "./bin/dpm.js",
     "epm": "./bin/epm.js"
   },
   "main": "./runtime/index.js",

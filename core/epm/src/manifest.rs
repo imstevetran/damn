@@ -77,7 +77,7 @@ pub struct RegistryEntry {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub org: Option<String>,
-    /// GitHub login of the package owner (only owner can `epm grant`).
+    /// GitHub login of the package owner (only owner can `dpm grant`).
     #[serde(default)]
     pub owner: String,
     #[serde(default)]

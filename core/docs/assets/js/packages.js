@@ -1,11 +1,11 @@
 /**
- * The package registry: search over the EPM registry's index, and each
+ * The package registry: search over the dpm registry's index, and each
  * package's own page, read from its tarball in the browser (what it offers,
  * its files and their source).
  */
 (function () {
-  const CDN = 'https://cdn.jsdelivr.net/gh/imstevetran/epm-registry@main/';
-  const RAW = 'https://raw.githubusercontent.com/imstevetran/epm-registry/main/';
+  const CDN = 'https://cdn.jsdelivr.net/gh/imstevetran/dpm-registry@main/';
+  const RAW = 'https://raw.githubusercontent.com/imstevetran/dpm-registry/main/';
   const META_URL = '../data/packages-meta.json';
 
   const home = document.getElementById('registry-home');

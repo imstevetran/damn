@@ -3,7 +3,7 @@
 /**
  * Build Damn binaries for npm release.
  *
- * Cross-compiles the elysium and epm binaries for multiple targets and gzips
+ * Cross-compiles the elysium and dpm binaries for multiple targets and gzips
  * them individually for GitHub Releases.
  *
  * Usage:
@@ -105,13 +105,13 @@ async function main() {
     targets = [getHostTarget()];
   }
 
-  const binaries = ['elysium', 'epm'];
+  const binaries = ['elysium', 'dpm'];
   console.log(`Building Damn v${PKG_VERSION} for ${targets.length} target(s), ${binaries.length} binary(ies)\n`);
 
   for (const target of targets) {
     for (const binName of binaries) {
       cargoBuild(target, binName);
-      // elysium binary uses label "elysium", epm binary uses label "epm"
+      // Each file is named after its binary (elysium, dpm).
       gzipBinary(target, binName, binName);
     }
   }

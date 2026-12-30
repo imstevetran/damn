@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The registry the ports are shared with.
-pub const REGISTRY_REPO: &str = "imstevetran/epm-registry";
+pub const REGISTRY_REPO: &str = "imstevetran/dpm-registry";
 
 /// What a license lets us do with the package.
 #[derive(Debug, PartialEq)]

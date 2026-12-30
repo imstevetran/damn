@@ -1,5 +1,5 @@
 //! GitHub authentication via the GitHub CLI (`gh`).
-//! EPM never writes tokens or PATs to disk — credentials stay in `gh`'s keychain.
+//! dpm never writes tokens or PATs to disk — credentials stay in `gh`'s keychain.
 
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -9,7 +9,7 @@ use std::process::Command;
 pub fn require_github_user() -> Result<String, String> {
     ensure_gh_installed()?;
     if !gh_is_authenticated()? {
-        println!("Sign in with your GitHub account to use EPM.");
+        println!("Sign in with your GitHub account to use dpm.");
         run_gh_auth_login()?;
     }
     gh_current_login()
@@ -37,7 +37,7 @@ pub fn ensure_gh_installed() -> Result<(), String> {
     } else {
         Err(
             "GitHub CLI (gh) is required. Install: https://cli.github.com/ \
-             Then run: epm login"
+             Then run: dpm login"
                 .to_string(),
         )
     }
@@ -82,11 +82,11 @@ pub fn run_gh_auth_login() -> Result<(), String> {
     }
 }
 
-/// Run `f` with GIT_ASKPASS set to a script that calls `gh auth token` (never stored by EPM).
+/// Run `f` with GIT_ASKPASS set to a script that calls `gh auth token` (never stored by dpm).
 pub fn with_git_credentials<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     let cache_dir = epm_cache_dir();
     std::fs::create_dir_all(&cache_dir)
-        .map_err(|e| format!("Cannot create EPM cache dir: {}", e))?;
+        .map_err(|e| format!("Cannot create dpm cache dir: {}", e))?;
 
     let askpass_path = cache_dir.join("gh-askpass.sh");
     std::fs::write(
@@ -132,14 +132,14 @@ pub fn cmd_login() -> Result<(), String> {
     if gh_is_authenticated()? {
         let login = gh_current_login()?;
         println!("Already signed in to GitHub as @{}.", login);
-        println!("EPM does not store credentials — your session is managed by the GitHub CLI.");
+        println!("dpm does not store credentials — your session is managed by the GitHub CLI.");
         return Ok(());
     }
     println!("Opening GitHub sign-in (browser or device code)…");
     run_gh_auth_login()?;
     let login = gh_current_login()?;
     println!("Signed in as @{}.", login);
-    println!("EPM does not store secrets. Publish with: epm publish");
+    println!("dpm does not store secrets. Publish with: dpm publish");
     Ok(())
 }
 
@@ -174,10 +174,10 @@ pub fn cmd_whoami() -> Result<(), String> {
     match current_github_user()? {
         Some(login) => {
             println!("@{}", login);
-            println!("Authenticated via GitHub CLI (no token stored by EPM).");
+            println!("Authenticated via GitHub CLI (no token stored by dpm).");
         }
         None => {
-            println!("Not signed in. Run: epm login");
+            println!("Not signed in. Run: dpm login");
         }
     }
     Ok(())

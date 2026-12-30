@@ -99,7 +99,7 @@ fn parse_constraint(s: &str) -> VersionReq {
 }
 
 /// Run the `damn update` command.
-/// Reads damn.json, queries the EPM registry, and reports/reconciles updates.
+/// Reads damn.json, queries the dpm registry, and reports/reconciles updates.
 pub fn cmd_update(
     pkg_opt: Option<&str>,
     apply: bool,
@@ -123,7 +123,7 @@ pub fn cmd_update(
         return Ok(());
     }
 
-    // Read the EPM registry index
+    // Read the dpm registry index
     let registry = load_registry()?;
 
     let mut any_updates = false;
@@ -186,7 +186,7 @@ pub fn cmd_update(
             .map_err(|e| error::CompileError::new(format!("Failed to write {}: {}", manifest_path.display(), e)))?;
 
         println!("\n✓ Updated {} package(s) in damn.json", updates.len());
-        println!("  Run `epm install` to update the lockfile and installed packages.");
+        println!("  Run `dpm install` to update the lockfile and installed packages.");
     } else {
         println!("\nUse `--apply` to write these updates to damn.json.");
     }
@@ -194,8 +194,8 @@ pub fn cmd_update(
     Ok(())
 }
 
-/// Load the registry index from the EPM local cache.
-/// Load the registry index from the EPM local cache.
+/// Load the registry index from the dpm local cache.
+/// Load the registry index from the dpm local cache.
 pub fn load_registry() -> error::Result<RegistryIndex> {
     let home = dirs::home_dir()
         .ok_or_else(|| error::CompileError::new("Cannot determine home directory"))?;
@@ -227,9 +227,9 @@ pub fn load_registry() -> error::Result<RegistryIndex> {
     Err(error::CompileError::new("Cannot parse registry index: expected {\"packages\": {...}}"))
 }
 
-/// Try to clone or pull the EPM registry cache.
+/// Try to clone or pull the dpm registry cache.
 fn sync_registry(cache_dir: &Path) -> error::Result<()> {
-    let registry_url = "https://github.com/imstevetran/epm-registry.git";
+    let registry_url = "https://github.com/imstevetran/dpm-registry.git";
 
     if cache_dir.exists() {
         // Pull
@@ -251,7 +251,7 @@ fn sync_registry(cache_dir: &Path) -> error::Result<()> {
             .status()
             .map_err(|e| error::CompileError::new(format!("Git clone failed: {}", e)))?;
         if !status.success() {
-            return Err(error::CompileError::new("Failed to clone EPM registry"));
+            return Err(error::CompileError::new("Failed to clone dpm registry"));
         }
     }
     Ok(())

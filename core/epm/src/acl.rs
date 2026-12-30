@@ -10,7 +10,7 @@ pub fn parse_scoped_package_name(full_name: &str) -> Result<(String, String), St
         .strip_prefix('@')
         .ok_or_else(|| format!(
             "Package name must be scoped as @org/name (got '{}'). \
-             Create an org with: epm org create <org>",
+             Create an org with: dpm org create <org>",
             full_name
         ))?;
     let slash = rest.find('/').ok_or_else(|| format!(
@@ -83,7 +83,7 @@ pub fn can_create_package(
 ) -> Result<(), String> {
     let org_entry = orgs
         .get(org)
-        .ok_or_else(|| format!("Org '@{}' does not exist. Create it with: epm org create {}", org, org))?;
+        .ok_or_else(|| format!("Org '@{}' does not exist. Create it with: dpm org create {}", org, org))?;
     if !org_entry.owner.eq_ignore_ascii_case(login) {
         return Err(format!(
             "Only @{} owner @{} can publish new packages under this org (you are @{}).",

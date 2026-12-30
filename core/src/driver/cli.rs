@@ -363,12 +363,12 @@ pub enum Commands {
         #[arg(long)]
         repository: Option<String>,
     },
-    /// Install package dependencies from the EPM registry
+    /// Install package dependencies from the dpm registry
     Install {
         /// Package name to install (omit to install all dependencies from damn.json)
         package: Option<String>,
     },
-    /// Publish a package to the EPM registry
+    /// Publish a package to the dpm registry
     Publish {
         /// Path to the package directory (default: current directory)
         path: Option<PathBuf>,

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * EPM (Damn Package Manager) CLI launcher.
+ * epm, the old name of dpm (Damn Package Manager): runs dpm.
  *
  * Finds the native binary and spawns it with the given arguments.
  * The binary is downloaded during `npm install` or built from source.
@@ -12,11 +12,11 @@ const fs = require('fs');
 const { spawnSync } = require('child_process');
 
 const BIN_DIR = path.resolve(__dirname);
-const BIN_NAME = process.platform === 'win32' ? 'epm.exe' : 'epm';
+const BIN_NAME = process.platform === 'win32' ? 'dpm.exe' : 'dpm';
 const BIN_PATH = path.join(BIN_DIR, BIN_NAME);
 
 if (!fs.existsSync(BIN_PATH)) {
-  console.error('EPM binary not found. Try running `npm run postinstall` to rebuild.');
+  console.error('dpm binary not found. Try running `npm run postinstall` to rebuild.');
   console.error(`Expected at: ${BIN_PATH}`);
   process.exit(1);
 }

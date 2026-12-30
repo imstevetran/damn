@@ -4,7 +4,7 @@ use std::path::Path;
 use crate::error;
 
 /// Run `damn publish`.
-/// Reads the package's damn.json, checks it, and sends it to the EPM
+/// Reads the package's damn.json, checks it, and sends it to the dpm
 /// registry for review: a pull request that adds only this package. It uses
 /// the GitHub CLI's sign-in; `ELYSIUM_SHARE_DRY_RUN=1` says what it would send.
 pub fn cmd_publish(path_opt: Option<&Path>) -> error::Result<()> {
