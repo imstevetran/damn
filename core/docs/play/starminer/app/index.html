@@ -3,11 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Star Miner — an Elysium example</title>
-<meta name="description" content="Star Miner, written in Elysium and compiled for the web. The same source runs natively, on phones and in the browser.">
+<title>Star Miner — a Damn example</title>
+<meta name="description" content="Star Miner, written in Damn and compiled for the web. The same source runs natively, on phones and in the browser.">
+<style>#ely-launch{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#ffffff;color:#1c1917;font:600 28px/1.2 system-ui, sans-serif;transition:opacity .25s}#ely-launch img{max-width:40vw;max-height:40vh}</style>
 </head>
 <body>
+<div id="ely-launch" aria-hidden="true"><div>damn</div></div>
 <div id="app"></div>
-<script type="module" src="./app.js"></script>
+<script type="module" src="./app.js?v=c09ae8e480"></script>
+<script type="module">const l=document.getElementById("ely-launch");if(l){l.style.opacity="0";setTimeout(()=>l.remove(),260)}</script>
 </body>
 </html>

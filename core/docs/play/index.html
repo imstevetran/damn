@@ -32,14 +32,17 @@
     .play-picker button:hover { color: var(--text); background: var(--bg-card-hover); }
     .play-picker button[aria-selected="true"] { color: #fff; background: var(--accent); border-color: var(--accent); }
     .play-picker .kind { font-size: 0.72rem; opacity: 0.7; margin-left: 6px; text-transform: uppercase; letter-spacing: 0.04em; }
-    .play-stage { display: grid; grid-template-columns: minmax(300px, auto) minmax(0, 1fr); gap: 20px; align-items: start; }
+    .play-stage { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 20px; align-items: start; }
+    .play-stage > div:first-child { max-width: 100%; }
     @media (max-width: 900px) { .play-stage { grid-template-columns: 1fr; } }
-    .play-frame { background: #000; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .play-frame { width: fit-content; max-width: 100%; background: #000; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
     .play-frame iframe { display: block; border: 0; background: #fff; }
     .play-frame.game iframe { background: #000; }
     .play-about { margin: 12px 2px 0; color: var(--text-dim); font-size: 0.92rem; }
     .play-about kbd { font-family: var(--font-mono); font-size: 0.8rem; background: var(--bg-code); border: 1px solid var(--border); border-radius: var(--radius-xs); padding: 0 5px; }
-    .play-links { margin-top: 8px; font-size: 0.88rem; }
+    .play-links { margin-top: 8px; font-size: 0.88rem; color: var(--text-dim); }
+    .play-links a { color: var(--accent); }
+    .play-links a:hover { color: var(--text); }
     .play-source { background: var(--bg-code); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; max-height: 720px; }
     .play-source .file { position: sticky; top: 0; font-family: var(--font-mono); font-size: 0.8rem; color: var(--text-dim); background: var(--bg-card); border-bottom: 1px solid var(--border); padding: 8px 14px; }
     .play-source pre { margin: 0; padding: 14px; font-size: 0.82rem; line-height: 1.55; background: transparent; border: 0; }
@@ -141,8 +144,16 @@
       iframe.height = ex.h;
       iframe.style.maxWidth = "100%";
       frame.appendChild(iframe);
+      // The column is as wide as the app, so the text under it wraps and the source keeps its room.
+      frame.parentElement.style.width = (ex.w + 2) + "px";
       // A game takes the keyboard once it's clicked; give it focus now too.
-      iframe.onload = () => { if (ex.kind === "game") iframe.contentWindow.focus(); };
+      // Focusing it scrolls the page to it, so put the page back where it was.
+      iframe.onload = () => {
+        if (ex.kind !== "game") return;
+        const x = scrollX, y = scrollY;
+        iframe.contentWindow.focus();
+        scrollTo(x, y);
+      };
       $("about").innerHTML = ex.about;
       $("links").innerHTML = `<a href="${ex.name}/app/" target="_blank">Open on its own page</a> &middot; <a href="${repo}${ex.file}" target="_blank">Source on GitHub</a>`;
       $("file").textContent = ex.file;

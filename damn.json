@@ -1,5 +1,5 @@
 {
-  "name": "elysium",
+  "name": "damn",
   "version": "0.1.0",
   "description": "Damn programming language project",
   "extensions": ["extensions/json", "extensions/set", "extensions/unique", "extensions/exception", "extensions/jsobject"],
