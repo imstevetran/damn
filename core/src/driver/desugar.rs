@@ -648,8 +648,19 @@ fn desugar_module_calls_in_expr(expr: &mut ast::Expr, aliases: &std::collections
                 desugar_module_calls_in_expr(&mut e.value, aliases);
             }
         }
-        ast::Expr::Lambda { body, .. } => {
-            desugar_module_calls_in_expr(&mut body.value, aliases);
+        // A lambda's parameters and variables hide a module of the same name
+        // (`(h) -> h.trim()`, though some file imports something `as h`).
+        ast::Expr::Lambda { params, body, .. } => {
+            let mut bound: std::collections::HashSet<String> = params.iter().map(|p| p.name.clone()).collect();
+            if let ast::Expr::Block(b) = &body.value {
+                ast::declared_names(b, &mut bound);
+            }
+            if bound.iter().any(|n| aliases.contains(n)) {
+                let visible: std::collections::HashSet<String> = aliases.difference(&bound).cloned().collect();
+                desugar_module_calls_in_expr(&mut body.value, &visible);
+            } else {
+                desugar_module_calls_in_expr(&mut body.value, aliases);
+            }
         }
         ast::Expr::Block(block) => {
             desugar_module_calls_in_block(block, aliases);

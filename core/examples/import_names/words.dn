@@ -1,0 +1,5 @@
+/// Summary: The words between commas, trimmed. Its lambda's `h` is a word,
+/// whatever other files import `as h`.
+func split(s: String) -> [String] {
+    s.split(",").map((h) -> h.trim())
+}
