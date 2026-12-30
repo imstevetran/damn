@@ -1,0 +1,17 @@
+/// Summary: Music and sound, all synthesized in code: a score that builds when monsters are near,
+/// and the sound of strikes, hits and the boss.
+
+import "./shared.dn" as shared
+
+/// Summary: Called once for each thing that happened this frame.
+func onEvent(w: shared.World, e: shared.Event) {
+}
+
+/// Summary: Moves the music on by `dt` seconds: how tense it is, which part plays.
+func update(w: shared.World, dt: Float) {
+}
+
+spec "music and sound (to come)" {
+    it "builds the music when monsters close in" { todo "audio: score" }
+    it "sounds strikes, hits and the boss" { todo "audio: effects" }
+}

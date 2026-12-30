@@ -1,0 +1,23 @@
+/// Summary: The world and the player: the ground, the light, the camera, and moving with keys,
+/// a controller or touch.
+
+import "./shared.dn" as shared
+
+/// Summary: Sets up the controls and anything the world needs once, before the first frame.
+func setup(w: shared.World) {
+    w.players.push(shared.Player(w.me, "You", 0.0, 0.0))
+}
+
+/// Summary: Moves the player and the world on by `dt` seconds.
+func update(w: shared.World, dt: Float) {
+}
+
+/// Summary: Clears the screen and draws the world: camera (moved by `shake`, six numbers: eye x, y, z, then look x, y, z), light, ground, players.
+func draw(w: shared.World, t: Float, shake: [Float]) {
+    game.clear("#05040a")
+}
+
+spec "the world (to come)" {
+    it "moves the player with the keys and touch" { todo "world: movement" }
+    it "follows the player with the camera" { todo "world: camera" }
+}

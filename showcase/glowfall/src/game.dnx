@@ -1,0 +1,51 @@
+/// Summary: Glowfall: a glowing world where friends explore together, fight shadow creatures and
+/// take down a boss, with music that builds when monsters close in. Web, iPhone, Android: the
+/// same code. This file puts the parts together; each part has its own file.
+
+import "./shared.dn" as shared
+import "./world.dn" as world
+import "./combat.dn" as combat
+import "./boss.dn" as boss
+import "./audio.dn" as audio
+import "./online.dn" as online
+import "./hud.dnx" as hud
+
+let w = shared.newWorld()
+
+/// Summary: One frame: every part moves on, then draws.
+func frame(dt: Float) {
+    w.time = w.time + dt
+    world.update(w, dt)
+    combat.update(w, dt)
+    boss.update(w, dt)
+    online.update(w, dt)
+    for e in w.events {
+        audio.onEvent(w, e)
+    }
+    audio.update(w, dt)
+    let s = combat.shake()
+    let b = boss.camera()
+    world.draw(w, w.time, [s[0] + b[0], s[1] + b[1], s[2] + b[2], s[3] + b[3], s[4] + b[4], s[5] + b[5]])
+    combat.draw(w, w.time)
+    boss.draw(w, w.time)
+    combat.draw2d(w)
+    hud.draw(w)
+    boss.drawHud(w)
+    w.events = []
+}
+
+func main() {
+    world.setup(w)
+    combat.setup(w)
+    online.setup(w)
+    game.run("Glowfall", 0, 0, frame)
+}
+
+spec "a frame" {
+    it "runs every part without a window" {
+        world.setup(w)
+        frame(0.016)
+        expect w.time > 0.0
+        expect w.events.length == 0
+    }
+}

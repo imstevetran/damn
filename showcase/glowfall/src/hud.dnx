@@ -1,0 +1,12 @@
+/// Summary: The HUD: health, who's here, and the touch buttons, laid out for phones, tablets,
+/// desktops and folding phones (screen.fold()).
+
+import "./shared.dn" as shared
+
+/// Summary: Draws the HUD over the world.
+func draw(w: shared.World) {
+}
+
+spec "the HUD (to come)" {
+    it "keeps clear of a folding phone's hinge" { todo "hud: fold" }
+}

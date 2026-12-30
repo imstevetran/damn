@@ -1,0 +1,11 @@
+/// Summary: Glowfall's server: one world for friends, over a WebSocket. Run it with `damn run src/server.dn`.
+
+import "./shared.dn" as shared
+
+func main() {
+    print("Glowfall's server: to come")
+}
+
+spec "the server (to come)" {
+    it "keeps one world for everyone" { todo "server: rooms" }
+}

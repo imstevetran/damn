@@ -1,0 +1,26 @@
+/// Summary: The boss: its entrance, the fight, its health bar, and the camera's move when it comes.
+
+import "./shared.dn" as shared
+
+/// Summary: Moves the boss on by `dt` seconds: when it comes (`w.boss.phase`), what it does; pushes events.
+func update(w: shared.World, dt: Float) {
+}
+
+/// Summary: Draws the boss in the world.
+func draw(w: shared.World, t: Float) {
+}
+
+/// Summary: Draws the boss's health bar and its title on the screen.
+func drawHud(w: shared.World) {
+}
+
+/// Summary: The camera's move for the boss this frame: eye x, y, z, then look x, y, z, added to the camera.
+func camera() -> [Float] {
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+}
+
+spec "the boss (to come)" {
+    it "makes an entrance" { todo "boss: entrance" }
+    it "has a health bar" { todo "boss: bar" }
+    it "moves the camera when it comes" { todo "boss: camera" }
+}

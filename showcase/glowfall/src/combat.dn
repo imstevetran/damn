@@ -1,0 +1,30 @@
+/// Summary: Shadow creatures and fighting: where they come from, how they hunt, strikes, hits,
+/// and the effects and particles that go with them.
+
+import "./shared.dn" as shared
+
+/// Summary: Sets up the creatures, once.
+func setup(w: shared.World) {
+}
+
+/// Summary: Moves the creatures and the fighting on by `dt` seconds; pushes events (strike, hit, fall...).
+func update(w: shared.World, dt: Float) {
+}
+
+/// Summary: Draws the creatures and the effects in the world.
+func draw(w: shared.World, t: Float) {
+}
+
+/// Summary: Draws the fighting's effects on the screen (numbers, flashes).
+func draw2d(w: shared.World) {
+}
+
+/// Summary: How much the camera shakes this frame: eye x, y, z, then look x, y, z.
+func shake() -> [Float] {
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+}
+
+spec "combat (to come)" {
+    it "has shadow creatures that hunt the players" { todo "combat: creatures" }
+    it "strikes, hits and throws particles" { todo "combat: strikes and effects" }
+}

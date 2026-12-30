@@ -1,0 +1,83 @@
+/// Summary: What every part of Glowfall shares: the players, the shadow creatures, the boss, the
+/// things that happen (events), and the world that holds them. Add fields at the end of a class
+/// when your part needs one; don't rename or remove any.
+
+/// Summary: A player: where they stand and which way they face, and their health.
+class Player {
+    let id: Int
+    var name: String
+    var x: Float
+    var z: Float
+    var facing: Float = 0.0
+    var hp: Int = 100
+    var maxHp: Int = 100
+}
+
+/// Summary: A shadow creature: its kind, where it is, its health, and what it's doing ("idle", "chase", "strike"...).
+class Creature {
+    let id: Int
+    var kind: String
+    var x: Float
+    var z: Float
+    var hp: Int
+    var maxHp: Int
+    var state: String = "idle"
+}
+
+/// Summary: The boss: whether it's here, where, its health, and the part of the fight it's in ("away", "entrance", "fight", "fallen").
+class Boss {
+    var phase: String = "away"
+    var x: Float = 0.0
+    var z: Float = 0.0
+    var hp: Int = 0
+    var maxHp: Int = 0
+}
+
+/// Summary: Something that happened this frame, for the effects, the sound and the network: a kind ("strike", "hit", "fall", "boss"...), where, how much, who.
+class Event {
+    let kind: String
+    let x: Float
+    let z: Float
+    let amount: Int
+    let who: Int
+    let text: String
+}
+
+/// Summary: The whole world: everyone in it, the boss, this frame's events, and the time.
+class World {
+    var boss: Boss
+    var players: [Player] = []
+    var creatures: [Creature] = []
+    var events: [Event] = []
+    var time: Float = 0.0
+    var me: Int = 1
+}
+
+/// Summary: A new, empty world.
+func newWorld() -> World {
+    World(Boss())
+}
+
+/// Summary: The player with this id, or nil.
+func playerOf(w: World, id: Int) -> Player? {
+    for p in w.players {
+        if p.id == id {
+            return p
+        }
+    }
+    nil
+}
+
+/// Summary: This game's own player, or nil before joining.
+func me(w: World) -> Player? {
+    playerOf(w, w.me)
+}
+
+spec "the shared world" {
+    it "finds a player by id" {
+        let w = newWorld()
+        w.players.push(Player(1, "Ada", 0.0, 0.0))
+        expect me(w) != nil
+        expect playerOf(w, 7) == nil
+    }
+}

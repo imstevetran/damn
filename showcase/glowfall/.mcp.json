@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "damn": {
+      "args": [
+        "mcp"
+      ],
+      "command": "damn"
+    }
+  }
+}

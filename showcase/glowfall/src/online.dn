@@ -1,0 +1,16 @@
+/// Summary: Playing together: finding the Damn server (src/server.dn), sending what this player
+/// does, and seeing everyone else.
+
+import "./shared.dn" as shared
+
+/// Summary: Starts playing online if a server is known, once.
+func setup(w: shared.World) {
+}
+
+/// Summary: Sends and receives, once a frame.
+func update(w: shared.World, dt: Float) {
+}
+
+spec "online (to come)" {
+    it "shows friends who joined through the server" { todo "online: players" }
+}
