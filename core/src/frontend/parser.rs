@@ -2466,7 +2466,12 @@ impl Parser {
             })
         } else if self.peek_is(&Token::Is) {
             self.advance(); // "is"
-            let type_name = self.expect_identifier()?;
+            let mut type_name = self.expect_identifier()?;
+            // `e is lib.Oops`: a class of a module imported `as lib`.
+            while self.peek_is(&Token::Dot) {
+                self.advance();
+                type_name = format!("{}.{}", type_name, self.expect_identifier()?);
+            }
             let (_, _end) = self.last_span();
             Ok(Expr::Is {
                 value: Box::new(Node::new(left, crate::error::SourceSpan::new(0, 0))),

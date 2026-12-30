@@ -1,0 +1,29 @@
+// An enum's cases named through the enum (`Shape.Dot`) and through the
+// module that has it (`vehicle.Brake`, `vehicle.Control.Throttle(0.5)`), and
+// a module's function used as a value inside it, and `is` with a module's
+// class.
+import "./enum_cases/vehicle.dn" as vehicle
+
+enum Shape { Dot, Line(length: Int) }
+
+func size(s: Shape) -> Int {
+    match s {
+        case Dot => 0
+        case Line(n) => n
+    }
+}
+
+func main() {
+    print(size(Shape.Dot))
+    print(size(Shape.Line(4)))
+    print(vehicle.describe(vehicle.Brake))
+    print(vehicle.describe(vehicle.Throttle(0.5)))
+    print(vehicle.describe(vehicle.Control.Throttle(0.25)))
+    print(vehicle.describe(vehicle.Control.Brake))
+    print(vehicle.viaValue(21))
+    try {
+        vehicle.refuse()
+    } catch e {
+        print(e is vehicle.Refused)
+    }
+}

@@ -304,6 +304,129 @@ fn desugar_destruct_in_expr(expr: &mut ast::Expr) {
 }
 
 pub fn desugar_module_calls(program: &mut ast::Program, aliases: &std::collections::HashSet<String>) {
+    desugar_module_calls_only(program, aliases);
+    desugar_enum_cases(program, aliases);
+}
+
+/// `Control.Throttle(0.5)` and `Control.Brake`, a case named through its enum,
+/// are the case (`Throttle(0.5)`, `Brake`); and so are `lib.Throttle(0.5)` and
+/// `lib.Control.Throttle(0.5)` for an enum of a module imported `as lib`
+/// (gap 46). A case keeps its own name across modules.
+pub fn desugar_enum_cases(program: &mut ast::Program, aliases: &std::collections::HashSet<String>) {
+    let mut cases: std::collections::HashMap<String, std::collections::HashSet<String>> = std::collections::HashMap::new();
+    let mut functions: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for item in &program.items {
+        match &item.value {
+            ast::Item::Enum(e) => {
+                cases.insert(e.name.clone(), e.variants.iter().map(|v| v.name.clone()).collect());
+            }
+            ast::Item::Function(f) => {
+                functions.insert(f.name.clone());
+            }
+            _ => {}
+        }
+    }
+    if cases.is_empty() {
+        return;
+    }
+    // `lib_Throttle`, what `lib.Throttle` became: `Throttle`, when one of lib's
+    // enums has that case and lib has no function of that name.
+    let module_case = |name: &str| -> Option<String> {
+        if functions.contains(name) {
+            return None;
+        }
+        aliases.iter().find_map(|a| {
+            let case = name.strip_prefix(a.as_str())?.strip_prefix('_')?;
+            let prefix = format!("{}_", a);
+            cases.iter().any(|(e, vs)| e.starts_with(&prefix) && vs.contains(case)).then(|| case.to_string())
+        })
+    };
+    let is_case_of = |enum_name: &str, case: &str| cases.get(enum_name).is_some_and(|vs| vs.contains(case));
+    let mut fix = |e: &mut ast::Expr| {
+        let replacement = match e {
+            ast::Expr::MethodCall { object, method, args } => match &object.value {
+                ast::Expr::Identifier(en) if is_case_of(en, method) => Some(ast::Expr::Call {
+                    callee: Box::new(ast::Node::new(ast::Expr::Identifier(method.clone()), object.span.clone())),
+                    args: std::mem::take(args),
+                }),
+                _ => None,
+            },
+            ast::Expr::MemberAccess { target, field } => match &target.value {
+                ast::Expr::Identifier(en) if is_case_of(en, field) => Some(ast::Expr::Identifier(field.clone())),
+                _ => None,
+            },
+            ast::Expr::Call { callee, .. } => {
+                if let ast::Expr::Identifier(n) = &mut callee.value {
+                    if let Some(case) = module_case(n) {
+                        *n = case;
+                    }
+                }
+                None
+            }
+            ast::Expr::Identifier(n) => module_case(n).map(ast::Expr::Identifier),
+            _ => None,
+        };
+        if let Some(r) = replacement {
+            *e = r;
+        }
+    };
+    fn in_view(v: &mut ast::ViewNode, f: &mut dyn FnMut(&mut ast::Expr)) {
+        for a in &mut v.args {
+            ast::walk_expr_mut(&mut a.value, f);
+        }
+        for h in &mut v.handlers {
+            ast::walk_block_exprs_mut(&mut h.body, f);
+        }
+        in_children(&mut v.children, f);
+    }
+    fn in_children(children: &mut [ast::ViewChild], f: &mut dyn FnMut(&mut ast::Expr)) {
+        for c in children {
+            match c {
+                ast::ViewChild::View(v) => in_view(v, f),
+                ast::ViewChild::If { cond, then, els, .. } => {
+                    ast::walk_expr_mut(cond, f);
+                    in_children(then, f);
+                    in_children(els, f);
+                }
+                ast::ViewChild::For { iter, body, .. } => {
+                    ast::walk_expr_mut(iter, f);
+                    in_children(body, f);
+                }
+                ast::ViewChild::Splice { expr, .. } => ast::walk_expr_mut(expr, f),
+            }
+        }
+    }
+    for item in &mut program.items {
+        match &mut item.value {
+            ast::Item::Function(f) => ast::walk_block_exprs_mut(&mut f.body, &mut fix),
+            ast::Item::Class(c) => {
+                for m in &mut c.methods {
+                    ast::walk_block_exprs_mut(&mut m.body, &mut fix);
+                }
+            }
+            ast::Item::Worker(w) => ast::walk_block_exprs_mut(&mut w.body, &mut fix),
+            ast::Item::Component(c) => {
+                for s in &mut c.state_vars {
+                    if let Some(e) = &mut s.initial_value {
+                        ast::walk_expr_mut(e, &mut fix);
+                    }
+                }
+                ast::walk_block_exprs_mut(&mut c.body, &mut fix);
+                if let Some(v) = &mut c.view {
+                    in_view(v, &mut fix);
+                }
+            }
+            ast::Item::Spec(s) => {
+                for feat in &mut s.feats {
+                    ast::walk_block_exprs_mut(&mut feat.body, &mut fix);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn desugar_module_calls_only(program: &mut ast::Program, aliases: &std::collections::HashSet<String>) {
     // A function's own parameters and variables hide a module of the same
     // name (`range.length` of a parameter `range`, though another file
     // imports something `as range`).
@@ -572,8 +695,14 @@ fn desugar_module_calls_in_expr(expr: &mut ast::Expr, aliases: &std::collections
                 desugar_module_calls_in_block(&mut arm.body, aliases);
             }
         }
-        ast::Expr::Is { value, .. } => {
+        ast::Expr::Is { value, type_name } => {
             desugar_module_calls_in_expr(&mut value.value, aliases);
+            // `e is lib.Oops`: lib's class, `lib_Oops` once imported.
+            if let Some((alias, name)) = type_name.split_once('.') {
+                if aliases.contains(alias) && !name.contains('.') {
+                    *type_name = format!("{}_{}", alias, name);
+                }
+            }
         }
     }
 }

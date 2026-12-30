@@ -2944,6 +2944,36 @@ impl TypeChecker {
 
     /// Names that are fine without a local declaration: the file's own items,
     /// built-in modules and functions.
+    /// `x is T`: T must name something `is` can test, else it would be false
+    /// every time without a word (gap 55): `e is Oops` for a class of a module
+    /// imported `as errs` is `e is errs.Oops`.
+    fn check_is_type(&mut self, name: &str) {
+        const BUILT_IN: &[&str] = &[
+            "Int", "Float", "Number", "String", "Bool", "Char", "Nil", "Any", "Array", "List", "Function", "Record",
+            "Object", "Result", "exception", "Exception", "Error", "Set", "Map", "Date", "RegExp", "Uint8Array",
+        ];
+        if BUILT_IN.contains(&name)
+            || self.top_names.contains(name)
+            || self.types.contains_key(name)
+            || self.enums.contains_key(name)
+            || self.variants.contains_key(name)
+            || self.class_infos.contains_key(name)
+            || name.contains('.')
+        {
+            return;
+        }
+        let in_module = self
+            .module_aliases
+            .iter()
+            .find(|a| {
+                let full = format!("{}_{}", a, name);
+                self.top_names.contains(&full) || self.types.contains_key(&full) || self.class_infos.contains_key(&full)
+            })
+            .map(|a| format!(" It's `{}.{}`: the class of the module imported `as {}`.", a, name, a));
+        let hint = in_module.or_else(|| self.closest_name(name).map(|n| format!(" Did you mean `{}`?", n))).unwrap_or_default();
+        self.errors.push(CompileError::new(format!("`{}` isn't a type, so `is {}` would always be false.{}", name, name, hint)));
+    }
+
     fn is_declared_elsewhere(&self, name: &str) -> bool {
         const BUILTINS: &[&str] = &[
             "print", "not", "ok", "err", "Ok", "Err", "some", "Some", "none", "None", "unique", "Unique",
@@ -4551,8 +4581,9 @@ impl TypeChecker {
                 self.match_want = want;
                 self.check_match(&value_ty, arms)
             }
-            Expr::Is { value, .. } => {
+            Expr::Is { value, type_name } => {
                 self.check_expr(&value.value);
+                self.check_is_type(type_name);
                 Type::Bool
             }
         }
