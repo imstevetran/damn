@@ -2977,18 +2977,37 @@ class Scene3D {
     return true;
   }
 
-  /// The depth of the farthest corner of `tris` (a plane's place in the
-  /// far-to-near order).
-  double _farthest(List<Face3> tris, double w, double h) {
-    final m = _matrix(w, h);
-    var far = -double.infinity;
-    for (final f in tris) {
-      for (final p in f.p) {
-        final z = m[2][0] * p[0] + m[2][1] * p[1] + m[2][2] * p[2] + m[2][3], cw = m[3][0] * p[0] + m[3][1] * p[1] + m[3][2] * p[2] + m[3][3];
-        if (cw >= _near) far = math_.max(far, z / cw);
-      }
+  /// The pieces of a flat, level mesh: with no lamp, fog or shine, every
+  /// piece is lit alike, so the first is lit as emit lights it and the rest
+  /// take its colour, each only put on the screen.
+  void _emitLevel(List<Face3> pieces, List<double> c, String? image, double w, double h) {
+    final glossy = _surface.$1 < 1 || _surface.$2 > 0;
+    if (pieces.isEmpty || lamps.isNotEmpty || fog != null || glossy) {
+      emit(pieces, c, image, w, h);
+      return;
     }
-    return far.isFinite ? far : 0;
+    List<double>? rgba;
+    final m = _matrix(w, h);
+    for (var i = 0; i < pieces.length; i++) {
+      final face = pieces[i];
+      final t = face.p;
+      final clip = [for (final p in t) [for (final row in m) row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3]]];
+      // The colour from the first piece emit draws whole; a piece partly
+      // behind the eye is cut there by emit as well.
+      if (rgba == null || clip.any((q) => q[3] < _near)) {
+        final before = pending.length;
+        emit([face], c, image, w, h);
+        if (rgba == null && pending.length > before && clip.every((q) => q[3] >= _near)) rgba = pending.last.rgba;
+        continue;
+      }
+      var depth = -double.infinity;
+      final pts = <double>[];
+      for (final q in clip) {
+        depth = math_.max(depth, q[2] / q[3]);
+        pts..add((q[0] / q[3] + 1) / 2 * w)..add((1 - q[1] / q[3]) / 2 * h);
+      }
+      pending.add(Tri3(pts, depth, rgba, image, [for (var k = 0; k < 3; k++) ...(k < face.uv.length ? face.uv[k] : const <double>[])]));
+    }
   }
 
   static List<Face3> _pieces(List<Face3> tris) {
@@ -3547,6 +3566,9 @@ class Scene3D {
     // A lamp's pool of light needs a plane in small pieces to show.
     // (And soft shadows from other lights: 8 pieces a side.)
     int g(int i) => lamps.isNotEmpty ? 16 : shadows && lights.isNotEmpty ? 8 : pic(i) != null ? 4 : 1;
+    // A box's faces: cut about every half metre for lamps and shadows (a
+    // small box needs no more than one piece a face), at most as finely.
+    int gBox(int i, double side) => math_.max(1, math_.min(g(i), (side / 0.5).ceil()));
     switch (name) {
       case 'push' || 'pop' || 'translate' || 'rotate' || 'scaleBy':
         _transform3(name, a);
@@ -3570,11 +3592,18 @@ class Scene3D {
         // A flat, level mesh (a ground of any outline) is drawn as a plane
         // is: whole, behind what is nearer than its far edge. Others are cut
         // in pieces, as a closed shape's faces are, to sort among them.
+        // Cut in pieces, as a closed shape's faces are, to sort among them
+        // (a ring on the ground drawn over the ground's own pieces). A flat,
+        // level mesh casts its shadow whole: its pieces would only add work.
+        final moved = _pieces(placed);
         final level = _level(placed);
-        final moved = level ? placed : _pieces(placed);
-        cast(moved);
+        cast(level ? placed : moved);
         _surface = surf(2);
-        emit(moved, col(2), pic(2), w, h, null, null, level ? _farthest(moved, w, h) : null);
+        if (level) {
+          _emitLevel(moved, col(2), pic(2), w, h);
+        } else {
+          emit(moved, col(2), pic(2), w, h);
+        }
       case 'viewport':
         viewport = n(2, 0) > 0 && n(3, 0) > 0 ? [n(0, 0), n(1, 0), n(2, 0), n(3, 0)] : null;
       case 'camera':
@@ -3651,13 +3680,13 @@ class Scene3D {
       case 'cube':
         final s = n(3, 1);
         final mid = [n(0, 0), n(1, 0), n(2, 0)];
-        final t = _placed3(boxTris(mid, [s, s, s], n(5, 0), g(4), rep(4))), at = _at3(mid);
+        final t = _placed3(boxTris(mid, [s, s, s], n(5, 0), gBox(4, s), rep(4))), at = _at3(mid);
         cast(t, at);
         _surface = surf(4);
         emit(t, col(4), pic(4), w, h, at);
       case 'box':
         final mid = [n(0, 0), n(1, 0), n(2, 0)];
-        final t = _placed3(boxTris(mid, [n(3, 1), n(4, 1), n(5, 1)], n(7, 0), g(6), rep(6))), at = _at3(mid);
+        final t = _placed3(boxTris(mid, [n(3, 1), n(4, 1), n(5, 1)], n(7, 0), gBox(6, math_.max(n(3, 1), math_.max(n(4, 1), n(5, 1)))), rep(6))), at = _at3(mid);
         cast(t, at);
         _surface = surf(6);
         emit(t, col(6), pic(6), w, h, at);
