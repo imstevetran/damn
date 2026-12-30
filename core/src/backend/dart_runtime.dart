@@ -2093,10 +2093,20 @@ final Map<String, Map<String, Fn>> modules = {
     },
     'rsaKeys': (a) => panic('crypto.rsaKeys is on the native target only for now (damn run --target native)'),
     'certificate': (a) => panic('crypto.certificate is on the native target only for now (damn run --target native)'),
+    'verify': (a) {
+      writeErr('crypto.verify failed: it is on the native target and Node only for now (damn run --target native)\n');
+      return false;
+    },
   },
   'timer': _timer,
   // A page's own WebSocket (for the websocket module in a browser): there's
   // no page here.
+  // A page's passkeys: there's no page here.
+  'pagekey': <String, dynamic Function(List<dynamic>)>{
+    'available': (a) => false,
+    'create': (a) => null,
+    'get': (a) => null,
+  },
   'pagesocket': <String, dynamic Function(List<dynamic>)>{
     'available': (a) => false,
     'open': (a) => -1,

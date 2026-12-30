@@ -291,15 +291,7 @@ fn a_websocket_client_on_dart() {
 /// Chrome or Node.
 #[test]
 fn a_websocket_client_in_a_page() {
-    let mac = std::path::PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
-    let chrome = if mac.exists() {
-        mac
-    } else {
-        match ["google-chrome", "chromium", "chromium-browser"].iter().map(std::path::PathBuf::from).find(|p| Command::new(p).arg("--version").output().map_or(false, |o| o.status.success())) {
-            Some(c) => c,
-            None => return,
-        }
-    };
+    let Some(chrome) = chrome() else { return };
     if !have("node") {
         return;
     }
@@ -361,6 +353,59 @@ fn a_websocket_client_in_a_page() {
     let _ = std::fs::remove_dir_all(&work);
     if let Err(e) = result {
         std::panic::resume_unwind(e);
+    }
+}
+
+/// Chrome, where the machine has it.
+fn chrome() -> Option<std::path::PathBuf> {
+    let mac = std::path::PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+    if mac.exists() {
+        return Some(mac);
+    }
+    ["google-chrome", "chromium", "chromium-browser"].iter().map(std::path::PathBuf::from).find(|p| Command::new(p).arg("--version").output().map_or(false, |o| o.status.success()))
+}
+
+/// Passkeys end to end: examples/server/passkeys in headless Chrome with a
+/// virtual authenticator. The page makes a passkey, the server checks it
+/// (its CBOR, its COSE key, the challenge, origin and site), and the
+/// passkey then signs in twice (the signature checked with crypto.verify,
+/// and its counter going on). Skipped without Chrome or Node.
+fn passkeys(target: &str) {
+    let Some(chrome) = chrome() else { return };
+    if !have("node") {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let profile = std::env::temp_dir().join(format!("damn-passkeys-{}-{}", target, std::process::id()));
+    let (mut child, port) = start_example(target, "examples/server/passkeys/server.dn");
+    let result = std::panic::catch_unwind(|| {
+        let out = Command::new("node")
+            .arg(root.join("tests/web/drive.mjs"))
+            .arg(&chrome)
+            .arg(format!("http://localhost:{}/", port))
+            .arg(&profile)
+            .env("DRIVE_AUTHENTICATOR", "1")
+            .env("DRIVE_SCRIPT", root.join("tests/web/passkeys.drive.js"))
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "PASS");
+    });
+    stop(&mut child);
+    let _ = std::fs::remove_dir_all(&profile);
+    if let Err(e) = result {
+        std::panic::resume_unwind(e);
+    }
+}
+
+#[test]
+fn passkeys_with_a_server_on_node() {
+    passkeys("js");
+}
+
+#[test]
+fn passkeys_with_a_native_server() {
+    if have("cargo") {
+        passkeys("native");
     }
 }
 

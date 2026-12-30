@@ -1453,7 +1453,7 @@ pub(crate) fn write_crate(dir: &std::path::Path, name: &str, code: &str, kind: C
         wanted.push("\"tls\"");
     }
     // RSA keys and certificates build rsa and rcgen; random bytes need neither.
-    if code.contains("call_mod(\"crypto\", \"rsaKeys\"") || code.contains("call_mod(\"crypto\", \"certificate\"") {
+    if code.contains("call_mod(\"crypto\", \"rsaKeys\"") || code.contains("call_mod(\"crypto\", \"certificate\"") || code.contains("call_mod(\"crypto\", \"verify\"") {
         wanted.push("\"crypto\"");
     }
     if code.contains("call_mod(\"sqlite\"") {
@@ -3066,7 +3066,7 @@ pub fn build_rust(file: &PathBuf, dir: &Path, env: &str) -> error::Result<String
         wanted.push("\"tls\"");
     }
     // RSA keys and certificates build rsa and rcgen; random bytes need neither.
-    if code.contains("call_mod(\"crypto\", \"rsaKeys\"") || code.contains("call_mod(\"crypto\", \"certificate\"") {
+    if code.contains("call_mod(\"crypto\", \"rsaKeys\"") || code.contains("call_mod(\"crypto\", \"certificate\"") || code.contains("call_mod(\"crypto\", \"verify\"") {
         wanted.push("\"crypto\"");
     }
     if code.contains("call_mod(\"sqlite\"") {

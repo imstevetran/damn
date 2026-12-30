@@ -24,7 +24,9 @@ on [Discord](https://discord.gg/b2jmJ65ep5) or in an issue.
 - The `server` module runs on one thread: `async func` handlers take turns
   while they wait, but work that keeps the processor busy holds up the
   others. There's no HTTP/2.
-- There are no passkeys (WebAuthn) in `auth` yet.
+- Passkeys (`passkey`) are checked natively and on Node, not on the Dart
+  target, and their attestation (which maker's authenticator made one) isn't
+  checked: a site takes any authenticator, as most do.
 - The WebSocket client (`websocket`) isn't on phones yet, `wss://` isn't in
   Flutter apps, and in a web page it can't wait for a message (`listen`
   gets them).

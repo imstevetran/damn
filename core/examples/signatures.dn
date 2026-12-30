@@ -1,0 +1,32 @@
+// Signatures checked with a public key (crypto.verify): ECDSA P-256
+// ("ES256"), RSA ("RS256") and Ed25519 ("EdDSA"), each key a
+// SubjectPublicKeyInfo in bytes, as `openssl pkey -pubout -outform DER`
+// writes it. A passkey's sign-in is checked this way (the passkey module).
+// The keys and signatures here were made by openssl for this example.
+
+/// Summary: Bytes from hex text.
+func bytesOf(hex: String) -> [Int] {
+    let digits = "0123456789abcdef"
+    var out: [Int] = []
+    var i = 0
+    while i + 1 < hex.length {
+        out.push(digits.indexOf(hex.substring(i, i + 1)) * 16 + digits.indexOf(hex.substring(i + 1, i + 2)))
+        i = i + 2
+    }
+    out
+}
+
+func main() {
+    let message = string.toBytes("signed by Damn")
+    let other = string.toBytes("signed by someone else")
+    let keys = [
+        ["ES256", "3059301306072a8648ce3d020106082a8648ce3d03010703420004d110599266e709b2d6f238f6aac78151df0de478b999ff0c4485cda81f7e582e960f7abd6cbcacb11c78b4f9aaad31ae02c173835bc29516c27acc43d2aad8f6", "3044022002fe079764e0fdcfe04b44cee16301c7a05fef2e68dc4be8dda9b6fcc6a6cc53022069cc0ccb8762ac4da5203712956e21e265cca2a9923f990b25da3ec33a7af92f"],
+        ["RS256", "30820122300d06092a864886f70d01010105000382010f003082010a02820101008622925ec2795d40ae3b2969a85e86fc8c791e638d46d580869f172cecac8cabf89e7d573b5a082722e733303bcb62f3ed006285bcd302a66d4327f6d0c67a22953af408a9794289bab3a9dccb51af3aed8a86778554fdabd90c793bcd2348a1d5c79f13d6339ea9123a6628999ee89dd2adfd0e8e784a5f699ceec063bedac6d870faec4fb8add16437dcc456f0a5ee0fdd83c6bd2749af68474c09bd61535fcb5ce00c83bce6e6adead3301b441f1a8a487ad4505ec59588c9a052650519fa8611d753632d1eb45135bf0396b7cf068a00a4e1b4fe39664d0dc6522163195b4f91e58ef5cb1f7bded0e619ec1d60ddabde66e422b4cdb63065fcd71401cf5f0203010001", "6f27213616cdce8bcef9e46eb8e46ced589d877c39790211bce8fd92f8567512f22452f7f9cfc1daf794781c51a1b9b206771de052ba751ac30b6a96238e7bd5b0bd3648c1a1b70b0de4c9ff7450b12a09dfa13354569f123b8cebe6bcfecce06580ecadcc23cf2f7b3d4e48c493d7d9c83d9e0a53d04fb0c1607708b6b7a0a22eeae6ef1499bbe2e944687556eecb9d2fdf54135f71498fc8904900fa76cbad4387df3a3c1c057bb6bda357fd12929262ac9a7350f5843b4ff99e8cd9a0bf81624cd590aece91d7c725b2eb874017e2ca99d36ab6bcd4309db59bfc414678d5007bcee56422f87a323a058c1ba068ca017af81ca176e3799826c5022a1f75f0"],
+        ["EdDSA", "302a300506032b657003210058508e306b3f28494a5b6debbbb4e97db0a717de5224255b4ea9f35bec431090", "007c1c1ac547228e79a9c415072d5119aa769d73d7ce92a33438d002480da8166cc997b7e85e6cfa9d9e22a7f26aaee17b95a47a9143d31690d50ad882739c09"],
+    ]
+    for k in keys {
+        let key = bytesOf(k[1])
+        let signature = bytesOf(k[2])
+        print(k[0] + ": " + crypto.verify(k[0], key, message, signature) + ", another message: " + crypto.verify(k[0], key, other, signature))
+    }
+}

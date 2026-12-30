@@ -476,6 +476,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("crypto", "randomBytes", "(Int) -> [Int]"),
     ("crypto", "rsaKeys", "(Int=) -> {private: String, public: String, publicRsa: String}?"),
     ("crypto", "certificate", "(Any) -> String?"),
+    ("crypto", "verify", "(String, [Int], [Int], [Int]) -> Bool"),
     ("tcp", "connect", "(String, Int=) -> Int?"),
     ("tcp", "send", "(Int, [Int]) -> Bool"),
     ("tcp", "receive", "(Int, Int=) -> [Int]?"),
@@ -490,6 +491,12 @@ const TABLE: &[(&str, &str, &str)] = &[
     // timer: run a function later (after) or again and again (every), on every target
     // A page's own WebSocket, for the websocket module in a browser (a page
     // can't open tcp): available() is false everywhere else.
+    // A page's passkeys (navigator.credentials), for the passkey module:
+    // the options and the answer as JSON text; available() is false
+    // everywhere but a web page.
+    ("pagekey", "available", "() -> Bool"),
+    ("pagekey", "create", "(String, Any) -> Nil"),
+    ("pagekey", "get", "(String, Any) -> Nil"),
     ("pagesocket", "available", "() -> Bool"),
     ("pagesocket", "open", "(String) -> Int"),
     ("pagesocket", "listen", "(Int, Any, Any) -> Nil"),

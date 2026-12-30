@@ -2393,7 +2393,23 @@ const __ely = (() => {
     for (let at = 0; at < n; at += 65536) globalThis.crypto.getRandomValues(out.subarray(at, Math.min(n, at + 65536)));
     return [...out];
   };
-  const cryptoMod = { randomBytes, rsaKeys: cryptoNative("rsaKeys"), certificate: cryptoNative("certificate") };
+  // crypto.verify: whether a signature is a public key's (SubjectPublicKeyInfo
+  // bytes): "ES256" (its signature in DER, as WebAuthn gives it), "RS256" or
+  // "EdDSA". Node's own crypto; a page's (Web Crypto) only answers later.
+  const cryptoVerify = (alg, key, data, signature) => {
+    const name = String(alg);
+    if (!["ES256", "RS256", "EdDSA", "Ed25519"].includes(name)) { writeErr(`crypto.verify failed: there's no algorithm "${name}": give "ES256", "RS256" or "EdDSA"\n`); return false; }
+    if (!isNode) { writeErr("crypto.verify failed: it isn't in a web page (check signatures on the server)\n"); return false; }
+    try {
+      const c = nodeRequire("crypto");
+      const k = c.createPublicKey({ key: Buffer.from(key.map((b) => b & 255)), format: "der", type: "spki" });
+      return c.verify(name === "EdDSA" || name === "Ed25519" ? null : "sha256", Buffer.from(data.map((b) => b & 255)), k, Buffer.from(signature.map((b) => b & 255)));
+    } catch (e) {
+      writeErr("crypto.verify failed: " + e.message + "\n");
+      return false;
+    }
+  };
+  const cryptoMod = { randomBytes, rsaKeys: cryptoNative("rsaKeys"), certificate: cryptoNative("certificate"), verify: cryptoVerify };
 
   // sqlite: node:sqlite's synchronous database (Node 22.5 and later).
   const sqliteDbs = new Map(), sqliteErrors = new Map();
@@ -2508,6 +2524,41 @@ const __ely = (() => {
       for (const t of stream.getTracks()) t.stop();
     }
   }
+  // pagekey: a page's passkeys (navigator.credentials), for the passkey
+  // module. The options come as JSON text with their bytes in base64url
+  // (WebAuthn's JSON form), and the answer goes back the same way:
+  // {ok: true, response} or {ok: false, problem}.
+  const b64u = {
+    bytes: (t) => { const s = atob(String(t).replace(/-/g, "+").replace(/_/g, "/") + "===".slice((String(t).length + 3) % 4)); const out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; },
+    text: (buf) => { const b = new Uint8Array(buf); let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); },
+  };
+  const pagekeyAnswer = (cred) => {
+    const r = cred.response, out = { id: cred.id, rawId: b64u.text(cred.rawId), type: cred.type, response: { clientDataJSON: b64u.text(r.clientDataJSON) } };
+    if (r.attestationObject) out.response.attestationObject = b64u.text(r.attestationObject);
+    if (r.authenticatorData) out.response.authenticatorData = b64u.text(r.authenticatorData);
+    if (r.signature) out.response.signature = b64u.text(r.signature);
+    if (r.userHandle) out.response.userHandle = b64u.text(r.userHandle);
+    return out;
+  };
+  const pagekeyAsk = (make, text, done) => {
+    let o;
+    try { o = JSON.parse(String(text)); } catch (e) { timerRun(() => done(JSON.stringify({ ok: false, problem: "the options aren't JSON" }))); return null; }
+    o.challenge = b64u.bytes(o.challenge);
+    if (o.user && o.user.id) o.user.id = b64u.bytes(o.user.id);
+    for (const list of [o.excludeCredentials, o.allowCredentials]) if (Array.isArray(list)) for (const c of list) c.id = b64u.bytes(c.id);
+    if (Array.isArray(o.allowCredentials) && o.allowCredentials.length === 0) delete o.allowCredentials;
+    const asked = make ? navigator.credentials.create({ publicKey: o }) : navigator.credentials.get({ publicKey: o });
+    asked.then(
+      (cred) => timerRun(() => done(JSON.stringify(cred ? { ok: true, response: pagekeyAnswer(cred) } : { ok: false, problem: "no passkey was given" }))),
+      (e) => timerRun(() => done(JSON.stringify({ ok: false, problem: (e && e.name === "NotAllowedError" ? "the passkey was turned down, or the wait ran out" : String(e && e.message || e)) }))),
+    );
+    return null;
+  };
+  const pagekey = {
+    available: () => !isNode && typeof navigator !== "undefined" && !!navigator.credentials && typeof PublicKeyCredential !== "undefined",
+    create: (text, done) => pagekeyAsk(true, text, done),
+    get: (text, done) => pagekeyAsk(false, text, done),
+  };
   // pagesocket: a page's own WebSocket, which the websocket module uses in a
   // browser. Messages that come before listen are kept for it, and what's
   // sent before it opens goes once it does.
@@ -6168,7 +6219,7 @@ const __ely = (() => {
     sum: (...xs) => (xs.length === 1 && Array.isArray(xs[0]) ? xs[0] : xs).reduce((a, b) => a + b, 0),
     assert: (c, m) => { if (c !== true) panic("assertion failed" + (m ? ": " + m : "")); return null; },
     console: console_, process: processMod, fs, string, regex, datetime, math, json, js: jsm, set, dict, env, exception, unique, jsobject, jsreflect, auth, screen, storage, share, clipboard, files, filesOfList,
-    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, app, workerFetch, sqlite, timer, pagesocket, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
+    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, app, workerFetch, sqlite, timer, pagesocket, pagekey, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
     langchain: notYet("langchain"), langgraph: notYet("langgraph"),
   };
 })();

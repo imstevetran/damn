@@ -15,7 +15,7 @@ pub const MODULES: &[&str] = &[
     "console", "fs", "transport", "string", "regex", "datetime", "auth", "dict", "set", "json", "js", "math", "env", "http",
     "worker", "webworker", "exception", "process", "unique", "jsobject", "jsreflect", "langchain", "langgraph", "game", "screen", "parent", "server",
     "gpio", "wifi", "i2c", "mqtt", "spi", "bits", "tcp", "serial", "sqlite", "timer", "nav", "app",
- "storage", "share", "clipboard", "files", "crypto", "tabs", "pagesocket",
+ "storage", "share", "clipboard", "files", "crypto", "tabs", "pagesocket", "pagekey",
 ];
 
 /// The runtime crate, written next to each generated program.
