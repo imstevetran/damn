@@ -254,14 +254,15 @@ Tagged templates don't port yet.
 
 ES modules port as the CommonJS they mean: `import x from './y.js'`,
 `import { a, b as c } from './y.js'` (and `const { a } = require('./y')`),
-`export function`, `export const`, `export { a }` and `export default`.
+`export function`, `export const`, `export { a }` and `export default`,
+and an index that passes on another module's names: `export * from './x.js'`
+(all of them but its default) and `export { a as b } from './x.js'`. A
+test may pick a package's values by name too (`import { PI } from '../index.js'`).
 A package with only an `exports` entry (no `main`) is found through it.
 Functions held in variables (`const f = function () {}`, and arrows at a
 module's top, `const f = (a) => a + 1`) port as functions.
 
-Not yet: `export * from` and `export { a } from` written as ES modules
-(passing on another module's names; the CommonJS that TypeScript writes
-for them ports), and changes inside an `else if` or `for` test.
+Not yet: changes inside an `else if` or `for` test.
 
 ## Python packages
 

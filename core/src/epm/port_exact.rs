@@ -946,7 +946,22 @@ fn esm_to_cjs(source: &str, label: &str) -> Result<Option<String>> {
                 }
                 edits.push((at(e.span.lo), at(e.span.hi), out.join(" ") + lines_of(text(e.span)).as_str()));
             }
-            ModuleDecl::ExportAll(e) => return Err(fail(e.span, "`export * from`")),
+            ModuleDecl::ExportAll(e) if e.type_only => edits.push((at(e.span.lo), at(e.span.hi), lines_of(text(e.span)))),
+            // `export * from './x.js'`: every name of another module, passed
+            // on, as TypeScript writes it in CommonJS (star_exports takes it).
+            ModuleDecl::ExportAll(e) => {
+                let m = format!("__star{}", edits.len());
+                edits.push((
+                    at(e.span.lo),
+                    at(e.span.hi),
+                    format!(
+                        "var {m} = require({src}); Object.keys({m}).forEach(function (key) {{ if (key === \"default\") return; Object.defineProperty(exports, key, {{ enumerable: true, get: function () {{ return {m}[key]; }} }}); }});{lines}",
+                        m = m,
+                        src = quote(&e.src),
+                        lines = lines_of(text(e.span))
+                    ),
+                ));
+            }
             other => return Err(fail(other.span(), "this kind of import or export")),
         }
     }
@@ -8079,6 +8094,11 @@ impl Porter {
                                 match lib {
                                     Some(lib) if lib.arity.contains_key(&escape_name(&member)) => {
                                         self.picked.insert(local, (lib.module.clone(), lib.clone(), escape_name(&member)));
+                                    }
+                                    // A value it exports (`export const PI = 3.14`, or a
+                                    // function passed on from another module).
+                                    Some(lib) if lib.values.contains(&escape_name(&member)) => {
+                                        self.picked_values.insert(local, format!("{}.{}", lib.module, escape_name(&member)));
                                     }
                                     _ => {
                                         self.unavailable.insert(local);

@@ -193,6 +193,13 @@ fn an_es_module_package_passes_its_own_tests() {
     port_and_test("esm-words", &[("esmWords_test.dn", 2)]);
 }
 
+/// An index that passes on another module's names: `export * from` (every
+/// name) and `export { a as b } from` (some, renamed).
+#[test]
+fn passed_on_names_pass_their_tests() {
+    port_and_test("esm-reexports", &[("esmReexports_test.dn", 3)]);
+}
+
 /// How packages are shipped and written: a UMD wrapper with an object of
 /// functions, `for ... of` and `for ... in`, an options object with
 /// defaults, regular expressions kept in a list or built with `new RegExp`,
