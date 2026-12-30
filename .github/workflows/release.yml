@@ -151,12 +151,15 @@ jobs:
         working-directory: npm-package
         run: npm publish --provenance
 
-      # The same package under the language's name until December 2026, so
-      # `npm install -g elysium-lang` keeps getting updates.
-      - name: Publish it as elysium-lang too
-        working-directory: npm-package
+      # elysium-lang, the language's name until December 2026: a package
+      # that installs this release of damn-lang and passes the old commands
+      # and runtime imports on to it, so `npm install -g elysium-lang`
+      # keeps working and getting updates, and its page says to move.
+      - name: Publish elysium-lang, which points to damn-lang
+        working-directory: npm-package/elysium-lang
         run: |
-          node -e "const fs = require('fs'); const p = JSON.parse(fs.readFileSync('package.json', 'utf8')); p.name = 'elysium-lang'; fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n')"
+          cp ../LICENSE .
+          node -e "const fs = require('fs'); const v = require('../package.json').version; const p = JSON.parse(fs.readFileSync('package.json', 'utf8')); p.version = v; p.dependencies['damn-lang'] = v; fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n')"
           npm publish --provenance
 
   publish-extension:
