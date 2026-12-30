@@ -2,7 +2,7 @@
 
 `damn port <package folder>` ports a JavaScript package to Damn
 exactly, with its tests, so the result runs and passes the package's own
-tests with no edits by hand, on every target.
+tests with no edits by hand, on every target. Somebody else wrote it; now it's yours, in Damn.
 
 ```
 damn port node_modules/ms -o ms_ely

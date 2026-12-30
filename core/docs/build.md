@@ -1,7 +1,8 @@
 # What do you want to make?
 
 Damn is one language for apps, games, web pages and tools. Pick what you
-want to make, run one command, and you have a project that already works.
+want to make, run one command, and you have a project that already works. The rest is
+your fault (in the good way).
 The same code then builds for the other platforms when you want them.
 
 First install it (once):

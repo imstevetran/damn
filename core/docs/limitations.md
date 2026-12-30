@@ -1,6 +1,6 @@
 # Known limitations
 
-What Damn can't do yet, so nobody finds out the hard way. Each item is
+What Damn can't do yet, so nobody finds out the hard way (and says the name for the wrong reason). Each item is
 on the [roadmap](https://github.com/imstevetran/damn/blob/main/ROADMAP.md)
 or open for a contribution. If something here is wrong, or missing, say so
 on [Discord](https://discord.gg/b2jmJ65ep5) or in an issue.

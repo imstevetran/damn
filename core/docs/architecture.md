@@ -1,5 +1,7 @@
 # How the compiler works
 
+*Abandon no hope: it's mostly Rust and good intentions.*
+
 A tour of the Damn compiler for people who want to change it. It follows
 one program from its source to each platform and says which file does each
 step. The compiler and the native runtime are Rust. The JavaScript and Dart

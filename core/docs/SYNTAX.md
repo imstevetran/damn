@@ -1,7 +1,7 @@
 # Damn Syntax Reference
 
 > **Core Philosophy**  
-> Write code that reads like a clear explanation, not a cryptic incantation. The language handles memory, type inference, and common patterns automatically, but gives you full power when you need it.
+> Write code that reads like a clear explanation, not a cryptic incantation. The language handles memory, type inference, and common patterns automatically, but gives you full power when you need it. Cryptic incantations are still allowed in comments.
 
 ---
 

@@ -18,7 +18,7 @@
 | Web services | An HTTP server (routes, JSON, async handlers) on native code or Node |
 | Boards | Native code on a Raspberry Pi (GPIO, I2C, SPI); an Arduino sketch for an ESP32; MQTT on both |
 
-The same source gives the same output on every target, and the test suite checks it.
+The same source gives the same output on every target, and the test suite checks it. Yes, the name is what you say when it works.
 
 ```sh
 npm install -g damn-lang
