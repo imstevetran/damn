@@ -2900,9 +2900,13 @@ const __ely = (() => {
     tabChannel = new BroadcastChannel("ely:" + location.origin + (navBase || ""));
     tabChannel.onmessage = (e) => {
       const m = e.data || {};
-      if (m.$hello) { tabPeers.add(m.$hello); tabChannel.postMessage({ $here: tabId }); return; }
-      if (m.$here) { tabPeers.add(m.$here); return; }
-      if (m.$bye) { tabPeers.delete(m.$bye); return; }
+      // A tab that comes or goes changes tabs.count(): draw again, or a
+      // count on screen stays as it was until something else redraws.
+      const before = tabPeers.size;
+      if (m.$hello) { tabPeers.add(m.$hello); tabChannel.postMessage({ $here: tabId }); }
+      else if (m.$here) tabPeers.add(m.$here);
+      else if (m.$bye) tabPeers.delete(m.$bye);
+      if (m.$hello || m.$here || m.$bye) { if (tabPeers.size !== before && uiRedraw) uiRedraw(); return; }
       if ("$value" in m) tabRun(m.$value);
     };
     tabChannel.postMessage({ $hello: tabId });
