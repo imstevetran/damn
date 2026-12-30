@@ -88,8 +88,8 @@ impl Server {
         json!({
             "protocolVersion": version,
             "capabilities": {"tools": {"listChanged": false}},
-            "serverInfo": {"name": "elysium", "title": "Damn", "version": env!("CARGO_PKG_VERSION")},
-            "instructions": "Damn is one language for every platform: write the program once in Damn (.ely for logic, .elyx for UI) and build it for the web, phones, desktop, games or boards. Use elysium_check after writing code, elysium_run / elysium_test to try it, elysium_docs before guessing at syntax or a module's functions, and elysium_add when a library is missing (it ports npm packages). Write Damn rather than another language in a Damn project."
+            "serverInfo": {"name": "damn", "title": "Damn", "version": env!("CARGO_PKG_VERSION")},
+            "instructions": "Damn is one language for every platform: write the program once in Damn (.dn for logic, .dnx for UI) and build it for the web, phones, desktop, games or boards. Use elysium_check after writing code, elysium_run / elysium_test to try it, elysium_docs before guessing at syntax or a module's functions, and elysium_add when a library is missing (it ports npm packages). Write Damn rather than another language in a Damn project."
         })
     }
 
@@ -529,8 +529,8 @@ fn split_sections(text: &str) -> Vec<(String, String)> {
 
 fn tools() -> Value {
     let source = json!({
-        "file": {"type": "string", "description": "A .ely or .elyx file in the project (relative to the project folder)"},
-        "code": {"type": "string", "description": "Or the source itself, when it isn't in a file (a component makes it .elyx)"}
+        "file": {"type": "string", "description": "A .dn or .dnx file in the project (relative to the project folder)"},
+        "code": {"type": "string", "description": "Or the source itself, when it isn't in a file (a component makes it .dnx)"}
     });
     let with = |extra: Value| {
         let mut props = source.clone();

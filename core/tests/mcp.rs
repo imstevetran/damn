@@ -70,7 +70,7 @@ fn an_agent_checks_runs_and_tests_elysium() {
 
     let init = agent.ask("initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}));
     assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
-    assert_eq!(init["result"]["serverInfo"]["name"], "elysium");
+    assert_eq!(init["result"]["serverInfo"]["name"], "damn");
     let tools = agent.ask("tools/list", json!({}));
     assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 8);
 

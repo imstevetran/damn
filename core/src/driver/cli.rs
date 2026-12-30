@@ -12,7 +12,7 @@ pub struct Cli {
 pub enum Commands {
     /// Build a Damn source file
     Build {
-        /// Path to the .ely or .elyx source file
+        /// Path to the .dn or .dnx source file
         file: PathBuf,
         /// Output file path (default: a.out)
         #[arg(short, long)]
@@ -44,7 +44,7 @@ pub enum Commands {
     },
     /// Run a Damn source file (compile and execute)
     Run {
-        /// Path to the .ely or .elyx source file
+        /// Path to the .dn or .dnx source file
         file: PathBuf,
         /// Target environment for stub resolution (default: local)
         #[arg(long, default_value = "local")]
@@ -79,7 +79,7 @@ pub enum Commands {
     },
     /// Send a package that `damn add` ported to the Damn registry for review (a pull request with only that package)
     Share {
-        /// The package's name in elysium_modules/
+        /// The package's name in damn_modules/
         name: String,
     },
     /// Start a project: app, web, game, cli, server or service (`damn new game my-game`), or one from the template gallery (`damn new games platformer my-game`; `damn new --list` shows them)
@@ -109,7 +109,7 @@ pub enum Commands {
     Clean,
     /// Build, serve and rebuild on every save; the page reloads itself
     Dev {
-        /// Path to the .ely or .elyx source file
+        /// Path to the .dn or .dnx source file
         file: PathBuf,
         /// Target environment for stub resolution (default: local)
         #[arg(long, default_value = "local")]
@@ -127,7 +127,7 @@ pub enum Commands {
     Diagram {
         /// flow, calls, modules, data or infra
         kind: String,
-        /// The program's entry file (.ely or .elyx)
+        /// The program's entry file (.dn or .dnx)
         file: PathBuf,
         /// For `flow`: the function (`grade`, or `Room.area` for a method); main by default
         #[arg(long)]
@@ -193,12 +193,12 @@ pub enum Commands {
         #[arg(long)]
         list: bool,
     },
-    /// Type-check without compiling: files or folders (every .ely and
-    /// .elyx in them), each problem with its place and a fix where there is
+    /// Type-check without compiling: files or folders (every .dn and
+    /// .dnx in them), each problem with its place and a fix where there is
     /// one. `--format short` gives one line per problem and `--format json`
     /// a record, for a coding agent to read
     Check {
-        /// The .ely or .elyx files, or folders of them
+        /// The .dn or .dnx files, or folders of them
         #[arg(required = true)]
         paths: Vec<PathBuf>,
         /// Target environment for stub resolution (default: local)
@@ -218,7 +218,7 @@ pub enum Commands {
     },
     /// Highlight a Damn source file with syntax coloring
     Highlight {
-        /// Path to the .ely or .elyx source file
+        /// Path to the .dn or .dnx source file
         file: PathBuf,
         /// Output format (ansi, html)
         #[arg(long, default_value = "ansi")]
@@ -229,7 +229,7 @@ pub enum Commands {
     },
     /// Lint a Damn source file
     Lint {
-        /// Path to the .ely or .elyx source file
+        /// Path to the .dn or .dnx source file
         file: PathBuf,
         /// Output format (text, json)
         #[arg(long, default_value = "text")]
@@ -243,7 +243,7 @@ pub enum Commands {
     Repl,
     /// Generate Markdown documentation from a source file
     Doc {
-        /// Path to the .ely source file
+        /// Path to the .dn source file
         file: PathBuf,
         /// Output file (default: stdout)
         #[arg(short, long)]
@@ -251,7 +251,7 @@ pub enum Commands {
     },
     /// Generate a dependency graph (DOT or JSON) from a source file
     DepGraph {
-        /// Path to the .ely source file
+        /// Path to the .dn source file
         file: PathBuf,
         /// Output format (dot, json)
         #[arg(long, default_value = "dot")]
@@ -262,7 +262,7 @@ pub enum Commands {
     },
     /// Generate test stubs from a source file
     GenTest {
-        /// Path to the .ely source file
+        /// Path to the .dn source file
         file: PathBuf,
         /// Output file (default: stdout)
         #[arg(short, long)]
@@ -270,7 +270,7 @@ pub enum Commands {
     },
     /// Run spec-driven tests (transform spec/feat/expect into runtime assertions)
     Test {
-        /// A .ely or .elyx file, or a folder of them (default: the folder of the project's entry, or src/)
+        /// A .dn or .dnx file, or a folder of them (default: the folder of the project's entry, or src/)
         path: Option<PathBuf>,
         /// Run tests without executing (just type-check and show spec structure)
         #[arg(long)]
@@ -303,7 +303,7 @@ pub enum Commands {
     },
     /// Migrate Damn source files — automatically update syntax to the latest dialect
     Migrate {
-        /// Path to a .ely source file or directory (default: recursive scan)
+        /// Path to a .dn source file or directory (default: recursive scan)
         file: Option<PathBuf>,
         /// Skip files that are already up-to-date
         #[arg(long)]
@@ -325,8 +325,8 @@ pub enum Commands {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Port a TypeScript or JavaScript file to Damn (.ely).
-    /// .jsx / .tsx files are automatically written as .elyx.
+    /// Port a TypeScript or JavaScript file to Damn (.dn).
+    /// .jsx / .tsx files are automatically written as .dnx.
     PortJs {
         /// Path to the .ts or .js source file
         file: PathBuf,
@@ -337,7 +337,7 @@ pub enum Commands {
         #[arg(long)]
         lang: Option<String>,
     },
-    /// Port a Python file to Damn (.ely). A `test_*.py` file's tests
+    /// Port a Python file to Damn (.dn). A `test_*.py` file's tests
     /// (pytest) become `spec` blocks.
     PortPy {
         /// Path to the .py source file
