@@ -63,6 +63,36 @@
     return e;
   }
 
+  // Colours for the editor, with the site's code colours (.hl-*). The
+  // textarea's own text is transparent; this copy sits behind it.
+  const KEYWORDS = new Set(('func let var if else match case for in while return break continue component state render ' +
+    'enum struct class interface extension import as is true false nil self spec it describe expect try catch finally ' +
+    'throws async await schedule hardware needs when has actual only then do switch typealias lazy private public ' +
+    'init worker parallel').split(' '));
+  const TOKEN = /(\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"?)|(\b\d+(?:\.\d+)?\b)|(<\/?[A-Z][A-Za-z0-9]*)|(\b[A-Za-z_][A-Za-z0-9_]*\b)(\s*\()?|(->|=>|==|!=|<=|>=|&&|\|\||\?\?|[-+*\/%=<>!?.:])/g;
+  const escHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  function colour(src) {
+    let out = '', last = 0, m;
+    TOKEN.lastIndex = 0;
+    while ((m = TOKEN.exec(src))) {
+      out += escHtml(src.slice(last, m.index));
+      const [all, comment, str, num, tag, word, call, op] = m;
+      const span = (cls, text) => `<span class="${cls}">${escHtml(text)}</span>`;
+      if (comment) out += span('hl-comment', comment);
+      else if (str) out += span('hl-str', str);
+      else if (num) out += span('hl-num', num);
+      else if (tag) out += span('hl-type', tag);
+      else if (word) {
+        const cls = KEYWORDS.has(word) ? 'hl-kw' : /^[A-Z]/.test(word) ? 'hl-type' : call ? 'hl-fn' : '';
+        out += cls ? span(cls, word) : escHtml(word);
+        if (call) out += escHtml(call);
+      } else out += span('hl-op', op);
+      last = TOKEN.lastIndex;
+    }
+    // A last newline needs something after it, or the copy is a line short.
+    return out + escHtml(src.slice(last)) + '\n';
+  }
+
   function attach(block) {
     const pre = block.parentElement;
     const original = block.textContent;
@@ -83,25 +113,33 @@
     editor.spellcheck = false;
     editor.setAttribute('autocapitalize', 'off');
     editor.setAttribute('aria-label', 'Elysium code');
+    const code = el('div', 'pg-code');
+    const shade = el('pre', 'pg-hl');
+    shade.setAttribute('aria-hidden', 'true');
+    code.append(shade, editor);
+    const paint = () => { shade.innerHTML = colour(editor.value); shade.scrollTop = editor.scrollTop; shade.scrollLeft = editor.scrollLeft; };
+    editor.addEventListener('scroll', () => { shade.scrollTop = editor.scrollTop; shade.scrollLeft = editor.scrollLeft; });
     const bar = el('div', 'pg-bar');
     const runBtn = el('button', 'pg-btn pg-primary', '▶ Run');
     const reset = el('button', 'pg-btn', 'Reset');
     const close = el('button', 'pg-btn', 'Close');
     const status = el('span', 'pg-status', 'Cmd/Ctrl+Enter runs it');
     [runBtn, reset, close].forEach((b) => { b.type = 'button'; });
-    bar.append(runBtn, reset, close, status);
+    // The hint on the left; the buttons on the right, Run in the corner.
+    bar.append(status, reset, close, runBtn);
     const out = el('div', 'pg-out');
-    box.append(editor, bar, out);
+    box.append(code, bar, out);
     pre.hidden = true;
     pre.after(box);
     fit(editor);
+    paint();
 
     let stop = null;
     const go = () => {
       if (stop) stop();
       stop = execute(editor.value, out, status);
     };
-    editor.addEventListener('input', () => fit(editor));
+    editor.addEventListener('input', () => { fit(editor); paint(); });
     editor.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); go(); }
       if (e.key === 'Tab' && !e.shiftKey) {
@@ -109,10 +147,11 @@
         const s = editor.selectionStart;
         editor.setRangeText('    ', s, editor.selectionEnd, 'end');
         fit(editor);
+        paint();
       }
     });
     runBtn.addEventListener('click', go);
-    reset.addEventListener('click', () => { editor.value = original.replace(/\n$/, ''); fit(editor); out.replaceChildren(); });
+    reset.addEventListener('click', () => { editor.value = original.replace(/\n$/, ''); fit(editor); paint(); out.replaceChildren(); });
     close.addEventListener('click', () => { if (stop) stop(); box.remove(); pre.hidden = false; });
     editor.focus();
     go();
