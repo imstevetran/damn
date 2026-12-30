@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 
 /**
- * Post-install script for damn-lang (and elysium-lang).
+ * A fallback for damn-lang (and elysium-lang): npm normally installs the
+ * binary as a platform package (see bin/find.js), and nothing runs at install.
+ * Run this by hand when that package is missing (`node scripts/install.js`).
  *
  * Downloads the prebuilt elysium and dpm binaries for the current platform
  * from GitHub Releases. Falls back to building from source if no prebuilt

@@ -38,7 +38,10 @@ jobs:
 
       - name: Check the tag matches the package version
         shell: bash
-        run: test "v$(node -p "require('./npm-package/package.json').version")" = "$GITHUB_REF_NAME"
+        run: |
+          test "v$(node -p "require('./npm-package/package.json').version")" = "$GITHUB_REF_NAME"
+          # The binaries come in the platform packages, at the same version.
+          node -e "const p = require('./npm-package/package.json'); for (const [n, v] of Object.entries(p.optionalDependencies)) if (v !== p.version) { console.error(n + ' is ' + v + ', not ' + p.version); process.exit(1) }"
 
       - name: Install ALSA (Linux)
         if: runner.os == 'Linux'
@@ -111,10 +114,25 @@ jobs:
         with:
           node-version: '22'
 
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: binary-*
+          merge-multiple: true
+          path: binaries
+
+      # As npm would install it: damn-lang, and the platform package for this
+      # system (before they're published, from their packed files), with no
+      # install scripts allowed to run.
       - name: Install the package
         run: |
+          node npm-package/scripts/platform-packages.js binaries platforms
+          own=$(node -e "console.log(require('./npm-package/bin/find').PLATFORM_PACKAGES[process.platform + ' ' + process.arch])")
+          (cd "platforms/$own" && npm pack --pack-destination ..)
+          tgz=$(node -e "console.log(require('path').resolve(process.argv[1]).replace(/\\\\/g, '/'))" platforms/$own-*.tgz)
+          node -e "const fs = require('fs'); const f = 'npm-package/package.json'; const p = JSON.parse(fs.readFileSync(f, 'utf8')); p.optionalDependencies = { [process.argv[1]]: 'file:' + process.argv[2] }; fs.writeFileSync(f, JSON.stringify(p, null, 2))" "$own" "$tgz"
           cd npm-package && npm pack && cd ..
-          npm install -g ./npm-package/damn-lang-*.tgz
+          npm install -g --ignore-scripts ./npm-package/damn-lang-*.tgz
+          git checkout npm-package/package.json
           damn --version
           elysium --version
 
@@ -153,6 +171,19 @@ jobs:
       # Trusted Publishing (OIDC): npm trusts this workflow, no token is kept.
       # Needs npm 11.5 or later.
       - run: npm install -g npm@latest
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: binary-*
+          merge-multiple: true
+          path: binaries
+
+      # The binaries first, one package per system, so damn-lang's optional
+      # dependencies are there when it goes out.
+      - name: Publish the platform packages
+        run: |
+          node npm-package/scripts/platform-packages.js binaries platforms
+          for d in platforms/*/; do (cd "$d" && npm publish --provenance); done
 
       - name: Publish package
         working-directory: npm-package

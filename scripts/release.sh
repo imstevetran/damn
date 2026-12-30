@@ -44,6 +44,7 @@ echo "==> Bumping version in npm-package/package.json"
 node -e "
 const p = require('$ROOT_DIR/npm-package/package.json');
 p.version = '$VERSION';
+for (const n of Object.keys(p.optionalDependencies || {})) p.optionalDependencies[n] = '$VERSION';
 require('fs').writeFileSync('$ROOT_DIR/npm-package/package.json', JSON.stringify(p, null, 2) + '\n');
 "
 

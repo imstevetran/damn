@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `npm install -g damn-lang` runs nothing at install time: the compiler for your computer comes as its own package (`damn-lang-darwin-arm64`, `damn-lang-linux-x64`, `damn-lang-linux-arm64` or `damn-lang-win32-x64`), which npm picks by itself. It works with `--ignore-scripts`, and security scanners no longer flag the package for downloading at install.
+
 ## 0.7.0
 
 **Elysium is now Damn.** The language, its files, its command and its site take the new name: `.dn` and `.dnx` files, `damn.json`, the `damn` command, `damn_modules/`, `DAMN_*` settings, the `damn-lang` npm package and https://damnlang.org. Everything of the old name keeps working: `.ely`/`.elyx` files, `elysium.json`, the `elysium` command, `ELYSIUM_*` settings and `npm install -g elysium-lang`, which gets the same releases.
