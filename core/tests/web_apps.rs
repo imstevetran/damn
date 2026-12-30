@@ -537,3 +537,23 @@ fn react_components_from_npm_draw_in_the_page() {
     assert!(!other.status.success() && String::from_utf8_lossy(&other.stderr).contains("it runs on the web (--target web)"), "{}", String::from_utf8_lossy(&other.stderr));
     remove_soon(&work);
 }
+
+/// damn.json's "storagePrefix": a page's storage keys start with it ("" for
+/// the keys an older site already keeps in localStorage); without it, with
+/// the runtime's own prefix.
+#[test]
+fn storage_prefix_from_damn_json() {
+    let work = std::env::temp_dir().join(format!("ely-prefix-{}", std::process::id()));
+    remove_soon(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(work.join("app.dnx"), "component App {\n    render {\n        <Text>{storage.get(\"mcwh:lang\") ?? \"none\"}</Text>\n    }\n}\n").unwrap();
+    let build = |out: &str| {
+        let dir = work.join(out);
+        let b = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web"]).arg(work.join("app.dnx")).arg("-o").arg(&dir).output().unwrap();
+        assert!(b.status.success(), "{}", String::from_utf8_lossy(&b.stderr));
+        std::fs::read_to_string(dir.join("app.js")).unwrap()
+    };
+    assert!(!build("plain").contains("globalThis.__elyStoragePrefix = \""));
+    std::fs::write(work.join("damn.json"), "{\"name\": \"prefix\", \"version\": \"0.1.0\", \"storagePrefix\": \"\"}\n").unwrap();
+    assert!(build("site").contains("globalThis.__elyStoragePrefix = \"\";"));
+}

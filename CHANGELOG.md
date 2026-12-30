@@ -3,6 +3,10 @@
 ## Unreleased
 
 - `npm install -g damn-lang` runs nothing at install time: the compiler for your computer comes as its own package (`damn-lang-darwin-arm64`, `damn-lang-linux-x64`, `damn-lang-linux-arm64` or `damn-lang-windows-x64`), which npm picks by itself. It works with `--ignore-scripts`, and security scanners no longer flag the package for downloading at install.
+- Import names belong to the file that writes them: two files can each import their own file under the same name, a lambda parameter isn't taken for an alias of another file, and two files' `private let`s of one name are two values.
+- `"storagePrefix"` in damn.json: what a page's storage keys start with (`""` uses the keys an older site already keeps in localStorage).
+- 3D on phones (Flutter) is several times faster: a flat ground mesh is drawn whole, spheres are cached and simpler when small, and faces are lit once.
+- Fixed: `game.gpu()` inside a running Flutter game; Flutter games that read controllers start (no white screen); a local in a block or match arm hides a function of its name.
 
 ## 0.7.0
 

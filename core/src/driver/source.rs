@@ -79,6 +79,9 @@ pub fn set_open(file: &std::path::Path, text: Option<String>) {
 /// Quick check whether a file contains any `import` statements.
 pub fn has_imports(file: &PathBuf) -> error::Result<bool> {
     let source = read_source(file)?;
+    // (Every build asks this first: the project's settings are read here
+    // for a file with no imports too.)
+    super::imports::project_settings(file);
     // A standard module it uses (`input.`) is an import too.
     Ok(source.contains("import \"") || !super::imports::std_modules_used(&source).is_empty())
 }

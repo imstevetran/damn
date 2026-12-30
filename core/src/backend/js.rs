@@ -19,6 +19,10 @@ const RUNTIME: &str = include_str!("js_runtime.js");
 /// The browser UI runtime (Phase 9): components drawn into the DOM.
 pub const UI_RUNTIME: &str = include_str!("js_ui.js");
 
+/// damn.json's "storagePrefix" for the program being built (nil: the
+/// runtime's own, "elysium:").
+pub static STORAGE_PREFIX: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
 /// The UI runtime for a page. A debug build has all of it; any other leaves
 /// out the parts marked `<debug>` (the inspector and its styles), so a
 /// release page doesn't carry them.
@@ -505,6 +509,9 @@ impl<'a> JsEmitter<'a> {
             }
         } else {
             self.out.push_str("\"use strict\";\n");
+        }
+        if let Some(prefix) = STORAGE_PREFIX.lock().unwrap().as_ref() {
+            self.out.push_str(&format!("globalThis.__elyStoragePrefix = {};\n", js_string(prefix)));
         }
         self.out.push_str(RUNTIME);
         self.out.push('\n');

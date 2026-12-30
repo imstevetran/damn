@@ -1267,7 +1267,8 @@ const __ely = (() => {
     return out;
   }
   const storage = (() => {
-    const PREFIX = "elysium:";
+    // damn.json's "storagePrefix" sets it ("" for an older site's own keys).
+    const PREFIX = typeof globalThis.__elyStoragePrefix === "string" ? globalThis.__elyStoragePrefix : "elysium:";
     let kept = null, file = null;
     const local = () => { try { return globalThis.localStorage ?? null; } catch (e) { return null; } };
     const folder = () => {
