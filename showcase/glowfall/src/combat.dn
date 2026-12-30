@@ -1,5 +1,6 @@
-/// Summary: Shadow creatures and fighting: where they come from, how they hunt, strikes, hits,
-/// and the effects and particles that go with them.
+/// Summary: Shadow creatures, fighting and drops: packs that hunt at night and scatter at dawn,
+/// strikes with weight (a charged strike hits harder), hits, effects and particles, and drops that
+/// change how you fight.
 
 import "./shared.dn" as shared
 
@@ -7,7 +8,11 @@ import "./shared.dn" as shared
 func setup(w: shared.World) {
 }
 
-/// Summary: Moves the creatures and the fighting on by `dt` seconds; pushes events (strike, hit, fall...).
+/// Summary: The creatures's rules, by `dt` seconds: run by the game when it plays alone, and by the server for everyone when online. No drawing here.
+func rules(w: shared.World, dt: Float) {
+}
+
+/// Summary: Moves the fighting's effects on by `dt` seconds (on every frame, online or not).
 func update(w: shared.World, dt: Float) {
 }
 
@@ -24,7 +29,9 @@ func shake() -> [Float] {
     [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 }
 
-spec "combat (to come)" {
-    it "has shadow creatures that hunt the players" { todo "combat: creatures" }
-    it "strikes, hits and throws particles" { todo "combat: strikes and effects" }
+spec "creatures and combat (to come)" {
+    it "sends packs hunting at night" { todo "combat: night packs" }
+    it "scatters them at dawn" { todo "combat: dawn" }
+    it "hits harder with a charged strike" { todo "combat: charge" }
+    it "drops things that change how you fight" { todo "combat: drops" }
 }

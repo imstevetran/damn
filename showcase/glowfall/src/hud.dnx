@@ -9,4 +9,5 @@ func draw(w: shared.World) {
 
 spec "the HUD (to come)" {
     it "keeps clear of a folding phone's hinge" { todo "hud: fold" }
+    it "shows health, the charge and who's here" { todo "hud: bars" }
 }

@@ -1,5 +1,6 @@
-/// Summary: Music and sound, all synthesized in code: a score that builds when monsters are near,
-/// and the sound of strikes, hits and the boss.
+/// Summary: Music and sound, all synthesized in code: the score follows the danger (calm while you
+/// explore, drums when creatures close in, everything at once for the boss), and the sound of
+/// strikes, hits, dodges, drops and the boss.
 
 import "./shared.dn" as shared
 
@@ -12,6 +13,8 @@ func update(w: shared.World, dt: Float) {
 }
 
 spec "music and sound (to come)" {
-    it "builds the music when monsters close in" { todo "audio: score" }
+    it "is calm while you explore" { todo "audio: calm" }
+    it "brings in drums when creatures close in" { todo "audio: drums" }
+    it "plays everything at once for the boss" { todo "audio: boss" }
     it "sounds strikes, hits and the boss" { todo "audio: effects" }
 }

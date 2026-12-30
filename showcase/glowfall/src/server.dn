@@ -1,11 +1,29 @@
-/// Summary: Glowfall's server: one world for friends, over a WebSocket. Run it with `damn run src/server.dn`.
+/// Summary: Glowfall's server: one shared world for friends, over a WebSocket, with the same rules
+/// the game runs alone. Run it with `damn run src/server.dn`.
 
 import "./shared.dn" as shared
+import "./world.dn" as world
+import "./combat.dn" as combat
+import "./boss.dn" as boss
+
+let w = shared.newWorld()
+
+/// Summary: The world's rules, once a tick, for everyone.
+func tick(dt: Float) {
+    w.time = w.time + dt
+    world.rules(w, dt)
+    combat.rules(w, dt)
+    boss.rules(w, dt)
+}
 
 func main() {
     print("Glowfall's server: to come")
 }
 
-spec "the server (to come)" {
-    it "keeps one world for everyone" { todo "server: rooms" }
+spec "the server" {
+    it "runs the rules" {
+        tick(0.1)
+        expect w.time > 0.0
+    }
+    it "keeps one world for everyone" { todo "server: players and messages" }
 }

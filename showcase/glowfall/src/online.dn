@@ -1,5 +1,6 @@
-/// Summary: Playing together: finding the Damn server (src/server.dn), sending what this player
-/// does, and seeing everyone else.
+/// Summary: Playing together: friends drop in through the Damn server (src/server.dn). Sends what
+/// this player does (their goX/goZ, dodge, charge, strike) and takes the shared world from the
+/// server: everyone, the creatures, the drops, the boss and the time of day.
 
 import "./shared.dn" as shared
 
@@ -11,6 +12,12 @@ func setup(w: shared.World) {
 func update(w: shared.World, dt: Float) {
 }
 
+/// Summary: Whether the server runs the rules (online), so the game mustn't run them itself.
+func online() -> Bool {
+    false
+}
+
 spec "online (to come)" {
-    it "shows friends who joined through the server" { todo "online: players" }
+    it "lets friends drop in and see each other" { todo "online: players" }
+    it "shares the creatures, drops, boss and time of day" { todo "online: the shared world" }
 }

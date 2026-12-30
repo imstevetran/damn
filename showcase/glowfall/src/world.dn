@@ -1,5 +1,6 @@
-/// Summary: The world and the player: the ground, the light, the camera, and moving with keys,
-/// a controller or touch.
+/// Summary: The island and the player: a dusk-lit island with a day and night cycle, the light,
+/// the camera, and the controls: tap to move, swipe to dodge, hold to charge a strike (keys and a
+/// controller too). The controls set the player's goX/goZ, dodge, charge and strike.
 
 import "./shared.dn" as shared
 
@@ -8,7 +9,11 @@ func setup(w: shared.World) {
     w.players.push(shared.Player(w.me, "You", 0.0, 0.0))
 }
 
-/// Summary: Moves the player and the world on by `dt` seconds.
+/// Summary: The island's rules, by `dt` seconds: run by the game when it plays alone, and by the server for everyone when online. No drawing here.
+func rules(w: shared.World, dt: Float) {
+}
+
+/// Summary: Reads the controls and moves this game's player on by `dt` seconds (on every frame, online or not).
 func update(w: shared.World, dt: Float) {
 }
 
@@ -17,7 +22,9 @@ func draw(w: shared.World, t: Float, shake: [Float]) {
     game.clear("#05040a")
 }
 
-spec "the world (to come)" {
-    it "moves the player with the keys and touch" { todo "world: movement" }
-    it "follows the player with the camera" { todo "world: camera" }
+spec "the island (to come)" {
+    it "turns from dusk to night to dawn" { todo "world: day and night" }
+    it "moves where you tap" { todo "world: tap to move" }
+    it "dodges on a swipe" { todo "world: swipe to dodge" }
+    it "charges a strike while you hold" { todo "world: hold to charge" }
 }
