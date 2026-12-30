@@ -103,7 +103,13 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                 _ => Vec::new(),
             };
             return Some(match v(0) {
-                f @ V::Fun(_) => crate::value::call(&f, args),
+                // A constructor that returns nothing gives a new object, as `new` does.
+                f @ V::Fun(_) => match crate::value::call(&f, args) {
+                    Ok(V::Rec(r)) => Ok(V::Rec(r)),
+                    Ok(made @ (V::List(_) | V::Fun(_))) => Ok(made),
+                    Ok(_) => Ok(V::Rec(std::rc::Rc::new(std::cell::RefCell::new(Default::default())))),
+                    Err(e) => Err(e),
+                },
                 other => thrown(format!("TypeError: {} is not a constructor", to_str(&other))),
             });
         }
@@ -141,7 +147,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             other => return Some(panic(format!("can't set the length of {}", type_of(&other)))),
         },
         "keys" => match v(0) {
-            V::Rec(r) => list(r.borrow().iter().filter(|(k, _)| &**k != "__class").map(|(k, _)| s(k)).collect()),
+            V::Rec(r) => list(key_order(r.borrow().iter().map(|(k, _)| k).filter(|k| &***k != "__class")).into_iter().map(|k| s(&k)).collect()),
             V::List(items) => list((0..items.borrow().len()).map(|i| string(i.to_string())).collect()),
             V::Str(t) => list((0..t.encode_utf16().count()).map(|i| string(i.to_string())).collect()),
             other => return Some(panic(format!("Object.keys needs an object, got {}", type_of(&other)))),
@@ -1996,4 +2002,21 @@ mod tests {
         assert!(parse_int("px", &V::Int(10)).is_nan());
         assert_eq!(parse_int("0x1f", &V::Nil), 31.0);
     }
+}
+
+/// A record's keys in JavaScript's order: keys that are array indexes
+/// ("0", "7", not "07" or "-1") first, smallest first, then the others as they
+/// were added. `Object.keys` and `for in` give them so on every target.
+fn key_order<'a, K: AsRef<str> + 'a>(keys: impl Iterator<Item = &'a K>) -> Vec<String> {
+    let mut indexes: Vec<(u32, String)> = Vec::new();
+    let mut names: Vec<String> = Vec::new();
+    for k in keys {
+        let k = k.as_ref();
+        match k.parse::<u32>() {
+            Ok(n) if n != u32::MAX && n.to_string() == k => indexes.push((n, k.to_string())),
+            _ => names.push(k.to_string()),
+        }
+    }
+    indexes.sort_by_key(|(n, _)| *n);
+    indexes.into_iter().map(|(_, k)| k).chain(names).collect()
 }

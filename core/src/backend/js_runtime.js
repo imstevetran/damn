@@ -1666,7 +1666,9 @@ const __ely = (() => {
     callField: (o, k, args) => jsCallWith(jsm.get(o, k), o, args),
     construct: (f, args) => {
       if (typeof f !== "function") throw new Error("TypeError: " + jsStr(f) + " is not a constructor");
-      return f(...args);
+      // A constructor that returns nothing gives a new object, as new does.
+      const made = f(...args);
+      return (made !== null && typeof made === "object") || typeof made === "function" ? made : {};
     },
     regexState: () => ({ lastIndex: 0, index: 0 }),
     // `new Date(...)`, `Date.now()`, `Date.UTC(...)`, `Date.parse(text)`.

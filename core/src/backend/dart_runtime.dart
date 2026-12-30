@@ -1448,7 +1448,7 @@ final Map<String, Map<String, Fn>> modules = {
     },
     'keys': (a) {
       final o = _arg(a, 0);
-      if (o is Map) return <dynamic>[for (final k in o.keys) if (k != '__class') k.toString()];
+      if (o is Map) return _jsKeyOrder([for (final k in o.keys) if (k != '__class') k.toString()]);
       if (o is List) return <dynamic>[for (var i = 0; i < o.length; i++) '$i'];
       if (o is String) return <dynamic>[for (var i = 0; i < o.length; i++) '$i'];
       throw Exception('Object.keys needs an object');
@@ -1685,7 +1685,9 @@ final Map<String, Map<String, Fn>> modules = {
     'construct': (a) {
       final f = _arg(a, 0);
       if (f is! Function) _jsThrow('TypeError: ${_jsStr(f)} is not a constructor');
-      return _jsInvoke(f, (_arg(a, 1) as List?) ?? const []);
+      // A constructor that returns nothing gives a new object, as new does.
+      final made = _jsInvoke(f, (_arg(a, 1) as List?) ?? const []);
+      return made is Map || made is List || made is Function ? made : <String, dynamic>{};
     },
     'regexState': (a) => <String, dynamic>{'lastIndex': 0.0, 'index': 0.0},
     // `new Date(...)`, `Date.now()`, `Date.UTC(...)`, `Date.parse(text)`.
@@ -7855,4 +7857,21 @@ dynamic _jsDateCall(Map d, String name, List a) {
       return t.isNaN ? 'Invalid Date' : '${_jsDays[_dWeekDay(t).toInt()]}, ${_p(_dDateFromTime(t), 2)} ${_jsMonths[_dMonthFromTime(t).toInt()]} ${_dYearText(_dYearFromTime(t))} ${_p(_dHour(t), 2)}:${_p(_dMin(t), 2)}:${_p(_dSec(t), 2)} GMT';
   }
   _jsThrow('TypeError: date.$name is not a function');
+}
+
+/// A record's keys in JavaScript's order: array indexes ("0", "7", not "07")
+/// first, smallest first, then the others as they were added.
+List<dynamic> _jsKeyOrder(List<String> keys) {
+  final indexes = <String>[];
+  final names = <String>[];
+  for (final k in keys) {
+    final n = int.tryParse(k);
+    if (n != null && n >= 0 && n < 4294967295 && '$n' == k) {
+      indexes.add(k);
+    } else {
+      names.add(k);
+    }
+  }
+  indexes.sort((a, b) => int.parse(a).compareTo(int.parse(b)));
+  return <dynamic>[...indexes, ...names];
 }

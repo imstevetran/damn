@@ -26,6 +26,25 @@ use swc_core::ecma::parser::{EsSyntax, Parser, StringInput, Syntax};
 /// Port the package in `dir` into `out`: `<name>.ely` and, if it has
 /// tests, `<name>_test.dn`. Returns the files written.
 pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
+    match port_package_from(dir, out, None) {
+        // A UMD or wrapped CommonJS bundle (`(function (factory) {...})`)
+        // whose ES module build (`module` in package.json) exports the
+        // function plainly: that build is ported instead.
+        Err(e) if e.message.contains("doesn't export a function") => {
+            let manifest: serde_json::Value = std::fs::read_to_string(dir.join("package.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::Value::Null);
+            match manifest["module"].as_str().filter(|m| dir.join(m).is_file() && Some(*m) != manifest["main"].as_str()) {
+                Some(m) => {
+                    eprintln!("  Its main file exports no function: porting its ES module build ({}).", m.trim_start_matches("./"));
+                    port_package_from(dir, out, Some(m))
+                }
+                None => Err(e),
+            }
+        }
+        r => r,
+    }
+}
+
+fn port_package_from(dir: &Path, out: &Path, entry_file: Option<&str>) -> Result<Vec<PathBuf>> {
     let fail = |m: String| CompileError::new(m);
     let manifest: serde_json::Value = std::fs::read_to_string(dir.join("package.json"))
         .ok()
@@ -43,7 +62,7 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
         serde_json::Value::String(s) => Some(s.as_str()),
         v => v["default"].as_str(),
     }));
-    let main = manifest["main"].as_str().or(from_exports).unwrap_or("index.js");
+    let main = entry_file.or(manifest["main"].as_str()).or(from_exports).unwrap_or("index.js");
     let main = if dir.join(main).is_file() { dir.join(main) } else { dir.join(format!("{}.js", main.trim_end_matches(".js"))) };
     let source = std::fs::read_to_string(&main).map_err(|e| fail(format!("couldn't read {}: {}", main.display(), e)))?;
 
@@ -310,6 +329,7 @@ fn parse(source: &str, label: &str) -> Result<(Script, Arc<SourceMap>)> {
     use swc_core::ecma::visit::VisitMutWith;
     script.visit_mut_with(&mut ShortCircuits(0));
     script.visit_mut_with(&mut LogicalAssigns);
+    script.visit_mut_with(&mut EmptyPrototypes);
     script.visit_mut_with(&mut PrivateNames);
     ArrayFields::gather(&script);
     let mut left = AsyncLeftOut { cm: cm.clone(), label: label.to_string(), places: Vec::new() };
@@ -739,6 +759,40 @@ impl swc_core::ecma::visit::VisitMut for PrivateNames {
 /// (v worked out only then). One whose value is used as a declaration's
 /// (`const last = frame.last ??= f()`) is that `if`, then the declaration
 /// reading `frame.last`. Elsewhere it stays, and isn't ported.
+/// Statements that mean nothing in a port, anywhere: `F.prototype =
+/// Object.create(null)` (instances that inherit nothing, which a ported record
+/// already is) and `f.default = f` (the function as its own default export,
+/// for ES module code; the port's module is that already).
+struct EmptyPrototypes;
+
+impl swc_core::ecma::visit::VisitMut for EmptyPrototypes {
+    fn visit_mut_stmts(&mut self, stmts: &mut Vec<Stmt>) {
+        use swc_core::ecma::visit::VisitMutWith;
+        stmts.retain(|s| {
+            let Stmt::Expr(ExprStmt { expr, .. }) = s else { return true };
+            let Expr::Assign(a) = expr.unwrap_parens() else { return true };
+            if a.op != AssignOp::Assign {
+                return true;
+            }
+            let AssignTarget::Simple(SimpleAssignTarget::Member(m)) = &a.left else { return true };
+            if let (Some(obj), MemberProp::Ident(p), Some(value)) = (m.obj.as_ident(), &m.prop, a.right.unwrap_parens().as_ident()) {
+                if &*p.sym == "default" && obj.sym == value.sym {
+                    return false;
+                }
+            }
+            if !matches!(&m.prop, MemberProp::Ident(p) if &*p.sym == "prototype") || m.obj.as_ident().is_none() {
+                return true;
+            }
+            let Expr::Call(c) = a.right.unwrap_parens() else { return true };
+            let Callee::Expr(callee) = &c.callee else { return true };
+            let creates = matches!(callee.unwrap_parens(), Expr::Member(cm) if cm.obj.as_ident().is_some_and(|o| &*o.sym == "Object") && matches!(&cm.prop, MemberProp::Ident(p) if &*p.sym == "create"));
+            let of_null = c.args.len() == 1 && c.args[0].spread.is_none() && matches!(c.args[0].expr.unwrap_parens(), Expr::Lit(Lit::Null(_)));
+            !(creates && of_null)
+        });
+        stmts.visit_mut_children_with(self);
+    }
+}
+
 struct LogicalAssigns;
 
 impl LogicalAssigns {
@@ -1502,6 +1556,39 @@ fn plain_commonjs(script: &mut Script) {
     // A class's own properties (`static get ANY`, `C.ANY = ANY`) are exports too.
     let is_class = |name: &str| out.iter().any(|s| matches!(s, Stmt::Decl(Decl::Fn(f)) if &*f.ident.sym == name));
     if let Some(name) = exported.clone().filter(|n| is_function(n) || is_class(n)) {
+        // `CSG.Vector = function (x, y, z) {...}` (a constructor kept on the
+        // export, with `CSG.Vector.prototype = {...}`): the function
+        // `Vector`, declared, and `CSG.Vector = Vector`, so it is a class of
+        // the module like any other.
+        let taken: HashSet<String> = bound_names(&out);
+        let mut lifted = Vec::new();
+        for s in out.drain(..) {
+            let named = match &s {
+                Stmt::Expr(ExprStmt { expr, .. }) => match &**expr {
+                    Expr::Assign(a) if a.op == AssignOp::Assign => match (&a.left, &*a.right) {
+                        (AssignTarget::Simple(SimpleAssignTarget::Member(m)), Expr::Fn(f)) => match (&*m.obj, &m.prop) {
+                            (Expr::Ident(o), MemberProp::Ident(k)) if *o.sym == *name && &*k.sym != "prototype" && !taken.contains(&*k.sym) && !JS_GLOBALS.contains(&&*k.sym) => Some((k.sym.to_string(), f.function.clone(), m.clone())),
+                            _ => None,
+                        },
+                        _ => None,
+                    },
+                    _ => None,
+                },
+                _ => None,
+            };
+            match named {
+                Some((k, function, target)) => {
+                    let span = s.span();
+                    lifted.push(Stmt::Decl(Decl::Fn(FnDecl { ident: Ident::new_no_ctxt(k.clone().into(), span), declare: false, function })));
+                    lifted.push(Stmt::Expr(ExprStmt {
+                        span,
+                        expr: Box::new(Expr::Assign(AssignExpr { span, op: AssignOp::Assign, left: AssignTarget::Simple(SimpleAssignTarget::Member(target)), right: Box::new(Expr::Ident(Ident::new_no_ctxt(k.into(), span))) })),
+                    }));
+                }
+                None => lifted.push(s),
+            }
+        }
+        out = lifted;
         struct Props(String);
         impl swc_core::ecma::visit::VisitMut for Props {
             // `pluralize.plural = ...`: the export.
@@ -1562,6 +1649,16 @@ fn statics_as_names(out: &mut Vec<Stmt>, exported: Option<&str>) {
             _ => None,
         })
         .filter(|c| Some(c.as_str()) != exported)
+        // A plain function with properties set on it (`qrcode.stringToBytes
+        // = function ...`): the same, `qrcode__stringToBytes`.
+        .chain(out.iter().filter_map(|s| match s {
+            Stmt::Decl(Decl::Fn(f)) => Some(f.ident.sym.to_string()),
+            Stmt::Decl(Decl::Var(v)) if v.decls.len() == 1 => match (&v.decls[0].name, v.decls[0].init.as_deref()) {
+                (Pat::Ident(i), Some(Expr::Fn(_) | Expr::Arrow(_))) => Some(i.id.sym.to_string()),
+                _ => None,
+            },
+            _ => None,
+        }))
         .collect();
     // `C.k = value` at the top: C's static k.
     let static_of = |s: &Stmt| -> Option<(String, String)> {
@@ -1681,6 +1778,166 @@ fn statics_as_names(out: &mut Vec<Stmt>, exported: Option<&str>) {
                 right: Box::new(Expr::Ident(Ident::new_no_ctxt(value.into(), Default::default()))),
             })),
         }));
+    }
+}
+
+/// A `switch` as `{ const v = subject; if (v === a || v === b) {...} else
+/// if ... else {...} }`: cases that share a body are joined with `||`, one
+/// that falls through takes the next ones' statements, and `default` is
+/// the last `else` (only when it is the last case, as it nearly always is).
+fn switch_as_ifs(sw: &SwitchStmt) -> Option<Stmt> {
+    let span = sw.span;
+    let name = format!("switchValue{}", sw.span.lo.0);
+    let value = || Box::new(Expr::Ident(Ident::new_no_ctxt(name.clone().into(), span)));
+    if sw.cases.iter().enumerate().any(|(n, c)| c.test.is_none() && n + 1 != sw.cases.len()) {
+        return None;
+    }
+    let stops = |body: &[Stmt]| body.last().is_some_and(|s| ends(s) || matches!(s, Stmt::Break(b) if b.label.is_none()) || matches!(s, Stmt::Continue(_)));
+    let flat = |c: &SwitchCase| -> Vec<Stmt> {
+        match c.cons.as_slice() {
+            [Stmt::Block(b)] => b.stmts.clone(),
+            cons => cons.to_vec(),
+        }
+    };
+    let mut arms: Vec<(Option<Expr>, Vec<Stmt>)> = Vec::new();
+    let mut tests: Vec<Expr> = Vec::new();
+    for (n, c) in sw.cases.iter().enumerate() {
+        let Some(t) = c.test.as_deref() else {
+            let mut body = flat(c);
+            if matches!(body.last(), Some(Stmt::Break(b)) if b.label.is_none()) {
+                body.pop();
+            }
+            arms.push((None, body));
+            break;
+        };
+        tests.push(Expr::Bin(BinExpr { span, op: BinaryOp::EqEqEq, left: value(), right: Box::new(t.clone()) }));
+        if c.cons.is_empty() && n + 1 < sw.cases.len() {
+            continue;
+        }
+        let mut body = flat(c);
+        let mut next = n;
+        while !stops(&body) && next + 1 < sw.cases.len() {
+            next += 1;
+            body.extend(flat(&sw.cases[next]));
+        }
+        if matches!(body.last(), Some(Stmt::Break(b)) if b.label.is_none()) {
+            body.pop();
+        }
+        // A `break` left inside (in an `if`) would leave the loop around it.
+        if body.iter().any(|s| breaks_out(s)) {
+            return None;
+        }
+        let test = tests.drain(..).reduce(|a, b| Expr::Bin(BinExpr { span, op: BinaryOp::LogicalOr, left: Box::new(a), right: Box::new(b) }))?;
+        arms.push((Some(test), body));
+    }
+    let block = |stmts: Vec<Stmt>| Stmt::Block(BlockStmt { span, ctxt: Default::default(), stmts });
+    let mut chain: Option<Stmt> = None;
+    for (test, body) in arms.into_iter().rev() {
+        chain = Some(match test {
+            None => block(body),
+            Some(t) => Stmt::If(IfStmt { span, test: Box::new(t), cons: Box::new(block(body)), alt: chain.map(Box::new) }),
+        });
+    }
+    let decl = Stmt::Decl(Decl::Var(Box::new(VarDecl {
+        span,
+        ctxt: Default::default(),
+        kind: VarDeclKind::Const,
+        declare: false,
+        decls: vec![VarDeclarator { span, name: Pat::Ident(BindingIdent { id: Ident::new_no_ctxt(name.clone().into(), span), type_ann: None }), init: Some(sw.discriminant.clone()), definite: false }],
+    })));
+    Some(block(vec![decl, chain?]))
+}
+
+/// A `break` (not inside a loop or switch of its own) somewhere in a statement.
+fn breaks_out(s: &Stmt) -> bool {
+    match s {
+        Stmt::Break(b) => b.label.is_none(),
+        Stmt::Block(b) => b.stmts.iter().any(breaks_out),
+        Stmt::If(i) => breaks_out(&i.cons) || i.alt.as_deref().is_some_and(breaks_out),
+        Stmt::Try(t) => t.block.stmts.iter().any(breaks_out) || t.handler.as_ref().is_some_and(|h| h.body.stmts.iter().any(breaks_out)) || t.finalizer.as_ref().is_some_and(|f| f.stmts.iter().any(breaks_out)),
+        Stmt::Labeled(l) => breaks_out(&l.body),
+        _ => false,
+    }
+}
+
+/// `F.prototype = { m: function () {...}, k: 1 }` at the top: the
+/// `F.prototype.m = function () {...}` the porter reads as F's methods, one
+/// to a key. (A getter, a spread or a computed key leaves it as it is.)
+fn prototype_literals(script: &mut Script) {
+    let mut out = Vec::with_capacity(script.body.len());
+    for s in script.body.drain(..) {
+        let spread = (|| {
+            let Stmt::Expr(ExprStmt { expr, span }) = &s else { return None };
+            let Expr::Assign(a) = &**expr else { return None };
+            if a.op != AssignOp::Assign {
+                return None;
+            }
+            let AssignTarget::Simple(SimpleAssignTarget::Member(target)) = &a.left else { return None };
+            prototype_of(&Expr::Member(target.clone()))?;
+            let Expr::Object(o) = &*a.right else { return None };
+            let mut parts = Vec::new();
+            for prop in &o.props {
+                let PropOrSpread::Prop(prop) = prop else { return None };
+                let (key, value) = match &**prop {
+                    Prop::KeyValue(kv) => (prop_name(&kv.key)?, kv.value.clone()),
+                    Prop::Method(m) => (prop_name(&m.key)?, Box::new(Expr::Fn(FnExpr { ident: None, function: m.function.clone() }))),
+                    _ => return None,
+                };
+                let left = MemberExpr { span: *span, obj: Box::new(Expr::Member(target.clone())), prop: MemberProp::Ident(IdentName::new(key.into(), *span)) };
+                parts.push(Stmt::Expr(ExprStmt {
+                    span: *span,
+                    expr: Box::new(Expr::Assign(AssignExpr { span: *span, op: AssignOp::Assign, left: AssignTarget::Simple(SimpleAssignTarget::Member(left)), right: value })),
+                }));
+            }
+            Some(parts)
+        })();
+        match spread {
+            Some(parts) => out.extend(parts),
+            None => out.push(s),
+        }
+    }
+    script.body = out;
+}
+
+/// A plain property name (`clone`, `'clone'`) that is an identifier.
+fn prop_name(k: &PropName) -> Option<String> {
+    let name = match k {
+        PropName::Ident(i) => i.sym.to_string(),
+        PropName::Str(s) => s.value.to_string_lossy().to_string(),
+        _ => return None,
+    };
+    (!name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$') && !name.starts_with(|c: char| c.is_ascii_digit())).then_some(name)
+}
+
+/// `CSG = function() {...}` at the top of a script, with no `var`: sloppy
+/// JavaScript makes it a global. It is the module's function `CSG`.
+fn implicit_globals(script: &mut Script) {
+    // What the script declares at its top: `var`, `function`, `class`.
+    let bound: HashSet<String> = script
+        .body
+        .iter()
+        .flat_map(|s| match s {
+            Stmt::Decl(Decl::Var(v)) => v.decls.iter().filter_map(|d| match &d.name {
+                Pat::Ident(i) => Some(i.id.sym.to_string()),
+                _ => None,
+            }).collect::<Vec<_>>(),
+            Stmt::Decl(Decl::Fn(f)) => vec![f.ident.sym.to_string()],
+            Stmt::Decl(Decl::Class(c)) => vec![c.ident.sym.to_string()],
+            _ => vec![],
+        })
+        .collect();
+    let mut seen: HashSet<String> = HashSet::new();
+    for stmt in &mut script.body {
+        let Stmt::Expr(ExprStmt { expr, .. }) = stmt else { continue };
+        let Expr::Assign(a) = &**expr else { continue };
+        let AssignTarget::Simple(SimpleAssignTarget::Ident(target)) = &a.left else { continue };
+        // (Only its first assignment: a later one changes it.)
+        if a.op != AssignOp::Assign || bound.contains(&*target.id.sym) || !seen.insert(target.id.sym.to_string()) || matches!(&*target.id.sym, "module" | "exports") {
+            continue;
+        }
+        let Expr::Fn(f) = &*a.right else { continue };
+        let ident = Ident::new_no_ctxt(target.id.sym.clone(), target.id.span);
+        *stmt = Stmt::Decl(Decl::Fn(FnDecl { ident, declare: false, function: f.function.clone() }));
     }
 }
 
@@ -2208,12 +2465,14 @@ fn prototype_of(e: &Expr) -> Option<String> {
 /// export), constructors with prototype methods, and the files it requires.
 fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, name: &str) -> Result<(Library, String)> {
     let (mut script, cm) = parse(source, label)?;
+    implicit_globals(&mut script);
     let everything_of = star_exports(&mut script);
     let mut left_out_stars: HashSet<String> = HashSet::new();
     compiled_commonjs(&mut script);
     destructured_declarations(&mut script);
     exports_as_value(&mut script);
     plain_commonjs(&mut script);
+    prototype_literals(&mut script);
     top_arrows_to_functions(&mut script);
     let mut p = Porter::new(cm, label);
     p.file_bound = bound_names(&script);
@@ -2276,6 +2535,37 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     package_classes.sort_by(|a, b| a.0.cmp(&b.0));
     package_classes.dedup_by(|a, b| a.0 == b.0);
     p.package_classes = package_classes;
+    // `var hasOwn = {}.hasOwnProperty` inside a function (a module wrapped in
+    // one, or two): the same name for a built-in method as at the top. A name
+    // also declared some other way is left alone.
+    {
+        use swc_core::ecma::visit::{Visit, VisitWith};
+        struct Named(HashMap<String, Option<String>>);
+        impl Visit for Named {
+            fn visit_var_declarator(&mut self, d: &VarDeclarator) {
+                if let Pat::Ident(i) = &d.name {
+                    let method = d.init.as_deref().and_then(|init| {
+                        ["Object", "String", "Array"]
+                            .iter()
+                            .find_map(|c| proto_method(init, c).map(|f| format!("{}.{}", c, f)))
+                            .or_else(|| is_proto_method(init, "Object", "hasOwnProperty").then(|| "Object.hasOwnProperty".to_string()))
+                    });
+                    let entry = self.0.entry(i.id.sym.to_string()).or_insert(method.clone());
+                    if *entry != method {
+                        *entry = None;
+                    }
+                }
+                d.visit_children_with(self);
+            }
+        }
+        let mut named = Named(HashMap::new());
+        script.visit_with(&mut named);
+        for (name, method) in named.0 {
+            if let Some(method) = method {
+                p.proto_names.entry(name).or_insert(method);
+            }
+        }
+    }
     let module = name.to_string();
 
     // The module's own variables that aren't functions (`const a = 60`):
@@ -4913,6 +5203,20 @@ impl Porter {
     /// `switch`: cases that share a body (no statements of their own) each
     /// get a copy of it; a body must end with `break`, `return` or `throw`.
     fn switch<'a>(&mut self, sw: &'a SwitchStmt) {
+        // A case that isn't a literal (`case QRMaskPattern.PATTERN000:`),
+        // which Damn's `switch` doesn't take: the same `if`s JavaScript
+        // runs, `===` to each in turn, on the value worked out once.
+        let literal = |t: &Expr| match t.unwrap_parens() {
+            Expr::Lit(Lit::Str(_) | Lit::Num(_) | Lit::Bool(_)) => true,
+            Expr::Unary(u) => u.op == UnaryOp::Minus && matches!(&*u.arg, Expr::Lit(Lit::Num(_))),
+            _ => false,
+        };
+        if sw.cases.iter().filter_map(|c| c.test.as_deref()).any(|t| !literal(t)) {
+            if let Some(chain) = switch_as_ifs(sw) {
+                self.stmt(&chain);
+                return;
+            }
+        }
         let (subject, kind) = self.expr(&sw.discriminant);
         self.line(&format!("switch {} {{", subject));
         self.depth += 1;
@@ -5889,6 +6193,10 @@ impl Porter {
                 // A variable or parameter that holds a function: called as JavaScript calls it.
                 if self.scopes.iter().chain(&self.params).any(|s| s.contains(n)) || self.values.contains(&escape_name(n)) || self.module_vars.contains(&escape_name(n)) {
                     return (format!("js.invoke({}, [{}])", escape_name(n), args.join(", ")), Kind::Any);
+                }
+                // `Array(n)`, without `new`: the same list of n empty places.
+                if n == "Array" && args.len() == 1 {
+                    return (format!("js.array({})", args[0]), Kind::Any);
                 }
                 self.unsupported(i.span, &format!("calling `{}`", n));
                 ("nil".into(), Kind::Any)
@@ -6908,6 +7216,25 @@ impl Porter {
     }
 
     fn member(&mut self, m: &MemberExpr) -> (String, Kind) {
+        // JavaScript's Math constants (`Math.PI`): their values.
+        if let (Expr::Ident(o), MemberProp::Ident(p)) = (&*m.obj, &m.prop) {
+            if &*o.sym == "Math" && !self.scopes.iter().chain(&self.params).any(|s| s.contains("Math")) {
+                let v = match &*p.sym {
+                    "PI" => Some("math.pi"),
+                    "E" => Some("math.e"),
+                    "LN2" => Some("0.6931471805599453"),
+                    "LN10" => Some("2.302585092994046"),
+                    "LOG2E" => Some("1.4426950408889634"),
+                    "LOG10E" => Some("0.4342944819032518"),
+                    "SQRT2" => Some("1.4142135623730951"),
+                    "SQRT1_2" => Some("0.7071067811865476"),
+                    _ => None,
+                };
+                if let Some(v) = v {
+                    return (v.to_string(), Kind::Num);
+                }
+            }
+        }
         if ArrayFields::holds(&m.obj, &m.prop) {
             let obj = self.expr(&m.obj).0;
             return (format!("js.get({}, {})", obj, quote(&string_key(&m.prop).expect("an identifier"))), Kind::Any);
