@@ -10,4 +10,5 @@ func main() {
     print(fromOne() + m.value())
     print(LABEL + " " + libLabel())
     print(h.split(" a, b "))
+    print(h.describe(1))
 }

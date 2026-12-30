@@ -755,13 +755,45 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                                 let mut in_lambdas = std::collections::HashSet::new();
                                 {
                                     let mut copy = body.clone();
-                                    ast::walk_block_exprs_mut(&mut copy, &mut |e: &mut ast::Expr| {
-                                        if let ast::Expr::Lambda { params, body, .. } = e {
+                                    // ...and in its `{ }` blocks and match arms, wherever they are
+                                    // (`let ssf = ...` in a block hides `private func ssf`).
+                                    fn arms(b: &ast::Block, out: &mut std::collections::HashSet<String>) {
+                                        for st in &b.statements {
+                                            match &st.value {
+                                                ast::Stmt::Match(m) => m.value.arms.iter().for_each(|a| {
+                                                    ast::declared_names(&a.body, out);
+                                                    arms(&a.body, out);
+                                                }),
+                                                ast::Stmt::If(i) => {
+                                                    arms(&i.value.then_block, out);
+                                                    if let Some(e) = &i.value.else_block {
+                                                        arms(e, out);
+                                                    }
+                                                }
+                                                ast::Stmt::For(f) => arms(&f.value.body, out),
+                                                ast::Stmt::While(w) => arms(&w.value.body, out),
+                                                ast::Stmt::TryCatch(t) => {
+                                                    arms(&t.value.try_block, out);
+                                                    arms(&t.value.catch_block, out);
+                                                }
+                                                _ => {}
+                                            }
+                                        }
+                                    }
+                                    arms(&copy, &mut in_lambdas);
+                                    ast::walk_block_exprs_mut(&mut copy, &mut |e: &mut ast::Expr| match e {
+                                        ast::Expr::Lambda { params, body, .. } => {
                                             in_lambdas.extend(params.iter().map(|p| p.name.clone()));
                                             if let ast::Expr::Block(b) = &body.value {
                                                 ast::declared_names(b, &mut in_lambdas);
+                                                arms(b, &mut in_lambdas);
                                             }
                                         }
+                                        ast::Expr::Block(b) => {
+                                            ast::declared_names(b, &mut in_lambdas);
+                                            arms(b, &mut in_lambdas);
+                                        }
+                                        _ => {}
                                     });
                                 }
                                 let mut rename = |e: &mut ast::Expr| match e {

@@ -3,3 +3,19 @@
 func split(s: String) -> [String] {
     s.split(",").map((h) -> h.trim())
 }
+
+/// Summary: A local in a match arm is the local, though a private function
+/// further down has its name.
+func describe(n: Int) -> String {
+    match n {
+        case 1 => {
+            let status = "one"
+            status
+        }
+        case _ => "many"
+    }
+}
+
+private func status(d: Int) -> String {
+    "s" + d
+}
