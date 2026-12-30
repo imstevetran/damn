@@ -34,6 +34,7 @@
       <a href="../guide/">Guide</a>
       <a href="../ui/">UI</a>
       <a href="../play/">Play</a>
+      <a href="../built-with/">Built with</a>
       <a href="../std/">Std Lib</a>
       <a href="../spec/">Spec</a>
       <a href="../packages/">Packages</a>
@@ -72,7 +73,7 @@
 
     <section id="cli" class="content-section animate-on-scroll">
       <h2>CLI Compiler</h2>
-      <p>The <code>elysium</code> (or <code>ely</code>) CLI is the primary interface for compiling and running Damn programs. It's a Rust compiler with an LLVM backend.</p>
+      <p>The <code>damn</code> CLI (<code>elysium</code> and <code>ely</code>, its old names, still work) is the primary interface for compiling and running Damn programs. It's a Rust compiler with an LLVM backend.</p>
 
       <h3>Commands</h3>
       <table>
@@ -120,10 +121,10 @@ damn run --target web shop/app.dnx</code></pre>
 damn run app.dn <span class="hl-op">--</span>-env dev
 damn check app.dn <span class="hl-op">--</span>-env prod</code></pre>
 
-      <h3>Test Options</h3><p><code>--dry-run</code> lists specs and feats without type-checking. Default env for tests is <code>test</code>.
+      <h3 id="test">Test Runner</h3><p><code>--dry-run</code> lists specs and feats without type-checking. Default env for tests is <code>test</code>.
       </p>
 
-      <h3>Update Options</h3>
+      <h3 id="update">Update Command</h3>
       <table>
         <tr><th>Flag</th><th>Description</th></tr>
         <tr><td><code>--apply</code> / <code>-a</code></td><td>Write updated version constraints to <code>damn.json</code></td></tr>
@@ -131,7 +132,7 @@ damn check app.dn <span class="hl-op">--</span>-env prod</code></pre>
         <tr><td><code>--force</code></td><td>Allow downgrade if latest is lower than current</td></tr>
       </table>
 
-      <h3>Migrate Options</h3>
+      <h3 id="migrate">Migrate Command</h3>
       <table>
         <tr><th>Flag</th><th>Description</th></tr>
         <tr><td><code>--check</code></td><td>Exit non-zero if any file needs migration (CI mode)</td></tr>
