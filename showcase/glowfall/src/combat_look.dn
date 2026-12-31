@@ -152,9 +152,9 @@ func setup() {
         }
     }
     // Shadow, not black: it must stand out from the dark ground.
-    game.material("hide", {"color": "#2b1c4d", "emissive": 0.35, "roughness": 0.7})
-    game.material("hideBrute", {"color": "#3a1636", "emissive": 0.35, "roughness": 0.7})
-    game.material("hit", {"color": "#ffffff", "emissive": 2.2})
+    game.material("hide", {"color": "#4a2f8f", "emissive": 0.42, "roughness": 0.6})
+    game.material("hideBrute", {"color": "#6b2450", "emissive": 0.4, "roughness": 0.6})
+    game.material("hit", {"color": "#f1e6ff", "emissive": 1.1})
     game.material("ice", {"color": "#7fb8e8", "emissive": 0.5, "roughness": 0.2})
 }
 
@@ -472,6 +472,26 @@ func draw(w: shared.World, t: Float) {
     for f in fx {
         drawFx(f)
     }
+    if game.gpu() {
+        light(w)
+    }
+}
+
+/// Summary: What glows lights the ground, where the GPU makes lamps cheap: the newest blows, then a few drops.
+func light(w: shared.World) {
+    var left = 4
+    for f in fx.reversed() {
+        if left > 0 && (f.kind == "slash" || f.kind == "bolt") {
+            game.lamp(f.x, 1.4, f.z, f.size * 2.6 * (1.0 - f.life / f.whole) + 0.5, colorOf(f.color))
+            left = left - 1
+        }
+    }
+    for d in w.drops {
+        if left > 0 {
+            game.lamp(d.x, 1.2, d.z, 3.2, colorOf(d.kind))
+            left = left - 1
+        }
+    }
 }
 
 func shape(points: [Float], sides: [Int], x: Float, y: Float, z: Float, sx: Float, sy: Float, sz: Float, color: String) {
@@ -502,7 +522,8 @@ func drawCreature(l: Look, t: Float) {
     game.rotate(0.0, l.facing, 0.0)
     // It comes up out of the ground and sinks back into it; crouched before it strikes, stretched as it does.
     let squash = 1.0 - 0.28 * l.crouch
-    game.scaleBy(l.shown * (1.0 + 0.12 * l.crouch), l.shown * squash, l.shown * (1.0 - 0.18 * l.crouch))
+    let big = l.shown * 1.2
+    game.scaleBy(big * (1.0 + 0.12 * l.crouch), big * squash, big * (1.0 - 0.18 * l.crouch))
     if l.kind == "brute" {
         drawBrute(l, glow, hide)
     } else if l.kind == "wisp" {
@@ -525,13 +546,13 @@ func drawShade(l: Look, glow: String, hide: String) {
     shape(BODY, BODY_SIDES, 0.0, 0.72 + bob, 0.0, 0.85, 0.8, 0.95, hide)
     // Its head, low and forward, with two eyes.
     shape(BODY, BODY_SIDES, 0.0, 0.88 + bob, 0.95, 0.5, 0.45, 0.45, hide)
-    shape(GEM, GEM_SIDES, 0.13, 1.03 + bob, 1.2, 0.07, 0.045, 0.09, glow)
-    shape(GEM, GEM_SIDES, -0.13, 1.03 + bob, 1.2, 0.07, 0.045, 0.09, glow)
+    shape(GEM, GEM_SIDES, 0.13, 1.03 + bob, 1.2, 0.1, 0.06, 0.12, glow)
+    shape(GEM, GEM_SIDES, -0.13, 1.03 + bob, 1.2, 0.1, 0.06, 0.12, glow)
     spikeAt(0.16, 1.05 + bob, 0.85, -0.5, -0.3, 0.13, 0.42, hide)
     spikeAt(-0.16, 1.05 + bob, 0.85, -0.5, 0.3, 0.13, 0.42, hide)
     // The spines down its back glow.
     for i in 0..3 {
-        spikeAt(0.0, 1.1 - 0.12 * i + bob, 0.35 - 0.38 * i, -0.75, 0.0, 0.13, 0.5 - 0.08 * i, glow)
+        spikeAt(0.0, 1.1 - 0.12 * i + bob, 0.35 - 0.38 * i, -0.75, 0.0, 0.2, 0.62 - 0.1 * i, glow)
     }
     spikeAt(0.0, 0.92 + bob, -0.85, -1.9 + math.sin(l.step) * 0.15, math.sin(l.step * 0.8) * 0.3, 0.12, 0.8, hide)
     for i in 0..4 {
@@ -550,8 +571,8 @@ func drawBrute(l: Look, glow: String, hide: String) {
     shape(GEM, GEM_SIDES, 0.0, 1.45, 0.0, 1.05, 0.95, 0.8, hide)
     shape(GEM, GEM_SIDES, 0.0, 1.45, 0.42, 0.34, 0.42, 0.42, glow)
     shape(GEM, GEM_SIDES, 0.0, 2.05, 0.5, 0.4, 0.38, 0.42, hide)
-    shape(GEM, GEM_SIDES, 0.15, 2.1, 0.82, 0.08, 0.06, 0.09, glow)
-    shape(GEM, GEM_SIDES, -0.15, 2.1, 0.82, 0.08, 0.06, 0.09, glow)
+    shape(GEM, GEM_SIDES, 0.15, 2.1, 0.82, 0.11, 0.08, 0.12, glow)
+    shape(GEM, GEM_SIDES, -0.15, 2.1, 0.82, 0.11, 0.08, 0.12, glow)
     for side in [1.0, -1.0] {
         spikeAt(side * 0.28, 2.25, 0.45, 0.35, side * -0.7, 0.2, 0.75, glow)
         spikeAt(side * 0.75, 1.75, -0.15, -0.5, side * -0.6, 0.3, 0.7, hide)

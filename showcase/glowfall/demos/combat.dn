@@ -13,7 +13,17 @@ func play(p: shared.Player, dt: Float) {
     p.strike = false
     p.dodge = math.max(0.0, p.dodge - dt)
     let c = rules.nearestCreature(w, p.x, p.z, 30.0)
-    if c == nil || p.hp <= 0 {
+    if p.hp <= 0 {
+        return
+    }
+    if (c == nil || math.hypot(c.x - p.x, c.z - p.z) > 9.0) && w.drops.length > 0 {
+        let d = w.drops[0]
+        p.facing = math.atan2(d.x - p.x, d.z - p.z)
+        p.x = p.x + math.sin(p.facing) * dt * 4.0
+        p.z = p.z + math.cos(p.facing) * dt * 4.0
+        return
+    }
+    if c == nil {
         return
     }
     let far = math.hypot(c.x - p.x, c.z - p.z)
@@ -61,9 +71,36 @@ func frame(dt: Float) {
     w.events = []
 }
 
+/// Summary: The three kinds side by side, close up: standing, winding up and running (GLOWFALL_AT=lineup).
+func lineup(dt: Float) {
+    w.time = w.time + dt
+    combat.update(w, dt)
+    game.camera(0.0, 4.2, 8.5, 0.0, 1.0, 0.0)
+    game.light(4.0, 9.0, 3.0, 0.45, "#8fa4ff")
+    game.clear("#0b0a1a")
+    game.plane(0.0, 0.0, 0.0, 70.0, 70.0, "#1b2338")
+    combat.draw(w, w.time)
+}
+
 func main() {
     w.players.push(shared.Player(w.me, "You", 0.0, 0.0))
     combat.setup(w)
+    w.day = 0.6
+    if start == "lineup" {
+        var n = 0
+        for kind in ["shade", "wisp", "brute", "shade", "brute"] {
+            let c = rules.addCreature(w, kind, -5.0 + 2.5 * n, 0.0)
+            c.facing = if n < 3 { 0.6 } else { 1.3 }
+            c.state = if n < 3 { "chase" } else { "windup" }
+            n = n + 1
+        }
+        w.players[0].x = 100.0
+        for i in 0..60 {
+            combat.update(w, 0.02)
+        }
+        game.run("Glowfall: the creatures", 960, 600, lineup)
+        return
+    }
     var i = 0
     for k in rules.dropKinds() {
         rules.dropAt(w, k, -4.0 + 2.0 * i, -3.0)
@@ -71,6 +108,22 @@ func main() {
     }
     w.players[0].maxHp = 400
     w.players[0].hp = 400
+    if start == "charged" || start == "tap" {
+        // The moment a strike lands on a pack.
+        for i in 0..5 {
+            let c = rules.addCreature(w, if i == 2 { "brute" } else { "shade" }, math.sin(i * 1.25) * 2.4, math.cos(i * 1.25) * 2.4)
+            c.facing = i * 1.25 + math.pi
+            c.state = "chase"
+        }
+        w.players[0].mods = ["ember", "volt", "gale"]
+        for i in 0..40 {
+            combat.update(w, 0.02)
+        }
+        w.players[0].charge = if start == "tap" { 0.0 } else { 1.0 }
+        w.players[0].strike = true
+        rules.step(w, 0.016)
+        w.players[0].charge = 0.0
+    }
     // GLOWFALL_AT=12 starts twelve seconds in, for a picture of that moment.
     let at = (start ?? "0").toFloat() ?? 0.0
     while w.time < at {

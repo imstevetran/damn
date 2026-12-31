@@ -9,7 +9,7 @@ let ISLAND = 30.0
 let PACK_FROM = 17.0
 // Strikes: a tap's damage and reach, and what a full charge adds.
 let QUICK = 12.0
-let CHARGED = 36.0
+let CHARGED = 28.0
 let REACH = 2.6
 let CHARGED_REACH = 1.6
 let MAX_MODS = 3
@@ -42,9 +42,9 @@ class Kind {
     let weight: Float
 }
 
-let SHADE = Kind(30, 4.3, 9, 4.2, 5.2, 0.55, 0.28, 0.9, 1.15, 1.0)
-let BRUTE = Kind(110, 2.7, 22, 3.6, 3.4, 1.0, 0.2, 1.4, 2.5, 3.2)
-let WISP = Kind(20, 3.6, 13, 7.5, 9.0, 1.15, 0.2, 1.3, 1.7, 0.7)
+let SHADE = Kind(42, 4.3, 9, 4.2, 5.2, 0.55, 0.28, 0.9, 1.15, 1.0)
+let BRUTE = Kind(130, 2.7, 22, 3.6, 3.4, 1.0, 0.2, 1.4, 2.5, 3.2)
+let WISP = Kind(26, 3.6, 13, 7.5, 9.0, 1.15, 0.2, 1.3, 1.7, 0.7)
 
 var fighters: [Fighter] = []
 var nextPack = 1.5
@@ -424,7 +424,7 @@ func callPacks(w: shared.World, dt: Float) {
     }
     if ids.length < most {
         sendPack(w)
-        nextPack = 9.0
+        nextPack = 7.0
     }
 }
 

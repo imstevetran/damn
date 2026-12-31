@@ -165,13 +165,13 @@ spec "strikes" {
         let w = arena(0.6)
         let c = dummy(w, "brute", 0.0, 1.5)
         strikeOnce(w, w.players[0], 0.0)
-        let quick = 110 - c.hp
+        let quick = 130 - c.hp
         c.x = 0.0
         c.z = 1.5
         strikeOnce(w, w.players[0], 1.0)
-        let charged = 110 - quick - c.hp
+        let charged = 130 - quick - c.hp
         expect quick == 12
-        expect charged == 48
+        expect charged == 40
         // And it throws what it hits.
         expect c.pushZ > 3.0
     }
@@ -190,7 +190,7 @@ spec "strikes" {
         w.players[0].charge = 0.0
         w.players[0].strike = true
         rules(w, 0.01)
-        expect c.hp == 110 - 48
+        expect c.hp == 130 - 40
     }
 }
 
@@ -222,7 +222,7 @@ spec "drops" {
         let c = dummy(w, "brute", 0.0, 1.5)
         strikeOnce(w, w.players[0], 0.0)
         play(w, 2.0)
-        expect c.hp < 110 - 12
+        expect c.hp < 130 - 12
     }
     it "frost slows what it hits" {
         let w = arena(0.6)
@@ -237,18 +237,18 @@ spec "drops" {
         dummy(w, "brute", 0.0, 1.5)
         let far = dummy(w, "brute", 0.0, 5.8)
         strikeOnce(w, w.players[0], 0.0)
-        expect far.hp < 110
+        expect far.hp < 130
     }
     it "gale cuts with a dodge" {
         let w = arena(0.6)
         let c = dummy(w, "brute", 0.0, 1.5)
         w.players[0].dodge = 0.2
         rules(w, 0.01)
-        expect c.hp == 110
+        expect c.hp == 130
         w.players[0].mods = ["gale"]
         rules(w, 0.01)
         rules(w, 0.01)
-        expect c.hp == 110 - 14
+        expect c.hp == 130 - 14
     }
     it "moon heals when something falls" {
         let w = arena(0.6)
