@@ -1787,6 +1787,39 @@ fn sweep_old_runs(prefix: &str) {
     }
 }
 
+/// Run a program to its end. When `damn run` is told to stop (SIGTERM, or
+/// its terminal closing), the program is told too: a server left behind
+/// would hold its port.
+fn run_to_end(cmd: &mut Command) -> std::io::Result<std::process::ExitStatus> {
+    #[cfg(unix)]
+    {
+        use std::sync::atomic::{AtomicI32, Ordering};
+        static CHILD: AtomicI32 = AtomicI32::new(0);
+        extern "C" fn pass_on(signal: libc::c_int) {
+            let pid = CHILD.load(Ordering::SeqCst);
+            if pid > 0 {
+                // SAFETY: kill may be called from a signal handler.
+                unsafe { libc::kill(pid, signal) };
+            }
+        }
+        let mut child = cmd.spawn()?;
+        CHILD.store(child.id() as i32, Ordering::SeqCst);
+        for signal in [libc::SIGTERM, libc::SIGHUP] {
+            // SAFETY: the handler only reads an atomic and calls kill.
+            unsafe { libc::signal(signal, pass_on as extern "C" fn(libc::c_int) as libc::sighandler_t) };
+        }
+        let status = child.wait();
+        CHILD.store(0, Ordering::SeqCst);
+        for signal in [libc::SIGTERM, libc::SIGHUP] {
+            // SAFETY: back to what a signal does by itself.
+            unsafe { libc::signal(signal, libc::SIG_DFL) };
+        }
+        status
+    }
+    #[cfg(not(unix))]
+    cmd.status()
+}
+
 pub fn run_native_status(file: &PathBuf, env: &str, test: bool) -> error::Result<i32> {
     sweep_old_runs("elysium-native-");
     let dest = std::env::temp_dir().join(format!("elysium-native-{}", std::process::id()));
@@ -1796,9 +1829,7 @@ pub fn run_native_status(file: &PathBuf, env: &str, test: bool) -> error::Result
         cmd.env("ELYSIUM_ASSETS", assets);
     }
     cmd.env("ELYSIUM_APP", app_name(file));
-    let status = cmd
-        .status()
-        .map_err(|e| error::CompileError::new(format!("couldn't run {}: {}", exe.display(), e)))?;
+    let status = run_to_end(&mut cmd).map_err(|e| error::CompileError::new(format!("couldn't run {}: {}", exe.display(), e)))?;
     let _ = fs::remove_file(&exe);
     Ok(status.code().unwrap_or(1))
 }
@@ -1830,11 +1861,7 @@ pub fn run_dart_status(file: &PathBuf, env: &str, test: bool) -> error::Result<i
     sweep_old_runs("elysium-dart-");
     let dir = std::env::temp_dir().join(format!("elysium-dart-{}", std::process::id()));
     let main = build_dart(file, &dir, env, test)?;
-    let status = Command::new("dart")
-        .args(["run", "--offline"])
-        .arg(&main)
-        .env("ELYSIUM_APP", app_name(file))
-        .status()
+    let status = run_to_end(Command::new("dart").args(["run", "--offline"]).arg(&main).env("ELYSIUM_APP", app_name(file)))
         .map_err(|e| error::CompileError::new(format!("couldn't start dart (is the Dart or Flutter SDK installed?): {}", e)))?;
     let _ = fs::remove_dir_all(&dir);
     Ok(status.code().unwrap_or(1))
@@ -3006,11 +3033,7 @@ pub fn run_js_status(file: &PathBuf, env: &str, test: bool) -> error::Result<i32
         }
     }
     // Errors then name the .ely lines (through the source map).
-    let status = Command::new("node")
-        .arg("--enable-source-maps")
-        .arg(&out)
-        .env("ELYSIUM_APP", app_name(file))
-        .status()
+    let status = run_to_end(Command::new("node").arg("--enable-source-maps").arg(&out).env("ELYSIUM_APP", app_name(file)))
         .map_err(|e| error::CompileError::new(format!("couldn't start node (is Node.js installed?): {}", e)))?;
     let _ = fs::remove_file(&out);
     Ok(status.code().unwrap_or(1))
@@ -3137,9 +3160,7 @@ pub fn run_rust(file: &PathBuf, env: &str) -> error::Result<()> {
     let release = super::options::get().release;
     cargo_build(&dir, None, release, &[])?;
     let exe = native_target().join(if release { "release" } else { "debug" }).join(format!("{}{}", name, std::env::consts::EXE_SUFFIX));
-    let status = Command::new(&exe)
-        .status()
-        .map_err(|e| error::CompileError::new(format!("couldn't run {}: {}", exe.display(), e)))?;
+    let status = run_to_end(&mut Command::new(&exe)).map_err(|e| error::CompileError::new(format!("couldn't run {}: {}", exe.display(), e)))?;
     std::process::exit(status.code().unwrap_or(1));
 }
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: a server on a taken port running on (with timers or schedules) and serving nobody; stopping `damn run` leaving its program running; a game on Android closing at its first sound where the device has no usable sound output.
+
 ## 0.7.1
 
 - `damn bug`, for when Damn itself is wrong: `damn bug new repro.dn --expect "..."` keeps a small program that shows it, with what it should print, and writes the issue to file; `// damn-bug: <id>` marks a workaround; `damn bug check` runs the kept programs on each new Damn and names the workarounds to take out; `damn bug contribute` gives the steps to fix it in Damn. The MCP server has it as `damn_bug`, and the agent guide teaches the whole loop.

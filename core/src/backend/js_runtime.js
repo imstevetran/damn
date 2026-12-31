@@ -3542,7 +3542,11 @@ const __ely = (() => {
         if (live == null || String(req.headers.upgrade || "").toLowerCase() !== "websocket") { socket.end("HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n"); return; }
         wsOpen(live, req, socket);
       });
-      srv.on("error", (e) => { writeErr("can't listen on port " + port + ": " + e.message + "\n"); process.exitCode = 1; });
+      srv.on("error", (e) => { writeErr("can't listen on port " + port + ": " + e.message + "\n");
+        // A server that couldn't start ends the program, timers or not.
+        if (srv.listening) process.exitCode = 1;
+        else process.exit(1);
+      });
       srv.listen(Number(port), host, () => write("Listening on " + (tls ? "https" : "http") + "://localhost:" + srv.address().port + "\n"));
       return null;
     },

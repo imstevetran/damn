@@ -6213,9 +6213,11 @@ Future<void> _serverListen(dynamic port, Function handler, [Function? live]) asy
         ? await io.HttpServer.bindSecure(host, (port as num).toInt(), tls)
         : await io.HttpServer.bind(host, (port as num).toInt());
   } catch (e) {
-    io.stderr.writeln("can't listen on port $port: $e");
-    io.exitCode = 1;
-    return;
+    // A server that couldn't start ends the program, timers or not.
+    writeErr("can't listen on port $port: $e\n");
+    await io.stdout.flush();
+    await io.stderr.flush();
+    io.exit(1);
   }
   io.stdout.writeln('Listening on ${tls != null ? 'https' : 'http'}://localhost:${srv.port}');
   await for (final req in srv) {

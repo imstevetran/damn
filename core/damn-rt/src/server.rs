@@ -846,7 +846,15 @@ fn listen(a: &[V]) -> R {
     let live = a.get(2).cloned().unwrap_or(V::Nil);
     let listener = match TcpListener::bind((host.as_str(), port as u16)) {
         Ok(l) => l,
-        Err(e) => return panic(format!("can't listen on port {}: {}", port, e)),
+        // The program ends here, as on Node and Dart: a timer or a schedule
+        // would keep it running, serving nobody.
+        Err(e) => {
+            if let Err(e) = panic::<V>(format!("can't listen on port {}: {}", port, e)) {
+                crate::value::report(e);
+            }
+            let _ = std::io::stdout().flush();
+            std::process::exit(1);
+        }
     };
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(port as u16);
     let scheme = if cert.is_some() { "https" } else { "http" };

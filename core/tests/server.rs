@@ -887,3 +887,40 @@ fn files_on_dart() {
     }
     files("dart");
 }
+
+/// Stopping `damn run` stops the server it runs (left behind, it would hold
+/// its port), and a server on a taken port ends the program, timers or not.
+#[cfg(unix)]
+#[test]
+fn a_stopped_or_failed_server_ends() {
+    for target in ["js", "native", "dart"] {
+        if (target == "js" && !have("node")) || (target == "dart" && !have("dart")) {
+            continue;
+        }
+        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = taken.local_addr().unwrap().port();
+        let dir = std::env::temp_dir().join(format!("damn-taken-{}-{}", target, std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("taken.dn");
+        std::fs::write(&src, format!("func main() {{\n    timer.every(50, () -> {{}})\n    server.listen({}, (req) -> nil)\n}}\n", port)).unwrap();
+        let (tell, told) = std::sync::mpsc::channel();
+        let file = src.clone();
+        std::thread::spawn(move || {
+            let _ = tell.send(Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", target]).arg(&file).output().unwrap());
+        });
+        let out = told.recv_timeout(Duration::from_secs(120)).unwrap_or_else(|_| panic!("{}: still running on a taken port", target));
+        let err = String::from_utf8_lossy(&out.stderr).to_string();
+        assert!(out.status.code() == Some(1) && err.contains("can't listen on port"), "{}: {} {}", target, out.status, err);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // Only `damn run` itself is told to stop.
+        let (mut child, port) = start(target);
+        let _ = Command::new("kill").args(["-TERM", &child.id().to_string()]).status();
+        let ended = (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(100));
+            TcpStream::connect(("127.0.0.1", port)).is_err()
+        });
+        stop(&mut child);
+        assert!(ended, "{}: the server went on after `damn run` was stopped", target);
+    }
+}
