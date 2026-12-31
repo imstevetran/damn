@@ -6748,6 +6748,7 @@ const __ely = (() => {
   // Segments API where the panels are. Browsers don't give the angle.
   // Specs: the fold to give instead of the device's (nil: the device's own).
   let foldSim = null;
+  let stillSim = null;
   const simulateFold = (f) => {
     if (typeof f === "string") f = { state: f };
     if (f === null || f === undefined) foldSim = null;
@@ -6850,6 +6851,9 @@ const __ely = (() => {
     size: () => { const w = screenW(); return w <= 0 ? "none" : w < 600 ? "phone" : w < 1024 ? "tablet" : "desktop"; },
     orientation: () => { const w = screenW(), h = screenH(); return w <= 0 ? "none" : w > h ? "landscape" : "portrait"; },
     safeArea, keyboardHeight, fold, simulateFold,
+    // The user asked the system for less motion (false on Node).
+    reducedMotion: () => stillSim ?? (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches),
+    simulateReducedMotion: (on) => { stillSim = on === true; return null; },
     // An installed web app (added to the home screen, or installed from the
     // browser) rather than a page in a tab. Off the web, a program is an app.
     installed: () => {

@@ -186,6 +186,7 @@ const __ui = (() => {
     // onAppear: once, after the draw that first shows it.
     if (v.on && typeof v.on.onAppear === "function") queueMicrotask(() => rec.v.on.onAppear && rec.v.on.onAppear());
     watchLayout(rec);
+    watchScroll(rec);
     watchFiles(rec);
     if (v.name === "Checkbox" || v.name === "Switch") {
       const box = document.createElement("input");
@@ -319,6 +320,26 @@ const __ui = (() => {
     };
     rec._layout = new ResizeObserver(report);
     rec._layout.observe(el);
+  }
+
+  // onScroll: how far a ScrollView is scrolled, in points, once a frame while
+  // it moves.
+  function watchScroll(rec) {
+    if (rec._scroll || !rec.v.on || typeof rec.v.on.onScroll !== "function") return;
+    const el = rec.el || rec.dom;
+    let last = 0, waiting = false;
+    rec._scroll = true;
+    el.addEventListener("scroll", () => {
+      if (waiting) return;
+      waiting = true;
+      requestAnimationFrame(() => {
+        waiting = false;
+        const at = rec.v.a && rec.v.a.horizontal === true ? el.scrollLeft : el.scrollTop;
+        if (at === last || !rec.v.on.onScroll) return;
+        last = at;
+        rec.v.on.onScroll(at);
+      });
+    }, { passive: true });
   }
 
   // onDrop: files dragged from the computer onto the view (it shows a ring
@@ -543,6 +564,7 @@ const __ui = (() => {
     rec.v = v;
     if (v.name === "React") return reactDraw(rec);
     watchLayout(rec);
+    watchScroll(rec);
     watchFiles(rec);
     const d = rec.el || rec.dom, a = v.a;
     const s = d.style;
@@ -1266,7 +1288,7 @@ const __ui = (() => {
     render();
     if (__ely.show(before) === __ely.show(after)) return;
     // (A video's time, ten times a second, is one change too.)
-    history.record({ label, owner, before, after, typing: typing || label.endsWith(": Video onTime") });
+    history.record({ label, owner, before, after, typing: typing || label.endsWith(": Video onTime") || label.endsWith(" onScroll") });
     bar.update();
   }
 
@@ -1754,7 +1776,7 @@ const __ui = (() => {
     // components that read screen.width() or screen.size() follow it.
     // Also when the keyboard comes up or a foldable folds.
     const sc = __ely.screen;
-    const shape = () => JSON.stringify([sc.width(), sc.height(), sc.safeArea(), sc.keyboardHeight(), sc.fold()]);
+    const shape = () => JSON.stringify([sc.width(), sc.height(), sc.safeArea(), sc.keyboardHeight(), sc.fold(), sc.reducedMotion()]);
     let size = shape(), waiting = false;
     const changed = () => {
       if (waiting) return;
@@ -1768,6 +1790,7 @@ const __ui = (() => {
       });
     };
     addEventListener("resize", changed);
+    if (typeof matchMedia === "function") matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", changed);
     if (globalThis.visualViewport) visualViewport.addEventListener("resize", changed);
     if (globalThis.navigator && navigator.devicePosture) navigator.devicePosture.addEventListener("change", changed);
     bar.update();

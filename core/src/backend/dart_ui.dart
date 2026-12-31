@@ -177,6 +177,7 @@ void start(dynamic Function() setup, Widget Function()? root) {
     return {
       'safe': {'top': p.top / r, 'bottom': p.bottom / r, 'left': p.left / r, 'right': p.right / r},
       'keyboard': v.viewInsets.bottom / r,
+      'still': WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations || WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.reduceMotion,
       'fold': folds.isEmpty
           ? {'state': 'none'}
           : {
@@ -1563,6 +1564,9 @@ class _ElysiumAppState extends State<ElysiumApp> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeAccessibilityFeatures() => didChangeMetrics();
+
+  @override
   void didChangeMetrics() {
     for (final s in _mounted.toList()) {
       if (s.mounted) s.$apply(() {});
@@ -2947,6 +2951,18 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
       w = a['horizontal'] == true
           ? SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: children))
           : SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children));
+      // onScroll: how far it is, in points, while it moves (not what scrolls
+      // inside it).
+      final scrolled = on['onScroll'];
+      if (scrolled != null) {
+        w = NotificationListener<ScrollUpdateNotification>(
+          onNotification: (n) {
+            if (n.depth == 0) scrolled(n.metrics.pixels.clamp(n.metrics.minScrollExtent, n.metrics.maxScrollExtent).toDouble());
+            return false;
+          },
+          child: w,
+        );
+      }
     case 'ListView':
       final rows = _Rows(_spaced(children, spacing, true));
       // A plain list right in a screen gives the screen its rows (below).
@@ -2975,8 +2991,9 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
       ));
     case 'Card':
       final click = on['onClick'];
-      // Its own padding, unless it's given one (which goes around it).
-      final body = Padding(padding: a['padding'] == null ? const EdgeInsets.all(12) : EdgeInsets.zero, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children));
+      // Its own padding, unless it's given one: part of the card, so it
+      // answers a tap too.
+      final body = Padding(padding: _sides(a['padding']) ?? const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children));
       // A card that answers a click is a button for screen readers (and
       // the keyboard: Enter or Space, as InkWell has it).
       // Its colour, corners, shadow and colours under the mouse are the
@@ -2986,7 +3003,7 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
       final behind = painted.gradient != null || painted.dots != null;
       w = _CardView(a: a, click: click, body: body, behind: behind);
       if (click != null) w = _ringed(w, a, _cornerMost(a['radius']) ?? 12);
-      final rest = {...a}..remove('hoverBackground')..remove('pressedBackground')..remove('hoverColor')..remove('radius');
+      final rest = {...a}..remove('hoverBackground')..remove('pressedBackground')..remove('hoverColor')..remove('radius')..remove('padding');
       if (!behind) rest.remove('background');
       if (a['shadow'] is num || a['shadow'] == 'none') rest.remove('shadow');
       w = _common(w, rest, on['onAppear']);

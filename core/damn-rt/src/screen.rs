@@ -217,6 +217,27 @@ fn safe_area() -> V {
     rec(vec![("top", side("top")), ("bottom", side("bottom")), ("left", side("left")), ("right", side("right"))])
 }
 
+thread_local! {
+    // screen.simulateReducedMotion, for specs.
+    static STILL: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether the system is set to less motion, for a program with no host that
+/// says so (a game's window): asked once. Windows doesn't say here.
+fn wants_less_motion() -> bool {
+    static SAID: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SAID.get_or_init(|| {
+        let ask: Option<(&str, &[&str], &str)> = if cfg!(target_os = "macos") {
+            Some(("/usr/bin/defaults", &["read", "com.apple.universalaccess", "reduceMotion"], "1"))
+        } else if cfg!(target_os = "linux") {
+            Some(("gsettings", &["get", "org.gnome.desktop.interface", "enable-animations"], "false"))
+        } else {
+            None
+        };
+        ask.and_then(|(cmd, args, yes)| std::process::Command::new(cmd).args(args).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim() == yes)).unwrap_or(false)
+    })
+}
+
 /// `screen.fold()`: how a foldable is folded. `state` is "none" (it doesn't
 /// fold), "flat", "half" or "closed"; `angle` the hinge's angle in degrees
 /// (180 flat), nil where the device doesn't say; `panels` how many panels
@@ -398,6 +419,17 @@ pub fn module(name: &str, a: &[V]) -> Option<R> {
         }
         "safeArea" => Ok(safe_area()),
         "keyboardHeight" => Ok(V::Float(float(&shape("keyboard")))),
+        "reducedMotion" => Ok(V::Bool(match STILL.with(|s| s.get()) {
+            Some(on) => on,
+            None => match shape("still") {
+                V::Bool(b) => b,
+                _ => wants_less_motion(),
+            },
+        })),
+        "simulateReducedMotion" => {
+            STILL.with(|s| s.set(Some(matches!(a.first(), Some(V::Bool(true))))));
+            Ok(V::Nil)
+        }
         // An app, not a page in a browser tab: a WebGPU page's host says which.
         "installed" => Ok(V::Bool(match shape("installed") {
             V::Bool(b) => b,
@@ -664,7 +696,7 @@ impl Screen {
         let owner = place.rsplit_once('.').map(|(_, c)| c.split('/').next().unwrap_or("")).unwrap_or("");
         let label = format!("{}: {} {}", owner, ty, event);
         // (Nor one per tenth of a second while a video plays.)
-        let typing = event == "onChange" && ty == "TextField" || event == "onTime" && ty == "Video";
+        let typing = event == "onChange" && ty == "TextField" || event == "onTime" && ty == "Video" || event == "onScroll";
         h.changes.truncate(h.at);
         // Typing into one field is one change, not one per letter.
         if let Some(last) = h.changes.last_mut() {

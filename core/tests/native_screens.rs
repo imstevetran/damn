@@ -585,7 +585,7 @@ fn a_mac_app_keeps_its_views_in_the_window() {
     }
     let dir = std::env::temp_dir().join(format!("ely-layout-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("damn.json"), r#"{"name": "clip-cutter", "version": "0.1.0"}"#).unwrap();
+    std::fs::write(dir.join("damn.json"), r#"{"name": "layout-check", "version": "0.1.0"}"#).unwrap();
     let rows: Vec<String> = (0..60).map(|i| i.to_string()).collect();
     std::fs::write(dir.join("app.dnx"), r##"theme { background: "#ffffff", text: "#000000" }
 component App {
@@ -609,11 +609,11 @@ component App {
 "##.replace("ROWS", &rows.join(", "))).unwrap();
     let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "swiftui-macos"]).arg(dir.join("app.dnx")).arg("-o").arg(dir.join("out")).output().unwrap();
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
-    let app = dir.join("out/ClipCutter.app/Contents");
+    let app = dir.join("out/LayoutCheck.app/Contents");
     let plist = std::fs::read_to_string(app.join("Info.plist")).unwrap();
-    assert!(plist.contains("dev.damn.clip-cutter") && plist.contains("<string>Clip Cutter</string>"), "{plist}");
+    assert!(plist.contains("dev.damn.layout-check") && plist.contains("<string>Layout Check</string>"), "{plist}");
     let png = dir.join("shot.png");
-    let run = Command::new(app.join("MacOS/ClipCutter")).env("ELYSIUM_SCREEN_CHECK", format!("{} 400x300", png.display())).output().unwrap();
+    let run = Command::new(app.join("MacOS/LayoutCheck")).env("ELYSIUM_SCREEN_CHECK", format!("{} 400x300", png.display())).output().unwrap();
     assert!(png.exists(), "no picture: {}", String::from_utf8_lossy(&run.stderr));
     // A bitmap without compression is read here with no library.
     let bmp = dir.join("shot.bmp");

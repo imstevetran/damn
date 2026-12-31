@@ -1140,6 +1140,7 @@ class Task {
   }
 }
 
+bool? _stillSim;
 io.Directory? _taskDir;
 var _taskCount = 0;
 // True while a task's isolate sets up its own top-level values: a `spawn`
@@ -2214,6 +2215,12 @@ final Map<String, Map<String, Fn>> modules = {
       return {'top': side('top'), 'bottom': side('bottom'), 'left': side('left'), 'right': side('right')};
     },
     'keyboardHeight': (a) => (screenShape()['keyboard'] as num?)?.toDouble() ?? 0.0,
+    // The user asked the system for less motion.
+    'reducedMotion': (a) => _stillSim ?? screenShape()['still'] == true,
+    'simulateReducedMotion': (a) {
+      _stillSim = a[0] == true;
+      return null;
+    },
     // A Flutter app is an installed app.
     'installed': (a) => true,
     'hidden': (a) => _hiddenSim ?? screenHidden(),

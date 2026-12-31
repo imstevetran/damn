@@ -246,6 +246,9 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("screen", "orientation", "() -> String"),
     ("screen", "safeArea", "() -> {top: Float, bottom: Float, left: Float, right: Float}"),
     ("screen", "keyboardHeight", "() -> Float"),
+    // The user asked the system for less motion.
+    ("screen", "reducedMotion", "() -> Bool"),
+    ("screen", "simulateReducedMotion", "(Bool) -> Nil"),
     ("screen", "installed", "() -> Bool"),
     ("screen", "hidden", "() -> Bool"),
     ("screen", "onShow", "(Any) -> Any"),

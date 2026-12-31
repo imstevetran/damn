@@ -10,13 +10,15 @@
 - `onClick` on a `Span`: a word inside a line of text answers a click, on every target.
 - Mac and iPhone apps in SwiftUI: children with `grow` share the room as on the web, so long text in one wraps and a `ScrollView` scrolls instead of running past the window's edge. A Row's `minHeight` stretches its children too.
 - A SwiftUI app whose theme has no `theme dark` keeps its look when the system is in dark mode; its sliders and checkboxes turned dark.
-- `padding` on a `Card` replaces the card's own 12 points in SwiftUI, Compose and Flutter apps, as on the web.
+- `padding` on a `Card` replaces the card's own 12 points in SwiftUI, Compose and Flutter apps, as on the web, and answers a click as the rest of the card does.
 - A `Slider` with a `step` draws no row of marks in a Mac app.
 - An app's name and identifier come from damn.json's `name` for the project's main file, so two apps no longer share one identifier. The identifier starts with `dev.damn` unless `ui.mobile.org` says otherwise.
 - `<Image src>` in a SwiftUI app reads a full path, and `<Video sound="">` plays the video's own sound.
 - A `spawn`ed task sees what `env.set` gave before it started, natively and in Dart, as on JavaScript.
 - JavaScript: dividing two `toFloat()`s of untyped values (`size.width.toFloat() / size.height.toFloat()`) divided them as whole numbers: 1920 by 1080 gave 1. It gives 1.777... as natively.
 - An error in markup says its line and column (a `{value}`, a loop, a handler, a tag that doesn't match); some said `0:0`.
+- `onScroll` on a `ScrollView`: how far it's scrolled, in points, on every target, for a part of a page that changes as it scrolls.
+- `screen.reducedMotion()`: whether the user asked the system for less motion.
 - `spec` can be the name of a parameter or a variable; it begins a test only before a quoted name.
 
 ## 0.7.3

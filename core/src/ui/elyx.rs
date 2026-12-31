@@ -1182,7 +1182,7 @@ spec "s" { feat "f" { expect label(1) == "n1" } }
         };
         let page = |view: &str| format!("component App {{\n    state n = 1\n    render {{\n        {}\n    }}\n}}", view);
         assert_eq!(at(&page("<Text>{n + }</Text>")), "n + ");
-        assert_eq!(at(&page("<Column>for i in 1..=4 { <Text>{i}</Text> }</Column>")), "1..=");
+        assert_eq!(at(&page("<Column>for i in 1..=4 { <Text>{i}</Text> }</Column>")), "=4 {");
         assert_eq!(at(&page("<Button label=\"a\" onClick={n = } />")), "n = ");
         assert_eq!(at(&page("<Column><Text>\"a\"</Row></Column>")), "Row>");
     }

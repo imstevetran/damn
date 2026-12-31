@@ -1,0 +1,28 @@
+// A panel that follows how far a list is scrolled, still for someone who asked
+// the system for less motion.
+
+component App {
+    state at = 0.0
+    state rows = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+
+    render {
+        <Row height={300} align="stretch">
+            <ScrollView grow={1} onScroll={(y) -> { at = y }}>
+                for r in rows { <Card><Text>"Room " + r</Text></Card> }
+            </ScrollView>
+            <Column width={160}>
+                <Text>"Scrolled " + math.round(at)</Text>
+                <Text opacity={if screen.reducedMotion() || at > 100.0 { 1.0 } else { at / 100.0 }}>"Now in the hall"</Text>
+            </Column>
+        </Row>
+    }
+}
+
+spec "less motion" {
+    it "follows the system" {
+        screen.simulateReducedMotion(true)
+        expect screen.reducedMotion() == true
+        screen.simulateReducedMotion(false)
+        expect screen.reducedMotion() == false
+    }
+}

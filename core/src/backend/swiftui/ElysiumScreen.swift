@@ -288,6 +288,13 @@ final class Screen: ObservableObject {
     private var hinge: (state: String, angle: Double)? = nil
     private var hinges: [CGRect] = []
     private var sent = ""
+    private var still = false
+
+    /// The system's Reduce Motion changed (screen.reducedMotion()).
+    func calm(_ on: Bool) {
+        still = on
+        report()
+    }
 
     /// The safe content's size and the insets around it (the bottom one has
     /// the keyboard in it while it shows).
@@ -325,7 +332,7 @@ final class Screen: ObservableObject {
             fold = "{\"state\":\"\(hinge.state)\",\"angle\":\(hinge.angle),\"panels\":\(panels),\"hinges\":[\(rects.joined(separator: ","))]}"
         }
         let app = (try? JSONEncoder().encode(Bundle.main.bundleIdentifier ?? "")).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
-        let json = "{\"app\":\(app),\"w\":\(Double(w)),\"h\":\(Double(h)),\"keyboard\":\(Double(keyboard)),\"safe\":{\"top\":\(Double(insets.top)),\"bottom\":\(Double(bottom)),\"left\":\(Double(insets.leading)),\"right\":\(Double(insets.trailing))},\"fold\":\(fold)}"
+        let json = "{\"app\":\(app),\"w\":\(Double(w)),\"h\":\(Double(h)),\"keyboard\":\(Double(keyboard)),\"still\":\(still),\"safe\":{\"top\":\(Double(insets.top)),\"bottom\":\(Double(bottom)),\"left\":\(Double(insets.leading)),\"right\":\(Double(insets.trailing))},\"fold\":\(fold)}"
         guard json != sent else { return }
         sent = json
         take(ely_ui_event(0, "$size", json))
@@ -488,6 +495,25 @@ struct Seeking<Content: View>: View {
                     withAnimation { proxy.scrollTo("anchor:" + s.name, anchor: .top) }
                 }
             }
+        }
+    }
+}
+
+/// onScroll: how far a ScrollView is scrolled, in points, while it moves.
+struct ToldScroll: ViewModifier {
+    let node: Node
+    let screen: Screen
+    let across: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if node.events.contains("onScroll") {
+            content.background(GeometryReader { g in
+                let f = g.frame(in: .named("scroll-\(node.id)"))
+                Color.clear.onChange(of: across ? -f.minX : -f.minY) { _, at in
+                    screen.send(node, "onScroll", String(Double((max(0, at) * 2).rounded() / 2)))
+                }
+            })
+        } else {
+            content
         }
     }
 }
@@ -924,9 +950,13 @@ struct NodeView: View {
             Pinned(fill: fillsWidth || node.children.contains { $0.type == "Sheet" }) { kids }
         case "ScrollView":
             if node.bool("horizontal") == true {
-                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: spacing) { kids } }
+                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: spacing) { kids }.modifier(ToldScroll(node: node, screen: screen, across: true)) }
+                    .coordinateSpace(name: "scroll-\(node.id)")
             } else {
-                Seeking(screen) { ScrollView { VStack(alignment: .leading, spacing: spacing) { kids }.environment(\.scrolling, true) } }
+                Seeking(screen) {
+                    ScrollView { VStack(alignment: .leading, spacing: spacing) { kids }.environment(\.scrolling, true).modifier(ToldScroll(node: node, screen: screen, across: false)) }
+                        .coordinateSpace(name: "scroll-\(node.id)")
+                }
             }
         case "ListView":
             // Only the rows on screen are drawn; inside the screen (which
@@ -947,8 +977,9 @@ struct NodeView: View {
             }
         case "Card":
             VStack(alignment: .leading, spacing: spacing) { kids }
-                // Its own padding, unless it's given one (which goes around it).
-                .padding(node.text("padding") == nil ? 12 : 0)
+                // Its own padding, unless it's given one: part of the card, so
+                // it answers a click too.
+                .padding(node.text("padding") == nil ? EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12) : sides(node.text("padding")))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // A light grey card, unless it gives its own background.
                 .background(roundedShape(corners(node.text("radius")) ?? [12, 12, 12, 12]).fill(node.text("background") == nil ? Color.gray.opacity(0.12) : .clear))
@@ -1053,7 +1084,7 @@ struct NodeView: View {
     }
 
     private func styled<V: View>(_ v: V) -> some View {
-        v.modifier(RingIf(ring: ring)).modifier(AnchorId(name: node.text("anchor"))).padding(node.type == "Screen" ? EdgeInsets() : sides(node.text("padding")))
+        v.modifier(RingIf(ring: ring)).modifier(AnchorId(name: node.text("anchor"))).padding(node.type == "Screen" || node.type == "Card" ? EdgeInsets() : sides(node.text("padding")))
             // A Sheet's height is how tall it opens, not its frame.
             .frame(width: node.number("width"), height: node.type == "Sheet" ? nil : node.number("height"), alignment: frameAlignment)
             .frame(minWidth: node.number("minWidth"), maxWidth: node.number("maxWidth") ?? (fillsWidth && node.number("width") == nil ? .infinity : nil),
@@ -2194,6 +2225,7 @@ struct Tint: ViewModifier {
 /// The whole app: the root component, or what went wrong.
 struct ScreenRoot: View {
     @StateObject private var screen = Screen()
+    @Environment(\.accessibilityReduceMotion) private var still
 
     /// A theme with no `theme dark` looks the same whatever the system's
     /// setting: its controls are drawn light, or dark on a dark background.
@@ -2225,6 +2257,7 @@ struct ScreenRoot: View {
                 .modifier(Hinge(screen: screen, geometry: g))
         })
         .modifier(Keyboard(screen: screen))
+        .onChange(of: still, initial: true) { _, on in screen.calm(on) }
         .preferredColorScheme(oneLook)
         .safeAreaInset(edge: .bottom) {
             if let h = screen.history, h.of > 0 {
@@ -2316,11 +2349,13 @@ struct ElysiumApp: App {
         // A run without a window, for a test: print the tree's texts, press
         // the first button, print them again.
         #if os(macOS)
-        // ...or drawn to a picture, "out.png 600x400", with no window on screen.
+        // ...or drawn to a picture, "out.png 600x400", with no window on screen;
+        // "scroll 80" after it scrolls the first ScrollView that far down first.
         if let asked = ProcessInfo.processInfo.environment["ELYSIUM_SCREEN_CHECK"], asked.contains(".png ") {
             MainActor.assumeIsolated {
                 let words = asked.components(separatedBy: ".png ")
-                let size = words[1].split(separator: "x").compactMap { Double($0) }
+                let steps = words[1].split(separator: " ").map(String.init)
+                let size = steps[0].split(separator: "x").compactMap { Double($0) }
                 _ = NSApplication.shared
                 let box = NSRect(x: 0, y: 0, width: size[0], height: size[1])
                 let window = NSWindow(contentRect: box, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -2328,8 +2363,23 @@ struct ElysiumApp: App {
                 view.sizingOptions = []
                 window.contentView = view
                 view.frame = box
-                RunLoop.main.run(until: Date().addingTimeInterval(0.6))
-                view.layoutSubtreeIfNeeded()
+                func settle() {
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+                    view.layoutSubtreeIfNeeded()
+                }
+                func scroller(_ v: NSView) -> NSScrollView? {
+                    if let s = v as? NSScrollView { return s }
+                    return v.subviews.lazy.compactMap(scroller).first
+                }
+                settle()
+                for (what, how) in zip(steps.dropFirst(), steps.dropFirst(2)) {
+                    let at = how.split(separator: ",").compactMap { Double($0) }
+                    if what == "scroll", at.count == 1, let s = scroller(view) {
+                        s.contentView.scroll(to: NSPoint(x: 0, y: at[0]))
+                        s.reflectScrolledClipView(s.contentView)
+                        settle()
+                    }
+                }
                 if let rep = view.bitmapImageRepForCachingDisplay(in: box) {
                     view.cacheDisplay(in: box, to: rep)
                     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: words[0] + ".png"))

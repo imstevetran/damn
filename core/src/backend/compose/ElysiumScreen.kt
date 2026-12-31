@@ -141,6 +141,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -540,6 +542,20 @@ fun spansOf(node: Node, screen: Screen): androidx.compose.ui.text.AnnotatedStrin
     }
 }
 
+/** onScroll: how far a ScrollView is scrolled, in dp, while it moves. */
+@Composable
+fun ToldScroll(node: Node, screen: Screen, at: androidx.compose.foundation.ScrollState) {
+    if ("onScroll" !in node.events) return
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val now by rememberUpdatedState(node)
+    LaunchedEffect(at) {
+        var last = 0
+        snapshotFlow { at.value }.collect { v ->
+            if (v != last) { last = v; screen.send(now, "onScroll", (v / density).toDouble().toString()) }
+        }
+    }
+}
+
 /** font="heading" or "body": the theme's fonts; any other name is a family. */
 fun fontFamilyOf(asked: String?): FontFamily? = when (asked) {
     null, "", "body" -> themeFont()
@@ -856,7 +872,8 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
     }
     // padding={12}, or by side as in CSS: "12 20", "12 20 8", "12 20 8 4".
     // (A Screen's padding is its views', inside its bar.)
-    if (node.type != "Screen") sidesOf(node.text("padding"))?.let { (t, r, b, l) -> m = m.padding(start = l.dp, top = t.dp, end = r.dp, bottom = b.dp) }
+    // (A Card's is inside it, where it answers a click.)
+    if (node.type != "Screen" && node.type != "Card") sidesOf(node.text("padding"))?.let { (t, r, b, l) -> m = m.padding(start = l.dp, top = t.dp, end = r.dp, bottom = b.dp) }
     // The mouse pointer over it (a mouse on a tablet or a Chromebook).
     pointerIcon(node.text("cursor"))?.let { m = m.pointerHoverIcon(it) }
     // What a screen reader says: description (an icon-only button), a toggle's
@@ -1086,9 +1103,13 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
                 }
             }
             "ScrollView" -> if (node.bool("horizontal") == true) {
-                Row(m.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(gap.dp), verticalAlignment = Alignment.CenterVertically) { Kids(node, screen) }
+                val at = rememberScrollState()
+                ToldScroll(node, screen, at)
+                Row(m.horizontalScroll(at), horizontalArrangement = Arrangement.spacedBy(gap.dp), verticalAlignment = Alignment.CenterVertically) { Kids(node, screen) }
             } else {
-                val scroll = if (Scrolling.current) m else m.verticalScroll(rememberScrollState())
+                val at = rememberScrollState()
+                ToldScroll(node, screen, at)
+                val scroll = if (Scrolling.current) m else m.verticalScroll(at)
                 CompositionLocalProvider(Scrolling provides true) { Column(scroll, verticalArrangement = spacing) { Kids(node, screen) } }
             }
             // A list draws only the rows on screen; inside another scroller
@@ -1114,8 +1135,9 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
                 colors = if (ownFill && bg != null) CardDefaults.cardColors(containerColor = bg) else CardDefaults.cardColors(),
                 elevation = (if (node.text("shadow") == "none") 0.0 else node.number("shadow"))?.let { CardDefaults.cardElevation(defaultElevation = it.coerceIn(0.0, 4.0).dp) } ?: CardDefaults.cardElevation(),
             ) {
-                // Its own padding, unless it's given one (which goes around it).
-                Column(Modifier.padding(if (node.text("padding") == null) 12.dp else 0.dp), verticalArrangement = spacing) { Kids(node, screen) }
+                // Its own padding, unless it's given one.
+                val inner = sidesOf(node.text("padding"))?.let { (t, r, b, l) -> Modifier.padding(start = l.dp, top = t.dp, end = r.dp, bottom = b.dp) } ?: Modifier.padding(12.dp)
+                Column(inner, verticalArrangement = spacing) { Kids(node, screen) }
             }
             "Screen" -> Scaffold(
                 modifier = m,
@@ -1234,6 +1256,8 @@ fun ScreenRoot() {
  *  WindowManager) with the hinge's angle (from its sensor, Android 11+). */
 @Composable
 fun windowShape(): String {
+    // Animations turned off in the phone's settings (screen.reducedMotion()).
+    val still = android.provider.Settings.Global.getFloat(androidx.compose.ui.platform.LocalContext.current.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     LocalConfiguration.current
     val density = LocalDensity.current
     val d = density.density
@@ -1278,6 +1302,7 @@ fun windowShape(): String {
         .put("w", dp(size.width))
         .put("h", dp(size.height))
         .put("keyboard", keyboard)
+        .put("still", still)
         .put(
             "safe",
             JSONObject()
