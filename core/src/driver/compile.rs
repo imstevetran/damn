@@ -2570,8 +2570,16 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     let languages: Vec<String> = project.as_ref().map(|(_, m)| m.languages.clone()).unwrap_or_default();
     let several = languages.len() > 1;
     let messages: serde_json::Value = if several { serde_json::from_str(&super::imports::messages_json(file)?).unwrap_or_default() } else { serde_json::Value::Null };
+    // ui.browser.offline: a service worker that keeps the page's files.
+    // (A dev page is only served here, and always new.)
+    let offline = project.as_ref().and_then(|(_, m)| m.ui.browser.offline).filter(|_| !time_travel);
+    let mut web_app = false;
     if let Some((root, m)) = &project {
         if let Some(public) = &m.ui.browser.public {
+            web_app = root.join(public).join("manifest.webmanifest").is_file();
+            if m.ui.browser.offline.is_some() && root.join(public).join("sw.js").exists() {
+                return Err(error::CompileError::new("damn.json: ui.browser.offline has the build write sw.js, and ui.browser.public has one of its own: keep one of them"));
+            }
             copy_public(&root.join(public), dir)?;
         }
     }
@@ -2697,7 +2705,7 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
             None => String::new(),
         };
         let html = format!(
-            "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{}{}\n<title>{}</title>{}\n<style>{}</style>{}{}\n</head>\n<body>\n{}\n{}\n{}{}<script type=\"module\" src=\"./app.js?v={}\"></script>\n<script type=\"module\">{}</script>\n</body>\n</html>\n",
+            "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{}{}\n<title>{}</title>{}\n<style>{}</style>{}{}\n</head>\n<body>\n{}\n{}\n{}{}<script type=\"module\" src=\"./app.js?v={}\"></script>\n<script type=\"module\">{}</script>{}\n</body>\n</html>\n",
             escape_html(lang),
             // A language's folder finds the site's files at its root.
             if paths { format!("\n<base href=\"{}\">\n<meta name=\"ely-paths\" content=\"{}\">", base, base) } else if folder.is_some() { "\n<base href=\"../\">".to_string() } else { String::new() },
@@ -2706,7 +2714,8 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
             seo,
             launch_style,
             head_extra,
-            npm_head,
+            // The app's name and icons, for installing it, from the public folder.
+            if web_app { format!("{}\n<link rel=\"manifest\" href=\"./manifest.webmanifest\">", npm_head) } else { npm_head.clone() },
             launch,
             app_div,
             npm_script,
@@ -2714,7 +2723,9 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
             text_files.get(lang).map(|f| format!("<script src=\"{}\"></script>\n", f)).unwrap_or_default(),
             app_version,
             // After app.js (modules run in order): the app has drawn, so the launch screen fades out.
-            "const l=document.getElementById(\"ely-launch\");if(l){l.style.opacity=\"0\";setTimeout(()=>l.remove(),260)}"
+            "const l=document.getElementById(\"ely-launch\");if(l){l.style.opacity=\"0\";setTimeout(()=>l.remove(),260)}",
+            // Once the page has loaded; an app left open looks for a new version when it's shown again.
+            if offline == Some(true) { "\n<script>if(navigator.serviceWorker)addEventListener(\"load\",()=>navigator.serviceWorker.register(\"./sw.js\").then((r)=>document.addEventListener(\"visibilitychange\",()=>{if(!document.hidden)r.update().catch(()=>{})})).catch(()=>{}))</script>" } else { "" }
         );
         let page = page_dir.join("index.html");
         write_file(&page, &html)?;
@@ -2753,7 +2764,62 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
             }
         }
     }
+    let own_pages: Vec<String> = pages.iter().map(|(_, f)| f.as_ref().map(|f| format!("{}/", f)).unwrap_or_default()).collect();
+    write_offline(dir, offline, paths, &format!("app.js?v={}", app_version), &own_pages, &asset_versions(file))?;
     Ok(index)
+}
+
+/// `sw.js`, the page's service worker (ui.browser.offline): it keeps the
+/// files the build wrote, under this version. With `false`, one that removes
+/// itself and what it kept.
+fn write_offline(dir: &Path, offline: Option<bool>, paths: bool, app: &str, pages: &[String], assets: &[(String, String)]) -> error::Result<()> {
+    const HEAD: &str = "// The page's service worker";
+    let sw = dir.join("sw.js");
+    match offline {
+        None => {
+            if fs::read_to_string(&sw).is_ok_and(|t| t.starts_with(HEAD)) {
+                let _ = fs::remove_file(&sw);
+            }
+            return Ok(());
+        }
+        Some(false) => {
+            return write_file(&sw, &format!("{HEAD} is gone (damn.json: ui.browser.offline is false): this one takes the\n// last one and what it kept away from the browsers that have it.\nself.addEventListener(\"install\", () => self.skipWaiting());\nself.addEventListener(\"activate\", (e) => e.waitUntil((async () => {{\n  const mine = \"damn-offline:\" + new URL(\"./\", self.location).href + \":\";\n  for (const name of await caches.keys()) if (name.startsWith(mine)) await caches.delete(name);\n  await self.registration.unregister();\n}})()));\n"));
+        }
+        Some(true) => {}
+    }
+    // What only hosts, search engines and developers read stays out, and
+    // videos, which are streamed.
+    let skip = |f: &str| {
+        let top = !f.contains('/');
+        let ends = |xs: &[&str]| xs.iter().any(|x| f.to_lowercase().ends_with(x));
+        ends(&[".map", ".mp4", ".webm", ".mov", ".m4v"]) || f.starts_with("lang-") && f.ends_with("/index.html") || top && (f.starts_with('_') || ["404.html", "sw.js", "CNAME", "licenses.txt", "robots.txt", "llms.txt", "llms-full.txt"].contains(&f) || f.starts_with("sitemap"))
+    };
+    let mut files = Vec::new();
+    list_files(dir, "", &mut files);
+    let mut whole = String::new();
+    let mut list = Vec::new();
+    for f in files.iter().filter(|f| !skip(f)) {
+        let bytes = fs::read(dir.join(f)).map_err(|e| error::CompileError::new(format!("couldn't read {}: {}", f, e)))?;
+        let hash = content_hash(&bytes);
+        whole.push_str(&format!("{} {}\n", f, hash));
+        // The address the page asks for it at. (`#` and `%` in a name are
+        // written as an address has them.)
+        let name = f.strip_suffix("index.html").filter(|d| d.is_empty() || d.ends_with('/')).unwrap_or(f);
+        let address = name.replace('%', "%25").replace('#', "%23").replace('?', "%3F");
+        let script = !f.contains('/') && f.ends_with(".js") && (f == "app.js" || f == "npm.js" || f.starts_with("lazy-") || f.starts_with("text-"));
+        let versioned = script || f == "npm.css" || assets.iter().any(|(a, _)| a == f);
+        list.push(serde_json::json!([
+            if versioned { format!("{}?v={}", address, &hash) } else { address },
+            if script { hash } else { String::new() }
+        ]));
+    }
+    let code = include_str!("../backend/offline.js")
+        .replace("__FILES__", &serde_json::Value::from(list).to_string())
+        .replace("__PAGES__", &serde_json::json!(pages).to_string())
+        .replace("__APP__", app)
+        .replace("__VERSION__", &content_hash(whole.as_bytes()))
+        .replace("__PATHS__", if paths { "true" } else { "false" });
+    write_file(&sw, &code)
 }
 
 /// How a language's file (`text-es.js`) starts.

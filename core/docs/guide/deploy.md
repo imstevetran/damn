@@ -9,6 +9,7 @@ description: hosting a web app or a server on Cloudflare, GitHub Pages, Netlify,
   - Netlify: `npx netlify deploy --prod --dir build/site`.
   - GitHub Pages: build in a workflow, and publish with `actions/upload-pages-artifact` and `actions/deploy-pages`.
   - Screens are after a `#` unless built with `--paths`; a site in a folder also takes `--base /folder/`.
+  - `"ui": {"browser": {"offline": true}}` in damn.json makes it open with no network after the first visit.
 - **A server on Cloudflare**: `damn build --target worker src/main.dn -o build/worker`, then `npx wrangler deploy` there.
   - It has no disk, no `sql.open` and no `live` WebSockets, and a `var` doesn't last between requests: keep data and sockets in a `durable class` (`damn guide durable`).
   - A `schedule` is a cron trigger, in UTC, at most once a minute.

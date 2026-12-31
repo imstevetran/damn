@@ -51,7 +51,7 @@ const ALSO: &[(&str, &str)] = &[
     ("image", "images"), ("picture", "images"), ("png", "images"), ("jpeg", "images"), ("photo", "images"),
     ("fetch", "http"), ("request", "http"), ("multipart", "http"),
     ("api", "server"), ("web", "server"), ("routing", "server"),
-    ("ratelimit", "server"), ("websocket", "durable"), ("cloudflare", "deploy"), ("worker", "deploy"),
+    ("ratelimit", "server"), ("websocket", "durable"), ("cloudflare", "deploy"), ("worker", "deploy"), ("offline", "deploy"), ("pwa", "deploy"),
     ("schedule", "service"), ("cron", "service"), ("jobs", "service"),
     ("database", "sql"), ("sqlite", "sql"), ("postgres", "sql"), ("orm", "sql"),
     ("math", "numbers"), ("big", "numbers"), ("money", "numbers"), ("decimal", "numbers"), ("bits", "numbers"),

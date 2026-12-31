@@ -602,3 +602,68 @@ fn a_page_knows_when_it_is_away() {
     }
     remove_soon(&work);
 }
+
+/// damn.json's `ui.browser.offline`: the page opens with no network after
+/// its first visit (a screen's own address too), a new version shows at the
+/// next load and replaces the kept one, a slow network gets the kept page,
+/// and `false` takes it all away again. Over three builds of one app.
+#[test]
+fn a_page_opens_with_no_network() {
+    let Some(chrome) = chrome() else { return };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let work = std::env::temp_dir().join(format!("ely-offline-{}", std::process::id()));
+    let src = work.join("src");
+    for d in ["assets", "public", "messages"] {
+        std::fs::create_dir_all(src.join(d)).unwrap();
+    }
+    for f in ["app.dnx", "damn.json", "assets/dot.svg", "public/manifest.webmanifest"] {
+        std::fs::copy(root.join("tests/web/offline").join(f), src.join(f)).unwrap();
+    }
+    std::fs::write(src.join("public/robots.txt"), "User-agent: *\n").unwrap();
+    let build = |out: &str| {
+        let b = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web", "--release"]).arg(src.join("app.dnx")).arg("-o").arg(work.join(out)).output().unwrap();
+        assert!(b.status.success(), "{}", String::from_utf8_lossy(&b.stderr));
+        std::fs::read_to_string(work.join(out).join("sw.js")).unwrap_or_default()
+    };
+    let edit = |file: &str, from: &str, to: &str| {
+        let text = std::fs::read_to_string(src.join(file)).unwrap();
+        assert!(text.contains(from));
+        std::fs::write(src.join(file), text.replace(from, to)).unwrap();
+    };
+    let sw = build("one");
+    assert!(sw.contains("[\"assets/dot.svg?v=") && sw.contains("[\"\",\"\"]") && !sw.contains("robots.txt"), "{}", sw);
+    assert!(std::fs::read_to_string(work.join("one/index.html")).unwrap().contains("<link rel=\"manifest\" href=\"./manifest.webmanifest\">"));
+    edit("app.dnx", "Version one", "Version two");
+    build("two");
+    edit("damn.json", "\"offline\": true", "\"offline\": false");
+    assert!(build("gone").contains("unregister()"));
+    let out = Command::new("node").arg(root.join("tests/web/offline.mjs")).arg(&chrome).arg(work.join("profile")).args(["one", "two", "gone"].map(|b| work.join(b))).output().unwrap();
+    let expected = "\
+first visit: Version one at /
+offline: Version one at /
+offline, a screen: Version one at /house/3
+offline, the API: no network
+a new version: Version two at /
+the API: from the server
+kept versions: 2
+a slow network: Version two at /
+within its time: true
+offline again: Version two at /
+given up: Version two at /
+left: 0
+";
+    assert_eq!(String::from_utf8_lossy(&out.stdout), expected, "{}", String::from_utf8_lossy(&out.stderr));
+    // Each language's page and its text are kept, not the copies for hosts.
+    edit("damn.json", "\"offline\": false", "\"offline\": true");
+    edit("damn.json", "\"version\"", "\"languages\": [\"en\", \"es\"], \"version\"");
+    for (l, t) in [("en", "Hello"), ("es", "Hola")] {
+        std::fs::write(src.join(format!("messages/{}.json", l)), format!("{{\"hi\": \"{}\"}}", t)).unwrap();
+    }
+    edit("app.dnx", "\"Version two at \"", "locale.t(\"hi\")");
+    let sw = build("two");
+    assert!(sw.contains("[\"es/\",\"\"]") && sw.contains("[\"text-es.js?v=") && sw.contains("PAGES = new Set([\"\",\"es/\"])") && !sw.contains("lang-es"), "{}", sw);
+    // Without the setting, no service worker (an earlier build's goes).
+    edit("damn.json", ", \"offline\": true", "");
+    assert_eq!(build("two"), "");
+    remove_soon(&work);
+}
