@@ -14,6 +14,7 @@
 - Fixed: a component in a file imported `as hud` has one name: its own file says `game.ui("Score", ...)` whether that file or another starts the program, and the importer says `"hud.Score"`, or `<hud.Score />` in its markup. Such a component can also use its own file's components, functions, types and variables, which it couldn't under a name.
 - Fixed: `game.padAxis` was always 0 in Android builds of Flutter games (issue 22), and a controller there only showed up at its first button. The build writes the `MainActivity.kt` that hands controllers to the plugin.
 - `screen.simulateFold("half")`, for specs: `screen.fold()` gives that fold (or a record's `state`, `angle`, `panels` and `hinges`) instead of the device's, so a spec can test a layout for a foldable.
+- `game.line3d(points, colour, width?, dash?)` draws a line through points in 3D, on every target: hidden by what is in front of it, as many pixels wide near as far, in its own colour whatever the light, and dashed in metres with `"0.3 0.2"`. See `examples/game3d/lines.dn`.
 
 ## 0.7.2
 

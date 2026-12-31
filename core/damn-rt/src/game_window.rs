@@ -243,6 +243,7 @@ fn bounce_at(p: vec2<i32>, size: vec2<i32>) -> vec3<f32> {
     let two_sided = (flags & 4u) != 0u;
     let bumpy = (flags & 8u) != 0u;
     let ground = (flags & 16u) != 0u;
+    let unlit = (flags & 32u) != 0u;
     let v = normalize(scene.eye.xyz - i.world);
     let geo = normalize(i.normal);
     // A normal map tilts the surface at each pixel: its red across the
@@ -363,6 +364,8 @@ fn bounce_at(p: vec2<i32>, size: vec2<i32>) -> vec3<f32> {
         let seen = textureSampleLevel(behind, behindPick, uv, 0.0).rgb;
         out = out * (1.0 - through) + (seen * base + spec) * through;
     }
+    // A line (game.line3d) is its colour, whatever the light.
+    if unlit { out = base; }
     // Fog: from clear at its start to all fog at its end, by the distance from the eye.
     if scene.fog.w > 0.5 {
         let far = clamp((length(scene.eye.xyz - i.world) - scene.fogRange.x) / max(scene.fogRange.y - scene.fogRange.x, 1e-3), 0.0, 1.0);

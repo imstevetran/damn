@@ -196,11 +196,13 @@ pub struct Paint {
     pub relief: f32,
     /// Light of its own (`Material::emissive`).
     pub emissive: [f32; 3],
+    /// Its colour as it is, whatever the light (a line).
+    pub unlit: bool,
 }
 
 impl Paint {
     fn plain(c: [f32; 4], image: i32) -> Paint {
-        Paint { c, image, repeat: 0.0, roughness: 1.0, metalness: 0.0, lamps_done: false, normal: -1, relief: 1.0, emissive: [0.0; 3] }
+        Paint { c, image, repeat: 0.0, roughness: 1.0, metalness: 0.0, lamps_done: false, normal: -1, relief: 1.0, emissive: [0.0; 3], unlit: false }
     }
 }
 
@@ -213,6 +215,8 @@ pub const TWO_SIDED: f32 = 4.0;
 /// It has a normal map; it is a piece of the ground drawn over its plane (a shadow).
 pub const BUMPY: f32 = 8.0;
 pub const GROUND: f32 = 16.0;
+/// A line (game.line3d): its colour as it is, whatever the light.
+pub const UNLIT: f32 = 32.0;
 
 /// The scene's lights for the GPU, which works out lamps and shine at each
 /// pixel: the sky (rgb, ambient), the eye, the sun (direction, then
@@ -1665,7 +1669,8 @@ fn lit_corners(tris: &[Tri], paint: Paint, closed: Option<V3>, ground: Option<Gr
     let flags = if lamps_here { LAMPS_DONE } else { 0.0 }
         + if ground.is_some_and(|g| !g.main) { NO_SUN } else { 0.0 }
         + if paint.normal >= 0 { BUMPY } else { 0.0 }
-        + if ground.is_some() { GROUND } else { 0.0 };
+        + if ground.is_some() { GROUND } else { 0.0 }
+        + if paint.unlit { UNLIT } else { 0.0 };
     let _ = (ambient, tint, light);
     {
         out.reserve(tris.len() * 3 * STRIDE3);
@@ -1771,6 +1776,93 @@ fn box_tris(at: V3, size: V3, spin: f32, g: usize, repeat: f32) -> Vec<Tri> {
     let mut out = Vec::with_capacity(12 * g * g);
     for f in faces {
         quad(c[f[0]], c[f[1]], c[f[2]], c[f[3]], g, repeat, &mut out);
+    }
+    out
+}
+
+/// A line's ribbon: each piece of it two triangles that face the eye, as
+/// wide as `width` game pixels where they are, and a little nearer to the
+/// eye than the line, so an edge drawn on a shape isn't lost in it.
+/// (The JavaScript and Dart runtimes work out the same ones.)
+fn line_tris(pts: &[V3], width: f32, dash: &[f32]) -> Vec<Tri> {
+    let (eye, look, fov) = SCENE.with(|s| {
+        let s = s.borrow();
+        (s.eye, s.look, s.fov)
+    });
+    let tall = STATE.with(|st| {
+        let st = st.borrow();
+        if st.viewport[2] > 0.0 { st.viewport[3] } else { st.size.1 as f32 }
+    });
+    let mut out = Vec::new();
+    if !(width > 0.0) || tall <= 0.0 {
+        return out;
+    }
+    let f = norm(sub(look, eye));
+    // Half the line, for each metre it's away.
+    let half = width * (fov.to_radians() / 2.0).tan() / tall;
+    let toward = |p: V3, q: V3, k: f32| -> V3 { [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k] };
+    let mut piece = |mut p: V3, mut q: V3, joins: (bool, bool)| {
+        let (dp, dq) = (dot(sub(p, eye), f), dot(sub(q, eye), f));
+        if dp < NEAR_CUT && dq < NEAR_CUT {
+            return;
+        }
+        // Cut where it goes behind the eye.
+        if dp < NEAR_CUT {
+            p = toward(p, q, (NEAR_CUT - dp) / (dq - dp));
+        } else if dq < NEAR_CUT {
+            q = toward(q, p, (NEAR_CUT - dq) / (dp - dq));
+        }
+        let along = sub(q, p);
+        let side = cross(along, sub(eye, p));
+        if dot(side, side) < 1e-16 {
+            return;
+        }
+        let (along, side) = (norm(along), norm(side));
+        let end = |p: V3, out: f32| -> [V3; 2] {
+            let h = half * dot(sub(p, eye), f).max(NEAR_CUT);
+            // (At a corner of the path it goes on by half its width, so the
+            // next piece meets it.)
+            let p = [0, 1, 2].map(|k| p[k] + along[k] * h * out);
+            let to = sub(eye, p);
+            let far = dot(to, to).sqrt().max(1e-6);
+            let p = toward(p, eye, (h * 1.5 / far + 0.001).min(0.5));
+            [[0, 1, 2].map(|k| p[k] + side[k] * h), [0, 1, 2].map(|k| p[k] - side[k] * h)]
+        };
+        let (a, b) = (end(p, if joins.0 { -1.0 } else { 0.0 }), end(q, if joins.1 { 1.0 } else { 0.0 }));
+        out.push(Tri { p: [a[0], a[1], b[1]], uv: [[0.0; 2]; 3], n: None });
+        out.push(Tri { p: [a[0], b[1], b[0]], uv: [[0.0; 2]; 3], n: None });
+    };
+    // Dashes: drawn, left out, drawn... in metres (one number is both).
+    let mut dash: Vec<f32> = dash.iter().map(|d| d.max(0.0)).collect();
+    if dash.len() % 2 == 1 {
+        dash.extend(dash.clone());
+    }
+    let solid = dash.iter().sum::<f32>() < 1e-4;
+    let (mut k, mut left) = (0, dash.first().copied().unwrap_or(0.0));
+    let mut made = 0;
+    for i in 1..pts.len() {
+        let (a, b) = (pts[i - 1], pts[i]);
+        let d = sub(b, a);
+        let len = dot(d, d).sqrt();
+        if len < 1e-6 {
+            continue;
+        }
+        let mut s = 0.0;
+        while s < len && made < 20_000 {
+            made += 1;
+            let step = if solid { len - s } else { left.min(len - s) };
+            if (solid || k % 2 == 0) && step > 0.0 {
+                piece(toward(a, b, s / len), toward(a, b, ((s + step) / len).min(1.0)), (s == 0.0 && i > 1, s + step >= len && i + 1 < pts.len()));
+            }
+            s += step;
+            if !solid {
+                left -= step;
+                if left <= 1e-6 {
+                    k = (k + 1) % dash.len();
+                    left = dash[k];
+                }
+            }
+        }
     }
     out
 }
@@ -1908,7 +2000,7 @@ fn paint(a: &[V], i: usize) -> Result<Paint, Ctl> {
                 Some(p) => crate::game::load(p)?.map_or(-1, |id| id as i32),
                 None => -1,
             };
-            Paint { c: m.color, image, repeat: m.repeat, roughness: m.roughness, metalness: m.metalness, lamps_done: false, normal, relief: m.relief, emissive: m.emissive }
+            Paint { c: m.color, image, repeat: m.repeat, roughness: m.roughness, metalness: m.metalness, lamps_done: false, normal, relief: m.relief, emissive: m.emissive, unlit: false }
         }
         Some(v) => Paint::plain(color(v), -1),
     })
@@ -2406,6 +2498,27 @@ fn shape(name: &str, a: &[V]) -> Option<R> {
                 }
             }
             emit(&tris, p, None);
+            Ok(V::Nil)
+        }
+        "line3d" => {
+            // game.line3d(points, colour, width?, dash?): a line through the
+            // points (x, y, z after each other), so many pixels wide wherever
+            // it is, hidden behind what's in front of it. "0.3 0.2" dashes it:
+            // 30 cm drawn, 20 left out.
+            let pts: Vec<V3> = match a.first() {
+                Some(V::List(l)) => l.borrow().iter().map(|v| match v { V::Int(i) => *i as f32, V::Float(f) => *f as f32, _ => 0.0 }).collect::<Vec<f32>>().chunks_exact(3).map(|p| at_now([p[0], p[1], p[2]])).collect(),
+                _ => Vec::new(),
+            };
+            let mut p = Paint::plain(color(a.get(1).unwrap_or(&V::Nil)), -1);
+            p.unlit = true;
+            let dash: Vec<f32> = match a.get(3) {
+                Some(V::Str(d)) => d.split_whitespace().filter_map(|w| w.parse().ok()).collect(),
+                _ => Vec::new(),
+            };
+            let tris = line_tris(&pts, n(a, 2, 2.0), &dash);
+            if !tris.is_empty() {
+                emit_lit(&tris, p, None, None);
+            }
             Ok(V::Nil)
         }
         "pose" => {

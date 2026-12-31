@@ -460,6 +460,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("game", "scaleBy", "(Num, Num=, Num=) -> Nil"),
     // A shape of triangles: points (x, y, z after each other), triangles
     // (three point numbers each, counter-clockwise from the side it faces).
+    ("game", "line3d", "([Num], String, Num=, String=) -> Nil"),
     ("game", "mesh", "([Num], [Int], String) -> Nil"),
     ("game", "uiLayout", "(String, Num=, Num=, Any=) -> [{view: String, x: Float, y: Float, w: Float, h: Float}]"),
     // server: answer HTTP requests (the handler gets {method, path, query, headers, body})

@@ -381,6 +381,18 @@ fn a_3d_scene_draws_with_depth_and_a_hud() {
     assert!(gg > 110 && sg > 35 && (sg as u32) < gg as u32 * 3 / 5 && sg > sr && sg > sb, "the shadow {:?}, the ground {:?}", (sr, sg, sb), (gr, gg, gb));
 }
 
+/// `game.line3d` (examples/game3d/lines.dn): a cube's edges in their own
+/// colour, a line the cube hides where it's in front of it, and dashes.
+#[test]
+fn a_game_draws_lines_in_3d() {
+    let Some(px) = capture("game3d/lines", 2, 480, 320) else { return };
+    assert_eq!(px(240, 117), (0xff, 0xbe, 0x0b), "the cube's top edge");
+    assert_eq!(px(100, 122), (0xff, 0, 0), "the line behind the cube, beside it");
+    assert!(px(240, 122).2 > 120, "the cube hides it: {:?}", px(240, 122));
+    assert_eq!(px(145, 256), (0x16, 0xa3, 0x4a), "a dash");
+    assert!(px(173, 256).0 > 150, "the ground between two dashes: {:?}", px(173, 256));
+}
+
 /// game.rotate, game.translate, game.scaleBy, game.push/pop and game.mesh
 /// (examples/game3d/roof.dn): a gable roof of two tilted boxes, triangles
 /// for its gable ends, and a chimney a stretched cube.

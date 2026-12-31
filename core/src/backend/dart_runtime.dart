@@ -2278,7 +2278,7 @@ Map<String, dynamic> soundHandle(void Function(double to, double secs) fade, voi
 // is lit flat and put through the camera here. Flutter's canvas has no depth
 // buffer, so a frame's triangles are drawn far to near.
 
-const scene3dNames = ['viewport', 'camera', 'project', 'light', 'addLight', 'lamp', 'spot', 'shadows', 'shadowArea', 'fog', 'occlusion', 'bounce', 'skyLight', 'antialias', 'decal', 'filtering', 'grade', 'volumetric', 'probe', 'sky', 'bloom', 'tonemap', 'exposure', 'pose', 'animations', 'material', 'cube', 'box', 'sphere', 'plane', 'model', 'mesh', 'push', 'pop', 'translate', 'rotate', 'scaleBy'];
+const scene3dNames = ['viewport', 'camera', 'project', 'light', 'addLight', 'lamp', 'spot', 'shadows', 'shadowArea', 'fog', 'occlusion', 'bounce', 'skyLight', 'antialias', 'decal', 'filtering', 'grade', 'volumetric', 'probe', 'sky', 'bloom', 'tonemap', 'exposure', 'pose', 'animations', 'material', 'cube', 'box', 'sphere', 'plane', 'model', 'mesh', 'line3d', 'push', 'pop', 'translate', 'rotate', 'scaleBy'];
 
 /// A triangle on the screen: its corners (x, y, x, y, x, y), how far it is
 /// (0 near to 1 far), its lit colour (0–1; twelve numbers, a colour for each
@@ -2666,6 +2666,8 @@ class Scene3D {
   (double, double) _surface = (1, 0);
   // Its light of its own (a material's "emissive").
   List<double> _glow = const [0, 0, 0];
+  // A line (game.line3d) is its colour, whatever the light.
+  bool _unlit = false;
   List<Tri3> pending = [];
   // Shadows (game.shadows), the same sums as game3d.rs: this frame's planes
   // and the triangles that face the light, cast at the end of the frame.
@@ -2885,6 +2887,10 @@ class Scene3D {
   /// light inside its shadow, and only as much of each other light (and lamp)
   /// as reaches the corner.
   void _shine(double dx, double dy, double dz, bool flat, double px, double py, double pz, Ground3? ground, Float64List to, int i) {
+    if (_unlit) {
+      to[i] = to[i + 1] = to[i + 2] = 1;
+      return;
+    }
     double by(double lx, double ly, double lz) {
       final d = dx * lx + dy * ly + dz * lz;
       return d >= 0 ? d : flat ? -d : 0.0;
@@ -3755,6 +3761,73 @@ class Scene3D {
         } else {
           emit(moved, col(2), pic(2), w, h);
         }
+      case 'line3d':
+        // A line through points (x, y, z after each other), so many pixels
+        // wide wherever it is; "0.3 0.2" dashes it (metres drawn, metres left
+        // out). A ribbon that faces the eye, as game3d.rs's line_tris makes it.
+        final wide = n(2, 2), tall = viewport != null ? viewport![3] : h;
+        final ps = a.isNotEmpty && a[0] is List ? [for (final v in a[0] as List) (v as num).toDouble()] : <double>[];
+        if (!(wide > 0) || !(tall > 0)) return null;
+        final pts = [for (var i = 0; i + 2 < ps.length; i += 3) _at3([ps[i], ps[i + 1], ps[i + 2]])];
+        final f = _norm(_sub(look, eye)), half = wide * math_.tan(fov * math_.pi / 360) / tall;
+        P3 toward(P3 p, P3 q, double k) => [for (var i = 0; i < 3; i++) p[i] + (q[i] - p[i]) * k];
+        final t = <Face3>[];
+        void piece(P3 p, P3 q, bool first, bool last) {
+          final dp = _dot(_sub(p, eye), f), dq = _dot(_sub(q, eye), f);
+          if (dp < _near && dq < _near) return;
+          // Cut where it goes behind the eye.
+          if (dp < _near) {
+            p = toward(p, q, (_near - dp) / (dq - dp));
+          } else if (dq < _near) {
+            q = toward(q, p, (_near - dq) / (dp - dq));
+          }
+          var along = _sub(q, p), side = _cross(along, _sub(eye, p));
+          if (_dot(side, side) < 1e-16) return;
+          along = _norm(along);
+          side = _norm(side);
+          (P3, P3) end(P3 at, double out) {
+            final hw = half * math_.max(_near, _dot(_sub(at, eye), f));
+            var p = <double>[for (var k = 0; k < 3; k++) at[k] + along[k] * hw * out];
+            final to = _sub(eye, p);
+            p = toward(p, eye, math_.min(0.5, hw * 1.5 / math_.max(1e-6, math_.sqrt(_dot(to, to))) + 0.001));
+            return ([for (var k = 0; k < 3; k++) p[k] + side[k] * hw], [for (var k = 0; k < 3; k++) p[k] - side[k] * hw]);
+          }
+
+          final (a0, a1) = end(p, first ? -1 : 0);
+          final (b0, b1) = end(q, last ? 1 : 0);
+          const uv = [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0]];
+          t.add(Face3([a0, a1, b1], uv, null));
+          t.add(Face3([a0, b1, b0], uv, null));
+        }
+        // Dashes: drawn, left out, drawn... in metres (one number is both).
+        var ds = a.length > 3 && a[3] is String ? [for (final d in (a[3] as String).trim().split(RegExp(r'\s+')).map(double.tryParse).whereType<double>()) d > 0 ? d : 0.0] : <double>[];
+        if (ds.length.isOdd) ds = [...ds, ...ds];
+        final solid = ds.fold(0.0, (x, y) => x + y) < 1e-4;
+        var k = 0, made = 0;
+        var left = ds.isEmpty ? 0.0 : ds[0];
+        for (var i = 1; i < pts.length; i++) {
+          final p = pts[i - 1], q = pts[i], d = _sub(q, p), len = math_.sqrt(_dot(d, d));
+          if (len < 1e-6) continue;
+          // In pieces, to sort among the shapes' own.
+          final most = math_.max(0.5, len / 200);
+          var s = 0.0;
+          while (s < len && made++ < 20000) {
+            final step = math_.min(solid ? len : left, math_.min(len - s, most));
+            if ((solid || k.isEven) && step > 0) piece(toward(p, q, s / len), toward(p, q, math_.min(1, (s + step) / len)), s == 0 && i > 1, s + step >= len && i + 1 < pts.length);
+            s += step;
+            if (!solid) {
+              left -= step;
+              if (left <= 1e-6) {
+                k = (k + 1) % ds.length;
+                left = ds[k];
+              }
+            }
+          }
+        }
+        _surface = (1, 0);
+        _unlit = true;
+        emit(t, rgba(a.length > 1 ? a[1] : null), null, w, h);
+        _unlit = false;
       case 'viewport':
         viewport = n(2, 0) > 0 && n(3, 0) > 0 ? [n(0, 0), n(1, 0), n(2, 0), n(3, 0)] : null;
       case 'camera':

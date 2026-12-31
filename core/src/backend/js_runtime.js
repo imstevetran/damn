@@ -4465,6 +4465,7 @@ const __ely = (() => {
         let lit = tri.n && !ground
           ? (() => { const each = tri.n.map((d, k) => shine(d, false, t[k])); return [0, 1, 2].map((ch) => (each[0][ch] + each[1][ch] + each[2][ch]) / 3); })()
           : (() => { const each = t.map((p) => (outward && !ground ? shine(outward, false, p) : shine(n, true, p))); return [0, 1, 2].map((ch) => (each[0][ch] + each[1][ch] + each[2][ch]) / 3); })();
+        if (opts && opts.unlit) lit = [1, 1, 1];
         // A smooth or metal surface: the shine of each light and the sky in
         // it, for the whole triangle (the GPU's shader works it per pixel).
         if (rough < 1 || metal > 0) {
@@ -5622,6 +5623,57 @@ const __ely = (() => {
           t.push({ p, uv: p.map((q) => [times(q[0], rep), times(q[2], rep)]), n: [n, n, n] });
         }
         const moved = placed3(t); cast(moved, null); emit(moved, c, null); return null;
+      },
+      // A line through points (x, y, z after each other), so many pixels wide
+      // wherever it is, hidden behind what's in front of it; "0.3 0.2" dashes
+      // it (metres drawn, metres left out). A ribbon that faces the eye, as
+      // game3d.rs's line_tris makes it.
+      line3d: (points, c, width, dash) => {
+        const wide = num(width, 2), tall = viewport3 ? viewport3[3] : H, ps = Array.isArray(points) ? points.map((v) => num(v, 0)) : [];
+        if (!(wide > 0) || !(tall > 0)) return null;
+        const pts = [];
+        for (let i = 0; i + 2 < ps.length; i += 3) pts.push(at3([ps[i], ps[i + 1], ps[i + 2]]));
+        const eye = scene.eye, f = norm3(sub3(scene.look, eye)), half = (wide * Math.tan((scene.fov * Math.PI) / 360)) / tall;
+        const toward = (p, q, k) => [0, 1, 2].map((i) => p[i] + (q[i] - p[i]) * k);
+        const t = [];
+        const piece = (p, q, first, last) => {
+          const dp = dot3(sub3(p, eye), f), dq = dot3(sub3(q, eye), f);
+          if (dp < NEAR && dq < NEAR) return;
+          // Cut where it goes behind the eye.
+          if (dp < NEAR) p = toward(p, q, (NEAR - dp) / (dq - dp));
+          else if (dq < NEAR) q = toward(q, p, (NEAR - dq) / (dp - dq));
+          let along = sub3(q, p), side = cross3(along, sub3(eye, p));
+          if (dot3(side, side) < 1e-16) return;
+          along = norm3(along); side = norm3(side);
+          const end = (p, out) => {
+            const h = half * Math.max(NEAR, dot3(sub3(p, eye), f));
+            p = p.map((v, k) => v + along[k] * h * out);
+            p = toward(p, eye, Math.min(0.5, (h * 1.5) / Math.max(1e-6, Math.hypot(...sub3(eye, p))) + 0.001));
+            return [p.map((v, k) => v + side[k] * h), p.map((v, k) => v - side[k] * h)];
+          };
+          const a = end(p, first ? -1 : 0), b = end(q, last ? 1 : 0), uv = [[0, 0], [0, 0], [0, 0]];
+          t.push({ p: [a[0], a[1], b[1]], uv, n: null }, { p: [a[0], b[1], b[0]], uv, n: null });
+        };
+        // Dashes: drawn, left out, drawn... in metres (one number is both).
+        let ds = typeof dash === "string" ? dash.trim().split(/\s+/).map(Number).filter((d) => !Number.isNaN(d)).map((d) => Math.max(0, d)) : [];
+        if (ds.length % 2) ds = [...ds, ...ds];
+        const solid = ds.reduce((a, b) => a + b, 0) < 1e-4;
+        let k = 0, left = ds[0] ?? 0, made = 0;
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1], b = pts[i], len = Math.hypot(...sub3(b, a));
+          if (len < 1e-6) continue;
+          // In pieces, so where the canvas sorts triangles it sorts among the shapes.
+          const most = Math.max(0.5, len / 200);
+          let s = 0;
+          while (s < len && made++ < 20000) {
+            const step = Math.min(solid ? len : left, len - s, most);
+            if ((solid || k % 2 === 0) && step > 0) piece(toward(a, b, s / len), toward(a, b, Math.min(1, (s + step) / len)), s === 0 && i > 1, s + step >= len && i + 1 < pts.length);
+            s += step;
+            if (!solid) { left -= step; if (left <= 1e-6) { k = (k + 1) % ds.length; left = ds[k]; } }
+          }
+        }
+        if (t.length) emit(t, String(c), null, null, { unlit: true });
+        return null;
       },
       push: () => { transform3("push", []); return null; },
       pop: () => { transform3("pop", []); return null; },
