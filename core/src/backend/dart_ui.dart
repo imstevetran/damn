@@ -278,6 +278,13 @@ class _Game {
 
   /// What the last frame drew, as text (for tests): `circle 375 380 10 #f5b041`.
   final List<String> drawn = [];
+
+  /// Whether what's drawn is also kept in words (in tests and debug builds).
+  static final bool _telling = () {
+    var on = false;
+    assert(on = true);
+    return on;
+  }();
   /// The last frame's 3D triangles, far to near: for tests.
   // The last frame's 3D triangles (for tests): worked out only when asked.
   List<ely.Tri3> _tris3 = [];
@@ -290,21 +297,29 @@ class _Game {
   /// keeps their samples, so each is sent once. The plugin plays them; with
   /// no plugin (a widget test) the game plays on in silence.
   final Map<String, Future<bool>> sounds = {};
+  final Set<String> soundsIn = {};
 
   void _play(String id, Future<(Float32List, int)> Function() make, double volume) {
-    final loaded = sounds[id] ??= () async {
+    _fetch(id, make).then((ok) {
+      if (ok) _sound.invokeMethod<void>('play', {'id': id, 'volume': volume}).catchError((Object _) {});
+    });
+  }
+
+  Future<(Float32List, int)> _clip(String name) async => _wav((await rootBundle.load('assets/$name')).buffer.asUint8List());
+
+  /// A sound, loaded once (by game.preload, or the first time it plays).
+  Future<bool> _fetch(String id, Future<(Float32List, int)> Function() make) {
+    return sounds[id] ??= () async {
       try {
         final (samples, rate) = await make();
         await _sound.invokeMethod<void>('load', {'id': id, 'samples': samples, 'rate': rate});
+        soundsIn.add(id);
         return true;
       } catch (e) {
         if (e is! MissingPluginException) debugPrint("can't play the sound $id: $e");
         return false;
       }
     }();
-    loaded.then((ok) {
-      if (ok) _sound.invokeMethod<void>('play', {'id': id, 'volume': volume}).catchError((Object _) {});
-    });
   }
 
   /// A square wave, faded in and out over 5 ms (the same on every target).
@@ -364,6 +379,10 @@ class _Game {
 
   bool _ready(String name) {
     if (RegExp(r'\.(obj|gltf|glb)$', caseSensitive: false).hasMatch(name)) return three.loadedModel(name, _model);
+    if (RegExp(r'\.(wav|mp3|ogg|m4a|aac|flac)$', caseSensitive: false).hasMatch(name)) {
+      _fetch(name, () => _clip(name));
+      return soundsIn.contains(name);
+    }
     if (!images.containsKey(name)) _load(name);
     return images[name] != null;
   }
@@ -437,12 +456,19 @@ class _Game {
       final colors = Int32List(run.length * 3);
       for (var i = 0; i < run.length; i++) {
         final t = run[i];
-        pos.setRange(i * 6, i * 6 + 6, t.pts);
+        final pts = t.pts, rgba = t.rgba;
+        for (var k = 0; k < 6; k++) {
+          pos[i * 6 + k] = pts[k];
+        }
         // One colour for the triangle, or one for each corner (a rounded shape).
         for (var k = 0; k < 3; k++) {
-          final o = t.rgba.length >= 12 ? k * 4 : 0;
-          int byte(double v) => (v.clamp(0.0, 1.0) * 255).round();
-          colors[i * 3 + k] = byte(t.rgba[o + 3]) << 24 | byte(t.rgba[o]) << 16 | byte(t.rgba[o + 1]) << 8 | byte(t.rgba[o + 2]);
+          final o = rgba.length >= 12 ? k * 4 : 0;
+          if (k > 0 && o == 0) {
+            colors[i * 3 + k] = colors[i * 3];
+            continue;
+          }
+          int byte(double v) => ((v > 0 ? (v < 1 ? v : 1.0) : 0.0) * 255 + 0.5).toInt();
+          colors[i * 3 + k] = byte(rgba[o + 3]) << 24 | byte(rgba[o]) << 16 | byte(rgba[o + 1]) << 8 | byte(rgba[o + 2]);
         }
       }
       if (image == null) {
@@ -613,7 +639,7 @@ class _Game {
     'sound': (a) {
       final name = '${a[0]}';
       final volume = a.length > 1 && a[1] != null ? _n(a[1]) : 1.0;
-      _play(name, () async => _wav((await rootBundle.load('assets/$name')).buffer.asUint8List()), volume);
+      _play(name, () => _clip(name), volume);
       return null;
     },
     'keyDown': (a) => down.contains('${a[0]}'),
@@ -703,7 +729,8 @@ class _Game {
     for (final n in ely.scene3dNames)
       n: (a) {
         final r = three.call(n, a, width, height, _rgba, _model);
-        if (!const ['viewport', 'camera', 'light', 'shadows', 'pose', 'animations'].contains(n)) drawn.add('$n ${a.map((x) => x is num ? _t(x.toDouble()) : '$x').join(' ')}');
+        // (For the tests: a mesh's words are long, so a built app skips them.)
+        if (_telling && !const ['viewport', 'camera', 'project', 'light', 'shadows', 'pose', 'animations'].contains(n)) drawn.add('$n ${a.map((x) => x is num ? _t(x.toDouble()) : '$x').join(' ')}');
         return r;
       },
     ...ely.gameUi,

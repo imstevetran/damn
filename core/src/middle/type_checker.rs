@@ -178,6 +178,9 @@ pub struct TypeChecker {
     /// and the type they were declared with: an assignment may still give
     /// them any value of that type (`x = nil`).
     widened: Vec<(usize, String, Type)>,
+    /// Each assignment to a name so far, and whether its value is surely
+    /// there (not nil), for `if x == nil { x = make() }`.
+    assigned: Vec<(String, bool)>,
     /// The scope holding the current function's parameters, and their names.
     param_scope: Option<usize>,
     fn_params: Vec<String>,
@@ -313,6 +316,7 @@ impl TypeChecker {
             lambda_throws: None,
             lambda_params: None,
             widened: Vec::new(),
+            assigned: Vec::new(),
             param_scope: None,
             fn_params: Vec::new(),
             escapes: HashMap::new(),
@@ -2501,6 +2505,10 @@ impl TypeChecker {
                     .map(|n| format!("moved into `{}`", n))
                     .unwrap_or_else(|| "moved by an assignment".to_string());
                 self.note_move(&a.value.value, &into);
+                if let Expr::Identifier(name) = &a.target.value {
+                    let there = !matches!(self.shallow(&val_ty), Type::Option(_) | Type::Nil | Type::Unknown | Type::Error);
+                    self.assigned.push((name.clone(), there));
+                }
                 // A name narrowed by `if x != nil` takes any value of its
                 // declared type; after `x = nil` it isn't narrowed any more.
                 let declared = match &a.target.value {
@@ -2564,7 +2572,9 @@ impl TypeChecker {
                 self.push_scope();
                 self.narrow(&present);
                 self.want_block = want;
+                let assigned_before = self.assigned.len();
                 let then_ty = self.check_block(&ifs.then_block);
+                let made: Vec<(String, bool)> = self.assigned[assigned_before..].to_vec();
                 self.pop_scope();
                 self.facts.truncate(mark);
                 let after_then = std::mem::replace(&mut self.moved, before);
@@ -2589,6 +2599,18 @@ impl TypeChecker {
                 // `if name == nil { return }`: afterwards, `name` isn't optional.
                 if exits && ifs.else_block.is_none() {
                     let after = self.nil_checks(&ifs.condition.value, false);
+                    self.narrow(&after);
+                }
+                // `if name == nil { name = make() }`: afterwards it's there too.
+                if !exits && ifs.else_block.is_none() {
+                    let after: Vec<(String, Type)> = self
+                        .nil_checks(&ifs.condition.value, false)
+                        .into_iter()
+                        .filter(|(n, _)| {
+                            made.iter().all(|(m, there)| m != n || *there)
+                                && ifs.then_block.statements.iter().any(|s| matches!(&s.value, Stmt::Assign(a) if matches!(&a.value.target.value, Expr::Identifier(t) if t == n)))
+                        })
+                        .collect();
                     self.narrow(&after);
                 }
                 if exits && ifs.else_block.is_none() && cond_facts.len() == 1 {
@@ -5451,6 +5473,12 @@ mod tests {
         assert_err("func len(s: String) -> Int { s.length }\nfunc f(xs: [String?]) { for x in xs {\n if x == nil { print(0) }\n print(len(x))\n } }", "may be nil");
         assert_ok("func f(a: String?, b: String?) -> String { if a != nil && b != nil { a + b } else { \"\" } }");
         assert_err("func f(name: String?) -> String { name }", "this may be nil");
+        // Made when it's nil: there afterwards, unless a way through leaves it nil.
+        assert_ok("func f(name: String?) -> String { var n = name\n if n == nil { n = \"anon\" }\n n }");
+        assert_ok("func f(name: String?) -> String { var n = name\n if n == nil { n = \"anon\" }\n if n != nil { return n }\n \"\" }");
+        assert_err("func f(name: String?, c: Bool) -> String { var n = name\n if n == nil { if c { n = \"anon\" } }\n n }", "may be nil");
+        assert_err("func f(name: String?, c: Bool) -> String { var n = name\n if n == nil { n = \"anon\"\n if c { n = nil } }\n n }", "may be nil");
+        assert_err("func f(name: String?) -> String { var n = name\n if n == nil { n = \"anon\" }\n n = nil\n n }", "may be nil");
     }
 }
 

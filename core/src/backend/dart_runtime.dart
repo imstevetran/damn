@@ -2236,16 +2236,19 @@ final Map<String, dynamic Function(List<dynamic>)> _headlessGame = {
   // Without a screen: 0.6 of the size a letter (Flutter measures the font).
   'textWidth': (a) => show(a[0]).runes.length * (a[1] as num).toDouble() * 0.6,
   'scale': (a) => 1.0,
-  for (final n in scene3dNames) n: (a) => null,
+  // The camera's sums work without a screen (game.project in specs).
+  for (final n in scene3dNames) n: (a) => const ['viewport', 'camera', 'project'].contains(n) ? _headless3D.call(n, a, 0, 0, (_) => const [1, 1, 1, 1], (_) => null) : null,
   ...gameUi,
 };
+
+final _headless3D = Scene3D();
 
 // ---------- 3D (decision 35) ----------
 // The same sums as the native runtime (damn-rt/src/game3d.rs): each shape
 // is lit flat and put through the camera here. Flutter's canvas has no depth
 // buffer, so a frame's triangles are drawn far to near.
 
-const scene3dNames = ['viewport', 'camera', 'light', 'addLight', 'lamp', 'spot', 'shadows', 'shadowArea', 'fog', 'occlusion', 'bounce', 'skyLight', 'antialias', 'decal', 'filtering', 'grade', 'volumetric', 'probe', 'sky', 'bloom', 'tonemap', 'exposure', 'pose', 'animations', 'material', 'cube', 'box', 'sphere', 'plane', 'model', 'mesh', 'push', 'pop', 'translate', 'rotate', 'scaleBy'];
+const scene3dNames = ['viewport', 'camera', 'project', 'light', 'addLight', 'lamp', 'spot', 'shadows', 'shadowArea', 'fog', 'occlusion', 'bounce', 'skyLight', 'antialias', 'decal', 'filtering', 'grade', 'volumetric', 'probe', 'sky', 'bloom', 'tonemap', 'exposure', 'pose', 'animations', 'material', 'cube', 'box', 'sphere', 'plane', 'model', 'mesh', 'push', 'pop', 'translate', 'rotate', 'scaleBy'];
 
 /// A triangle on the screen: its corners (x, y, x, y, x, y), how far it is
 /// (0 near to 1 far), its lit colour (0–1; twelve numbers, a colour for each
@@ -2698,101 +2701,221 @@ class Scene3D {
   void emit(List<Face3> tris, List<double> c, String? image, double w, double h, [P3? mid, Ground3? ground, double? key]) {
     _w = w;
     _h = h;
-    final m = _matrix(w, h);
+    final m = _flatMatrix(w, h);
     // Faces are drawn far to near, whole (there's no depth buffer here): a
     // closed shape's big faces are cut into pieces under a metre and a half,
     // so a roof drawn over a wall's top sorts in front of it everywhere.
     if (mid != null) tris = _pieces(tris);
+    // This runs for every triangle of every frame, so it works in plain
+    // numbers and makes only the lists the triangle keeps.
+    final clip = _clip, light = _light;
+    final glossy = _surface.$1 < 1 || _surface.$2 > 0, dull = 1 - _surface.$2;
+    final f = image == null ? fog : null;
+    final c0 = c[0], c1 = c[1], c2 = c[2], c3 = c[3];
+    final ex = eye[0], ey = eye[1], ez = eye[2];
     for (final face in tris) {
       final t = face.p;
-      final n = _norm(_cross(_sub(t[1], t[0]), _sub(t[2], t[0])));
-      // A closed shape's face: which way is out of it (lit only from outside).
-      P3? outward;
-      if (mid != null) {
-        final centre = [for (var k = 0; k < 3; k++) (t[0][k] + t[1][k] + t[2][k]) / 3];
-        outward = _dot(n, _sub(centre, mid)) < 0 ? [-n[0], -n[1], -n[2]] : n;
-        if (_dot(outward, _sub(eye, centre)) <= 0) continue;
-      }
-      // Each light in its colour by how squarely it falls, up to full, in
-      // red, green and blue (game3d.rs's sums).
-      // A lamp's light at `at` fades with the square of the way to its reach.
-      // On the ground: without the main light inside its shadow, and only
-      // as much of each other light (and lamp) as reaches the corner.
-      List<double> shine(P3 d, bool flat, P3 at) {
-        double by(P3 l) => flat ? _dot(d, l).abs() : math_.max(0.0, _dot(d, l));
-        double reaches(int k) => ground?.vis?.at(at, k) ?? 1.0;
-        final main = ground != null && !ground.main ? 0.0 : by(light);
-        final near = [
-          for (var k = 0; k < lamps.length; k++)
-            (() {
-              final (p, reach, c, aim) = lamps[k];
-              final to = _sub(p, at);
-              final fade = math_.max(0.0, 1 - math_.sqrt(_dot(to, to)) / reach);
-              final l = _norm(to);
-              return (fade > 0 ? fade * fade * by(l) * _cone(aim, l) * reaches(lights.length + k) : 0.0, c);
-            })()
-        ];
-        final through = [for (var k = 0; k < lights.length; k++) by(lights[k].$1) * reaches(k)];
-        double others(int ch) {
-          var sum = 0.0;
-          for (var k = 0; k < lights.length; k++) {
-            sum += lights[k].$2 * lights[k].$3[ch] * through[k];
-          }
-          return sum;
+      // Where its corners are on the screen; one wholly behind the eye, or
+      // past one side of the screen, is left out before it's lit.
+      var near = 0, left = 0, right = 0, top = 0, bottom = 0;
+      for (var k = 0; k < 3; k++) {
+        final q = t[k], x = q[0], y = q[1], z = q[2];
+        for (var r = 0; r < 4; r++) {
+          clip[k * 4 + r] = m[r * 4] * x + m[r * 4 + 1] * y + m[r * 4 + 2] * z + m[r * 4 + 3];
         }
-
-        // The light from all around: even, or the sky's from above and the
-        // ground's from below (game.skyLight).
-        final sl = skyLight;
-        final a = sl?.$3 ?? ambient;
-        double around(int ch) => sl == null ? a : a * (sl.$2[ch] + (sl.$1[ch] - sl.$2[ch]) * (d[1] * 0.5 + 0.5));
-        return [
-          for (var ch = 0; ch < 3; ch++) around(ch) + (1 - a) * math_.min(1.0, main * tint[ch] + others(ch) + near.fold(0.0, (sum, x) => sum + x.$1 * x.$2[ch]) + _glow[ch])
-        ];
+        final cx = clip[k * 4], cy = clip[k * 4 + 1], cw = clip[k * 4 + 3];
+        if (cw < _near) near++;
+        if (cx < -cw) left++;
+        if (cx > cw) right++;
+        if (cy < -cw) bottom++;
+        if (cy > cw) top++;
+      }
+      if (near == 3 || left == 3 || right == 3 || top == 3 || bottom == 3) continue;
+      final a = t[0], b = t[1], q = t[2];
+      final ax = a[0], ay = a[1], az = a[2];
+      final ux = b[0] - ax, uy = b[1] - ay, uz = b[2] - az, vx = q[0] - ax, vy = q[1] - ay, vz = q[2] - az;
+      var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      final len = math_.sqrt(nx * nx + ny * ny + nz * nz);
+      if (len == 0) {
+        nx = 0;
+        ny = 1;
+        nz = 0;
+      } else {
+        nx /= len;
+        ny /= len;
+        nz /= len;
+      }
+      final mx = (ax + b[0] + q[0]) / 3, my = (ay + b[1] + q[1]) / 3, mz = (az + b[2] + q[2]) / 3;
+      // A closed shape's face: which way is out of it (lit only from outside).
+      var ox = nx, oy = ny, oz = nz;
+      if (mid != null) {
+        if (nx * (mx - mid[0]) + ny * (my - mid[1]) + nz * (mz - mid[2]) < 0) {
+          ox = -nx;
+          oy = -ny;
+          oz = -nz;
+        }
+        if (ox * (ex - mx) + oy * (ey - my) + oz * (ez - mz) <= 0) continue;
       }
       // Each corner is lit where it is (it matters for lamps and shadows), a
       // flat face by its own direction and a rounded one by its corner's.
-      final middle = [for (var k = 0; k < 3; k++) (t[0][k] + t[1][k] + t[2][k]) / 3];
-      final out = outward;
-      List<double> flatAt(P3 p) => out != null && ground == null ? shine(out, false, p) : shine(n, true, p);
-      final flat = flatAt(middle);
+      final flat = mid == null || ground != null;
       final fn = face.n;
-      // Corners with one normal, and no lamp or shadow that differs between
-      // them: lit once.
-      final same = fn != null && lamps.isEmpty && ground == null && _same(fn[0], fn[1]) && _same(fn[1], fn[2]);
-      final once = same ? shine(fn[0], false, middle) : null;
-      List<double> lit(int k) => once ?? (fn == null || ground != null ? flatAt(t[k]) : shine(fn[k], false, t[k]));
-      final clip = [for (final p in t) [for (final row in m) row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3]]];
-      // A triangle partly behind the eye is cut at the near plane (so the
-      // floor and walls beside you stay); one wholly behind it is left out.
-      if (clip.every((q) => q[3] < _near)) continue;
-      final glossy = _surface.$1 < 1 || _surface.$2 > 0;
+      final each = fn != null || lamps.isNotEmpty || ground != null;
+      final rgba = Float64List(each ? 12 : 4);
+      if (!each) {
+        _shine(ox, oy, oz, flat, mx, my, mz, ground, light, 0);
+      } else if (fn != null && lamps.isEmpty && ground == null && _same(fn[0], fn[1]) && _same(fn[1], fn[2])) {
+        // Corners with one normal, and no lamp or shadow that differs
+        // between them: lit once.
+        final d = fn[0];
+        _shine(d[0], d[1], d[2], false, mx, my, mz, ground, light, 0);
+        for (var k = 0; k < 3; k++) {
+          light[3 + k] = light[6 + k] = light[k];
+        }
+      } else {
+        for (var k = 0; k < 3; k++) {
+          final at = t[k];
+          if (fn == null || ground != null) {
+            _shine(ox, oy, oz, flat, at[0], at[1], at[2], ground, light, k * 3);
+          } else {
+            final d = fn[k];
+            _shine(d[0], d[1], d[2], false, at[0], at[1], at[2], ground, light, k * 3);
+          }
+        }
+      }
       // A smooth or metal surface: the shine of each light and the sky in it,
       // for the whole triangle (natively the shader works it per pixel).
-      final add = glossy ? _gloss(face, n, t, c, ground) : null;
-      List<double> paint(List<double> l) => add == null ? [c[0] * l[0], c[1] * l[1], c[2] * l[2], c[3]] : [for (var k = 0; k < 3; k++) c[k] * l[k] * (1 - _surface.$2) + add[k], c[3]];
-      var rgba = face.n == null && lamps.isEmpty && ground == null ? paint(flat) : [for (var k = 0; k < 3; k++) ...paint(lit(k))];
-      // Fog over a plain colour, by each corner's distance from the eye.
-      final f = fog;
-      if (f != null && image == null) {
-        double far(P3 p) => ((math_.sqrt(_dot(_sub(eye, p), _sub(eye, p))) - f.$2) / (f.$3 - f.$2)).clamp(0.0, 1.0);
-        final ks = rgba.length >= 12 ? [far(t[0]), far(t[1]), far(t[2])] : [far([for (var k = 0; k < 3; k++) (t[0][k] + t[1][k] + t[2][k]) / 3])];
-        rgba = [
-          for (var q = 0; q < ks.length; q++)
-            for (var ch = 0; ch < 4; ch++) ch == 3 ? rgba[q * 4 + 3] : rgba[q * 4 + ch] + (f.$1[ch] - rgba[q * 4 + ch]) * ks[q]
-        ];
+      final add = glossy ? _gloss(face, [nx, ny, nz], t, c, ground) : null;
+      for (var k = 0; k < (each ? 3 : 1); k++) {
+        final o = k * 4, l = k * 3;
+        if (add == null) {
+          rgba[o] = c0 * light[l];
+          rgba[o + 1] = c1 * light[l + 1];
+          rgba[o + 2] = c2 * light[l + 2];
+        } else {
+          rgba[o] = c0 * light[l] * dull + add[0];
+          rgba[o + 1] = c1 * light[l + 1] * dull + add[1];
+          rgba[o + 2] = c2 * light[l + 2] * dull + add[2];
+        }
+        rgba[o + 3] = c3;
+        // Fog over a plain colour, by each corner's distance from the eye.
+        if (f != null) {
+          final x = ex - (each ? t[k][0] : mx), y = ey - (each ? t[k][1] : my), z = ez - (each ? t[k][2] : mz);
+          final by = ((math_.sqrt(x * x + y * y + z * z) - f.$2) / (f.$3 - f.$2)).clamp(0.0, 1.0);
+          for (var ch = 0; ch < 3; ch++) {
+            rgba[o + ch] += (f.$1[ch] - rgba[o + ch]) * by;
+          }
+        }
       }
-      final each = rgba.length >= 12;
-      final corners = [for (var k = 0; k < 3; k++) (clip[k], k < face.uv.length ? face.uv[k] : const <double>[], each ? rgba.sublist(k * 4, k * 4 + 4) : rgba)];
-      final pieces = clip.every((q) => q[3] >= _near) ? [corners] : _nearCut(corners);
-      // The pieces of a cut triangle keep its place in the far-to-near order.
+      final faceUv = face.uv;
+      if (near == 0) {
+        final pts = Float64List(6);
+        var depth = -double.infinity;
+        for (var k = 0; k < 3; k++) {
+          final cw = clip[k * 4 + 3], z = clip[k * 4 + 2] / cw;
+          pts[k * 2] = (clip[k * 4] / cw + 1) / 2 * w;
+          pts[k * 2 + 1] = (1 - clip[k * 4 + 1] / cw) / 2 * h;
+          if (z > depth) depth = z;
+        }
+        pending.add(Tri3(pts, key ?? depth, rgba, image, image == null ? const [] : _corners(faceUv)));
+        continue;
+      }
+      // A triangle partly behind the eye is cut at the near plane (so the
+      // floor and walls beside you stay). Its pieces keep its place in the
+      // far-to-near order.
+      final pieces = _nearCut([
+        for (var k = 0; k < 3; k++) (clip.sublist(k * 4, k * 4 + 4), k < faceUv.length ? faceUv[k] : const <double>[], each ? rgba.sublist(k * 4, k * 4 + 4) : rgba)
+      ]);
       final depth = key ?? pieces.expand((p) => p).map((c) => c.$1[2] / c.$1[3]).reduce(math_.max);
       for (final piece in pieces) {
         final pts = <double>[for (final c in piece) ...[(c.$1[0] / c.$1[3] + 1) / 2 * w, (1 - c.$1[1] / c.$1[3]) / 2 * h]];
-        pending.add(Tri3(pts, depth, each ? [for (final c in piece) ...c.$3] : rgba, image, [for (final c in piece) ...c.$2]));
+        pending.add(Tri3(pts, depth, each ? [for (final c in piece) ...c.$3] : rgba, image, image == null ? const [] : [for (final c in piece) ...c.$2]));
       }
     }
   }
+
+  /// emit's working numbers: a triangle's corners in clip space, and the
+  /// light at each (red, green, blue).
+  final Float64List _clip = Float64List(12), _light = Float64List(9);
+
+  static List<double> _corners(List<List<double>> uv) => uv.length == 3 && uv[0].length == 2 && uv[1].length == 2 && uv[2].length == 2
+      ? (Float64List(6)
+        ..[0] = uv[0][0]
+        ..[1] = uv[0][1]
+        ..[2] = uv[1][0]
+        ..[3] = uv[1][1]
+        ..[4] = uv[2][0]
+        ..[5] = uv[2][1])
+      : [for (var k = 0; k < 3; k++) ...(k < uv.length ? uv[k] : const <double>[])];
+
+  /// The light at (px, py, pz) on a surface facing (dx, dy, dz), into
+  /// `to[i]` on: each light in its colour by how squarely it falls, up to
+  /// full, in red, green and blue (game3d.rs's sums). A lamp's light fades
+  /// with the square of the way to its reach. On the ground: without the main
+  /// light inside its shadow, and only as much of each other light (and lamp)
+  /// as reaches the corner.
+  void _shine(double dx, double dy, double dz, bool flat, double px, double py, double pz, Ground3? ground, Float64List to, int i) {
+    double by(double lx, double ly, double lz) {
+      final d = dx * lx + dy * ly + dz * lz;
+      return d >= 0 ? d : flat ? -d : 0.0;
+    }
+
+    final vis = ground?.vis, at = vis == null ? null : [px, py, pz];
+    final main = ground != null && !ground.main ? 0.0 : by(light[0], light[1], light[2]);
+    var or = 0.0, og = 0.0, ob = 0.0;
+    for (var k = 0; k < lights.length; k++) {
+      final (l, strength, col) = lights[k];
+      final through = by(l[0], l[1], l[2]) * (vis == null ? 1.0 : vis.at(at!, k));
+      or += strength * col[0] * through;
+      og += strength * col[1] * through;
+      ob += strength * col[2] * through;
+    }
+    var nr = 0.0, ng = 0.0, nb = 0.0;
+    for (var k = 0; k < lamps.length; k++) {
+      final (p, reach, col, aim) = lamps[k];
+      final x = p[0] - px, y = p[1] - py, z = p[2] - pz, far = math_.sqrt(x * x + y * y + z * z);
+      final fade = 1 - far / reach;
+      if (!(fade > 0)) continue;
+      final lx = far == 0 ? 0.0 : x / far, ly = far == 0 ? 1.0 : y / far, lz = far == 0 ? 0.0 : z / far;
+      final s = fade * fade * by(lx, ly, lz) * (aim == null ? 1.0 : _cone(aim, [lx, ly, lz])) * (vis == null ? 1.0 : vis.at(at!, lights.length + k));
+      nr += s * col[0];
+      ng += s * col[1];
+      nb += s * col[2];
+    }
+    // The light from all around: even, or the sky's from above and the
+    // ground's from below (game.skyLight).
+    final sl = skyLight, a = sl?.$3 ?? ambient, up = dy * 0.5 + 0.5;
+    for (var ch = 0; ch < 3; ch++) {
+      final around = sl == null ? a : a * (sl.$2[ch] + (sl.$1[ch] - sl.$2[ch]) * up);
+      final sum = main * tint[ch] + (ch == 0 ? or : ch == 1 ? og : ob) + (ch == 0 ? nr : ch == 1 ? ng : nb) + _glow[ch];
+      to[i + ch] = around + (1 - a) * (sum < 1.0 ? sum : 1.0);
+    }
+  }
+
+  /// The camera's matrix, row after row, worked out again only when the
+  /// camera, the viewport or the size changes.
+  Float64List _flatMatrix(double w, double h) {
+    if (!identical(_mEye, eye) || !identical(_mLook, look) || !identical(_mView, viewport) || _mFov != fov || _mW != w || _mH != h) {
+      final m = _matrix(w, h);
+      for (var r = 0; r < 4; r++) {
+        for (var c = 0; c < 4; c++) {
+          _m[r * 4 + c] = m[r][c];
+        }
+      }
+      _mEye = eye;
+      _mLook = look;
+      _mView = viewport;
+      _mFov = fov;
+      _mW = w;
+      _mH = h;
+    }
+    return _m;
+  }
+
+  final Float64List _m = Float64List(16);
+  P3? _mEye, _mLook;
+  List<double>? _mView;
+  double _mFov = 0, _mW = -1, _mH = -1;
 
   static bool _same(P3 a, P3 b) => a[0] == b[0] && a[1] == b[1] && a[2] == b[2];
 
@@ -3004,7 +3127,7 @@ class Scene3D {
         depth = math_.max(depth, q[2] / q[3]);
         pts..add((q[0] / q[3] + 1) / 2 * w)..add((1 - q[1] / q[3]) / 2 * h);
       }
-      pending.add(Tri3(pts, depth, rgba, image, [for (var k = 0; k < 3; k++) ...(k < face.uv.length ? face.uv[k] : const <double>[])]));
+      pending.add(Tri3(pts, depth, rgba, image, image == null ? const [] : _corners(face.uv)));
     }
   }
 
@@ -3608,6 +3731,20 @@ class Scene3D {
         eye = [n(0, 0), n(1, 2), n(2, 6)];
         look = [n(3, 0), n(4, 0), n(5, 0)];
         fov = n(6, 60).clamp(1, 170).toDouble();
+      case 'project':
+        final v = viewport ?? <double>[0, 0, w, h];
+        final f = _norm(_sub(look, eye));
+        final up = f[0].abs() < 1e-4 && f[2].abs() < 1e-4 ? <double>[0, 0, -1] : <double>[0, 1, 0];
+        final s = _norm(_cross(f, up)), u = _cross(s, f), d = _sub([n(0, 0), n(1, 0), n(2, 0)], eye);
+        final far = _dot(d, f);
+        var x = v[0] + v[2] / 2, y = v[1] + v[3] / 2, seen = false;
+        if (far > 0.1 && v[3] > 0) {
+          final k = v[3] / (2 * far * math_.tan(fov * math_.pi / 360));
+          x += _dot(d, s) * k;
+          y -= _dot(d, u) * k;
+          seen = x >= v[0] && x <= v[0] + v[2] && y >= v[1] && y <= v[1] + v[3];
+        }
+        return <String, dynamic>{'x': x, 'y': y, 'visible': seen};
       case 'light':
         light = _norm([n(0, 0.5), n(1, 1), n(2, 0.3)]);
         ambient = n(3, 0.35).clamp(0, 1).toDouble();

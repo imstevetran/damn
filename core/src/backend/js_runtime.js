@@ -4297,6 +4297,16 @@ const __ely = (() => {
       }
       return m;
     }
+    // Where a place in 3D is on the screen (game.project), in game pixels.
+    function project3(p) {
+      const { eye, look, fov } = scene, f = norm3(sub3(look, eye));
+      const up = Math.abs(f[0]) < 1e-4 && Math.abs(f[2]) < 1e-4 ? [0, 0, -1] : [0, 1, 0];
+      const s = norm3(cross3(f, up)), u = cross3(s, f), d = sub3(p, eye), far = dot3(d, f);
+      const [vx, vy, vw, vh] = viewport3 || [0, 0, W, H], t = 1 / Math.tan((fov * Math.PI) / 360);
+      if (!(far > 0.1) || !(vh > 0)) return { x: vx + vw / 2, y: vy + vh / 2, visible: false };
+      const x = vx + vw / 2 + (dot3(d, s) * t * vh) / (2 * far), y = vy + vh / 2 - (dot3(d, u) * t * vh) / (2 * far);
+      return { x, y, visible: x >= vx && x <= vx + vw && y >= vy && y <= vy + vh };
+    }
     // Where 3D goes (game.viewport): x, y, w, h in game pixels, or null for all of the game.
     let viewport3 = null;
     // The 3D picture goes on the canvas cut to the viewport.
@@ -5335,7 +5345,25 @@ const __ely = (() => {
       // (Off the page, on Node, nothing loads: there's nowhere to draw it.)
       if (typeof document === "undefined") return false;
       if (/\.(obj|gltf|glb)$/i.test(name)) { loadModel(name); return !!models.get(name); }
+      if (/\.(wav|mp3|ogg|m4a|aac|flac)$/i.test(name)) {
+        if (typeof AudioContext === "undefined") return true;
+        return !!soundClip(name).done;
+      }
       return picture(name) != null;
+    }
+    // A sound of the assets, fetched and decoded once; `done` once it's in.
+    function soundClip(name) {
+      audio = audio || new AudioContext();
+      let clip = sounds.get(name);
+      if (!clip) {
+        clip = fetch(assetUrl("assets/" + name))
+          .then((r) => { if (!r.ok) throw new Error(r.status + " " + r.statusText); return r.arrayBuffer(); })
+          .then((b) => audio.decodeAudioData(b))
+          .catch((e) => { writeErr(`can't play the sound assets/${name}: ${e.message}\n`); return null; });
+        clip.then(() => { clip.done = true; });
+        sounds.set(name, clip);
+      }
+      return clip;
     }
     function loadModel(name) {
       if (!models.has(name)) {
@@ -5385,6 +5413,7 @@ const __ely = (() => {
     };
     const three = {
       viewport: (x, y, w, h) => { viewport3 = Number(w) > 0 && Number(h) > 0 ? [Number(x) || 0, Number(y) || 0, Number(w), Number(h)] : null; return null; },
+      project: (x, y, z) => project3([num(x, 0), num(y, 0), num(z, 0)]),
       camera: (x, y, z, lx, ly, lz, fov) => { scene.eye = [x, y, z]; scene.look = [lx, ly, lz]; scene.fov = Math.min(170, Math.max(1, num(fov, 60))); return null; },
       light: (x, y, z, ambient, color) => { scene.light = norm3([x, y, z]); scene.ambient = Math.min(1, Math.max(0, num(ambient, 0.35))); scene.tint = tint(color); scene.lights = []; scene.lamps = []; return null; },
       // A spot: a lamp that shines towards a point, in a cone `angle` degrees across.
@@ -5609,16 +5638,8 @@ const __ely = (() => {
       // A WAV (or any file the browser decodes) from the assets, played once.
       sound: (name, volume) => {
         if (!ctx || typeof AudioContext === "undefined") return null;
-        audio = audio || new AudioContext();
+        const clip = soundClip(name);
         const on = audio.state === "running";
-        let clip = sounds.get(name);
-        if (!clip) {
-          clip = fetch(assetUrl("assets/" + name))
-            .then((r) => { if (!r.ok) throw new Error(r.status + " " + r.statusText); return r.arrayBuffer(); })
-            .then((b) => audio.decodeAudioData(b))
-            .catch((e) => { writeErr(`can't play the sound assets/${name}: ${e.message}\n`); return null; });
-          sounds.set(name, clip);
-        }
         clip.then((buf) => {
           if (!buf || !on) return;
           const src = audio.createBufferSource(), gain = audio.createGain();
@@ -5720,6 +5741,8 @@ const __ely = (() => {
         api[k] = (...a) => {
           const key = k === "material" ? k + ":" + String(a[0]) : k + ":" + JSON.stringify(a[0]);
           try { setupMade.set(key, [k, JSON.parse(JSON.stringify(a))]); } catch {}
+          // (Sounds are played by the page here too, so it loads them.)
+          if (gpuOn && k === "preload") f((Array.isArray(a[0]) ? a[0] : []).filter((n) => /\.(wav|mp3|ogg|m4a|aac|flac)$/i.test(String(n))));
           return gpuOn ? gpuCall(k, a) : f(...a);
         };
         continue;

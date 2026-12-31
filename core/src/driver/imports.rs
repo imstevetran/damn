@@ -88,6 +88,10 @@ pub(crate) fn std_modules_used(source: &str) -> Vec<&'static str> {
     let chars: Vec<char> = source.chars().collect();
     let word = |c: char| c.is_alphanumeric() || c == '_';
     let mut words: Vec<(usize, usize)> = Vec::new();
+    // Each word's place: how many braces it's in, and which top-level
+    // function, class or component (a local hides a module only in its own).
+    let mut places: Vec<(usize, usize)> = Vec::new();
+    let (mut depth, mut item) = (0usize, 0usize);
     let mut i = 0;
     while i < chars.len() {
         // Text in quotes and comments isn't code: "postgres://..." names no module.
@@ -107,7 +111,18 @@ pub(crate) fn std_modules_used(source: &str) -> Vec<&'static str> {
                 i += 1;
             }
             words.push((start, i));
+            places.push((depth, item));
         } else {
+            match chars[i] {
+                '{' => depth += 1,
+                '}' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        item += 1;
+                    }
+                }
+                _ => {}
+            }
             i += 1;
         }
     }
@@ -116,24 +131,28 @@ pub(crate) fn std_modules_used(source: &str) -> Vec<&'static str> {
         .iter()
         .map(|(n, _)| *n)
         .filter(|n| {
-            let mut used = false;
+            let mut used = Vec::new();
+            let mut hidden = Vec::new();
             for (k, &(a, b)) in words.iter().enumerate() {
                 if text((a, b)) != *n {
                     continue;
                 }
                 let before = if k > 0 { text(words[k - 1]) } else { String::new() };
                 if matches!(before.as_str(), "let" | "var" | "func" | "class" | "state" | "for" | "as") {
-                    return false;
+                    if places[k].0 == 0 {
+                        return false;
+                    }
+                    hidden.push(places[k].1);
                 }
                 let next = chars[b..].iter().find(|c| **c != ' ' && **c != '\t');
                 if next == Some(&':') {
-                    return false;
+                    hidden.push(places[k].1);
                 }
                 if chars.get(b) == Some(&'.') && (a == 0 || chars[a - 1] != '.') {
-                    used = true;
+                    used.push(places[k].1);
                 }
             }
-            used
+            used.iter().any(|u| !hidden.contains(u))
         })
         .collect()
 }

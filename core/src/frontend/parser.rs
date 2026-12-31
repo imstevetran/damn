@@ -2637,6 +2637,10 @@ impl Parser {
 
     fn parse_primary_expr(&mut self) -> Result<Expr> {
         self.state_as_name();
+        // `n >= if big { 2 } else { 9 }`: an `if` as a value on the right.
+        if self.peek_is(&Token::If) {
+            return self.parse_if_then_else();
+        }
         // `build.debug`: true in every build but a `--release` one. A
         // constant, so a release build leaves out `if build.debug { ... }`.
         if matches!(self.tok_at(0), Some(Token::Identifier(n)) if n == "build")

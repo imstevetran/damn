@@ -1,0 +1,35 @@
+// A local named like a module hides it in its own function only; a value
+// made when it's nil is there afterwards; an `if` goes on an operator's right.
+
+class Look {
+    let id: Int
+}
+
+func half() -> Float {
+    let ease = 0.5
+    ease * 2.0
+}
+
+func whole(t: Float) -> Float {
+    ease.cubicOut(t)
+}
+
+func look(from: Look?) -> Int {
+    var l = from
+    if l == nil {
+        l = Look(3)
+    }
+    l.id
+}
+
+func main() {
+    print(half())
+    print(whole(1.0))
+    print(look(nil))
+    print(look(Look(8)))
+    let n = 9
+    for big in [true, false] {
+        print(n >= if big { 20 } else { 9 })
+    }
+    print(1 + if n > 5 { 10 } else { 0 })
+}
