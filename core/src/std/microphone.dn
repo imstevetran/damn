@@ -7,27 +7,27 @@ class Microphone {
 
     /// Summary: Record to a new WAV file at this full path, written as it comes. A "saved" event says when stop has finished it, a "failed" one if it can't be written (or there's a file there already: a take is never written over).
     func record(path: String) {
-        apphost.tell({"kind": "microphone", "act": "record", "mic": id, "path": path}, nil)
+        apphost.tell({"kind": "microphone", "act": "record", "on": id, "path": path}, nil)
     }
 
     /// Summary: Leave out what's said from now on; the level goes on.
     func pause() {
-        apphost.tell({"kind": "microphone", "act": "pause", "mic": id}, nil)
+        apphost.tell({"kind": "microphone", "act": "pause", "on": id}, nil)
     }
 
     /// Summary: Go on recording to the same file after a pause.
     func resume() {
-        apphost.tell({"kind": "microphone", "act": "resume", "mic": id}, nil)
+        apphost.tell({"kind": "microphone", "act": "resume", "on": id}, nil)
     }
 
     /// Summary: Finish the file ("saved" comes when it's complete). The microphone stays open, for its level or another take.
     func stop() {
-        apphost.tell({"kind": "microphone", "act": "stop", "mic": id}, nil)
+        apphost.tell({"kind": "microphone", "act": "stop", "on": id}, nil)
     }
 
     /// Summary: Let go of the microphone; a recording is finished first.
     func close() {
-        apphost.tell({"kind": "microphone", "act": "close", "mic": id}, nil)
+        apphost.tell({"kind": "microphone", "act": "close", "on": id}, nil)
     }
 }
 

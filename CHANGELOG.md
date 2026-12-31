@@ -7,6 +7,7 @@
 - The package `@damn/agent-pages`: Markdown for AI agents, for any site. A request with `Accept: text/markdown` gets the page as Markdown, and a missing page a 404 that says where to look. damnlang.org uses it.
 - `<Video>`: plays a file or an address in web pages and SwiftUI apps (Mac and iPhone), with exact seeking, playback rate, and events for its time, its end and its errors. `parts` plays an edit (pieces of the file, each at its speed) without gaps or a new file, and `sound` another file's sound in its place, in SwiftUI apps.
 - `microphone`: recording in a Mac app, to a 48 kHz WAV written as you speak, with a choice of device, a live level, and what went wrong if it stops.
+- `camera` and `<CameraView>`: a live picture in a Mac app, and recording the camera with a microphone to one movie, in sync through pauses and long takes, with uncompressed sound.
 - Fixed: with a recent Cargo, two native builds at once could fail with a missing file (the cache's cleanup didn't see that the other was running).
 - Fixed: a Mac or iPhone app with an `&` in its name had a broken Info.plist.
 - Fixed: `onAppear` never ran in SwiftUI and Jetpack Compose apps.

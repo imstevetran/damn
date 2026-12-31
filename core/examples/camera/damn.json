@@ -1,0 +1,5 @@
+{
+  "name": "studio",
+  "version": "1.0.0",
+  "permissions": { "camera": "To record you.", "microphone": "To record your voice." }
+}

@@ -255,6 +255,14 @@ pub const VIEWS: &[ViewSpec] = &[
         events: &[("onReady", Some(ArgType::VideoInfo)), ("onTime", Some(ArgType::Float)), ("onPlaying", Some(ArgType::Bool)), ("onEnd", None), ("onError", Some(ArgType::String))],
         children: false,
     },
+    // An open camera's picture (the `camera` module): `camera` is its id.
+    ViewSpec {
+        name: "CameraView",
+        positional: None,
+        named: &[("camera", ArgType::Num, false), ("mirrored", ArgType::Bool, false), ("fit", ArgType::String, false)],
+        events: &[],
+        children: false,
+    },
     // A vector drawing: SVG path data ("M24 96 120 20 216 96"), drawn with a
     // line (stroke, strokeWidth) and filled (fill, or the text colour when it
     // has neither), scaled to fit its width and height. viewBox ("0 0 24 24")

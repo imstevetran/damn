@@ -10,7 +10,7 @@ use std::process::Command;
 use super::compile::{cargo_build, flutter_name, native_cache, native_root, native_target, screen_code, write_crate, CrateKind};
 use crate::error::{CompileError, Result};
 
-pub const SWIFT_HOST: &str = concat!(include_str!("../backend/swiftui/ElysiumScreen.swift"), "\n", include_str!("../backend/ios/ElysiumPicker.swift"), "\n", include_str!("../backend/swiftui/ElysiumMicrophone.swift"), "\n", include_str!("../backend/swiftui/ElysiumVideo.swift"));
+pub const SWIFT_HOST: &str = concat!(include_str!("../backend/swiftui/ElysiumScreen.swift"), "\n", include_str!("../backend/ios/ElysiumPicker.swift"), "\n", include_str!("../backend/swiftui/ElysiumMicrophone.swift"), "\n", include_str!("../backend/swiftui/ElysiumVideo.swift"), "\n", include_str!("../backend/swiftui/ElysiumCamera.swift"));
 
 /// Where a SwiftUI app runs.
 #[derive(Clone, Copy, PartialEq)]
@@ -125,7 +125,7 @@ pub fn note_page_only_events(file: &Path, target: &str) {
 pub fn build_swiftui(file: &PathBuf, dir: &Path, env: &str, apple: Apple, time_travel: bool) -> Result<(PathBuf, String)> {
     // The core: the app's components and logic, as a static library.
     let code = screen_code(file, env, time_travel, if apple == Apple::Macos { "swiftui-macos" } else { "swiftui" })?;
-    let listens = super::compile::microphone_reason(file)?;
+    let listens = (super::compile::permission_reason(file, "microphone"), super::compile::permission_reason(file, "camera"));
     note_page_only_events(file, "SwiftUI");
     let (name, id) = identity(file);
     let crate_name = format!("ely_{}_ui", name);
@@ -186,8 +186,11 @@ pub fn build_swiftui(file: &PathBuf, dir: &Path, env: &str, apple: Apple, time_t
         }
         Apple::Macos => {
             entries.push(("LSMinimumSystemVersion", s("14.0")));
-            if let Some(why) = &listens {
+            if let Some(why) = &listens.0 {
                 entries.push(("NSMicrophoneUsageDescription", s(why)));
+            }
+            if let Some(why) = &listens.1 {
+                entries.push(("NSCameraUsageDescription", s(why)));
             }
             entries.push(("NSHighResolutionCapable", "<true/>".into()));
         }

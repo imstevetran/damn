@@ -1,0 +1,91 @@
+/// Summary: Records you to a movie on the Desktop, camera and microphone
+/// together, then plays it back: choose the camera, pause, save.
+/// `damn run --target swiftui-macos studio.dnx`
+var cam: Any = nil
+
+component Studio {
+    state id = -1
+    state devices: Any = []
+    state level = 0.0
+    state clipped = false
+    state seconds = 0.0
+    state dropped = 0
+    state recording = false
+    state started = false
+    state said = "Opening the camera..."
+    state film = ""
+    state playing = false
+    state now = 0.0
+
+    func heard(e: Any) {
+        if e.kind == "ready" {
+            said = e.camera + ", " + e.width + " x " + e.height + " at " + e.fps
+        } else if e.kind == "level" {
+            level = e.level
+            clipped = e.clipped
+            seconds = e.seconds
+            dropped = e.dropped
+            recording = e.recording
+        } else if e.kind == "saved" {
+            started = false
+            film = e.path
+            now = 0.0
+            said = "Saved to " + e.path
+        } else if e.kind == "failed" {
+            started = false
+            said = "" + e.why
+        }
+    }
+
+    func use(device: String?) {
+        if cam != nil { cam.close() }
+        cam = camera.open({"device": device}, heard)
+        id = cam.id
+    }
+
+    func begin() {
+        film = ""
+        started = true
+        cam.record((env.get("TAKE_DIR") ?? ((env.get("HOME") ?? "") + "/Desktop")) + "/take-" + datetime.nowMs() + ".mov")
+    }
+
+    render {
+        <Column spacing={12} padding={20} width={680} onAppear={
+            camera.devices((list) -> { devices = list })
+            use(nil)
+        }>
+            if film == "" {
+                <CameraView camera={id} width={640} height={360} fit="cover" />
+            } else {
+                <Video src={film} playing={playing} time={now} width={640} height={360}
+                    onTime={(t) -> { now = t }}
+                    onPlaying={(on) -> { playing = on }}
+                    onEnd={playing = false}
+                    onError={(why) -> { said = why }} />
+            }
+            <Row spacing={2}>
+                for i in 0..40 {
+                    <Column width={10} height={14} radius={2} background={if level * 40.0 > i { if clipped { "danger" } else { "primary" } } else { "surface" }} />
+                }
+            </Row>
+            <Row spacing={8}>
+                if film != "" {
+                    <Button label={if playing { "Pause" } else { "Play" }} onClick={playing = !playing} />
+                    <Button label="New take" onClick={film = ""} />
+                } else if started {
+                    <Button label={if recording { "Pause" } else { "Go on" }} onClick={
+                        if recording { cam.pause() } else { cam.resume() }
+                    } />
+                    <Button label="Save" onClick={cam.stop()} />
+                } else {
+                    <Button label="Record" onClick={begin()} />
+                    for d in devices {
+                        <Button label={d.name} onClick={use(d.id)} />
+                    }
+                }
+                <Text>{math.floor(seconds) + " seconds" + (if dropped > 0 { ", " + dropped + " frames lost" } else { "" })}</Text>
+            </Row>
+            <Text size={13}>{said}</Text>
+        </Column>
+    }
+}

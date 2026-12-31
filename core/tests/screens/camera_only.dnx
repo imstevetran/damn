@@ -1,0 +1,9 @@
+/// Summary: The smallest camera app, for the targets that refuse it.
+component Look {
+    state id = -1
+    render {
+        <Column onAppear={id = camera.open({}, (e) -> print(e.kind)).id}>
+            <CameraView camera={id} />
+        </Column>
+    }
+}

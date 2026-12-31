@@ -383,8 +383,8 @@ final class Screen: ObservableObject {
 
     private func ask(_ a: Ask) {
         #if os(macOS)
-        if a.kind == "microphone" {
-            ElysiumMicrophones.shared.ask(a.id, a.tell?.mapValues(\.any) ?? [:]) { [weak self] id, value, last in
+        if a.kind == "microphone" || a.kind == "camera" {
+            ElysiumRecorders.shared.ask(a.id, a.tell?.mapValues(\.any) ?? [:]) { [weak self] id, value, last in
                 nonisolated(unsafe) let value = value
                 DispatchQueue.main.async { self?.told(id, value, last) }
             }
@@ -864,6 +864,10 @@ struct NodeView: View {
             }
         case "Video":
             VideoBox(node: node, screen: screen)
+        #if os(macOS)
+        case "CameraView":
+            CameraBox(camera: Int(node.number("camera") ?? -1), mirrored: node.bool("mirrored") != false, fit: node.text("fit"))
+        #endif
         case "Spacer":
             if let size = node.number("size") { Spacer().frame(width: size, height: size) } else { Spacer() }
         case "Row":

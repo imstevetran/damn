@@ -1,0 +1,48 @@
+/// Summary: The camera of an app: ask to use it, choose one, show it in a `<CameraView camera={cam.id} />`, and record it with a microphone to one file, in sync through any number of pauses. The file is a QuickTime movie (.mov): HEVC (H.264 on a Mac without it) and uncompressed 48 kHz, 24-bit sound, as the microphone gives it. In a Mac app (`--target swiftui-macos`); damn.json says why the app looks and listens (`"permissions": {"camera": "To record you.", "microphone": "To record your voice."}`). No import.
+
+/// Summary: An open camera, with its microphone.
+class Camera {
+    /// Summary: Its number, for CameraView.
+    let id: Int
+
+    /// Summary: Record to a new .mov at this full path, written as it comes. A "saved" event says when stop has finished it, a "failed" one if it can't be written (or there's a file there already: a take is never written over).
+    func record(path: String) {
+        apphost.tell({"kind": "camera", "act": "record", "on": id, "path": path}, nil)
+    }
+
+    /// Summary: Leave out what happens from now on; the picture and the level go on.
+    func pause() {
+        apphost.tell({"kind": "camera", "act": "pause", "on": id}, nil)
+    }
+
+    /// Summary: Go on recording to the same file after a pause, with no gap in it.
+    func resume() {
+        apphost.tell({"kind": "camera", "act": "resume", "on": id}, nil)
+    }
+
+    /// Summary: Finish the file ("saved" comes when it's complete). The camera stays open, for another take.
+    func stop() {
+        apphost.tell({"kind": "camera", "act": "stop", "on": id}, nil)
+    }
+
+    /// Summary: Let go of the camera and its microphone; a recording is finished first.
+    func close() {
+        apphost.tell({"kind": "camera", "act": "close", "on": id}, nil)
+    }
+}
+
+/// Summary: Ask to use the camera. The answer is "allowed" or "refused"; the system shows its question only the first time, and after a "refused" the user changes it in System Settings. (The microphone is asked for on its own: microphone.ask.)
+func ask(done: (String) -> Nil) {
+    apphost.tell({"kind": "camera", "act": "ask"}, (e) -> done("" + e.answer))
+}
+
+/// Summary: The cameras there are now, each {id, name, isDefault, sizes}; sizes is what it can give, best first, each {width, height, fps}.
+func devices(done: (Any) -> Nil) {
+    apphost.tell({"kind": "camera", "act": "devices"}, (e) -> done(e.devices))
+}
+
+/// Summary: Open a camera and a microphone. All of it may be left out: {"device": a camera's id, "microphone": a microphone's id, or false for none, "size": "1920x1080", "fps": 30}; without them it's the system's own choice of each, and the camera's best size (at up to 60 frames a second). Asks first if the user hasn't been asked. Each event is a record with a kind: "ready" ({width, height, fps, camera, microphone}), "level" about 20 times a second ({level, clipped, seconds, recording, dropped}: the sound's level from 0 to 1, and the frames the recording has lost), "saved" ({path, seconds, dropped}), "failed" ({why, path, seconds}: the path is of what was recorded until then, or nil) and at last "closed".
+func open(options: Any, on: (Any) -> Nil) -> Camera {
+    let id = apphost.tell({"kind": "camera", "act": "open", "device": options.device, "microphone": options.microphone, "size": options.size, "fps": options.fps}, on)
+    Camera(id)
+}

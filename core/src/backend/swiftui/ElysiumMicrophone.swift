@@ -1,57 +1,70 @@
 // The `microphone` module's host: what an app asks (apphost.tell) and what
-// it's told back. Sound comes from an AVCaptureSession, which gives it as
-// the device has it (no voice processing) and can take a camera beside the
-// microphone, so picture and sound could be recorded together one day.
+// it's told back, and the `camera` module's (ElysiumCamera.swift). Sound comes from an AVCaptureSession, which gives it as
+// the device has it (no voice processing).
 #if os(macOS)
 import AppKit
 import AVFoundation
 
-final class ElysiumMicrophones: @unchecked Sendable {
+/// A microphone, or a camera with its microphone.
+protocol ElysiumRecorder: AnyObject {
+    func start()
+    func record(_ path: String)
+    func pause(_ on: Bool)
+    func stop()
+    func close()
+    func closeNow()
+}
+
+final class ElysiumRecorders: @unchecked Sendable {
     typealias Tell = @Sendable (_ to: Int, _ value: [String: Any], _ last: Bool) -> Void
-    static let shared = ElysiumMicrophones()
-    private var open: [Int: ElysiumMicrophone] = [:]
+    static let shared = ElysiumRecorders()
+    private var open: [Int: ElysiumRecorder] = [:]
     private var quitting: NSObjectProtocol?
 
-    /// On the main thread. `id` is the ask's, and an open microphone's name.
+    func camera(_ id: Int) -> ElysiumCamera? { open[id] as? ElysiumCamera }
+
+    /// On the main thread. `id` is the ask's, and what it opens is known by it.
     func ask(_ id: Int, _ a: [String: Any], _ tell: @escaping Tell) {
-        let mic = (a["mic"] as? NSNumber)?.intValue ?? 0
+        let on = (a["on"] as? NSNumber)?.intValue ?? 0
+        let looks = a["kind"] as? String == "camera"
         switch a["act"] as? String {
         case "ask":
-            Self.permission { ok in tell(id, ["answer": ok ? "allowed" : "refused"], true) }
+            Self.permission(looks ? .video : .audio) { ok in tell(id, ["answer": ok ? "allowed" : "refused"], true) }
         case "devices":
-            let chosen = AVCaptureDevice.default(for: .audio)?.uniqueID
-            let list = Self.devices().map { ["id": $0.uniqueID, "name": $0.localizedName, "isDefault": $0.uniqueID == chosen] as [String: Any] }
+            let chosen = AVCaptureDevice.default(for: looks ? .video : .audio)?.uniqueID
+            let list = (looks ? ElysiumCamera.devices() : ElysiumMicrophone.devices()).map { d in
+                var one: [String: Any] = ["id": d.uniqueID, "name": d.localizedName, "isDefault": d.uniqueID == chosen]
+                if looks { one["sizes"] = ElysiumCamera.sizes(d) }
+                return one
+            }
             tell(id, ["devices": list], true)
         case "open":
-            let m = ElysiumMicrophone(device: a["device"] as? String) { value, last in tell(id, value, last) }
-            open[id] = m
+            let say: @Sendable ([String: Any], Bool) -> Void = { value, last in tell(id, value, last) }
+            let r: ElysiumRecorder = looks ? ElysiumCamera(a, say: say) : ElysiumMicrophone(device: a["device"] as? String, say: say)
+            open[id] = r
             quitting = quitting ?? NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [weak self] _ in self?.quit() }
-            m.start()
-        case "record": open[mic]?.record(a["path"] as? String ?? "")
-        case "pause": open[mic]?.pause(true)
-        case "resume": open[mic]?.pause(false)
-        case "stop": open[mic]?.stop()
-        case "close": open.removeValue(forKey: mic)?.close()
+            r.start()
+        case "record": open[on]?.record(a["path"] as? String ?? "")
+        case "pause": open[on]?.pause(true)
+        case "resume": open[on]?.pause(false)
+        case "stop": open[on]?.stop()
+        case "close": open.removeValue(forKey: on)?.close()
         default: break
         }
     }
 
     /// The app is quitting: every recording is finished.
     func quit() {
-        for m in open.values { m.closeNow() }
+        for r in open.values { r.closeNow() }
         open = [:]
     }
 
-    static func devices() -> [AVCaptureDevice] {
-        AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified).devices
-    }
-
-    static func permission(_ done: @escaping @Sendable (Bool) -> Void) {
-        // A pretend microphone (below) needs no one's permission.
-        if ElysiumMicrophone.pretend { return done(true) }
-        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+    static func permission(_ what: AVMediaType, _ done: @escaping @Sendable (Bool) -> Void) {
+        // A pretend microphone or camera needs no one's permission.
+        if ElysiumCamera.pretend || what == .audio && ElysiumMicrophone.pretend { return done(true) }
+        switch AVCaptureDevice.authorizationStatus(for: what) {
         case .authorized: done(true)
-        case .notDetermined: AVCaptureDevice.requestAccess(for: .audio, completionHandler: done)
+        case .notDetermined: AVCaptureDevice.requestAccess(for: what, completionHandler: done)
         default: done(false)
         }
     }
@@ -59,11 +72,15 @@ final class ElysiumMicrophones: @unchecked Sendable {
 
 /// One open microphone. Everything but its start is on its own queue; the
 /// file has another, so a slow disk never holds up the sound.
-final class ElysiumMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
+final class ElysiumMicrophone: NSObject, ElysiumRecorder, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
     /// ELYSIUM_MICROPHONE=tone: a quiet tone in place of a microphone, for
     /// tests (each second's last tenth is as loud as it goes).
     static let pretend = ProcessInfo.processInfo.environment["ELYSIUM_MICROPHONE"] == "tone"
     static let rate = 48000
+
+    static func devices() -> [AVCaptureDevice] {
+        AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified).devices
+    }
 
     private let queue = DispatchQueue(label: "microphone")
     private let device: String?
@@ -89,7 +106,7 @@ final class ElysiumMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDel
     }
 
     func start() {
-        ElysiumMicrophones.permission { ok in
+        ElysiumRecorders.permission(.audio) { ok in
             self.queue.async {
                 guard !self.closed else { return }
                 if !ok { return self.fail("the microphone is refused: System Settings, Privacy & Security, Microphone") }

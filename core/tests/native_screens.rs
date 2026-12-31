@@ -241,8 +241,8 @@ fn a_recording_is_a_wav_of_the_right_length() {
 import Foundation
 setvbuf(stdout, nil, _IONBF, 0)
 let path = CommandLine.arguments[1]
-let mics = ElysiumMicrophones.shared
-func act(_ a: String, _ more: [String: Any] = [:]) { mics.ask(2, ["act": a, "mic": 1].merging(more) { $1 }) { _, _, _ in } }
+let mics = ElysiumRecorders.shared
+func act(_ a: String, _ more: [String: Any] = [:]) { mics.ask(2, ["act": a, "on": 1].merging(more) { $1 }) { _, _, _ in } }
 mics.ask(1, ["act": "open"]) { _, e, last in
     if e["kind"] as? String == "level" { return }
     print(e["kind"]!, e["seconds"] ?? "", e["why"] ?? "", last)
@@ -260,8 +260,8 @@ act("close")
 Thread.sleep(forTimeInterval: 0.2)
 "#).unwrap();
     let exe = dir.join("mic");
-    let host = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/backend/swiftui/ElysiumMicrophone.swift");
-    let built = Command::new("xcrun").arg("swiftc").arg(&host).arg(&main).arg("-o").arg(&exe).output().unwrap();
+    let host = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/backend/swiftui");
+    let built = Command::new("xcrun").arg("swiftc").arg(host.join("ElysiumMicrophone.swift")).arg(host.join("ElysiumCamera.swift")).arg(&main).arg("-o").arg(&exe).output().unwrap();
     assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
     let wav = dir.join("take.wav");
     let ran = Command::new(&exe).arg(&wav).env("ELYSIUM_MICROPHONE", "tone").output().unwrap();
@@ -277,6 +277,77 @@ Thread.sleep(forTimeInterval: 0.2)
     let seconds = number(40) as f64 / 144_000.0;
     assert!((1.0..1.75).contains(&seconds), "{seconds} seconds\n{said}");
     assert!(said.contains("saved") && said.contains("there's already a file") && said.contains("closed"), "{said}");
+}
+
+/// A camera and a microphone in one file: the flash and the beep of each
+/// second stay together through two pauses, with a microphone whose clock runs
+/// fast (much more than a real one, for a short test), and no pause is in it.
+#[test]
+fn a_film_keeps_its_sound_with_its_picture() {
+    if !cfg!(target_os = "macos") || Command::new("xcrun").args(["--find", "swiftc"]).output().map_or(true, |o| !o.status.success()) {
+        eprintln!("no Xcode here: skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("ely-film-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let main = dir.join("main.swift");
+    std::fs::write(&main, r#"
+import AVFoundation
+let path = CommandLine.arguments[1]
+let film = try ElysiumFilm(path, picture: ElysiumCamera.plain(320, 180), sound: true)
+let test = ElysiumTestPicture(320, 180)
+func t(_ s: Double) -> CMTime { CMTime(seconds: 500 + s, preferredTimescale: 1_000_000_000) }
+let r = 48000 * 1.0005
+var acts: [(Double, Bool)] = [(0.31, true), (5.123, false), (9.777, true), (40.2, false), (41.9, true), (60, false)]
+var chunk = 0
+for frame in 0..<1210 {
+    let now = Double(frame) / 20
+    while let a = acts.first, a.0 <= now { a.1 ? film.go(at: t(a.0)) : film.halt(at: t(a.0)); acts.removeFirst() }
+    var n = 0
+    while !film.ready && n < 4000 { usleep(500); n += 1 }
+    autoreleasepool { if let b = test.frame(t(now), flash: frame % 20 < 2) { film.see(b) } }
+    while Double(chunk * 512) / r < now - 0.03 {
+        let at = Double(chunk * 512) / r
+        film.hear(ElysiumSound(samples: (0..<512).map { i in (at + Double(i) / r).truncatingRemainder(dividingBy: 1) < 0.1 ? 0.5 : 0 }, channels: 1, at: t(at)))
+        chunk += 1
+    }
+}
+print("problem", film.finish() ?? "none", "dropped", film.dropped)
+let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+func read(_ kind: AVMediaType, _ s: [String: Any], _ each: (CMSampleBuffer) -> Void) throws {
+    let reader = try AVAssetReader(asset: asset)
+    let out = AVAssetReaderTrackOutput(track: asset.tracks(withMediaType: kind)[0], outputSettings: s)
+    reader.add(out)
+    reader.startReading()
+    while let b = out.copyNextSampleBuffer() { each(b) }
+}
+var flashes: [Double] = [], beeps: [Double] = [], bright = true, loud = true
+try read(.video, [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]) { b in
+    guard let p = CMSampleBufferGetImageBuffer(b) else { return }
+    CVPixelBufferLockBaseAddress(p, .readOnly)
+    let now = CVPixelBufferGetBaseAddressOfPlane(p, 0)!.load(fromByteOffset: 5000, as: UInt8.self) > 128
+    CVPixelBufferUnlockBaseAddress(p, .readOnly)
+    if now && !bright { flashes.append(CMSampleBufferGetPresentationTimeStamp(b).seconds) }
+    bright = now
+}
+var place = 0
+try read(.audio, [AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false]) { b in
+    guard let s = ElysiumSound(b) else { return }
+    for v in s.samples { let now = v > 0.2; if now && !loud { beeps.append(Double(place) / 48000) }; loud = now; place += 1 }
+}
+let off = flashes.map { f in beeps.map { abs($0 - f) }.min() ?? 9 }.filter { $0 < 0.4 }
+print("seconds", (asset.duration.seconds * 10).rounded() / 10, "together", off.count > 45 && off.max()! < 0.002, off.count, off.max() ?? 9)
+do { _ = try ElysiumFilm(path, picture: ElysiumCamera.plain(320, 180), sound: true) } catch { print((error as? ElysiumWav.Problem)?.why ?? "\(error)") }
+"#).unwrap();
+    let exe = dir.join("film");
+    let host = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/backend/swiftui");
+    let built = Command::new("xcrun").arg("swiftc").arg("-O").arg(host.join("ElysiumMicrophone.swift")).arg(host.join("ElysiumCamera.swift")).arg(&main).arg("-o").arg(&exe).output().unwrap();
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    let ran = Command::new(&exe).arg(dir.join("take.mov")).output().unwrap();
+    let said = String::from_utf8_lossy(&ran.stdout).to_string();
+    let _ = std::fs::remove_dir_all(&dir);
+    // 60 seconds less the start (0.31), and the pauses of 4.654 and 1.7.
+    assert!(said.starts_with("problem none dropped 0\nseconds 53.3 together true") && said.contains("there's already a file"), "{said}{}", String::from_utf8_lossy(&ran.stderr));
 }
 
 /// What the host says of its own accord reaches the app (apphost.tell).
@@ -304,9 +375,10 @@ fn a_microphone_needs_a_mac_app_and_a_reason() {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/microphone/recorder.dnx");
     let dir = std::env::temp_dir().join(format!("ely-mic-why-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
+    let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/screens/camera_only.dnx");
     let alone = dir.join("recorder.dnx");
     std::fs::copy(&example, &alone).unwrap();
-    for (target, file, why) in [("web", &example, "swiftui-macos"), ("flutter", &example, "swiftui-macos"), ("compose", &example, "swiftui-macos"), ("swiftui-macos", &alone, "damn.json has to say why")] {
+    for (target, file, why) in [("web", &example, "swiftui-macos"), ("flutter", &example, "swiftui-macos"), ("compose", &example, "swiftui-macos"), ("swiftui-macos", &alone, "damn.json has to say why"), ("web", &film, "swiftui-macos"), ("swiftui", &film, "swiftui-macos")] {
         let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", target]).arg(file).arg("-o").arg(dir.join("out")).output().unwrap();
         let said = String::from_utf8_lossy(&out.stderr).to_string();
         assert!(!out.status.success() && said.contains(why), "{target}: {said}");

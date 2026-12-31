@@ -486,29 +486,35 @@ pub(super) fn refuse_video(program: &ast::Program, target: &str) -> error::Resul
 }
 
 /// damn.json's `"permissions": {"microphone": "To record your voice."}`: why
-/// the app listens, in the words the system shows when it asks.
-pub(super) fn microphone_reason(file: &Path) -> error::Result<Option<String>> {
-    let Some(root) = file.canonicalize().ok().and_then(|f| crate::driver::imports::find_project_root(f.parent()?)) else { return Ok(None) };
-    let text = fs::read_to_string(crate::epm::manifest::project_file(&root)).unwrap_or_default();
-    let manifest: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
-    Ok(manifest["permissions"]["microphone"].as_str().map(str::trim).filter(|w| !w.is_empty()).map(String::from))
+/// the app listens (or looks: "camera"), in the words the system shows when
+/// it asks.
+pub(super) fn permission_reason(file: &Path, what: &str) -> Option<String> {
+    let root = crate::driver::imports::find_project_root(file.canonicalize().ok()?.parent()?)?;
+    let text = fs::read_to_string(crate::epm::manifest::project_file(&root)).ok()?;
+    let manifest: serde_json::Value = serde_json::from_str(&text).ok()?;
+    manifest["permissions"][what].as_str().map(str::trim).filter(|w| !w.is_empty()).map(String::from)
 }
 
-/// The `microphone` module works in a Mac app, which says why it listens
-/// (macOS stops an app that asks without a reason); the other targets refuse
-/// it when they're built.
+/// The `microphone` and `camera` modules work in a Mac app, which says why it
+/// listens and looks (macOS stops an app that asks without a reason); the
+/// other targets refuse them when they're built.
 pub(super) fn refuse_microphone(program: &ast::Program, file: &Path, target: &str) -> error::Result<()> {
-    let used = program.items.iter().any(|i| matches!(&i.value, ast::Item::Class(c) if c.name.ends_with("Microphone") && c.methods.iter().any(|m| m.name == "record") && c.fields.len() == 1));
-    if !used {
-        return Ok(());
-    }
-    if target != "swiftui-macos" {
-        return Err(error::CompileError::new("`microphone` works in a Mac app so far: build with --target swiftui-macos"));
-    }
-    if microphone_reason(file)?.is_none() {
-        return Err(error::CompileError::new(
-            "this app uses the microphone, so damn.json has to say why, in the words macOS shows when it asks: \"permissions\": {\"microphone\": \"To record your voice.\"}",
-        ));
+    let has = |class: &str| program.items.iter().any(|i| matches!(&i.value, ast::Item::Class(c) if c.name.ends_with(class) && c.methods.iter().any(|m| m.name == "record") && c.fields.len() == 1));
+    for (module, class, needs) in [("microphone", "Microphone", &["microphone"][..]), ("camera", "Camera", &["camera", "microphone"])] {
+        if !has(class) {
+            continue;
+        }
+        if target != "swiftui-macos" {
+            return Err(error::CompileError::new(format!("`{}` works in a Mac app so far: build with --target swiftui-macos", module)));
+        }
+        for what in needs {
+            if permission_reason(file, what).is_none() {
+                return Err(error::CompileError::new(format!(
+                    "this app uses the {what}, so damn.json has to say why, in the words macOS shows when it asks: \"permissions\": {{\"{what}\": \"To record {}.\"}}",
+                    if *what == "camera" { "you" } else { "your voice" }
+                )));
+            }
+        }
     }
     Ok(())
 }
