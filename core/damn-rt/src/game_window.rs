@@ -243,6 +243,7 @@ fn bounce_at(p: vec2<i32>, size: vec2<i32>) -> vec3<f32> {
     let two_sided = (flags & 4u) != 0u;
     let bumpy = (flags & 8u) != 0u;
     let ground = (flags & 16u) != 0u;
+    let unlit = (flags & 32u) != 0u;
     let v = normalize(scene.eye.xyz - i.world);
     let geo = normalize(i.normal);
     // A normal map tilts the surface at each pixel: its red across the
@@ -363,6 +364,8 @@ fn bounce_at(p: vec2<i32>, size: vec2<i32>) -> vec3<f32> {
         let seen = textureSampleLevel(behind, behindPick, uv, 0.0).rgb;
         out = out * (1.0 - through) + (seen * base + spec) * through;
     }
+    // A line (game.line3d) is its colour, whatever the light.
+    if unlit { out = base; }
     // Fog: from clear at its start to all fog at its end, by the distance from the eye.
     if scene.fog.w > 0.5 {
         let far = clamp((length(scene.eye.xyz - i.world) - scene.fogRange.x) / max(scene.fogRange.y - scene.fogRange.x, 1e-3), 0.0, 1.0);
@@ -2116,6 +2119,9 @@ struct Gpu {
     /// A page's view: the canvas is see-through where the frame clears to a
     /// see-through colour (premultiplied), showing the page under it.
     clear_through: bool,
+    /// Its first frame has gone to the GPU.
+    #[cfg(target_arch = "wasm32")]
+    sent: bool,
 }
 
 struct App {
@@ -2207,6 +2213,18 @@ thread_local! {
     /// A page's <Game> view: "", "starting", "running", "failed: why" or
     /// "stopped: why" (the page draws it on a 2D canvas again).
     static VIEW: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// Whether the GPU has finished the game's first frame.
+#[cfg(target_arch = "wasm32")]
+static DRAWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the canvas has a whole frame to show: until then the page keeps
+/// what it had (a view's 2D canvas, a game's launch screen).
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn ely_drawn() -> bool {
+    DRAWN.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// A page's <Game> view drawn with WebGPU: the app runs on the page's canvas,
@@ -2345,7 +2363,19 @@ impl Gpu {
         surface.configure(&device, &config);
         let srgb = config.format.remove_srgb_suffix() != config.format;
         let painter = Painter::new(&device, &queue, config.format, srgb);
-        Ok(Gpu { window, surface, device, queue, config, painter, buffer: None, srgb, clear_through })
+        Ok(Gpu {
+            window,
+            surface,
+            device,
+            queue,
+            config,
+            painter,
+            buffer: None,
+            srgb,
+            clear_through,
+            #[cfg(target_arch = "wasm32")]
+            sent: false,
+        })
     }
 
     fn resize(&mut self, w: u32, h: u32) {
@@ -2408,6 +2438,13 @@ impl Gpu {
             read
         });
         self.queue.submit([encoder.finish()]);
+        // The first frame can take seconds (the GPU's programs are compiled
+        // for it): the page shows the canvas once it's done.
+        #[cfg(target_arch = "wasm32")]
+        if !self.sent {
+            self.sent = true;
+            self.queue.on_submitted_work_done(|| DRAWN.store(true, std::sync::atomic::Ordering::Relaxed));
+        }
         self.window.pre_present_notify();
         self.queue.present(texture);
         let read = read?;
@@ -2427,6 +2464,18 @@ impl App {
             return;
         }
         crate::modules::run_due();
+        // The game waits for its first frame to be on the page (ten seconds
+        // at most), so nothing goes by unseen.
+        #[cfg(target_arch = "wasm32")]
+        if self.gpu.as_ref().is_some_and(|g| g.sent) && !ely_drawn() {
+            if seconds() - self.last < 10.0 {
+                if let Some(gpu) = &self.gpu {
+                    gpu.window.request_redraw();
+                }
+                return;
+            }
+            DRAWN.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         #[cfg(target_arch = "wasm32")]
         self.fit_canvas();
         self.follow_window();
@@ -3161,6 +3210,13 @@ fn as_bytes(data: &[f32]) -> &[u8] {
 fn capture(path: &str, frames: u32, w: f64, h: f64, frame: &V) -> R {
     let start = std::time::Instant::now();
     for i in 0..frames.max(1) {
+        // With timers or connections, frames come at their real times, so
+        // timers run and messages arrive between them as in a window.
+        if i > 0 && crate::modules::waiting() {
+            let due = std::time::Duration::from_secs_f64(i as f64 / 60.0);
+            std::thread::sleep(due.saturating_sub(start.elapsed()));
+        }
+        crate::modules::run_due();
         STATE.with(|s| {
             let mut s = s.borrow_mut();
             s.time = i as f64 / 60.0;
@@ -3252,16 +3308,7 @@ fn capture(path: &str, frames: u32, w: f64, h: f64, frame: &V) -> R {
 
 // ---------- sound ----------
 
-/// Something playing: mono samples at `rate`, read at `step` per output
-/// sample (`rate` / the device's rate), so any file rate plays at its pitch.
-struct Voice {
-    samples: Arc<Vec<f32>>,
-    pos: f64,
-    step: f64,
-    volume: f32,
-}
-
-type Voices = Arc<std::sync::Mutex<Vec<Voice>>>;
+type Voices = Arc<std::sync::Mutex<crate::sound::Mixer>>;
 
 /// A sound file, read once: mono samples and their rate.
 #[derive(Clone)]
@@ -3272,10 +3319,10 @@ pub struct Clip {
 
 thread_local! {
     /// The output stream (opened on the first sound) and what it's playing.
-    static AUDIO: std::cell::RefCell<Option<(cpal::Stream, Voices, f32)>> = const { std::cell::RefCell::new(None) };
+    static AUDIO: std::cell::RefCell<Option<(cpal::Stream, Voices)>> = const { std::cell::RefCell::new(None) };
 }
 
-fn open_audio() -> Option<(cpal::Stream, Voices, f32)> {
+fn open_audio() -> Option<(cpal::Stream, Voices)> {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     let device = cpal::default_host().default_output_device()?;
     let supported = device.default_output_config().ok()?;
@@ -3285,35 +3332,20 @@ fn open_audio() -> Option<(cpal::Stream, Voices, f32)> {
     let config = supported.config();
     let rate = config.sample_rate as f32;
     let channels = config.channels as usize;
-    let voices: Voices = Default::default();
+    let voices: Voices = Arc::new(std::sync::Mutex::new(crate::sound::Mixer::new(rate)));
     let mix = voices.clone();
     let stream = device
         .build_output_stream(
             config,
             move |out: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                let mut voices = mix.lock().unwrap();
-                for frame in out.chunks_mut(channels) {
-                    let mut sample = 0.0;
-                    for v in voices.iter_mut() {
-                        let i = v.pos as usize;
-                        if i + 1 < v.samples.len() {
-                            let t = (v.pos - i as f64) as f32;
-                            sample += (v.samples[i] * (1.0 - t) + v.samples[i + 1] * t) * v.volume;
-                        } else if i < v.samples.len() {
-                            sample += v.samples[i] * v.volume;
-                        }
-                        v.pos += v.step;
-                    }
-                    frame.fill(sample.clamp(-1.0, 1.0));
-                }
-                voices.retain(|v| (v.pos as usize) < v.samples.len());
+                mix.lock().unwrap().mix(out, channels);
             },
             |e| eprintln!("sound: {}", e),
             None,
         )
         .ok()?;
     stream.play().ok()?;
-    Some((stream, voices, rate))
+    Some((stream, voices))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -3404,7 +3436,7 @@ fn wake_audio() {
     AUDIO.with(|a| {
         let mut a = a.borrow_mut();
         match a.as_ref() {
-            Some((stream, _, _)) => {
+            Some((stream, _)) => {
                 let _ = stream.play();
             }
             None => *a = open_audio(),
@@ -3412,17 +3444,35 @@ fn wake_audio() {
     });
 }
 
-/// Play `clip` once (the device opens on the first sound). Without a sound
-/// device the game plays on in silence.
-pub fn play(clip: &Clip, volume: f32) {
+/// Play `clip` once, or again and again (the device opens on the first
+/// sound), and give its number for the two below. Without a sound device
+/// the game plays on in silence.
+pub fn play(clip: &Clip, volume: f32, looped: bool) -> i64 {
+    thread_local! { static NEXT: std::cell::Cell<i64> = const { std::cell::Cell::new(1) }; }
+    let id = NEXT.with(|n| n.replace(n.get() + 1));
     AUDIO.with(|a| {
         let mut a = a.borrow_mut();
         if a.is_none() {
             *a = open_audio();
         }
-        if let Some((_, voices, rate)) = a.as_ref() {
-            let step = clip.rate as f64 / *rate as f64;
-            voices.lock().unwrap().push(Voice { samples: clip.samples.clone(), pos: 0.0, step, volume });
+    });
+    with_voices(|m| m.play(id, clip.samples.clone(), clip.rate, volume, looped));
+    id
+}
+
+fn with_voices(f: impl FnOnce(&mut crate::sound::Mixer)) {
+    AUDIO.with(|a| {
+        if let Some((_, voices)) = a.borrow().as_ref() {
+            f(&mut voices.lock().unwrap());
         }
     });
+}
+
+/// Move a sound's volume to `to` over `secs` seconds.
+pub fn fade_sound(id: i64, to: f32, secs: f32) {
+    with_voices(|m| m.fade(id, to, secs));
+}
+
+pub fn stop_sound(id: i64) {
+    with_voices(|m| m.stop(id));
 }

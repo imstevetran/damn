@@ -1,0 +1,33 @@
+// An online game: it joins the chat room of examples/server/chat.dn (the
+// test writes the room's address in), and shows what it hears. A timer
+// runs between its frames too.
+let room = "ws://localhost:8080/room"
+
+var heard: [String] = []
+var ticks = 0
+var frames = 0
+
+func main() {
+    let ws = websocket.connect(room)
+    print("open: " + ws.open)
+    ws.listen((text) -> {
+        heard.push(text)
+        print("heard " + text)
+        if heard.length == 1 {
+            ws.send("hello from a game")
+        }
+        }, () -> {
+            print("the room closed")
+    })
+    timer.every(50, () -> {
+        ticks = ticks + 1
+    })
+    game.run("Online", 200, 100, (dt) -> {
+        frames = frames + 1
+        game.clear(if heard.length >= 3 { "#00ff00" } else { "#ff0000" })
+        if frames == 60 {
+            print("a timer ran between frames: " + (ticks > 5))
+        }
+    })
+    process.exit(0)
+}

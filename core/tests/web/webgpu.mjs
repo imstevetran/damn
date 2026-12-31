@@ -4,6 +4,8 @@
 // a WebGPU adapter, the console's errors, and the colour at each of POINTS
 // ([[x, y], ...] in canvas pixels), read from screenshots: a WebGPU
 // canvas can't be read back from the page between frames.
+// WATCH, in the environment, is JavaScript run each frame from the page's
+// start: `states` lists its answers, each time one differs from the last.
 import { spawn } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 import { inflateSync } from "node:zlib";
@@ -58,6 +60,10 @@ try {
   const send = (method, params = {}) => new Promise((r) => { waiting.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
   const evaluate = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }))?.result?.value;
   await send("Runtime.enable");
+  if (process.env.WATCH) {
+    await send("Page.enable");
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.watched = []; const look = () => { const s = (() => ${process.env.WATCH})(); if (s !== null && s !== watched.at(-1)) watched.push(s); requestAnimationFrame(look); }; requestAnimationFrame(look);` });
+  }
   await send("Page.navigate", { url });
   while (Date.now() < deadline) {
     const ready = await evaluate("document.readyState === 'complete' && !!document.querySelector('canvas')");
@@ -65,7 +71,12 @@ try {
     await sleep(100);
   }
   result.adapter = !!(await evaluate("navigator.gpu ? navigator.gpu.requestAdapter().then((a) => !!a) : false"));
+  // A game's launch screen goes once its first frame is done.
+  while (Date.now() < deadline && await evaluate("!!document.getElementById('ely-launch')")) await sleep(100);
+  // And a view's 2D canvas makes way for the renderer's.
+  while (process.env.WATCH && result.adapter && Date.now() < deadline - 5000 && await evaluate("watched.length < 2")) await sleep(100);
   await sleep(2000);
+  if (process.env.WATCH) result.states = await evaluate("watched");
   const box = await evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.left, r.top]; })()");
   for (const [x, y] of points) {
     const shot = await send("Page.captureScreenshot", { format: "png", clip: { x: box[0] + x, y: box[1] + y, width: 1, height: 1, scale: 1 } });

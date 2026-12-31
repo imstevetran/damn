@@ -1,0 +1,49 @@
+/// Summary: Padding by side, `justify` and `align` in a game's menu
+/// (`game.ui`): the same places on every target.
+
+component Tag(pad: Any) {
+    render {
+        <Row padding={pad}><Text>"OK"</Text></Row>
+    }
+}
+
+component Bar(how: String) {
+    render {
+        <Row justify={how} align="end" height={60} padding="4 10">
+            <Button label="A" />
+            <Text size={20}>"B"</Text>
+            <Text>"C"</Text>
+        </Row>
+    }
+}
+
+component Dialog(how: String) {
+    render {
+        <Column justify="center" align={how} spacing={6}>
+            <Text size={24} align="center">"PAUSED"</Text>
+            <Button label="Go on" />
+            <Row height={30} align="stretch"><Text>"x"</Text><Text height={10}>"y"</Text></Row>
+        </Column>
+    }
+}
+
+func show(name: String, w: Int, h: Int, props: Any) {
+    print(name + " " + json.stringify(props))
+    for b in game.uiLayout(name, w, h, props) {
+        print("  " + b.view + " " + b.x + " " + b.y + " " + b.w + " " + b.h)
+    }
+}
+
+func main() {
+    for pad in [6, "6", "10 20", "1 2 3", "1 2 3 4", "8px 4px"] {
+        show("Tag", 0, 0, {"pad": pad})
+    }
+    for how in ["start", "center", "end", "between", "around", "evenly"] {
+        show("Bar", 300, 0, {"how": how})
+        // Too narrow: what doesn't fit sticks out, the same way everywhere.
+        show("Bar", 60, 0, {"how": how})
+    }
+    for how in ["start", "center", "end", "stretch"] {
+        show("Dialog", 400, 300, {"how": how})
+    }
+}

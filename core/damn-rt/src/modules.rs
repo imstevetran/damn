@@ -88,14 +88,7 @@ pub fn try_call(module: &str, name: &str, a: Vec<V>) -> Option<R> {
         // A page's passkeys: there's no page here.
         "apphost" => Some(Ok(V::Int(crate::screen::tell_host(a.first().unwrap_or(&V::Nil), a.get(1).cloned().unwrap_or(V::Nil))))),
         "pagekey" => Some(Ok(if name == "available" { V::Bool(false) } else { V::Nil })),
-        // A page's own WebSocket: there's no page here.
-        "pagesocket" => Some(Ok(match name {
-            "available" => V::Bool(false),
-            "open" => V::Int(-1),
-            "send" => V::Bool(false),
-            "state" => V::Str("closed".into()),
-            _ => V::Nil,
-        })),
+        "pagesocket" => crate::pagesocket::call(name, &a),
         "app" => match name {
             "onError" => {
                 crate::value::on_error(a.first().cloned().unwrap_or(V::Nil));
@@ -2196,6 +2189,12 @@ pub fn schedule(spec: &str, f: fn() -> R) {
     }
     let every = interval_ms(spec);
     SCHEDULED.with(|s| s.borrow_mut().push((every, now + every as f64, f, None)));
+}
+
+/// Whether anything is left to run later: a timer, a schedule or a turn
+/// running alongside.
+pub fn waiting() -> bool {
+    crate::timer::next_wait().is_some() || SCHEDULED.with(|s| !s.borrow().is_empty()) || crate::fiber::any_alongside()
 }
 
 /// Run the scheduled functions that are due; whether any ran.

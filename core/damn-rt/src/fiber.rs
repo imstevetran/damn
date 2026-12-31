@@ -70,6 +70,11 @@ pub fn carry_on_alongside() -> bool {
     })
 }
 
+/// Whether any turn is running alongside.
+pub fn any_alongside() -> bool {
+    ALONGSIDE.with(|a| !a.borrow().is_empty())
+}
+
 /// Before the program ends: the turns still running alongside finish.
 pub fn finish_alongside() {
     while carry_on_alongside() {

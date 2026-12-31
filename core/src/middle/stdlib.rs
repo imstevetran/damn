@@ -253,6 +253,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("screen", "windows", "() -> Int"),
     ("screen", "closeWindow", "() -> Bool"),
     ("screen", "simulateWindows", "(Bool) -> Nil"),
+    ("screen", "simulateFold", "(Any) -> Nil"),
     ("screen", "fold", "() -> {state: String, angle: Float?, panels: Int, hinges: [{x: Float, y: Float, w: Float, h: Float}]}"),
     ("js", "mul", "(Any, Any) -> Float"),
     ("js", "compare", "(Any, Any, Any) -> Bool"),
@@ -374,7 +375,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("game", "line", "(Num, Num, Num, Num, String, Num=) -> Nil"),
     ("game", "text", "(Any, Num, Num, Num, String) -> Nil"),
     ("game", "tone", "(Num, Num, Num=) -> Nil"),
-    ("game", "sound", "(String, Num=) -> Nil"),
+    // A file of the assets or samples; a volume or {volume, loop, rate}. Gives {stop(), volume(to, seconds?)}.
+    ("game", "sound", "(Any, Any=) -> Any"),
     ("game", "image", "(String, Num, Num, Num=, Num=) -> Nil"),
     // A part of a picture (a frame of a sprite sheet): name, sx, sy, sw, sh, x, y, w=, h=.
     ("game", "sprite", "(String, Num, Num, Num, Num, Num, Num, Num=, Num=) -> Nil"),
@@ -465,6 +467,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("game", "scaleBy", "(Num, Num=, Num=) -> Nil"),
     // A shape of triangles: points (x, y, z after each other), triangles
     // (three point numbers each, counter-clockwise from the side it faces).
+    ("game", "line3d", "([Num], String, Num=, String=) -> Nil"),
     ("game", "mesh", "([Num], [Int], String) -> Nil"),
     ("game", "uiLayout", "(String, Num=, Num=, Any=) -> [{view: String, x: Float, y: Float, w: Float, h: Float}]"),
     // server: answer HTTP requests (the handler gets {method, path, query, headers, body})

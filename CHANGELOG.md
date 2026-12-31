@@ -27,6 +27,16 @@
 - Fixed: a Mac or iPhone app with an `&` in its name had a broken Info.plist.
 - Fixed: `onAppear` never ran in SwiftUI and Jetpack Compose apps.
 - `damn run --target web` serves parts of a file, so a video can be moved about in, and answers several requests at once.
+- A game captured without a window (`DAMN_GAME_CAPTURE`) runs its timers and hears its WebSocket between frames, so an online game is drawn with the others in it.
+- A `<Game>` view on a page is no longer blank while WebGPU gets ready: its 2D canvas stays until the first whole WebGPU frame is drawn, and a `--target webgpu` page shows its launch screen until then instead of black. Both fetch their assets all at once.
+- `game.sound` gives a handle: `stop()` ends the sound and `volume(to, seconds)` fades it; `{"loop": true}` plays it again and again. It also plays samples made in code (`game.sound(samples, {"rate": 22050})`) or a WAV file's bytes. On every target. On a page, a loop started before the first press begins with it, and sounds in a `<Game>` view are no longer silent after one.
+- Fixed: `websocket.connect` in a WebGPU game (`--target webgpu`) goes over the browser's own WebSocket, where it tried a TCP connection a page can't make.
+- `game.ui` menus read `justify` and `align`, as screens do, so a `Column` as big as the game centres a dialog in it (`examples/game/dialog.dnx`), and a `Text` takes `align="center"`. Fixed: padding by side (`padding="10 20"`) was ignored in the JavaScript and Flutter builds.
+- Fixed: a `game.ui` view with a `shadow` written as text (`"0 8 24 #1c191722"`) stopped a Flutter game, and other targets left the shadow out. It's drawn softly on every target now.
+- Fixed: a component in a file imported `as hud` has one name: its own file says `game.ui("Score", ...)` whether that file or another starts the program, and the importer says `"hud.Score"`, or `<hud.Score />` in its markup. Such a component can also use its own file's components, functions, types and variables, which it couldn't under a name.
+- Fixed: `game.padAxis` was always 0 in Android builds of Flutter games (issue 22), and a controller there only showed up at its first button. The build writes the `MainActivity.kt` that hands controllers to the plugin.
+- `screen.simulateFold("half")`, for specs: `screen.fold()` gives that fold (or a record's `state`, `angle`, `panels` and `hinges`) instead of the device's, so a spec can test a layout for a foldable.
+- `game.line3d(points, colour, width?, dash?)` draws a line through points in 3D, on every target: hidden by what is in front of it, as many pixels wide near as far, in its own colour whatever the light, and dashed in metres with `"0.3 0.2"`. See `examples/game3d/lines.dn`.
 
 ## 0.7.2
 

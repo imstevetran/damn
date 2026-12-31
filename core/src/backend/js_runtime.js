@@ -4169,11 +4169,9 @@ const __ely = (() => {
       };
       fit();
       const key = (e) => e.code || e.key;
-      // Browsers keep sound off until the player first presses a key or
-      // touches the page; sounds before that are skipped, not saved up.
       const wake = () => {
         if (typeof AudioContext === "undefined") return;
-        audio = audio || new AudioContext();
+        audioOn();
         if (audio.state === "suspended") audio.resume();
         // Videos started before the first touch play without sound: now
         // they may have it.
@@ -4394,6 +4392,11 @@ const __ely = (() => {
           if (c.className !== d.className) c.className = d.className;
           if (c.style.cssText !== css) c.style.cssText = css;
           if (d.style.display !== "none") d.style.display = "none";
+        } else {
+          // Until its first frame is done: the view's size, unseen, while
+          // the 2D canvas stays (compiling the GPU's programs takes a while).
+          const r = d.getBoundingClientRect();
+          c.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;opacity:0;pointer-events:none`;
         }
         return true;
       };
@@ -4406,14 +4409,13 @@ const __ely = (() => {
         if (!embeds.has(st) && st.canvas.isConnected) { embeds.add(st); st.last = performance.now(); if (!embedLoop) { embedLoop = true; requestAnimationFrame(embedTick); } }
       };
       (async () => {
+        // The assets its 3D loads (models, pictures), as the game build does,
+        // fetched all at once and while the renderer loads.
+        const loading = fetch(new URL("gpu/assets.json", document.baseURI)).then((r) => (r.ok ? r.json() : []), () => [])
+          .then((names) => Promise.all(names.map((n) => fetch(assetUrl("assets/" + n)).then(async (r) => (r.ok ? [n, new Uint8Array(await r.arrayBuffer())] : null)).catch(() => null))));
         const m = await import(new URL(globalThis.__elyGpu, document.baseURI).href);
         await m.default();
-        // The assets its 3D loads (models, pictures), as the game build does.
-        const names = await fetch(new URL("gpu/assets.json", document.baseURI)).then((r) => (r.ok ? r.json() : []), () => []);
-        for (const n of names) {
-          const r = await fetch(assetUrl("assets/" + n)).catch(() => null);
-          if (r && r.ok) m.ely_asset(n, new Uint8Array(await r.arrayBuffer()));
-        }
+        for (const a of await loading) if (a) m.ely_asset(a[0], a[1]);
         gpuMod = m;
         if (!place()) return back("");
         // Kept over the view each frame (a redraw may move or rebuild its parent).
@@ -4425,12 +4427,9 @@ const __ely = (() => {
         requestAnimationFrame(keep);
         const step = (dt) => {
           if (!st.canvas.isConnected) return;
-          if (!st.gpu) {
-            // Running: the renderer draws from here on, in the view's place.
-            st.gpu = true;
-            place();
-            embeds.delete(st);
-          }
+          // Running: the renderer draws from here on. The view's own canvas
+          // keeps its last frame until the renderer's first is done.
+          embeds.delete(st);
           // The theme in the mode the page shows, sent again when it changes
           // (its colour roles, "primary" and the rest, draw on the GPU too).
           const shown = Object.assign({}, themeLight || {}, darkMode() && themeDark ? Object.fromEntries(Object.entries(themeDark).filter(([, v]) => v != null)) : {});
@@ -4446,6 +4445,14 @@ const __ely = (() => {
           } finally { gpuOn = false; }
         };
         if (!m.ely_view(c, step)) return back("");
+        // The first frame is done: the renderer's canvas takes the view's place.
+        const swap = () => {
+          if (st.gpu === false) return;
+          if (!m.ely_drawn()) return void requestAnimationFrame(swap);
+          st.gpu = true;
+          place();
+        };
+        requestAnimationFrame(swap);
         const watch = () => {
           const s = m.ely_view_state();
           if (s.startsWith("failed") || s.startsWith("stopped")) return back(s.replace(/^\w+: /, ""));
@@ -4689,6 +4696,7 @@ const __ely = (() => {
         let lit = tri.n && !ground
           ? (() => { const each = tri.n.map((d, k) => shine(d, false, t[k])); return [0, 1, 2].map((ch) => (each[0][ch] + each[1][ch] + each[2][ch]) / 3); })()
           : (() => { const each = t.map((p) => (outward && !ground ? shine(outward, false, p) : shine(n, true, p))); return [0, 1, 2].map((ch) => (each[0][ch] + each[1][ch] + each[2][ch]) / 3); })();
+        if (opts && opts.unlit) lit = [1, 1, 1];
         // A smooth or metal surface: the shine of each light and the sky in
         // it, for the whole triangle (the GPU's shader works it per pixel).
         if (rough < 1 || metal > 0) {
@@ -5648,9 +5656,42 @@ const __ely = (() => {
       }
       return picture(name) != null;
     }
+    // The page's sound. Browsers keep it off until the player first presses
+    // a key or touches the page: sounds before that are skipped, not saved
+    // up, but one that loops starts then.
+    const loopsWaiting = new Set();
+    function audioOn() {
+      if (audio) return audio;
+      audio = new AudioContext();
+      const resume = () => { if (audio.state === "suspended") audio.resume(); };
+      if (typeof addEventListener === "function") for (const e of ["keydown", "pointerdown", "pointerup"]) addEventListener(e, resume, true);
+      audio.addEventListener?.("statechange", () => {
+        if (audio.state !== "running") return;
+        for (const go of loopsWaiting) go();
+        loopsWaiting.clear();
+      });
+      return audio;
+    }
+    // Whether a sound played now is heard (the first press may still be
+    // turning the sound on).
+    const heard = () => audio.state === "running" || !!(typeof navigator !== "undefined" && navigator.userActivation?.hasBeenActive);
+    // Samples made in code (-1 to 1), or a WAV file's bytes, as a clip.
+    function madeClip(list, rate) {
+      audioOn();
+      if (list.length > 12 && list[0] === 82 && list[1] === 73 && list[2] === 70 && list[3] === 70) {
+        return audio.decodeAudioData(new Uint8Array(list).buffer).catch((e) => { writeErr(`can't play these samples: ${e.message}\n`); return null; });
+      }
+      if (!list.length) return Promise.resolve(null);
+      const buf = audio.createBuffer(1, list.length, rate), to = buf.getChannelData(0);
+      for (let i = 0; i < list.length; i++) {
+        if (typeof list[i] !== "number") panic("can't play these samples: its samples are numbers, not " + show(list[i]));
+        to[i] = Math.max(-1, Math.min(1, list[i])) || 0;
+      }
+      return Promise.resolve(buf);
+    }
     // A sound of the assets, fetched and decoded once; `done` once it's in.
     function soundClip(name) {
-      audio = audio || new AudioContext();
+      audioOn();
       let clip = sounds.get(name);
       if (!clip) {
         clip = fetch(assetUrl("assets/" + name))
@@ -5814,6 +5855,57 @@ const __ely = (() => {
         }
         const moved = placed3(t); cast(moved, null); emit(moved, c, null); return null;
       },
+      // A line through points (x, y, z after each other), so many pixels wide
+      // wherever it is, hidden behind what's in front of it; "0.3 0.2" dashes
+      // it (metres drawn, metres left out). A ribbon that faces the eye, as
+      // game3d.rs's line_tris makes it.
+      line3d: (points, c, width, dash) => {
+        const wide = num(width, 2), tall = viewport3 ? viewport3[3] : H, ps = Array.isArray(points) ? points.map((v) => num(v, 0)) : [];
+        if (!(wide > 0) || !(tall > 0)) return null;
+        const pts = [];
+        for (let i = 0; i + 2 < ps.length; i += 3) pts.push(at3([ps[i], ps[i + 1], ps[i + 2]]));
+        const eye = scene.eye, f = norm3(sub3(scene.look, eye)), half = (wide * Math.tan((scene.fov * Math.PI) / 360)) / tall;
+        const toward = (p, q, k) => [0, 1, 2].map((i) => p[i] + (q[i] - p[i]) * k);
+        const t = [];
+        const piece = (p, q, first, last) => {
+          const dp = dot3(sub3(p, eye), f), dq = dot3(sub3(q, eye), f);
+          if (dp < NEAR && dq < NEAR) return;
+          // Cut where it goes behind the eye.
+          if (dp < NEAR) p = toward(p, q, (NEAR - dp) / (dq - dp));
+          else if (dq < NEAR) q = toward(q, p, (NEAR - dq) / (dp - dq));
+          let along = sub3(q, p), side = cross3(along, sub3(eye, p));
+          if (dot3(side, side) < 1e-16) return;
+          along = norm3(along); side = norm3(side);
+          const end = (p, out) => {
+            const h = half * Math.max(NEAR, dot3(sub3(p, eye), f));
+            p = p.map((v, k) => v + along[k] * h * out);
+            p = toward(p, eye, Math.min(0.5, (h * 1.5) / Math.max(1e-6, Math.hypot(...sub3(eye, p))) + 0.001));
+            return [p.map((v, k) => v + side[k] * h), p.map((v, k) => v - side[k] * h)];
+          };
+          const a = end(p, first ? -1 : 0), b = end(q, last ? 1 : 0), uv = [[0, 0], [0, 0], [0, 0]];
+          t.push({ p: [a[0], a[1], b[1]], uv, n: null }, { p: [a[0], b[1], b[0]], uv, n: null });
+        };
+        // Dashes: drawn, left out, drawn... in metres (one number is both).
+        let ds = typeof dash === "string" ? dash.trim().split(/\s+/).map(Number).filter((d) => !Number.isNaN(d)).map((d) => Math.max(0, d)) : [];
+        if (ds.length % 2) ds = [...ds, ...ds];
+        const solid = ds.reduce((a, b) => a + b, 0) < 1e-4;
+        let k = 0, left = ds[0] ?? 0, made = 0;
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1], b = pts[i], len = Math.hypot(...sub3(b, a));
+          if (len < 1e-6) continue;
+          // In pieces, so where the canvas sorts triangles it sorts among the shapes.
+          const most = Math.max(0.5, len / 200);
+          let s = 0;
+          while (s < len && made++ < 20000) {
+            const step = Math.min(solid ? len : left, len - s, most);
+            if ((solid || k % 2 === 0) && step > 0) piece(toward(a, b, s / len), toward(a, b, Math.min(1, (s + step) / len)), s === 0 && i > 1, s + step >= len && i + 1 < pts.length);
+            s += step;
+            if (!solid) { left -= step; if (left <= 1e-6) { k = (k + 1) % ds.length; left = ds[k]; } }
+          }
+        }
+        if (t.length) emit(t, String(c), null, null, { unlit: true });
+        return null;
+      },
       push: () => { transform3("push", []); return null; },
       pop: () => { transform3("pop", []); return null; },
       translate: (...a) => { transform3("translate", a); return null; },
@@ -5932,26 +6024,56 @@ const __ely = (() => {
       },
       videoTime: (name) => { const v = videos.get(name); return v ? v.currentTime : 0; },
       videoDone: (name) => { const v = videos.get(name); return v ? v.ended : false; },
-      // A WAV (or any file the browser decodes) from the assets, played once.
-      sound: (name, volume) => {
-        if (!ctx || typeof AudioContext === "undefined") return null;
-        const clip = soundClip(name);
-        const on = audio.state === "running";
-        clip.then((buf) => {
-          if (!buf || !on) return;
-          const src = audio.createBufferSource(), gain = audio.createGain();
+      // A WAV (or any file the browser decodes) from the assets, or samples
+      // made in code, played once or looped. Gives what stops it and moves
+      // its volume (over 5 ms at least: at once would click).
+      sound: (what, how) => {
+        if (!ctx || typeof AudioContext === "undefined") return { stop: () => null, volume: () => null };
+        const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number(n) || 0));
+        const h = how !== null && typeof how === "object" ? how : { volume: how };
+        const loop = h.loop === true;
+        const clip = Array.isArray(what) || ArrayBuffer.isView(what) ? madeClip(what, h.rate == null ? 44100 : clamp(h.rate, 8000, 96000)) : soundClip(what);
+        let volume = h.volume == null ? 1 : clamp(h.volume, 0, 1), gain = null, src = null, stopped = false;
+        const start = (buf) => {
+          if (stopped) return;
+          src = audio.createBufferSource();
+          gain = audio.createGain();
           src.buffer = buf;
-          gain.gain.value = volume ?? 1;
+          src.loop = loop;
+          gain.gain.value = volume;
           src.connect(gain).connect(audio.destination);
           src.start();
+        };
+        const on = heard();
+        clip.then((buf) => {
+          if (!buf) return;
+          if (on || audio.state === "running" && loop) start(buf);
+          else if (loop) loopsWaiting.add(() => start(buf));
         });
-        return null;
+        const fade = (to, secs) => {
+          volume = to;
+          if (!gain) return;
+          const t = audio.currentTime;
+          gain.gain.cancelScheduledValues(t);
+          gain.gain.setValueAtTime(gain.gain.value, t);
+          gain.gain.linearRampToValueAtTime(to, t + Math.max(secs, 0.005));
+        };
+        return {
+          stop: () => {
+            if (stopped) return null;
+            stopped = true;
+            fade(0, 0);
+            if (src) src.stop(audio.currentTime + 0.01);
+            return null;
+          },
+          volume: (to, secs) => { if (!stopped) fade(clamp(to, 0, 1), Math.max(0, Number(secs) || 0)); return null; },
+        };
       },
       // A square wave, faded in and out over 5 ms (the same on every target).
       tone: (freq, secs, volume) => {
         if (!ctx || typeof AudioContext === "undefined") return null;
-        audio = audio || new AudioContext();
-        if (audio.state !== "running") return null;
+        audioOn();
+        if (!heard()) return null;
         const t = audio.currentTime, end = t + Math.max(secs, 0.01), v = volume ?? 0.3;
         const osc = audio.createOscillator(), gain = audio.createGain();
         osc.type = "square";
@@ -6061,8 +6183,8 @@ const __ely = (() => {
   // ---------- a game's components (game.ui) ----------
   // The same rules as the native runtime (damn-rt/src/game_ui.rs, laid
   // out there by Taffy): Column stacks and stretches, Row lines up and
-  // centres, spacing is the gap; padding, width and height (outer) on any
-  // view; Text is `size` tall and 0.6 of it wide per letter; a Button is its
+  // centres, unless justify and align say otherwise, spacing is the gap;
+  // padding (by side too), width and height (outer) on any view; Text is `size` tall and 0.6 of it wide per letter; a Button is its
   // label at 16 plus 16 on each side and 10 above and below; a Spacer takes
   // its size, or an equal share of what's left; nothing shrinks.
   const gameUi = (() => {
@@ -6116,7 +6238,40 @@ const __ely = (() => {
     const containers = new Set(["Column", "Row", "Card", "ListView", "Screen", "ScrollView", "Stack"]);
     const label = (v) => (v.a.label !== undefined && v.a.label !== null ? txt(v.a.label) : v.values.length ? txt(v.values[0]) : "");
     const textSize = (v) => num(v.a.size) ?? 16;
-    const pad = (v) => num(v.a.padding) ?? (v.name === "Card" ? 12 : 0);
+    // padding={12}, or by side as CSS writes it: [top, right, bottom, left].
+    const pad = (v) => {
+      const p = v.a.padding;
+      if (typeof p === "string") {
+        const n = p.trim().split(/\s+/).map((w) => parseFloat(w)).filter((k) => !Number.isNaN(k));
+        return n.length === 1 ? [n[0], n[0], n[0], n[0]] : n.length === 2 ? [n[0], n[1], n[0], n[1]] : n.length === 3 ? [n[0], n[1], n[2], n[1]] : n.length === 4 ? n : [0, 0, 0, 0];
+      }
+      const k = num(p) ?? (v.name === "Card" ? 12 : 0);
+      return [k, k, k, k];
+    };
+    // Where the children start and how much more goes between them, for the
+    // room left over (justify).
+    const spread = (v, room, n) => {
+      const j = v.a.justify, r = Math.max(0, room);
+      if (j === "center") return [room / 2, 0];
+      if (j === "end") return [room, 0];
+      if (j === "between") return [0, n > 1 ? r / (n - 1) : 0];
+      if (j === "around") return n ? [r / n / 2, r / n] : [0, 0];
+      if (j === "evenly") return [r / (n + 1), r / (n + 1)];
+      return [0, 0];
+    };
+    // shadow="0 8 24 #1c191722": layers of [across, down, blur, spread, colour].
+    const shadowsOf = (t) => {
+      const out = [];
+      for (const layer of t.split(",")) {
+        const parts = layer.trim().split(/\s+/), n = [];
+        if (parts.includes("inset")) continue;
+        while (parts.length && /^-?[\d.]+(px)?$/.test(parts[0])) n.push(parseFloat(parts.shift()));
+        if (!n.length) continue;
+        const [x, y, blur, more] = n.length === 1 ? [0, 0, n[0], 0] : n.length === 2 ? [0, n[0], n[1], 0] : [n[0], n[1], n[2], n[3] ?? 0];
+        out.push([x, y, Math.max(0, blur), more, parts[0] || "#00000033"]);
+      }
+      return out;
+    };
     const imageName = (v) => (v.a.src !== undefined && v.a.src !== null ? txt(v.a.src) : v.values.length ? txt(v.values[0]) : "");
     const letters = (s) => [...s].length;
     // A Text with a width wraps at spaces to fit inside it (a word longer than
@@ -6125,7 +6280,7 @@ const __ely = (() => {
       const t = v.values.map(txt).join(""), s = textSize(v), w = num(v.a.width);
       if (w === null) return [t];
       // As wide as the font draws it (game.font), with a hair to spare.
-      const room = w - 2 * pad(v) + s * 0.6e-6, fits = (x) => game.textWidth(x, s) <= room, out = [];
+      const [, pr, , pl] = pad(v), room = w - pl - pr + s * 0.6e-6, fits = (x) => game.textWidth(x, s) <= room, out = [];
       for (const para of t.split("\n")) {
         let line = "";
         for (let word of para.split(" ")) {
@@ -6166,7 +6321,7 @@ const __ely = (() => {
     const grows = (v) => v.name === "Spacer" && num(v.a.size) === null;
     // The size a view asks for: [w, h], padding included.
     function measure(v, inColumn) {
-      const p = pad(v);
+      const [pt, pr, pb, pl] = pad(v);
       let w, h;
       if (containers.has(v.name)) {
         const row = v.name === "Row" || (v.name === "ScrollView" && v.a.horizontal === true);
@@ -6185,28 +6340,34 @@ const __ely = (() => {
       } else {
         [w, h] = content(v);
       }
-      return [num(v.a.width) ?? w + 2 * p, num(v.a.height) ?? h + 2 * p];
+      return [num(v.a.width) ?? w + pl + pr, num(v.a.height) ?? h + pt + pb];
     }
     function place(v, x, y, w, h, out) {
       out.push([v, x, y, w, h]);
       if (!containers.has(v.name)) return;
-      const p = pad(v), row = v.name === "Row" || (v.name === "ScrollView" && v.a.horizontal === true), gap = num(v.a.spacing) ?? 0;
-      const [ix, iy, iw, ih] = [x + p, y + p, w - 2 * p, h - 2 * p];
+      const [pt, pr, pb, pl] = pad(v), row = v.name === "Row" || (v.name === "ScrollView" && v.a.horizontal === true), gap = num(v.a.spacing) ?? 0;
+      const [ix, iy, iw, ih] = [x + pl, y + pt, w - pl - pr, h - pt - pb];
       const sizes = v.children.map((c) => measure(c, !row));
       const used = sizes.reduce((t, s, i) => t + (grows(v.children[i]) ? 0 : row ? s[0] : s[1]), 0) + gap * Math.max(0, v.children.length - 1);
       const growers = v.children.filter(grows).length;
-      const share = growers ? Math.max(0, (row ? iw : ih) - used) / growers : 0;
-      let at = row ? ix : iy;
+      const left = (row ? iw : ih) - used;
+      const share = growers ? Math.max(0, left) / growers : 0;
+      const [from, more] = spread(v, growers ? Math.min(0, left) : left, v.children.length);
+      const how = ["start", "center", "end", "stretch"].includes(v.a.align) ? v.a.align : row ? "center" : "stretch";
+      const part = how === "center" ? 0.5 : how === "end" ? 1 : 0;
+      let at = (row ? ix : iy) + from;
       v.children.forEach((c, i) => {
         const [cw, ch] = sizes[i];
         if (row) {
           const w2 = grows(c) ? share : cw;
-          place(c, at, iy + (ih - ch) / 2, w2, ch, out);
-          at += w2 + gap;
+          const h2 = how === "stretch" ? num(c.a.height) ?? ih : ch;
+          place(c, at, iy + (ih - h2) * part, w2, h2, out);
+          at += w2 + gap + more;
         } else {
           const h2 = grows(c) ? share : ch;
-          place(c, ix, at, num(c.a.width) ?? iw, h2, out);
-          at += h2 + gap;
+          const w2 = how === "stretch" ? num(c.a.width) ?? iw : cw;
+          place(c, ix + (iw - w2) * part, at, w2, h2, out);
+          at += h2 + gap + more;
         }
       });
     }
@@ -6412,8 +6573,22 @@ const __ely = (() => {
         if (bg && answers && over) bg = d.shade(bg, held ? -0.12 : 0.18);
         // Rounded corners, a shadow under it, a line around it.
         const c2 = d.ctx, radius = (v.name === "Card" || v.name === "Button" ? themeRadius(v) : cornersOf(v.a.radius) ?? [0, 0, 0, 0]).map((k) => Math.max(0, Math.min(k, bw / 2, bh / 2)));
-        const lift = Math.min(4, Math.max(0, Number(v.a.shadow) || 0));
+        const lift = Math.min(4, Math.max(0, num(v.a.shadow) ?? 0));
         const shape = (x, y, w, h, r) => { c2.beginPath(); if (c2.roundRect) c2.roundRect(x, y, w, h, r.map((k) => Math.max(0, k))); else c2.rect(x, y, w, h); };
+        // Written as text: a soft edge from layers, each a little smaller than
+        // the last, that together reach its colour (as damn-rt draws it).
+        if (c2 && typeof v.a.shadow === "string") for (const [sx, sy, blur, more, tint] of shadowsOf(v.a.shadow).reverse()) {
+          let hex = d.col(tint).slice(1);
+          if (hex.length < 6) hex = [...hex].map((k) => k + k).join("");
+          const alpha = Math.min(0.999, hex.length === 8 ? parseInt(hex.slice(6), 16) / 255 : 1);
+          const n = blur > 0 ? Math.min(12, Math.max(2, Math.ceil(blur / 2))) : 1;
+          const rgb = [0, 2, 4].map((k) => parseInt(hex.slice(k, k + 2), 16)).join(",");
+          c2.fillStyle = `rgba(${rgb},${1 - (1 - alpha) ** (1 / n)})`;
+          for (let i = 0; i < n; i++) {
+            const grow = more + blur * 0.6 * (1 - (2 * i + 1) / n), w = bw + grow * 2, h = bh + grow * 2;
+            if (w > 0 && h > 0) { shape(bx + sx - grow, by + sy - grow, w, h, radius.map((k) => Math.max(0, Math.min(k + grow, w / 2, h / 2)))); c2.fill(); }
+          }
+        }
         if (c2 && lift > 0) { shape(bx, by + lift, bw, bh, radius); c2.fillStyle = `rgba(0,0,0,${0.08 + lift * 0.03})`; c2.fill(); }
         if (bg && c2) { shape(bx, by, bw, bh, radius); c2.fillStyle = d.col(bg); c2.fill(); }
         const line = typeof v.a.border === "string" ? v.a.border.trim().split(/\s+/) : null;
@@ -6422,13 +6597,15 @@ const __ely = (() => {
           shape(bx + w2 / 2, by + w2 / 2, bw - w2, bh - w2, radius.map((k) => k - w2 / 2));
           c2.strokeStyle = d.col(lc); c2.lineWidth = w2; c2.stroke();
         }
-        const p = pad(v);
-        if (v.name === "Text") lines(v).forEach((l, k) => game.text(l, bx + p, by + p + k * lineGap(textSize(v)), textSize(v), colour(v.a.color) ?? themed("text", "#e8e6f0")));
+        const [pt, pr, pb, pl] = pad(v);
+        // align="center" (or "end"): each line in the room its box has.
+        const part = v.a.align === "center" ? 0.5 : v.a.align === "end" || v.a.align === "right" ? 1 : 0;
+        if (v.name === "Text") lines(v).forEach((l, k) => game.text(l, bx + pl + (part ? (bw - pl - pr - game.textWidth(l, textSize(v))) * part : 0), by + pt + k * lineGap(textSize(v)), textSize(v), colour(v.a.color) ?? themed("text", "#e8e6f0")));
         if (v.name === "Button") {
           const t = label(v);
           game.text(t, bx + (bw - game.textWidth(t, 16)) / 2, by + (bh - 16) / 2, 16, colour(v.a.color) ?? themed(onRole(variantOf(v)), "#ffffff"));
         }
-        if (v.name === "Image") game.image(imageName(v), bx + p, by + p, bw - 2 * p, bh - 2 * p);
+        if (v.name === "Image") game.image(imageName(v), bx + pl, by + pt, bw - pl - pr, bh - pt - pb);
       });
       // A press outside this component's TextField takes the typing away from it.
       if (pressed && !focusHere && focused && focused.startsWith(name + "#")) focused = null;
@@ -6479,7 +6656,26 @@ const __ely = (() => {
   };
   // A foldable: the Device Posture API says folded or not, the Viewport
   // Segments API where the panels are. Browsers don't give the angle.
+  // Specs: the fold to give instead of the device's (nil: the device's own).
+  let foldSim = null;
+  const simulateFold = (f) => {
+    if (typeof f === "string") f = { state: f };
+    if (f === null || f === undefined) foldSim = null;
+    else if (typeof f !== "object" || Array.isArray(f)) panic('screen.simulateFold takes a state ("flat", "half", "closed", "none"), a record with it, or nil');
+    else {
+      if (!["flat", "half", "closed", "none"].includes(f.state)) panic('screen.simulateFold: a fold is "flat", "half", "closed" or "none", not ' + show(f.state ?? null));
+      const n = (v) => (typeof v === "number" ? v : 0);
+      const hinges = Array.isArray(f.hinges) ? f.hinges.map((h) => ({ x: n(h.x), y: n(h.y), w: n(h.w), h: n(h.h) })) : [];
+      // Opened, it shows its two panels, unless told how many.
+      const open = f.state === "flat" || f.state === "half";
+      const panels = f.panels > 0 ? f.panels : Array.isArray(f.hinges) ? hinges.length + 1 : open ? 2 : 1;
+      foldSim = { state: f.state, angle: typeof f.angle === "number" ? f.angle : null, panels, hinges };
+    }
+    if (uiRedraw) uiRedraw();
+    return null;
+  };
   const fold = () => {
+    if (foldSim) return { ...foldSim, hinges: foldSim.hinges.map((h) => ({ ...h })) };
     const posture = typeof navigator !== "undefined" && navigator.devicePosture ? navigator.devicePosture.type : null;
     const segs = typeof window !== "undefined" && window.viewport && window.viewport.segments ? [...window.viewport.segments] : [];
     if (segs.length <= 1 && posture !== "folded") return { state: "none", angle: null, panels: 1, hinges: [] };
@@ -6563,7 +6759,7 @@ const __ely = (() => {
     height: () => screenH(),
     size: () => { const w = screenW(); return w <= 0 ? "none" : w < 600 ? "phone" : w < 1024 ? "tablet" : "desktop"; },
     orientation: () => { const w = screenW(), h = screenH(); return w <= 0 ? "none" : w > h ? "landscape" : "portrait"; },
-    safeArea, keyboardHeight, fold,
+    safeArea, keyboardHeight, fold, simulateFold,
     // An installed web app (added to the home screen, or installed from the
     // browser) rather than a page in a tab. Off the web, a program is an app.
     installed: () => {

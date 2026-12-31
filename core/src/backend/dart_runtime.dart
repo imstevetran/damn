@@ -2204,8 +2204,23 @@ final Map<String, Map<String, Fn>> modules = {
       _windowsSim = a[0] == true;
       return null;
     },
+    // Specs: the fold to give instead of the device's (nil: the device's own).
+    'simulateFold': (a) {
+      final f = a[0] is String ? {'state': a[0]} : a[0];
+      if (f != null && f is! Map) panic('screen.simulateFold takes a state ("flat", "half", "closed", "none"), a record with it, or nil');
+      if (f is Map) {
+        if (!const ['flat', 'half', 'closed', 'none'].contains(f['state'])) panic('screen.simulateFold: a fold is "flat", "half", "closed" or "none", not ${show(f['state'])}');
+        // Opened, it shows its two panels, unless told how many.
+        final open = f['state'] == 'flat' || f['state'] == 'half';
+        _foldSim = {...f, if (f['panels'] == null && f['hinges'] == null && open) 'panels': 2};
+      } else {
+        _foldSim = null;
+      }
+      uiRedraw?.call();
+      return null;
+    },
     'fold': (a) {
-      final f = screenShape()['fold'] as Map? ?? const {};
+      final f = _foldSim ?? screenShape()['fold'] as Map? ?? const {};
       final hinges = [
         for (final h in (f['hinges'] as List? ?? const []))
           {for (final k in const ['x', 'y', 'w', 'h']) k: ((h as Map)[k] as num?)?.toDouble() ?? 0.0}
@@ -2238,7 +2253,8 @@ final Map<String, Map<String, Fn>> modules = {
 // in place (`dart_ui.dart`).
 final Map<String, dynamic Function(List<dynamic>)> _headlessGame = {
   'run': (a) => panic('a game needs a screen: run it with --target ios, android or flutter'),
-  for (final n in ['clear', 'rect', 'circle', 'line', 'text', 'tone', 'image', 'sprite', 'sound', 'video', 'inspect']) n: (a) => null,
+  for (final n in ['clear', 'rect', 'circle', 'line', 'text', 'tone', 'image', 'sprite', 'video', 'inspect']) n: (a) => null,
+  'sound': (a) => soundHandle((to, secs) {}, () {}),
   'videoDone': (a) => false,
   for (final n in ['keyDown', 'keyPressed', 'mouseDown', 'mousePressed', 'mouseButton', 'mouseButtonPressed', 'padPressed']) n: (a) => false,
   for (final n in ['keysDown', 'keysPressed', 'drops']) n: (a) => <dynamic>[],
@@ -2270,12 +2286,24 @@ final Map<String, dynamic Function(List<dynamic>)> _headlessGame = {
 
 final _headless3D = Scene3D();
 
+/// What game.sound gives: `stop()` and `volume(to, seconds?)`.
+Map<String, dynamic> soundHandle(void Function(double to, double secs) fade, void Function() stop) => <String, dynamic>{
+      'stop': ([dynamic _]) {
+        stop();
+        return null;
+      },
+      'volume': (dynamic to, [dynamic secs]) {
+        fade((to as num).toDouble().clamp(0.0, 1.0), secs is num && secs > 0 ? secs.toDouble() : 0.0);
+        return null;
+      },
+    };
+
 // ---------- 3D (decision 35) ----------
 // The same sums as the native runtime (damn-rt/src/game3d.rs): each shape
 // is lit flat and put through the camera here. Flutter's canvas has no depth
 // buffer, so a frame's triangles are drawn far to near.
 
-const scene3dNames = ['viewport', 'camera', 'project', 'light', 'addLight', 'lamp', 'spot', 'shadows', 'shadowArea', 'fog', 'occlusion', 'bounce', 'skyLight', 'antialias', 'decal', 'filtering', 'grade', 'volumetric', 'probe', 'sky', 'bloom', 'tonemap', 'exposure', 'pose', 'animations', 'material', 'cube', 'box', 'sphere', 'plane', 'model', 'mesh', 'push', 'pop', 'translate', 'rotate', 'scaleBy'];
+const scene3dNames = ['viewport', 'camera', 'project', 'light', 'addLight', 'lamp', 'spot', 'shadows', 'shadowArea', 'fog', 'occlusion', 'bounce', 'skyLight', 'antialias', 'decal', 'filtering', 'grade', 'volumetric', 'probe', 'sky', 'bloom', 'tonemap', 'exposure', 'pose', 'animations', 'material', 'cube', 'box', 'sphere', 'plane', 'model', 'mesh', 'line3d', 'push', 'pop', 'translate', 'rotate', 'scaleBy'];
 
 /// A triangle on the screen: its corners (x, y, x, y, x, y), how far it is
 /// (0 near to 1 far), its lit colour (0–1; twelve numbers, a colour for each
@@ -2663,6 +2691,8 @@ class Scene3D {
   (double, double) _surface = (1, 0);
   // Its light of its own (a material's "emissive").
   List<double> _glow = const [0, 0, 0];
+  // A line (game.line3d) is its colour, whatever the light.
+  bool _unlit = false;
   List<Tri3> pending = [];
   // Shadows (game.shadows), the same sums as game3d.rs: this frame's planes
   // and the triangles that face the light, cast at the end of the frame.
@@ -2882,6 +2912,10 @@ class Scene3D {
   /// light inside its shadow, and only as much of each other light (and lamp)
   /// as reaches the corner.
   void _shine(double dx, double dy, double dz, bool flat, double px, double py, double pz, Ground3? ground, Float64List to, int i) {
+    if (_unlit) {
+      to[i] = to[i + 1] = to[i + 2] = 1;
+      return;
+    }
     double by(double lx, double ly, double lz) {
       final d = dx * lx + dy * ly + dz * lz;
       return d >= 0 ? d : flat ? -d : 0.0;
@@ -3752,6 +3786,73 @@ class Scene3D {
         } else {
           emit(moved, col(2), pic(2), w, h);
         }
+      case 'line3d':
+        // A line through points (x, y, z after each other), so many pixels
+        // wide wherever it is; "0.3 0.2" dashes it (metres drawn, metres left
+        // out). A ribbon that faces the eye, as game3d.rs's line_tris makes it.
+        final wide = n(2, 2), tall = viewport != null ? viewport![3] : h;
+        final ps = a.isNotEmpty && a[0] is List ? [for (final v in a[0] as List) (v as num).toDouble()] : <double>[];
+        if (!(wide > 0) || !(tall > 0)) return null;
+        final pts = [for (var i = 0; i + 2 < ps.length; i += 3) _at3([ps[i], ps[i + 1], ps[i + 2]])];
+        final f = _norm(_sub(look, eye)), half = wide * math_.tan(fov * math_.pi / 360) / tall;
+        P3 toward(P3 p, P3 q, double k) => [for (var i = 0; i < 3; i++) p[i] + (q[i] - p[i]) * k];
+        final t = <Face3>[];
+        void piece(P3 p, P3 q, bool first, bool last) {
+          final dp = _dot(_sub(p, eye), f), dq = _dot(_sub(q, eye), f);
+          if (dp < _near && dq < _near) return;
+          // Cut where it goes behind the eye.
+          if (dp < _near) {
+            p = toward(p, q, (_near - dp) / (dq - dp));
+          } else if (dq < _near) {
+            q = toward(q, p, (_near - dq) / (dp - dq));
+          }
+          var along = _sub(q, p), side = _cross(along, _sub(eye, p));
+          if (_dot(side, side) < 1e-16) return;
+          along = _norm(along);
+          side = _norm(side);
+          (P3, P3) end(P3 at, double out) {
+            final hw = half * math_.max(_near, _dot(_sub(at, eye), f));
+            var p = <double>[for (var k = 0; k < 3; k++) at[k] + along[k] * hw * out];
+            final to = _sub(eye, p);
+            p = toward(p, eye, math_.min(0.5, hw * 1.5 / math_.max(1e-6, math_.sqrt(_dot(to, to))) + 0.001));
+            return ([for (var k = 0; k < 3; k++) p[k] + side[k] * hw], [for (var k = 0; k < 3; k++) p[k] - side[k] * hw]);
+          }
+
+          final (a0, a1) = end(p, first ? -1 : 0);
+          final (b0, b1) = end(q, last ? 1 : 0);
+          const uv = [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0]];
+          t.add(Face3([a0, a1, b1], uv, null));
+          t.add(Face3([a0, b1, b0], uv, null));
+        }
+        // Dashes: drawn, left out, drawn... in metres (one number is both).
+        var ds = a.length > 3 && a[3] is String ? [for (final d in (a[3] as String).trim().split(RegExp(r'\s+')).map(double.tryParse).whereType<double>()) d > 0 ? d : 0.0] : <double>[];
+        if (ds.length.isOdd) ds = [...ds, ...ds];
+        final solid = ds.fold(0.0, (x, y) => x + y) < 1e-4;
+        var k = 0, made = 0;
+        var left = ds.isEmpty ? 0.0 : ds[0];
+        for (var i = 1; i < pts.length; i++) {
+          final p = pts[i - 1], q = pts[i], d = _sub(q, p), len = math_.sqrt(_dot(d, d));
+          if (len < 1e-6) continue;
+          // In pieces, to sort among the shapes' own.
+          final most = math_.max(0.5, len / 200);
+          var s = 0.0;
+          while (s < len && made++ < 20000) {
+            final step = math_.min(solid ? len : left, math_.min(len - s, most));
+            if ((solid || k.isEven) && step > 0) piece(toward(p, q, s / len), toward(p, q, math_.min(1, (s + step) / len)), s == 0 && i > 1, s + step >= len && i + 1 < pts.length);
+            s += step;
+            if (!solid) {
+              left -= step;
+              if (left <= 1e-6) {
+                k = (k + 1) % ds.length;
+                left = ds[k];
+              }
+            }
+          }
+        }
+        _surface = (1, 0);
+        _unlit = true;
+        emit(t, rgba(a.length > 1 ? a[1] : null), null, w, h);
+        _unlit = false;
       case 'viewport':
         viewport = n(2, 0) > 0 && n(3, 0) > 0 ? [n(0, 0), n(1, 0), n(2, 0), n(3, 0)] : null;
       case 'camera':
@@ -3976,8 +4077,8 @@ List<dynamic> _list(dynamic v) => v is List ? v : v is Iterable ? v.toList() : (
 // ---------- a game's components (game.ui) ----------
 // The same rules as the native runtime (damn-rt/src/game_ui.rs, laid out
 // there by Taffy) and the JavaScript one: Column stacks and stretches, Row
-// lines up and centres, spacing is the gap; padding, width and height
-// (outer) on any view; Text is `size` tall and 0.6 of it wide per letter; a
+// lines up and centres, unless justify and align say otherwise, spacing is
+// the gap; padding (by side too), width and height (outer) on any view; Text is `size` tall and 0.6 of it wide per letter; a
 // Button is its label at 16 plus 16 on each side and 10 above and below; a
 // Spacer takes its size, or an equal share of what's left; nothing shrinks.
 // The program registers each component with three closures (its own file
@@ -4156,7 +4257,58 @@ double? _uiNum(dynamic v) => v is num ? v.toDouble() : null;
 String _uiLabel(_UiView v) => v.a['label'] != null ? _uiText(v.a['label']) : (v.values.isNotEmpty ? _uiText(v.values[0]) : '');
 String _uiSrc(_UiView v) => v.a['src'] != null ? _uiText(v.a['src']) : (v.values.isNotEmpty ? _uiText(v.values[0]) : '');
 double _uiSize(_UiView v) => _uiNum(v.a['size']) ?? 16;
-double _uiPad(_UiView v) => _uiNum(v.a['padding']) ?? (v.name == 'Card' ? 12 : 0);
+
+/// padding={12}, or by side as CSS writes it: (top, right, bottom, left).
+(double, double, double, double) _uiPad(_UiView v) {
+  final p = v.a['padding'];
+  if (p is String) {
+    final n = p.trim().split(RegExp(r'\s+')).map((w) => double.tryParse(w.replaceAll('px', ''))).whereType<double>().toList();
+    return switch (n.length) {
+      1 => (n[0], n[0], n[0], n[0]),
+      2 => (n[0], n[1], n[0], n[1]),
+      3 => (n[0], n[1], n[2], n[1]),
+      4 => (n[0], n[1], n[2], n[3]),
+      _ => (0, 0, 0, 0),
+    };
+  }
+  final k = _uiNum(p) ?? (v.name == 'Card' ? 12.0 : 0.0);
+  return (k, k, k, k);
+}
+
+/// Where the children start and how much more goes between them, for the
+/// room left over (justify).
+(double, double) _uiSpread(_UiView v, double room, int n) {
+  final r = room > 0 ? room : 0.0;
+  return switch (v.a['justify']) {
+    'center' => (room / 2, 0),
+    'end' => (room, 0),
+    'between' => (0, n > 1 ? r / (n - 1) : 0),
+    'around' => n > 0 ? (r / n / 2, r / n) : (0, 0),
+    'evenly' => (r / (n + 1), r / (n + 1)),
+    _ => (0, 0),
+  };
+}
+
+/// shadow="0 8 24 #1c191722": layers of (across, down, blur, spread, colour).
+List<(double, double, double, double, String)> _uiShadows(dynamic v) {
+  final out = <(double, double, double, double, String)>[];
+  if (v is! String) return out;
+  for (final layer in v.split(',')) {
+    final parts = layer.trim().split(RegExp(r'\s+')), n = <double>[];
+    if (parts.contains('inset')) continue;
+    while (parts.isNotEmpty) {
+      final k = double.tryParse(parts.first.replaceAll('px', ''));
+      if (k == null) break;
+      n.add(k);
+      parts.removeAt(0);
+    }
+    if (n.isEmpty) continue;
+    final (x, y, blur, more) = n.length == 1 ? (0.0, 0.0, n[0], 0.0) : n.length == 2 ? (0.0, n[0], n[1], 0.0) : (n[0], n[1], n[2], n.length > 3 ? n[3] : 0.0);
+    out.add((x, y, blur > 0 ? blur : 0.0, more, parts.isEmpty ? '#00000033' : parts.first));
+  }
+  return out;
+}
+
 bool _uiGrows(_UiView v) => v.name == 'Spacer' && _uiNum(v.a['size']) == null;
 
 /// The size of a picture in the game's assets, where it's loaded (a Flutter app sets this).
@@ -4192,7 +4344,8 @@ List<String> _uiLines(_UiView v) {
   if (w == null) return [t];
   final s = _uiSize(v);
   // As wide as the font draws it, with a hair to spare.
-  final room = w - 2 * _uiPad(v) + s * 0.6e-6;
+  final (_, pr, _, pl) = _uiPad(v);
+  final room = w - pl - pr + s * 0.6e-6;
   bool fits(String x) => _uiWidth(x, s) <= room;
   final out = <String>[];
   for (final para in t.split('\n')) {
@@ -4250,7 +4403,7 @@ double _uiLineGap(double s) => s * 1.25;
 }
 
 (double, double) _uiMeasure(_UiView v, bool inColumn) {
-  final p = _uiPad(v);
+  final (pt, pr, pb, pl) = _uiPad(v);
   double w, h;
   if (_uiContainers.contains(v.name)) {
     final row = v.name == 'Row' || (v.name == 'ScrollView' && v.a['horizontal'] == true);
@@ -4270,14 +4423,15 @@ double _uiLineGap(double s) => s * 1.25;
   } else {
     (w, h) = _uiContent(v);
   }
-  return (_uiNum(v.a['width']) ?? w + 2 * p, _uiNum(v.a['height']) ?? h + 2 * p);
+  return (_uiNum(v.a['width']) ?? w + pl + pr, _uiNum(v.a['height']) ?? h + pt + pb);
 }
 
 void _uiPlace(_UiView v, double x, double y, double w, double h, List<(_UiView, double, double, double, double)> out) {
   out.add((v, x, y, w, h));
   if (!_uiContainers.contains(v.name)) return;
-  final p = _uiPad(v), row = v.name == 'Row' || (v.name == 'ScrollView' && v.a['horizontal'] == true), gap = _uiNum(v.a['spacing']) ?? 0;
-  final (ix, iy, iw, ih) = (x + p, y + p, w - 2 * p, h - 2 * p);
+  final (pt, pr, pb, pl) = _uiPad(v);
+  final row = v.name == 'Row' || (v.name == 'ScrollView' && v.a['horizontal'] == true), gap = _uiNum(v.a['spacing']) ?? 0;
+  final (ix, iy, iw, ih) = (x + pl, y + pt, w - pl - pr, h - pt - pb);
   final sizes = [for (final c in v.children) _uiMeasure(c, !row)];
   var used = gap * (v.children.isEmpty ? 0 : v.children.length - 1);
   var growers = 0;
@@ -4290,18 +4444,23 @@ void _uiPlace(_UiView v, double x, double y, double w, double h, List<(_UiView, 
   }
   final room = (row ? iw : ih) - used;
   final share = growers > 0 ? (room > 0 ? room : 0) / growers : 0.0;
-  var at = row ? ix : iy;
+  final (from, more) = _uiSpread(v, growers > 0 ? (room < 0 ? room : 0) : room, v.children.length);
+  final how = const ['start', 'center', 'end', 'stretch'].contains(v.a['align']) ? v.a['align'] : (row ? 'center' : 'stretch');
+  final part = how == 'center' ? 0.5 : how == 'end' ? 1.0 : 0.0;
+  var at = (row ? ix : iy) + from;
   for (var i = 0; i < v.children.length; i++) {
     final c = v.children[i];
     final (cw, ch) = sizes[i];
     if (row) {
       final w2 = _uiGrows(c) ? share : cw;
-      _uiPlace(c, at, iy + (ih - ch) / 2, w2, ch, out);
-      at += w2 + gap;
+      final h2 = how == 'stretch' ? _uiNum(c.a['height']) ?? ih : ch;
+      _uiPlace(c, at, iy + (ih - h2) * part, w2, h2, out);
+      at += w2 + gap + more;
     } else {
       final h2 = _uiGrows(c) ? share : ch;
-      _uiPlace(c, ix, at, _uiNum(c.a['width']) ?? iw, h2, out);
-      at += h2 + gap;
+      final w2 = how == 'stretch' ? _uiNum(c.a['width']) ?? iw : cw;
+      _uiPlace(c, ix + (iw - w2) * part, at, w2, h2, out);
+      at += h2 + gap + more;
     }
   }
 }
@@ -4524,28 +4683,34 @@ final Map<String, dynamic Function(List<dynamic>)> gameUi = {
       final radii = r0.map((k) => math_.min(math_.max(0.0, k), math_.min(bw, bh) / 2)).toList();
       final radius = radii.every((k) => k == radii[0]) ? radii[0] : radii;
       final rounds = radii.any((k) => k > 0);
-      final lift = ((v.a['shadow'] as num?)?.toDouble() ?? 0.0).clamp(0.0, 4.0).toDouble();
+      final lift = (_uiNum(v.a['shadow']) ?? 0.0).clamp(0.0, 4.0).toDouble();
       final line = v.a['border'] is String ? (v.a['border'] as String).trim().split(RegExp(r'\s+')) : const <String>[];
       final lw = line.isEmpty || line[0].isEmpty ? null : (double.tryParse(line[0]) ?? 1.0);
       final lc = lw == null ? null : (double.tryParse(line[0]) == null ? line[0] : (line.length > 1 ? line[1] : '#000000'));
+      for (final (sx, sy, blur, more, tint) in _uiShadows(v.a['shadow']).reversed) {
+        g['_shadow']?.call([bx + sx, by + sy, bw, bh, radii, tint, blur, more]);
+      }
       if (rounds || lift > 0 || lw != null) {
         if (lift > 0) g['_rrect']?.call([bx, by + lift, bw, bh, radius, '#000000${((0.08 + lift * 0.03) * 255).round().toRadixString(16).padLeft(2, '0')}', null, null]);
         g['_rrect']?.call([bx, by, bw, bh, radius, bg, lw, lc]);
       } else if (bg != null) {
         g['rect']!([bx, by, bw, bh, bg]);
       }
-      final p = _uiPad(v);
+      final (pt, pr, pb, pl) = _uiPad(v);
       if (v.name == 'Text') {
         final ls = _uiLines(v);
+        // align="center" (or "end"): each line in the room its box has.
+        final part = v.a['align'] == 'center' ? 0.5 : (v.a['align'] == 'end' || v.a['align'] == 'right') ? 1.0 : 0.0;
         for (var k = 0; k < ls.length; k++) {
-          g['text']!([ls[k], bx + p, by + p + k * _uiLineGap(_uiSize(v)), _uiSize(v), v.a['color'] ?? _uiThemed('text', '#e8e6f0')]);
+          final left = part > 0 ? (bw - pl - pr - _uiWidth(ls[k], _uiSize(v))) * part : 0.0;
+          g['text']!([ls[k], bx + pl + left, by + pt + k * _uiLineGap(_uiSize(v)), _uiSize(v), v.a['color'] ?? _uiThemed('text', '#e8e6f0')]);
         }
       }
       if (v.name == 'Button') {
         final t = _uiLabel(v);
         g['text']!([t, bx + (bw - _uiWidth(t, 16)) / 2, by + (bh - 16) / 2, 16, v.a['color'] ?? _uiThemed(_uiOn(_uiVariant(v)), '#ffffff')]);
       }
-      if (v.name == 'Image') g['image']!([_uiSrc(v), bx + p, by + p, bw - 2 * p, bh - 2 * p]);
+      if (v.name == 'Image') g['image']!([_uiSrc(v), bx + pl, by + pt, bw - pl - pr, bh - pt - pb]);
     }
     // A press outside this component's TextField takes the typing away from it.
     if (pressed && !focusHere && mine(_uiFocused)) _uiFocused = null;
@@ -6983,6 +7148,7 @@ String _navDecode(String p) {
 }
 
 /// Specs: screen.simulateWindows(true) makes openWindow say it opened one.
+Map? _foldSim;
 bool? _windowsSim;
 
 final Map<String, dynamic Function(List<dynamic>)> _nav = {

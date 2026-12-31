@@ -84,7 +84,7 @@ fn example_apps_work_in_the_browser() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let work = std::env::temp_dir().join(format!("ely-web-test-{}", std::process::id()));
     let mut failures = Vec::new();
-    let mut apps = vec![("counter", "counter.dnx"), ("todo_app", "todo_app.dnx"), ("keyed", "../tests/screens/keyed.dnx"), ("lazy", "../tests/screens/lazy_panel.dnx"), ("long_list", "../tests/screens/long_list.dnx"), ("responsive", "responsive.dnx"), ("foldable", "foldable.dnx"), ("kept_note", "kept_note.dnx"), ("fill", "game/fill.dn"), ("cursors", "game/cursors.dnx"), ("pointer", "pointer.dnx"), ("motion", "motion.dnx"), ("children", "../tests/screens/children.dnx"), ("cards", "cards.dnx"), ("theme", "theme.dnx"), ("game_view", "game_view.dnx"), ("layout", "layout.dnx"), ("type", "type.dnx"), ("access", "access.dnx"), ("vector", "vector.dnx"), ("screens", "screens.dnx"), ("look", "look.dnx"), ("buttons", "buttons.dnx"), ("props", "props.dnx"), ("sheet", "sheet.dnx"), ("centred", "centred.dnx"), ("titled", "titled.dnx"), ("links", "links.dnx"), ("sections", "sections.dnx"), ("share_notes", "share_notes.dnx"), ("house_picture", "house_picture.dnx"), ("focus", "focus.dnx"), ("game_fill", "../tests/screens/game_fill.dnx"), ("measured", "measured.dnx"), ("section_paths", "section_paths.dnx"), ("game_clear", "../tests/screens/game_clear.dnx"), ("spans", "spans.dnx"), ("signup", "signup.dnx"), ("grown_panel", "../tests/screens/grown_panel.dnx"), ("game_pinned", "../tests/screens/game_pinned.dnx"), ("keyed_again", "keyed_again.dnx"), ("form_parts", "../tests/screens/form_parts.dnx"), ("roof", "game3d/roof.dn"), ("mesh_light", "game3d/mesh_light.dn"), ("name_entry", "game/name_entry.dnx"), ("chips", "../tests/screens/chips.dnx"), ("game_inspector", "../tests/screens/game_inspector.dn"), ("card_controls", "../tests/screens/card_controls.dnx"), ("picker", "../tests/screens/picker.dnx"), ("nav_query", "../tests/screens/nav_query.dnx"), ("svg_stretch", "../tests/screens/svg_stretch.dnx"), ("await_redraw", "../tests/screens/await_redraw.dnx"), ("router", "../tests/screens/router.dnx"), ("printing", "../tests/screens/printing.dnx"), ("popup", "../tests/screens/popup.dnx"), ("slider_step", "../tests/screens/slider_step.dnx"), ("game_view_gpu", "../tests/screens/game_view_gpu.dnx"), ("component_funcs", "../tests/screens/component_funcs.dnx"), ("switch_look", "../tests/screens/switch_look.dnx"), ("windows", "../tests/screens/windows.dnx"), ("float", "../tests/screens/float.dnx"), ("game_queries", "../tests/screens/game_queries.dn"), ("pinned_layout", "../tests/screens/pinned_layout.dnx"), ("inspected", "../tests/screens/inspected.dnx"), ("made_once", "../tests/screens/made_once.dn"), ("pick_files", "../tests/screens/pick_files.dnx"), ("told_errors", "../tests/screens/told_errors.dnx"), ("captured", "../tests/screens/captured.dnx"), ("video", "video/player.dnx")];
+    let mut apps = vec![("counter", "counter.dnx"), ("todo_app", "todo_app.dnx"), ("keyed", "../tests/screens/keyed.dnx"), ("lazy", "../tests/screens/lazy_panel.dnx"), ("long_list", "../tests/screens/long_list.dnx"), ("responsive", "responsive.dnx"), ("foldable", "foldable.dnx"), ("kept_note", "kept_note.dnx"), ("fill", "game/fill.dn"), ("cursors", "game/cursors.dnx"), ("pointer", "pointer.dnx"), ("motion", "motion.dnx"), ("children", "../tests/screens/children.dnx"), ("cards", "cards.dnx"), ("theme", "theme.dnx"), ("game_view", "game_view.dnx"), ("layout", "layout.dnx"), ("type", "type.dnx"), ("access", "access.dnx"), ("vector", "vector.dnx"), ("screens", "screens.dnx"), ("look", "look.dnx"), ("buttons", "buttons.dnx"), ("props", "props.dnx"), ("sheet", "sheet.dnx"), ("centred", "centred.dnx"), ("titled", "titled.dnx"), ("links", "links.dnx"), ("sections", "sections.dnx"), ("share_notes", "share_notes.dnx"), ("house_picture", "house_picture.dnx"), ("focus", "focus.dnx"), ("game_fill", "../tests/screens/game_fill.dnx"), ("measured", "measured.dnx"), ("section_paths", "section_paths.dnx"), ("game_clear", "../tests/screens/game_clear.dnx"), ("spans", "spans.dnx"), ("signup", "signup.dnx"), ("grown_panel", "../tests/screens/grown_panel.dnx"), ("game_pinned", "../tests/screens/game_pinned.dnx"), ("keyed_again", "keyed_again.dnx"), ("form_parts", "../tests/screens/form_parts.dnx"), ("roof", "game3d/roof.dn"), ("mesh_light", "game3d/mesh_light.dn"), ("name_entry", "game/name_entry.dnx"), ("chips", "../tests/screens/chips.dnx"), ("game_inspector", "../tests/screens/game_inspector.dn"), ("card_controls", "../tests/screens/card_controls.dnx"), ("picker", "../tests/screens/picker.dnx"), ("nav_query", "../tests/screens/nav_query.dnx"), ("svg_stretch", "../tests/screens/svg_stretch.dnx"), ("await_redraw", "../tests/screens/await_redraw.dnx"), ("router", "../tests/screens/router.dnx"), ("printing", "../tests/screens/printing.dnx"), ("popup", "../tests/screens/popup.dnx"), ("slider_step", "../tests/screens/slider_step.dnx"), ("game_view_gpu", "../tests/screens/game_view_gpu.dnx"), ("component_funcs", "../tests/screens/component_funcs.dnx"), ("switch_look", "../tests/screens/switch_look.dnx"), ("windows", "../tests/screens/windows.dnx"), ("float", "../tests/screens/float.dnx"), ("game_queries", "../tests/screens/game_queries.dn"), ("pinned_layout", "../tests/screens/pinned_layout.dnx"), ("inspected", "../tests/screens/inspected.dnx"), ("made_once", "../tests/screens/made_once.dn"), ("pick_files", "../tests/screens/pick_files.dnx"), ("told_errors", "../tests/screens/told_errors.dnx"), ("captured", "../tests/screens/captured.dnx"), ("video", "video/player.dnx"), ("engine_sound", "game/engine_sound.dn"), ("dialog", "game/dialog.dnx"), ("lines3d", "game3d/lines.dn")];
     // The shop's core module is built for wasm32 (decision 24).
     let targets = Command::new("rustup").args(["target", "list", "--installed"]).output();
     if targets.map(|o| String::from_utf8_lossy(&o.stdout).contains("wasm32-unknown-unknown")).unwrap_or(false) {
@@ -369,6 +369,8 @@ fn games_draw_with_webgpu_in_the_browser() {
         return;
     }
     assert!(build.status.success(), "{}", err);
+    // Its name shows from the start, until its first frame is done.
+    assert!(std::fs::read_to_string(dir.join("index.html")).unwrap().contains("<div id=\"ely-launch\" aria-hidden=\"true\"><div>game</div></div>"));
     for file in ["index.html", "game.js", "game_bg.wasm", "task.js", "assets/walker.png"] {
         assert!(dir.join(file).exists(), "the build has no {}", file);
     }
@@ -390,6 +392,43 @@ fn games_draw_with_webgpu_in_the_browser() {
     }
     assert!(report.contains("\"errors\":[]"), "{}", report);
     assert!(report.contains("\"pixels\":[[0,255,0],[231,76,60],[16,32,48],[16,32,48]]"), "{}", report);
+}
+
+/// A page's <Game> view keeps its 2D canvas until WebGPU has drawn a whole
+/// frame of it, so it's never blank between the two. Skipped as above.
+#[test]
+fn a_view_shows_a_whole_frame_from_the_start() {
+    let Some(chrome) = chrome() else { return };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let work = std::env::temp_dir().join(format!("damn-view-gpu-{}", std::process::id()));
+    let dir = work.join("site");
+    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web"]).arg(root.join("tests/screens/game_view_gpu.dnx")).arg("-o").arg(&dir).output().unwrap();
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    if !dir.join("gpu/view.js").exists() {
+        eprintln!("no WebGPU renderer built here; skipping ({})", String::from_utf8_lossy(&build.stderr).trim());
+        remove_soon(&work);
+        return;
+    }
+    let port = serve(dir);
+    // Which canvases show, and whether the renderer's has a frame to show.
+    let watch = r#"{ const all = [...document.querySelectorAll("canvas")]; if (!all.length) return null; const on = all.filter((c) => { const s = getComputedStyle(c); return s.display !== "none" && s.opacity !== "0"; }); return on.map((c) => c.$elyOver ? "WebGPU" : "2D").join("+"); }"#;
+    let out = Command::new("node")
+        .arg(root.join("tests/web/webgpu.mjs"))
+        .arg(&chrome)
+        .arg(format!("http://127.0.0.1:{}/index.html", port))
+        .arg(work.join("profile"))
+        .arg("[[5,5]]")
+        .env("WATCH", watch)
+        .output()
+        .unwrap();
+    remove_soon(&work);
+    let report = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if report.contains("\"adapter\":false") {
+        eprintln!("Chrome has no WebGPU adapter here; skipping ({})", report);
+        return;
+    }
+    assert!(report.contains("\"errors\":[]"), "{}", report);
+    assert!(report.contains("\"states\":[\"2D\",\"WebGPU\"]"), "{}", report);
 }
 
 /// damn.json's ui.browser.paths: screens at real paths (/house/3) through

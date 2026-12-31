@@ -27,7 +27,7 @@ on [Discord](https://discord.gg/b2jmJ65ep5) or in an issue.
 - Passkeys (`passkey`) are checked natively and on Node, not on the Dart
   target, and their attestation (which maker's authenticator made one) isn't
   checked: a site takes any authenticator, as most do.
-- In a web page and in a Flutter app, the WebSocket client (`websocket`)
+- In a web page (a WebGPU game's too) and in a Flutter app, the WebSocket client (`websocket`)
   can't wait for a message: `listen` gets them.
 
 ## Games

@@ -49,7 +49,7 @@ fn example_apps_pass_analyze_and_widget_tests() {
     std::fs::create_dir_all(&work).unwrap();
     let mut failures = Vec::new();
     // `shop` has a core module (decision 24): its build hook compiles Rust.
-    let apps = [("todo_app", "todo_app.dnx"), ("counter", "counter.dnx"), ("shop", "shop/app.dnx"), ("paddle", "game/paddle.dn"), ("rocket", "game/rocket.dn"), ("fingers", "game/fingers.dn"), ("menu", "game/menu.dnx"), ("cubes", "game3d/cubes.dn"), ("arm", "game3d/arm.dn"), ("lights", "game3d/lights.dn"), ("lamp", "game3d/lamp.dn"), ("morph", "game3d/morph.dn"), ("roof", "game3d/roof.dn"), ("movie", "game/movie.dn"), ("starminer", "starminer/starminer.dn"), ("sprites", "sprites/sprites.dn"), ("lazy_panel", "../tests/screens/lazy_panel.dnx"), ("long_list", "../tests/screens/long_list.dnx"), ("kept_note", "kept_note.dnx"), ("children", "../tests/screens/children.dnx"), ("theme", "theme.dnx"), ("themed_menu", "game/themed_menu.dnx"), ("game_view", "game_view.dnx"), ("layout", "layout.dnx"), ("name_entry", "game/name_entry.dnx"), ("told_errors", "../tests/screens/told_errors.dnx"), ("captured", "../tests/screens/captured.dnx"), ("live_room", "live_room.dnx"), ("away", "../tests/screens/away.dnx")];
+    let apps = [("todo_app", "todo_app.dnx"), ("counter", "counter.dnx"), ("shop", "shop/app.dnx"), ("paddle", "game/paddle.dn"), ("rocket", "game/rocket.dn"), ("fingers", "game/fingers.dn"), ("menu", "game/menu.dnx"), ("cubes", "game3d/cubes.dn"), ("arm", "game3d/arm.dn"), ("lights", "game3d/lights.dn"), ("lamp", "game3d/lamp.dn"), ("morph", "game3d/morph.dn"), ("roof", "game3d/roof.dn"), ("movie", "game/movie.dn"), ("starminer", "starminer/starminer.dn"), ("sprites", "sprites/sprites.dn"), ("lazy_panel", "../tests/screens/lazy_panel.dnx"), ("long_list", "../tests/screens/long_list.dnx"), ("kept_note", "kept_note.dnx"), ("children", "../tests/screens/children.dnx"), ("theme", "theme.dnx"), ("themed_menu", "game/themed_menu.dnx"), ("game_view", "game_view.dnx"), ("layout", "layout.dnx"), ("name_entry", "game/name_entry.dnx"), ("told_errors", "../tests/screens/told_errors.dnx"), ("captured", "../tests/screens/captured.dnx"), ("live_room", "live_room.dnx"), ("away", "../tests/screens/away.dnx"), ("engine_sound", "game/engine_sound.dn"), ("dialog", "game/dialog.dnx"), ("lines", "game3d/lines.dn")];
     // Each app is a project of its own, built and tested by its own processes, so several go at once.
     let failed = at_once(&apps, 4, |&(app, source)| -> Vec<String> {
         let mut failed_here: Vec<String> = Vec::new();
@@ -121,5 +121,21 @@ fn a_game_with_controllers_starts_flutter_first() {
     let binding = pads.find("WidgetsFlutterBinding.ensureInitialized()").expect("the binding is started");
     let listen = pads.find("Gamepads.list()").unwrap();
     assert!(binding < listen, "the binding starts before the plugin listens");
+    // Android's window hands the controllers to the plugin, which reads
+    // nothing without it (issue 22: every stick stayed at 0). A window
+    // someone has changed stays theirs.
+    let window = work.join("app/android/app/src/main/kotlin/com/example/pads/MainActivity.kt");
+    let kotlin = std::fs::read_to_string(&window).unwrap();
+    assert!(kotlin.starts_with("package com.example.pads\n") && kotlin.contains("class MainActivity : FlutterActivity(), GamepadsCompatibleActivity"), "{kotlin}");
+    std::fs::write(&window, "package com.example.pads\n\nclass MainActivity : FlutterActivity() { /* mine */ }\n").unwrap();
+    let again = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "flutter"]).arg(&src).arg("-o").arg(work.join("app")).output().unwrap();
+    assert!(again.status.success());
+    assert!(std::fs::read_to_string(&window).unwrap().contains("mine"));
+    assert!(String::from_utf8_lossy(&again.stderr).contains("GamepadsCompatibleActivity"), "it says what to add");
+    // The sticks, as Android's plugin tells of them: -1 to 1, down and right positive.
+    std::fs::create_dir_all(work.join("app/test")).unwrap();
+    std::fs::write(work.join("app/test/pads_test.dart"), include_str!("flutter/pads.dart")).unwrap();
+    let (ok, text) = flutter(&work.join("app"), &["test", "test/pads_test.dart"]);
+    assert!(ok, "{text}");
     let _ = std::fs::remove_dir_all(&work);
 }

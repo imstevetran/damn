@@ -497,7 +497,7 @@ component Booking {
 
 **A choice among options.** `<Picker label="Size" value={size} options={["Small", "Medium", "Large"]} onChange={(s) -> { size = s }} />` shows its `value` with its `label` above, and opens the platform's own menu of `options`: a `<select>` on the web (keyboards, screen readers and phones' wheels come with it), a dropdown field in Flutter and on Android, and the system menu on iOS. `onChange` gets the option chosen, as text. In a game's `game.ui` menu it's a box showing the value between `‹` and `›`: a press on its right half steps to the next option, on its left half to the one before. See `tests/screens/picker.dnx`.
 
-**A game inside a page.** `<Game onFrame={(dt) -> { ... }} />` runs a frame function in a box of the page, about 60 times a second, and every `game.*` call works inside it: `game.width()` and `game.height()` are the box's size, the mouse and touches are read over the box, keys go to it once it's clicked, and 3D (`game.camera`, `game.cube`, ...) draws in it. The frame function can change the component's state, so a click on a plan can pick a room in an inspector beside it, while the rest of the page stays real page views: text you can select, links, scrolling. Game drawing in the box takes the app's theme roles. On the web it's a `<canvas>`, and in a Flutter app (iOS, Android, desktop) a `CustomPaint` with the same drawing. **WebGPU in a page:** where the browser has WebGPU, the page's first `<Game>` view draws with it, the same renderer as `--target webgpu`, so its 3D gets lamps, spots, shadows, materials, bloom and fog, and many more shapes a frame. The frame function stays the page's own: its `game.*` calls go to the renderer, which draws on a canvas laid over the view's. `game.gpu()` says which it is. Until the renderer has loaded, and in a browser without WebGPU, the view draws on its 2D canvas. The build makes the renderer (`gpu/` beside `app.js`, the same for every program) where Rust and wasm-bindgen are installed; elsewhere it says so, and the view keeps its 2D canvas. `"ui": {"browser": {"webgpu": false}}` in damn.json keeps the 2D canvas, with no renderer to build or load. Without `width` it fills its row (300 wide where the row leaves it free), and it's 300 tall without `height`, unless it's stretched across a Row (`align="stretch"`) or grows in a Column (`grow={1}`): then it's as tall as the room it's given. See `examples/game_view.dnx`.
+**A game inside a page.** `<Game onFrame={(dt) -> { ... }} />` runs a frame function in a box of the page, about 60 times a second, and every `game.*` call works inside it: `game.width()` and `game.height()` are the box's size, the mouse and touches are read over the box, keys go to it once it's clicked, and 3D (`game.camera`, `game.cube`, ...) draws in it. The frame function can change the component's state, so a click on a plan can pick a room in an inspector beside it, while the rest of the page stays real page views: text you can select, links, scrolling. Game drawing in the box takes the app's theme roles. On the web it's a `<canvas>`, and in a Flutter app (iOS, Android, desktop) a `CustomPaint` with the same drawing. **WebGPU in a page:** where the browser has WebGPU, the page's first `<Game>` view draws with it, the same renderer as `--target webgpu` (until the renderer has loaded and drawn a whole frame, the 2D canvas draws the view), so its 3D gets lamps, spots, shadows, materials, bloom and fog, and many more shapes a frame. The frame function stays the page's own: its `game.*` calls go to the renderer, which draws on a canvas laid over the view's. `game.gpu()` says which it is. Until the renderer has loaded, and in a browser without WebGPU, the view draws on its 2D canvas. The build makes the renderer (`gpu/` beside `app.js`, the same for every program) where Rust and wasm-bindgen are installed; elsewhere it says so, and the view keeps its 2D canvas. `"ui": {"browser": {"webgpu": false}}` in damn.json keeps the 2D canvas, with no renderer to build or load. Without `width` it fills its row (300 wide where the row leaves it free), and it's 300 tall without `height`, unless it's stretched across a Row (`align="stretch"`) or grows in a Column (`grow={1}`): then it's as tall as the room it's given. See `examples/game_view.dnx`.
 
 Any view or component also takes `key`. In a list that changes, give each item's view a key that names the item, so a component's `state` stays with its item when others are added, removed or moved:
 
@@ -577,7 +577,7 @@ A `Stack` puts its children on top of each other at its top left, and is as big 
 </Stack>
 ```
 
-These work the same on the web, in Flutter apps, and in SwiftUI and Compose apps. A misspelt `align` or `justify` is an error: `align="centre"` says it's one of `"start"`, `"center"`, `"end"`, `"stretch"`. A `game.ui` menu doesn't read them yet. See `examples/layout.dnx`.
+These work the same on the web, in Flutter apps, and in SwiftUI and Compose apps. A misspelt `align` or `justify` is an error: `align="centre"` says it's one of `"start"`, `"center"`, `"end"`, `"stretch"`. A `game.ui` menu reads `justify` and `align` too. See `examples/layout.dnx`.
 
 ### Layouts that fit the screen
 
@@ -645,11 +645,32 @@ The full example is `examples/responsive.dnx`.
 | `screen.fold()` | `{state, angle, panels, hinges}` for a foldable |
 | `screen.hidden()` | Whether the user can't see the app: its browser tab is behind another or its window minimized, or the phone shows another app. The component draws again when it changes. A native desktop window always says false |
 | `screen.onShow(f)` | Runs `f` each time the app is shown again after being hidden (fetch what's new, start a paused timer); what it gives is a function that stops that |
+| `screen.simulateFold(fold)` | For specs: `screen.fold()` gives this instead of the device's, until `screen.simulateFold(nil)` |
 | `screen.openWindow(path, options?)` | Opens another window of the app at `path`, one of its screens; `{"width": 800, "height": 600}` sizes it. Gives `true`, or `false` where no window opened, and then it goes to `path` in this one (as `nav.go`) |
 | `screen.windows()` | How many windows of the app are open (as `tabs.count()`) |
 | `screen.closeWindow()` | Closes this window, where the platform lets a program close it: `true` if it asked to |
 
 `fold().state` is `"none"` (the device doesn't fold), `"flat"`, `"half"` (bent like a laptop or a tent) or `"closed"`. `angle` is the hinge's angle in degrees, 180 when flat. `panels` is how many panels show: 2 on a foldable opened flat, 3 on a three-fold. `hinges` gives where each fold lies on the screen (`{x, y, w, h}`), so a layout can keep text off it. Like the screen's size, a component that reads any of these draws again when it changes.
+
+A spec tries a layout folded without the device, as `input.simulate` tries controls. `screen.simulateFold("flat")` is a foldable opened flat and `"half"` one bent, both with two panels; `"closed"` and `"none"` are the others. A record says more: the hinge's `angle`, how many `panels`, where the `hinges` are.
+
+```damn
+func columns() -> Int {
+    if screen.fold().state == "flat" { screen.fold().panels } else { 1 }
+}
+
+spec "folds" {
+    it "has a column for each panel" {
+        screen.simulateFold("flat")
+        expect columns() == 2
+        screen.simulateFold({"state": "flat", "angle": 180, "panels": 3})
+        expect columns() == 3
+        screen.simulateFold({"state": "half", "angle": 95, "hinges": [{"x": 0, "y": 400, "w": 720, "h": 24}]})
+        expect columns() == 1
+        screen.simulateFold(nil)
+    }
+}
+```
 
 **Another window** is the app again, with its own state and screens, sharing the app's storage; the windows talk through `tabs.send` and `tabs.onMessage`. On the web it's a popup of the given size, or a new tab without one; like any popup it must come from a click, and a blocked one gives `false` and goes there in this window. Native builds and Flutter show one window for now, so there `openWindow` goes to `path` in it and gives `false`. Specs try both: `screen.simulateWindows(true)` makes `openWindow` say it opened one, and `screen.simulateWindows(false)` makes it act as where one window shows (an iPhone).
 
@@ -1018,7 +1039,9 @@ func main() {
 | `game.video(name, x, y, w?, h?)` | Draws the current picture of the video `assets/<name>` (an MP4); it starts, with its sound, the first time it's drawn, and its last picture stays when it ends |
 | `game.videoTime(name)` | Seconds the video has played (0 before it starts) |
 | `game.videoDone(name)` | Whether the video has ended |
-| `game.sound(name, volume?)` | Plays the sound file `assets/<name>` (a WAV) once; volume 0–1, default 1. Sounds overlap |
+| `game.sound(name, volume?)` | Plays the sound file `assets/<name>` (a WAV) once; volume 0–1, default 1. Sounds overlap. It gives a handle: `stop()` ends the sound, `volume(to, seconds?)` moves its volume there over so many seconds (a fade) |
+| `game.sound(name, {"loop": true, "volume": 0.5})` | The same with a record: `"loop"` plays it again and again until `stop()` |
+| `game.sound(samples, {"rate": 22050})` | Plays samples made in code: a list of numbers from -1 to 1, `"rate"` of them a second (44100 if left out), or a WAV file's bytes. `"loop"` and `"volume"` work too |
 | `game.tone(freq, seconds, volume?)` | Plays a beep: a square wave of `freq` Hz (volume 0–1, default 0.3). It doesn't wait for the sound to end |
 | `game.ui(name, x, y, w?, h?, props?)` | Draws the component `name` (a menu, a score, a dialog) at `x`, `y`, `w` by `h` if given (0 is its own size), and runs the `onClick` of the button the player clicked or tapped this frame. See below |
 | `game.uiLayout(name, w?, h?, props?)` | Where each view of the component goes, as `{view, x, y, w, h}` from the root down, without drawing: for specs, or to know where something is |
@@ -1091,7 +1114,9 @@ Linux, IOKit on macOS; the Gamepad API in a browser); on a canvas page,
 the Gamepad API. In a Flutter app, each platform's own API (Android's
 input devices, GameController on iOS and macOS, XInput on Windows, evdev
 on Linux, the Gamepad API on the web) through the `gamepads` plugin, which
-the build adds to apps that read controllers.
+the build adds to apps that read controllers. On Android the build also
+writes the app's `MainActivity.kt`, which hands the controllers to the
+plugin; one you've changed stays as it is, and the build says what it needs.
 
 Where MIDI devices come from: in a web page, the Web MIDI API (Chrome,
 Edge and Firefox; the browser asks the user the first time the program
@@ -1101,15 +1126,44 @@ and the program's other bindings still work.
 
 **RC receivers.** The `rc` module (no import, written in Damn, the same on every target) reads a radio receiver's bytes in its protocol: `"crsf"` (ExpressLRS, Crossfire), `"sbus"` (FrSky, Futaba) or `"ibus"` (FlySky iBus). `let radio = rc.receiver("crsf")`, then `radio.feed(bytes, seconds)` with whatever bytes came (part of a frame, or several), often, with no bytes too, so a lost signal shows. `radio.channel(3)` is a channel from -1 to 1, `radio.connected()` says whether a frame came in the last quarter second (and the receiver doesn't report failsafe), and `radio.quality`, `radio.strength`, `radio.frames` and `radio.bad` (frames with a bad checksum, dropped) tell how the link is. `rc.use(radio)` makes it the receiver `input` reads, so `input.axis("throttle", [], ["rc:ch3"])` and `input.bind("arm", ["rc:ch5"])` work. `rc.crsfChannelsFrame(values)`, `rc.sbusFrame(values, failsafe)` and `rc.ibusFrame(values)` make frames, for specs and simulators (`examples/rc_frames.dn`). The bytes come from a serial port: `serial.open` on a computer, a Pi or an ESP32 (see the boards guide), or anywhere else.
 
-Each target draws with its own best tool. A native build draws with **wgpu** (Metal, Vulkan or DirectX) in a **winit** window; only programs that use `game` include them. The web draws on a `<canvas>`. Phones draw through Flutter (Impeller). With no screen (Node, `dart`, specs), input reads as idle and drawing does nothing. So the rules of a game can be tested with `spec` like any other code. To check what a native game draws without a window, set `DAMN_GAME_CAPTURE=shot.bmp` (and `DAMN_GAME_FRAMES=n`): it runs n frames of 1/60 s and saves the last one.
+Each target draws with its own best tool. A native build draws with **wgpu** (Metal, Vulkan or DirectX) in a **winit** window; only programs that use `game` include them. The web draws on a `<canvas>`. Phones draw through Flutter (Impeller). With no screen (Node, `dart`, specs), input reads as idle and drawing does nothing. So the rules of a game can be tested with `spec` like any other code. To check what a native game draws without a window, set `DAMN_GAME_CAPTURE=shot.bmp` (and `DAMN_GAME_FRAMES=n`): it runs n frames of 1/60 s and saves the last one. A game with timers, schedules or a WebSocket runs those frames in real time, so its timers run and messages arrive between them, as in a window.
 
-A sound file is a WAV (8, 16, 24 or 32-bit, or float; any rate; stereo is mixed to one channel), the one format every platform reads without extra libraries. Natively it's read by the runtime and mixed with the tones; the web decodes it in the browser; on phones and Flutter desktops the app reads it and the plugin plays the samples. A missing file stops a native game with its path, and is reported in the console elsewhere. Browsers keep sound off until the player first presses a key or touches the page: sounds before that are skipped.
+A sound file is a WAV (8, 16, 24 or 32-bit, or float; any rate; stereo is mixed to one channel), the one format every platform reads without extra libraries. Natively it's read by the runtime and mixed with the tones; the web decodes it in the browser; on phones and Flutter desktops the app reads it and the plugin plays the samples. A missing file stops a native game with its path, and is reported in the console elsewhere. Browsers keep sound off until the player first presses a key or touches the page: sounds before that are skipped, except one that loops, which starts then.
+
+Music that fades, and an engine whose hum is made in code (`examples/game/engine_sound.dn` is the whole program):
+
+```elysium
+/// Summary: Half a second of a low note, a whole number of waves so it loops without a click.
+func hum() -> [Float] {
+    var out: [Float] = []
+    for i in 0..11025 {
+        out.push(0.4 * math.sin(6.283185307 * 60.0 * i / 22050.0))
+    }
+    out
+}
+
+var music: Any = nil
+var engine: Any = nil
+
+func main() {
+    game.run("Drive", 480, 320, (dt) -> {
+        if music == nil {
+            music = game.sound("theme.wav", {"loop": true, "volume": 0.6})
+            engine = game.sound(hum(), {"loop": true, "volume": 0.0, "rate": 22050})
+        }
+        engine.volume(if game.keyDown("Space") { 1.0 } else { 0.2 }, 0.3)
+        if game.keyPressed("Escape") {
+            music.volume(0.0, 2.0)
+        }
+    })
+}
+```
 
 A video is an MP4 with H.264 Baseline pictures and AAC sound, the one kind every platform plays (`ffmpeg -i in.mov -c:v libx264 -profile:v baseline -pix_fmt yuv420p -c:a aac out.mp4`). It is drawn in order with everything else: what is drawn before it is under it, what is drawn after is over it. Natively the runtime decodes it (OpenH264 for the pictures, Symphonia for the sound) and follows the game's clock, so a capture always shows the same picture. The web draws a `<video>` the page doesn't show; a browser plays it without sound until the player first presses a key or touches the page. On phones the app plays it with the platform's player (the `video_player` plugin, added only to apps that use `game.video`).
 
 Colours are the same everywhere too: the names (`red`, `green`, `blue`, `black`, `white`, `grey`, `orange`, `yellow`, `purple`, `pink`, `teal`, `transparent`) are the same shades on every target, and hex is `#rgb`, `#rrggbb` or `#rrggbbaa`.
 
-**The WebGPU build.** `damn build --target webgpu game.dn` makes a web page that runs the native game runtime itself, compiled to WebAssembly: the same wgpu drawing (through the browser's WebGPU), winit input on a `<canvas>`, and the same mixing of sounds and tones (through Web Audio). `damn run --target webgpu game.dn` builds it and serves it. The folder holds `index.html`, `game.js` and `game_bg.wasm` (about 530 KB compressed for `examples/starminer` with `--release`), `task.js` and the `assets`. The page fetches the assets before the game starts, except videos: those are played by a `<video>` the page doesn't show (the browser's own decoder), and the GPU copies its picture each time it changes. A background task (`spawn`) is a Web Worker running another copy of the same module; as in the JavaScript build, a task hears its starter's messages between turns, not while it runs. `print` and errors go to the browser console. The build needs `wasm-bindgen`'s tool, the same version as the runtime's (`cargo install wasm-bindgen-cli --version 0.2.131`), and the `wasm32-unknown-unknown` Rust target. WebGPU is in recent Chrome, Edge and Safari; a browser without it shows a note instead of the game. The default web build (`--target web`, a 2D `<canvas>`) stays the one that runs in every browser and is smaller.
+**The WebGPU build.** `damn build --target webgpu game.dn` makes a web page that runs the native game runtime itself, compiled to WebAssembly: the same wgpu drawing (through the browser's WebGPU), winit input on a `<canvas>`, and the same mixing of sounds and tones (through Web Audio). `damn run --target webgpu game.dn` builds it and serves it. The folder holds `index.html`, `game.js` and `game_bg.wasm` (about 530 KB compressed for `examples/starminer` with `--release`), `task.js` and the `assets`. The page shows its name (or `ui.browser.launch`'s picture, on the theme's background or black) until the game's first whole frame is drawn, and fetches the assets before the game starts, except videos: those are played by a `<video>` the page doesn't show (the browser's own decoder), and the GPU copies its picture each time it changes. A background task (`spawn`) is a Web Worker running another copy of the same module; as in the JavaScript build, a task hears its starter's messages between turns, not while it runs. `print` and errors go to the browser console. The build needs `wasm-bindgen`'s tool, the same version as the runtime's (`cargo install wasm-bindgen-cli --version 0.2.131`), and the `wasm32-unknown-unknown` Rust target. WebGPU is in recent Chrome, Edge and Safari; a browser without it shows a note instead of the game. The default web build (`--target web`, a 2D `<canvas>`) stays the one that runs in every browser and is smaller.
 
 `examples/starminer/` is a whole game that uses all of it: an intro video, sound files, and background tasks (`spawn`) that chart the next field while you play and keep a radar pointing at the nearest crystal. Its fields come from a seeded generator and are the same on every target, which its specs check.
 
@@ -1134,6 +1188,13 @@ for side in [-1.0, 1.0] {
     game.pop()
 }
 game.mesh([-2.0, 2.0, 1.5, 2.0, 2.0, 1.5, 0.0, 3.4, 1.5], [0, 1, 2], "#e8c547")
+```
+
+**Lines in 3D.** `game.line3d(points, colour, width?, dash?)` draws a line through `points` (x, y and z after each other, as `game.mesh` takes them): a part's edges, a route, a grid. What's in front of it hides it, and it's `width` game pixels wide (2 unless given) wherever it is, near or far. It's its own colour, whatever the light, and casts no shadow. `dash` breaks it, in metres: `"0.3 0.2"` draws 30 cm and leaves 20 out, on through the path's corners. Set the camera before it, as for the shapes. See `examples/game3d/lines.dn`.
+
+```damn no-run
+game.line3d([-0.5, 1.0, 0.5, 0.5, 1.0, 0.5], "#18181b")
+game.line3d([-3.0, 0.0, 2.0, 0.0, 0.0, 2.0, 0.0, 0.0, 4.0], "#16a34a", 4, "0.3 0.2")
 ```
 
 
@@ -1211,13 +1272,13 @@ func main() {
 
 **Shadows.** `game.shadows(true)` turns them on (they stay on until `game.shadows(false)`): cubes, boxes, spheres and models cast shadows along the light. In a shadow a surface keeps its own colour, or its picture, lit by the ambient light and the other lights, so where two shadows overlap they're no darker, as in sunlight. Natively and on WebGPU, the main light's shadows fall on every surface, from a shadow map as in Bevy and Godot: the shapes that cast are drawn from the light into a picture of their depth, and each pixel of the scene checks it at nine points around, so a shadow's edge is soft. A ball over a box shades the box's top, a roof shades the walls under it, a tree's leaves its trunk. The map is fitted to everything that casts, and near the eye two sharper maps (cascades, as in Bevy and Godot: one over the first 6 m along the view, one over the first 20 m) take over, so in a large world (a street of houses, a forest) the shadows by the player stay crisp with nothing to set (`examples/game3d/cascades.dn`). `game.shadowArea(x, y, z, radius)` instead spends the one map on a ball around where the play is, and nothing outside it is shaded by the sun (a radius of 0 fits everything again). See `examples/game3d/room.dn`. On the canvas and on Flutter the main light's shadows fall on planes (the ground, a floor, a table top made with `game.plane`): at the end of each frame each triangle that faces the light is pushed along it onto each plane, cut to the plane's edges, and drawn just after the piece of the plane it lies on. See `examples/game3d/shadows.dn`. The added lights and the lamps cast soft shadows: the plane is cut into pieces (8 a side, or a lamp's 16), each corner is checked for whether a shape stands between it and each light (for a lamp, only up to the lamp), and that light is left out there, fading across a piece. A shadow from them takes away only their light, so the ground under the main light stays lit. `examples/game3d/lamp.dn` shows them. Natively and on WebGPU the first four lamps (and spots) also cast shadows on every surface, all round: each draws the shapes into six shadow maps, a cube around it out to its reach, as Bevy's point lights do, so a ball's shadow falls on the wall behind it (`examples/game3d/lamp_shadows.dn`). The first two added lights (`game.addLight`) cast shadows on every surface too, each from its own shadow map, as the sun's (`examples/game3d/light_shadows.dn`). The soft shadows on the planes are worked out on the CPU on every target, and kept from frame to frame while the shapes, the planes and the lights stay where they are, so the camera can move round a still scene for free. A fill light that should only brighten takes `{"shadows": false}` after its colour (`game.addLight(0.5, 0.4, 0.2, 0.3, "#ffffff", {"shadows": false})`, and the same for `game.lamp`; a spot takes it in its colour's place, as `{"color": "#ffd8a0", "shadows": false}`): it casts no shadows and costs nothing to shadow (`examples/game3d/fill_light.dn`).
 
-**Menus and scores in a game.** A game writes its menus, scores and dialogs as components, in `.dnx` like any screen, and shows one with `game.ui("Menu", x, y)` in its frame function. The game draws it, over what it drew before and under what it draws after, with its own shapes and font; a click or a tap on a button runs its `onClick` (one press, one click: the innermost view under the pointer answers it, and a second `game.ui` in the same frame doesn't see it). A component keeps its `state` from frame to frame, as on a screen; `props` is a record of its parameters (`{"bounces": bounces}`). A program that calls `game.ui` is a game: its components are drawn by it, not made into screens.
+**Menus and scores in a game.** A game writes its menus, scores and dialogs as components, in `.dnx` like any screen, and shows one with `game.ui("Menu", x, y)` in its frame function. The game draws it, over what it drew before and under what it draws after, with its own shapes and font; a click or a tap on a button runs its `onClick` (one press, one click: the innermost view under the pointer answers it, and a second `game.ui` in the same frame doesn't see it). A component keeps its `state` from frame to frame, as on a screen; `props` is a record of its parameters (`{"bounces": bounces}`). A component of a file imported `as hud` is `game.ui("hud.Score", x, y)`; in its own file it's `"Score"`, whichever file the program starts from (`examples/game_hud.dnx`). A program that calls `game.ui` is a game: its components are drawn by it, not made into screens.
 
 The views are laid out by the same rules on every target. Natively and in the WebGPU build **Taffy** (the flexbox engine of Servo and Dioxus) does it; the JavaScript and Dart runtimes follow the same rules in a few lines, and `game.uiLayout` gives the same numbers on all of them (`examples/game_ui.dnx` checks it).
 
-- `Column` (and `Card`, `ListView`) stacks its children from the top and stretches them to its width; `Row` lines them up from the left and centres them up and down. `spacing` is the gap between them.
-- `padding`, `width` and `height` (the outer size, padding included), `background`, `color`, `radius`, `border`, `shadow` and `cursor` work on every view. A `Card` has 12 of padding and a dark background unless it says otherwise.
-- `Text` is `size` tall (16 unless given) and 0.6 of that wide per letter, the game font. Given a `width`, it wraps at spaces to fit inside it (a word longer than a line is cut), with lines `size` and a quarter apart. A `Button` is its label at 16 with 16 on each side and 10 above and below; it lightens under the pointer and is grey when `enabled` is false. An `Image` is its picture's size unless given one.
+- `Column` (and `Card`, `ListView`) stacks its children from the top and stretches them to its width; `Row` lines them up from the left and centres them up and down. `spacing` is the gap between them. `justify` (`"start"`, `"center"`, `"end"`, `"between"`, `"around"`, `"evenly"`) and `align` (`"start"`, `"center"`, `"end"`, `"stretch"`) place them otherwise, as on a screen: a `<Column justify="center" align="center">` shown as big as the game (`game.ui("Dialog", 0.0, 0.0, game.width(), game.height())`) puts a dialog in its middle (`examples/game/dialog.dnx`).
+- `padding` (a number, or by side: `"12 20"`), `width` and `height` (the outer size, padding included), `background`, `color`, `radius`, `border`, `shadow` and `cursor` work on every view. A `Card` has 12 of padding and a dark background unless it says otherwise. A `shadow` is 0 to 4, or written out (`"0 8 24 #1c191722"`), as on a screen; one `inset` isn't drawn in a game.
+- `Text` is `size` tall (16 unless given) and 0.6 of that wide per letter, the game font. Given a `width`, it wraps at spaces to fit inside it (a word longer than a line is cut), with lines `size` and a quarter apart; `align="center"` or `"end"` places its lines in its box. A `Button` is its label at 16 with 16 on each side and 10 above and below; it lightens under the pointer and is grey when `enabled` is false. An `Image` is its picture's size unless given one.
 - A `Spacer` with a `size` takes that much along its parent; without one it takes an equal share of the room that's left.
 - Nothing shrinks, and sizes aren't rounded.
 - Controls, 160 by 20, 44 by 24 and 160 by 32 unless given a size: a `Slider` (`value` between `min` and `max`, 0 and 1 unless given, on a `step` if one is given) calls `onChange(v)` while the player drags it; a `Switch` (`on` true or false) calls `onChange(!on)` when pressed; a `Picker` (`value`, `options`), as wide as its longest option and 64 more by 36, calls `onChange` with the next option at a press on its right half and the one before on its left half; a `TextField` (`value`, `placeholder`) takes the typing once pressed, calls `onChange(text)` as it changes and `onSubmit(text)` on Enter, and lets go of it at a press anywhere else. It edits where its caret is: a press puts the caret there and a drag selects, the arrows, Home and End move it (Shift selects as it goes; Alt or Ctrl goes by words, Cmd on a Mac to an end), Backspace and Delete take a letter or the selection, typing replaces the selection, and Ctrl+A (Cmd+A) selects it all, Ctrl+C copies and Ctrl+X cuts. Each shows the `value` it's given, so keep it in a `var` (or `state`) and set it in `onChange`. A paste (Ctrl+V, Cmd+V, or a phone keyboard's) goes into the field as one line, its line breaks and tabs made spaces. On a phone a tap on the field brings up the keyboard and a press elsewhere puts it away; in a browser, a hidden text box takes the typing while the field has it, so phone keyboards and input methods (accents, Chinese, Japanese) reach it too. See `examples/game/name_entry.dnx`.

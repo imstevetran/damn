@@ -26,7 +26,8 @@ import io.flutter.plugin.common.MethodChannel
 import kotlin.concurrent.thread
 
 /** Sound for Damn games: `load` keeps a sound's samples under an id,
- *  `play` plays it once. The Dart side makes the samples (tones and WAV
+ *  `play` {id, volume, loop, voice} plays it (`volume` {voice, volume,
+ *  seconds} moves that one's volume, `stop` {voice} ends it). The Dart side makes the samples (tones and WAV
  *  files), so every platform plays the same ones. Also `share` {name,
  *  bytes}: the share sheet with that file, and `copyPicture` {bytes}: a PNG
  *  on the clipboard (both through [ElysiumFiles]), and `pickFiles` {accept,
@@ -103,6 +104,7 @@ class ElysiumGamePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activi
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel?.setMethodCallHandler(null)
         channel = null
+        voices.values.forEach { it.stopped = true }
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -117,7 +119,21 @@ class ElysiumGamePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activi
             "play" -> {
                 val clip = clips[call.argument<String>("id")]
                 val volume = call.argument<Number>("volume")?.toFloat() ?: 1f
-                if (clip != null && clip.first.isNotEmpty()) thread { playOrSkip(clip.first, clip.second, volume) }
+                val loop = call.argument<Boolean>("loop") ?: false
+                val number = call.argument<Number>("voice")?.toInt() ?: 0
+                if (clip != null && clip.first.isNotEmpty()) {
+                    val voice = Voice(volume)
+                    voices[number] = voice
+                    thread { playOrSkip(clip.first, clip.second, loop, number, voice) }
+                }
+                result.success(null)
+            }
+            "volume" -> {
+                voices[call.argument<Number>("voice")?.toInt() ?: 0]?.fade(call.argument<Number>("volume")?.toFloat() ?: 1f, call.argument<Number>("seconds")?.toDouble() ?: 0.0)
+                result.success(null)
+            }
+            "stop" -> {
+                voices[call.argument<Number>("voice")?.toInt() ?: 0]?.stopped = true
                 result.success(null)
             }
             "share" -> {
@@ -193,18 +209,48 @@ class ElysiumGamePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activi
         }
     }
 
-    /** A device with no usable sound output (or none free) throws here, on a
-     *  thread of its own, which would end the app: the game goes on without
-     *  the sound. */
-    private fun playOrSkip(samples: FloatArray, rate: Int, volume: Float) {
-        try {
-            play(samples, rate, volume)
-        } catch (e: RuntimeException) {
-            android.util.Log.w("Damn", "a sound couldn't play: ${e.message}")
+    /** Something playing: what its handle asks for, read by its thread. */
+    private class Voice(volume: Float) {
+        @Volatile var stopped = false
+        private var from = volume
+        private var to = volume
+        private var since = 0L
+        private var over = 0L
+
+        @Synchronized fun fade(target: Float, seconds: Double) {
+            from = now()
+            to = target
+            since = System.nanoTime()
+            over = (seconds * 1e9).toLong()
+        }
+
+        /** Its volume at this moment. */
+        @Synchronized fun now(): Float {
+            val gone = System.nanoTime() - since
+            return if (gone >= over) to else from + (to - from) * (gone.toDouble() / over).toFloat()
         }
     }
 
-    private fun play(samples: FloatArray, rate: Int, volume: Float) {
+    private val voices = java.util.concurrent.ConcurrentHashMap<Int, Voice>()
+
+    /** A device with no usable sound output (or none free) throws here, on a
+     *  thread of its own, which would end the app: the game goes on without
+     *  the sound. */
+    private fun playOrSkip(samples: FloatArray, rate: Int, loop: Boolean, number: Int, voice: Voice) {
+        try {
+            play(samples, rate, loop, voice)
+        } catch (e: RuntimeException) {
+            android.util.Log.w("Damn", "a sound couldn't play: ${e.message}")
+        } finally {
+            voices.remove(number)
+        }
+    }
+
+    private fun play(samples: FloatArray, rate: Int, loop: Boolean, voice: Voice) {
+        // A short sound is handed over whole (it starts sooner); a long one,
+        // or one that loops, in pieces as it plays.
+        val whole = !loop && samples.size <= rate * 5
+        val least = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT)
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -219,16 +265,44 @@ class ElysiumGamePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activi
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
             )
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .setBufferSizeInBytes(samples.size * 4)
+            .setTransferMode(if (whole) AudioTrack.MODE_STATIC else AudioTrack.MODE_STREAM)
+            .setBufferSizeInBytes(if (whole) samples.size * 4 else maxOf(least, rate / 10 * 4))
             .build()
         try {
-            track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-            track.setVolume(volume)
-            track.play()
-            Thread.sleep(samples.size * 1000L / rate + 50)
+            track.setVolume(voice.now())
+            if (whole) {
+                track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+                track.play()
+                wait(track, voice, samples.size * 1000L / rate + 50)
+            } else {
+                track.play()
+                val piece = maxOf(1, rate / 50)
+                var at = 0
+                while (!voice.stopped && at < samples.size) {
+                    track.setVolume(voice.now())
+                    val wrote = track.write(samples, at, minOf(piece, samples.size - at), AudioTrack.WRITE_BLOCKING)
+                    if (wrote <= 0) break
+                    at += wrote
+                    if (loop && at >= samples.size) at = 0
+                }
+                if (!voice.stopped) {
+                    // What's left in the track plays out.
+                    track.stop()
+                    wait(track, voice, 150)
+                }
+            }
+            track.setVolume(0f)
         } finally {
             track.release()
+        }
+    }
+
+    /** Let the track play for this long, following its handle. */
+    private fun wait(track: AudioTrack, voice: Voice, ms: Long) {
+        val end = System.nanoTime() + ms * 1_000_000
+        while (!voice.stopped && System.nanoTime() < end) {
+            Thread.sleep(10)
+            track.setVolume(voice.now())
         }
     }
 }

@@ -507,7 +507,7 @@ fn video(a: &[V]) -> R {
         if let Some((samples, rate)) = &movie.sound {
             if crate::setting("ELYSIUM_GAME_CAPTURE").is_err() {
                 let clip = crate::game_window::Clip { samples: std::sync::Arc::new(samples.clone()), rate: *rate };
-                crate::game_window::play(&clip, 1.0);
+                crate::game_window::play(&clip, 1.0, false);
             }
         }
         VIDEOS.with(|v| v.borrow_mut().insert(name.clone(), Playing { movie, id, start: now }));
@@ -923,8 +923,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "image" => image(a),
         "sprite" => sprite(a),
         "sound" => {
-            let volume = if a.len() > 1 && !matches!(a[1], V::Nil) { num_at(a, 1).clamp(0.0, 1.0) } else { 1.0 };
-            sound(&show(a.first().unwrap_or(&V::Nil)), volume)
+            sound(a.first().unwrap_or(&V::Nil), &crate::sound::how(a.get(1)))
         }
         "tone" => {
             let freq = num_at(a, 0).max(1.0);
@@ -1044,7 +1043,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "height" => Ok(V::Float(STATE.with(|s| s.borrow().size.1))),
         "time" => Ok(V::Float(STATE.with(|s| s.borrow().time))),
         "video" => video(a),
-        "camera" | "project" | "light" | "addLight" | "lamp" | "spot" | "shadows" | "shadowArea" | "fog" | "occlusion" | "bounce" | "skyLight" | "antialias" | "decal" | "filtering" | "grade" | "volumetric" | "probe" | "sky" | "bloom" | "tonemap" | "exposure" | "pose" | "animations" | "material" | "cube" | "box" | "sphere" | "plane" | "model" | "mesh" | "push" | "pop" | "translate" | "rotate" | "scaleBy" => return crate::game3d::call(name, a),
+        "camera" | "project" | "light" | "addLight" | "lamp" | "spot" | "shadows" | "shadowArea" | "fog" | "occlusion" | "bounce" | "skyLight" | "antialias" | "decal" | "filtering" | "grade" | "volumetric" | "probe" | "sky" | "bloom" | "tonemap" | "exposure" | "pose" | "animations" | "material" | "cube" | "box" | "sphere" | "plane" | "model" | "mesh" | "line3d" | "push" | "pop" | "translate" | "rotate" | "scaleBy" => return crate::game3d::call(name, a),
         "ui" => crate::game_ui::ui(a),
         "uiLayout" => crate::game_ui::ui_layout(a),
         "videoTime" => Ok(V::Float(video_clock(a).0)),
@@ -1071,22 +1070,30 @@ pub fn square(freq: f32, secs: f32, volume: f32, rate: u32) -> Vec<f32> {
 fn tone(freq: f32, secs: f32, volume: f32) {
     if crate::setting("ELYSIUM_GAME_CAPTURE").is_err() {
         let clip = crate::game_window::Clip { samples: std::sync::Arc::new(square(freq, secs, 1.0, 48000)), rate: 48000 };
-        crate::game_window::play(&clip, volume);
+        crate::game_window::play(&clip, volume, false);
     }
 }
 
 #[cfg(not(feature = "gpu"))]
 fn tone(_: f32, _: f32, _: f32) {}
 
-/// `game.sound(name, volume?)`: play the WAV file `assets/<name>` once.
-/// It's read the first time; a missing or unreadable file stops the game.
+/// `game.sound(name, volume or {...})`: play the WAV file `assets/<name>`, or
+/// samples made in code, and give its handle. A file is read the first
+/// time; a missing or unreadable one stops the game.
 #[cfg(feature = "gpu")]
-fn sound(name: &str, volume: f32) -> R {
-    let clip = sound_clip(name)?;
+fn sound(what: &V, how: &crate::sound::How) -> R {
+    let clip = match what {
+        V::List(l) => {
+            let (samples, rate) = crate::sound::made(&l.borrow(), how.rate).map_err(|e| Ctl::Panic(format!("can't play these samples: {}", e)))?;
+            crate::game_window::Clip { samples: std::sync::Arc::new(samples), rate }
+        }
+        name => sound_clip(&show(name))?,
+    };
     if crate::setting("ELYSIUM_GAME_CAPTURE").is_err() {
-        crate::game_window::play(&clip, volume);
+        let id = crate::game_window::play(&clip, how.volume, how.looped);
+        return Ok(crate::sound::handle(move |to, secs| crate::game_window::fade_sound(id, to, secs), move || crate::game_window::stop_sound(id)));
     }
-    Ok(V::Nil)
+    Ok(crate::sound::handle(|_, _| {}, || {}))
 }
 
 /// Whether `name` is a sound of the assets, by its name's ending.
@@ -1127,8 +1134,8 @@ fn sound_clip(name: &str) -> Result<crate::game_window::Clip, Ctl> {
 }
 
 #[cfg(not(feature = "gpu"))]
-fn sound(_: &str, _: f32) -> R {
-    Ok(V::Nil)
+fn sound(_: &V, _: &crate::sound::How) -> R {
+    Ok(crate::sound::handle(|_, _| {}, || {}))
 }
 
 /// A WAV file as mono samples (-1..1) and their rate: 8, 16, 24 or 32-bit
