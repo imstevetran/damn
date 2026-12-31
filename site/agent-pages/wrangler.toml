@@ -7,5 +7,9 @@ workers_dev = false
 preview_urls = false
 routes = [{ pattern = "damnlang.org/*", zone_name = "damnlang.org" }]
 
+# Errors are kept; a line for each visitor's request isn't.
 [observability]
 enabled = true
+
+[observability.logs]
+invocation_logs = false
