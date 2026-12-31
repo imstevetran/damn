@@ -1978,6 +1978,7 @@ final Map<String, Map<String, Fn>> modules = {
       final accept = o is Map && o['accept'] != null ? (o['accept'] is List ? [for (final x in o['accept'] as List) '$x'] : ['${o['accept']}']) : <String>[];
       final multiple = o is Map && o['multiple'] == true;
       final camera = o is Map && o['camera'] != null ? '${o['camera']}' : '';
+      pickReads = !(o is Map && o['read'] == false);
       void give(List<dynamic> got) {
         if (got.isNotEmpty && done != null) {
           done(got);
@@ -1993,6 +1994,7 @@ final Map<String, Map<String, Fn>> modules = {
       pickFiles(accept, multiple, camera, give);
       return null;
     },
+    'reveal': (a) => _reveal(show(a[0])),
   },
   'clipboard': {
     'copy': (a) => copyText(show(a[0])),
@@ -2070,6 +2072,24 @@ final Map<String, Map<String, Fn>> modules = {
       }
       if (out.isEmpty) add(io.Platform.localeName);
       return out;
+    },
+    // The full path of a file in the program's `assets` folder: the source's
+    // own under `damn run`, else the one beside the program, or here. (A
+    // Flutter app's are in its bundle: no path.)
+    'resource': (a) {
+      final n = show(a[0]).replaceFirst(RegExp(r'^assets/'), '');
+      if (n.isEmpty || n.split(RegExp(r'[/\\]')).any((x) => x.isEmpty || x == '.' || x == '..')) return null;
+      String? beside;
+      try {
+        beside = '${io.File.fromUri(io.Platform.script).parent.path}/assets';
+      } catch (_) {}
+      for (final d in [_setting('ELYSIUM_ASSETS'), beside, 'assets']) {
+        if (d == null) continue;
+        final p = '$d/$n';
+        if (io.File(p).existsSync()) return io.File(p).resolveSymbolicLinksSync();
+        if (io.Directory(p).existsSync()) return io.Directory(p).resolveSymbolicLinksSync();
+      }
+      return null;
     },
     // `damn run file -- a b` passes them in ELYSIUM_ARGS.
     'args': (a) => _envArgs(),
@@ -6980,7 +7000,7 @@ bool Function(String text) copyText = (text) => _withFile(
             : r'wl-copy < "$1" 2>/dev/null || xclip -selection clipboard < "$1" 2>/dev/null || xsel --clipboard --input < "$1"');
 
 /// clipboard.copyPicture on a computer: the system's tool.
-const _fileTypes = <String, String>{'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'gif': 'image/gif', 'webp': 'image/webp', 'bmp': 'image/bmp', 'heic': 'image/heic', 'svg': 'image/svg+xml', 'pdf': 'application/pdf', 'txt': 'text/plain', 'csv': 'text/csv', 'json': 'application/json', 'html': 'text/html', 'mp4': 'video/mp4', 'mov': 'video/quicktime', 'mp3': 'audio/mpeg', 'wav': 'audio/wav', 'zip': 'application/zip'};
+const _fileTypes = <String, String>{'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'gif': 'image/gif', 'webp': 'image/webp', 'bmp': 'image/bmp', 'heic': 'image/heic', 'svg': 'image/svg+xml', 'pdf': 'application/pdf', 'txt': 'text/plain', 'csv': 'text/csv', 'json': 'application/json', 'html': 'text/html', 'mp4': 'video/mp4', 'mov': 'video/quicktime', 'mp3': 'audio/mpeg', 'wav': 'audio/wav', 'zip': 'application/zip', 'webm': 'video/webm', 'mkv': 'video/x-matroska', 'm4v': 'video/x-m4v', 'avi': 'video/x-msvideo', 'm4a': 'audio/mp4', 'aac': 'audio/aac', 'flac': 'audio/flac', 'ogg': 'audio/ogg'};
 
 /// A file's type from its name's ending.
 String typeOfName(String name) => _fileTypes[name.split('.').last.toLowerCase()] ?? 'application/octet-stream';
@@ -7006,16 +7026,45 @@ List<String> _acceptExts(List<String> accept) {
   return out.toList();
 }
 
-/// Files read from paths, each {name, type, size, bytes}.
+/// Whether the files being chosen are read (files.pick's "read": false leaves their bytes out).
+bool pickReads = true;
+
+/// Files at these paths, each {name, type, size, bytes, path}.
 List<dynamic> _filesOfPaths(List<String> paths) => [
       for (final p in paths)
         if (io.File(p).existsSync())
           () {
-            final b = io.File(p).readAsBytesSync();
+            final b = pickReads ? io.File(p).readAsBytesSync() : const <int>[];
             final name = p.split(RegExp(r'[/\\]')).last;
-            return <String, dynamic>{'name': name, 'type': typeOfName(name), 'size': b.length, 'bytes': <dynamic>[...b]};
+            return <String, dynamic>{'name': name, 'type': typeOfName(name), 'size': pickReads ? b.length : io.File(p).lengthSync(), 'bytes': <dynamic>[...b], 'path': p};
           }()
     ];
+
+/// files.reveal: show a file in Finder, Explorer or the file manager.
+bool _reveal(String path) {
+  final String full;
+  try {
+    full = io.FileSystemEntity.isDirectorySync(path) ? io.Directory(path).resolveSymbolicLinksSync() : io.File(path).resolveSymbolicLinksSync();
+  } catch (_) {
+    return false;
+  }
+  if (_setting('ELYSIUM_BROWSER') == 'print') {
+    io.stderr.writeln('reveal $full');
+    return true;
+  }
+  try {
+    if (io.Platform.isMacOS) return io.Process.runSync('open', ['-R', full]).exitCode == 0;
+    if (io.Platform.isWindows) {
+      io.Process.start('explorer', ['/select,', full]).ignore();
+      return true;
+    }
+    if (io.Platform.isLinux) {
+      io.Process.start('xdg-open', [io.FileSystemEntity.isDirectorySync(full) ? full : io.File(full).parent.path]).ignore();
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
 
 /// files.pick: the user chooses files (`give` gets them; nothing when they
 /// cancel). On a computer the system's own file dialog; a Flutter app on a

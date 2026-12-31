@@ -10,6 +10,7 @@ import AVKit
 import UIKit
 #else
 import AppKit
+import UniformTypeIdentifiers
 #endif
 
 @_silgen_name("ely_ui_start")
@@ -84,6 +85,7 @@ private struct Ask: Decodable {
     let scheme: String?
     /// files.pick: what it takes, several or one, and the camera.
     let accept: [String]?
+    let exts: [String]?
     let multiple: Bool?
     let camera: String?
     /// apphost.tell: what it's told.
@@ -413,12 +415,22 @@ final class Screen: ObservableObject {
             let panel = NSOpenPanel()
             panel.allowsMultipleSelection = a.multiple ?? false
             panel.canChooseDirectories = false
+            // What it takes: the kinds ("video/*": every film the Mac knows), and the endings.
+            let kinds: [UTType] = (a.accept ?? []).compactMap {
+                switch $0.trimmingCharacters(in: .whitespaces).lowercased() {
+                case "image/*": .image
+                case "video/*": .movie
+                case "audio/*": .audio
+                case "text/*": .text
+                default: nil
+                }
+            } + (a.exts ?? []).compactMap { UTType(filenameExtension: $0) }
+            if !kinds.isEmpty { panel.allowedContentTypes = kinds }
             panel.begin { [weak self] response in
                 let urls = response == .OK ? panel.urls : []
-                self?.answerFiles(a.id, urls.compactMap { u in
-                    guard let d = try? Data(contentsOf: u) else { return nil }
-                    return (u.lastPathComponent, "", d)
-                })
+                // Their paths: the core reads them, if they're wanted read at all.
+                guard let d = try? JSONSerialization.data(withJSONObject: ["id": a.id, "value": ["paths": urls.map(\.path)]]), let json = String(data: d, encoding: .utf8) else { return }
+                self?.take(ely_ui_event(0, "$answer", json))
             }
             #endif
             return
@@ -701,7 +713,13 @@ struct NodeView: View {
     /// its own style (bolder, coloured, on a tint).
     private var spans: AttributedString {
         let runs = node.children.filter { $0.type == "Span" }
-        if runs.isEmpty { return AttributedString(node.shown) }
+        // strike: a line through it, on a run or on the whole Text.
+        let struck = node.bool("strike") == true
+        if runs.isEmpty {
+            var all = AttributedString(node.shown)
+            if struck { all.strikethroughStyle = .single }
+            return all
+        }
         var out = AttributedString()
         let all: [Font.Weight] = [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black]
         for r in runs {
@@ -716,6 +734,7 @@ struct NodeView: View {
                 piece.font = f
             }
             if r.bool("underline") == true { piece.underlineStyle = .single }
+            if struck || r.bool("strike") == true { piece.strikethroughStyle = .single }
             if let c = color(r.text("color")) { piece.foregroundColor = c }
             if let b = color(r.text("background")) { piece.backgroundColor = b }
             out += piece
@@ -1045,6 +1064,7 @@ struct NodeView: View {
             .modifier(Appear(how: node.text("transition") ?? ""))
             .modifier(LayoutReport(node: node, screen: screen))
             .modifier(AppearReport(node: node, screen: screen))
+            .modifier(DropReport(node: node, screen: screen, radius: corners(node.text("radius"))?.max() ?? 8))
             // What its Row, Column or Stack reads: its share of the room, its pins.
             .layoutValue(key: GrowKey.self, value: node.number("grow") ?? (parent.fill ? 1 : 0))
             // A Sheet covers its whole Stack (and draws its panel at the bottom).
@@ -1106,6 +1126,37 @@ struct LayoutReport: ViewModifier {
 
     private func report(_ s: CGSize) {
         screen.send(node, "onLayout", "{\"width\":\((s.width * 2).rounded() / 2),\"height\":\((s.height * 2).rounded() / 2)}")
+    }
+}
+
+/// onDrop, in a Mac app: files dragged from Finder onto the view, with a
+/// ring while they're over it. The core gets their paths and makes the files.
+struct DropReport: ViewModifier {
+    let node: Node
+    let screen: Screen
+    let radius: CGFloat
+    @State private var over = false
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        if node.events.contains("onDrop") {
+            content
+                .contentShape(Rectangle())
+                .overlay {
+                    if over { RoundedRectangle(cornerRadius: radius).strokeBorder(role("primary") ?? .accentColor, lineWidth: 2).allowsHitTesting(false) }
+                }
+                .dropDestination(for: URL.self) { urls, _ in
+                    let paths = urls.filter(\.isFileURL).map(\.path)
+                    guard !paths.isEmpty, let d = try? JSONSerialization.data(withJSONObject: ["paths": paths, "read": node.bool("readFiles") != false]), let json = String(data: d, encoding: .utf8) else { return false }
+                    screen.send(node, "onDrop", json)
+                    return true
+                } isTargeted: { over = $0 }
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
     }
 }
 

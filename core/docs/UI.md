@@ -168,7 +168,7 @@ component Route {
 
 See `examples/vector.dnx`.
 
-**A line in several styles.** A `Text` that holds `<Span>`s is one paragraph, wrapping as one, each run in its own style: `<Text><Span weight={600}>"Why this house. "</Span>"One level fits."</Text>`. A Span takes `weight`, `bold`, `italic`, `underline`, `size`, `font`, `color` and `background` (a chip in a sentence: `<Span background="primary/10" radius={4} padding="0 4">`; on phones its background has no corners or padding), and the text and `{values}` between them are runs too (`examples/spans.dnx`).
+**A line in several styles.** A `Text` that holds `<Span>`s is one paragraph, wrapping as one, each run in its own style: `<Text><Span weight={600}>"Why this house. "</Span>"One level fits."</Text>`. A Span takes `weight`, `bold`, `italic`, `underline`, `strike` (crossed out, as a `Text` does too), `size`, `font`, `color` and `background` (a chip in a sentence: `<Span background="primary/10" radius={4} padding="0 4">`; on phones its background has no corners or padding), and the text and `{values}` between them are runs too (`examples/spans.dnx`).
 
 **For screen readers.** `<Text heading={1}>` is a heading, 1 (the page's title) to 6: an `<h1>` on the web, a header with its level in Flutter, SwiftUI and Compose. A `Button` or a clickable `Card` takes `heading={3}` too: a heading that holds the button (`<h3><button>` on the web), as a list of sections that open and close has, so a screen reader can jump between them. It doesn't change how the text looks. Any view takes `description="Close"`, which is what a screen reader says for it (give one to a button that shows only an icon), `pressed={starred}` for a toggle that's on, and `expanded={open}` for something that opens, such as a menu or a section. See `examples/access.dnx`. `radius={8}` rounds the corners (each its own way as CSS writes them: `radius="14 0 0 14"` is top-left, top-right, bottom-right, bottom-left, so a handle at the screen's right edge rounds only its left side), `border="1 #e4e4e7"` draws a line around the view (its width, then its colour; a colour alone is 1 wide), and `shadow={2}` floats it over what's under it (0 for none, up to 4). These three work on every view and every target, game menus included.
 
@@ -783,14 +783,19 @@ tool installed, not a PNG); a page and a phone are only asked, so they say
 ### Files the user chooses, drops or pastes
 
 `files.pick(options, done)` asks the user for files (no import), and
-`done` gets each one as `{name, type, size, bytes}`; when they cancel,
-nothing is called. `"accept"` lists what it takes (`"image/*"`, `".pdf"`,
+`done` gets each one as `{name, type, size, bytes, path}`; when they cancel,
+nothing is called. `path` is where it is on a computer (nil in a page and on
+a phone). `"read": false` leaves the bytes out (`[]`): a recording can be
+gigabytes, and its path is enough for `<Video src={path}>`, `fs.readRange`
+or `process.run`. `"accept"` lists what it takes (`"image/*"`, `".pdf"`,
 `"text/csv"`), `"multiple": true` lets them choose several, and
 `"camera": "back"` (or `"front"`) opens a phone's camera in a page. Any
 view takes `onDrop`, for files dragged from the computer onto it (it shows
 a ring while they're over it), and `onPaste`, for files pasted while it or
 a field in it has the focus, or anywhere on the page when no other view
-takes them (a copied picture, a screenshot).
+takes them (a copied picture, a screenshot). `readFiles={false}` on the view
+leaves their bytes out. `files.reveal(path)` shows a file in Finder, Explorer
+or the file manager.
 
 ```elysium
 component Receipts {
@@ -814,6 +819,7 @@ component Receipts {
 
 | Platform | `files.pick` | `onDrop`, `onPaste` |
 | --- | --- | --- |
+| Mac apps (`swiftui-macos`) | The system's open panel | `onDrop`, with each file's `path`; `onPaste` not yet |
 | Web pages | The browser's chooser, from a click (the camera on phones with `"camera"`) | Yes |
 | Native, Node and Dart programs, Flutter on a computer | The system's own file dialog: `osascript` on macOS, PowerShell's OpenFileDialog on Windows, `zenity` or `kdialog` on Linux | Not yet in Flutter apps |
 | iOS (SwiftUI, Flutter) | Photos when it takes only pictures (no permission needed; HEIC photos come as JPEG), the Files picker for other types, the camera with `"camera"` | Not yet |

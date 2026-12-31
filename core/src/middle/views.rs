@@ -28,10 +28,10 @@ pub enum ArgType {
 }
 
 /// A file the user gave (picked, dropped or pasted): its name, its type
-/// ("image/png"), its size and its bytes.
+/// ("image/png"), its size, its bytes, and its path on a computer.
 pub fn file_type() -> Type {
     Type::Record(
-        [("name".to_string(), Type::String), ("type".to_string(), Type::String), ("size".to_string(), Type::Int), ("bytes".to_string(), Type::Array(Box::new(Type::Int)))]
+        [("name".to_string(), Type::String), ("type".to_string(), Type::String), ("size".to_string(), Type::Int), ("bytes".to_string(), Type::Array(Box::new(Type::Int))), ("path".to_string(), Type::Option(Box::new(Type::String)))]
             .into_iter()
             .collect(),
     )
@@ -140,6 +140,9 @@ pub const COMMON: &[(&str, ArgType, bool)] = &[
     // A toggle that's on, or something that opens (a menu, a section) that's open.
     ("pressed", ArgType::Bool, false),
     ("expanded", ArgType::Bool, false),
+    // readFiles={false}: files dropped or pasted come without their bytes (a
+    // long recording: its path is enough).
+    ("readFiles", ArgType::Bool, false),
 ];
 
 /// Events every view has: `onAppear` runs once, when the view is first
@@ -174,6 +177,8 @@ pub const VIEWS: &[ViewSpec] = &[
             ("lineHeight", ArgType::Num, false),
             ("align", ArgType::String, false),
             ("tabular", ArgType::Bool, false),
+            // Crossed out: a line through it.
+            ("strike", ArgType::Bool, false),
             // A heading, 1 (the page's title) to 6, for screen readers.
             ("heading", ArgType::Num, false),
             // The most lines it takes (1: it never wraps); the rest ends in "…".
@@ -196,6 +201,8 @@ pub const VIEWS: &[ViewSpec] = &[
             ("weight", ArgType::Num, false),
             ("italic", ArgType::Bool, false),
             ("underline", ArgType::Bool, false),
+            // Crossed out: a line through it.
+            ("strike", ArgType::Bool, false),
             ("size", ArgType::Num, false),
             ("font", ArgType::String, false),
             ("wrap", ArgType::Bool, false),

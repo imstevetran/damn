@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `files.pick` gives each file's `path` on a computer, and `"read": false` leaves its bytes out, so an app can open a recording of many gigabytes. In a Mac app its panel now shows only what `"accept"` takes.
+- `onDrop` works in Mac apps (`--target swiftui-macos`): files dragged from Finder onto a view, with their paths. `readFiles={false}` on a view leaves the bytes out.
+- `strike={true}` on a `Span` or a `Text` crosses it out, on every target.
+- `env.resource("tool.py")` gives the full path of a file in the program's `assets` folder, in a Mac app too, and `fs.readFile("assets/a.txt")` reads the copy an app carries.
+- `files.reveal(path)` shows a file in Finder, Explorer or the file manager.
+
 ## 0.7.3
 
 - Security fix: on JavaScript, `record[key]` gave JavaScript's own `toString` or `constructor` for a key the record didn't have, and setting the key `"__proto__"` changed what its other keys gave (`w.admin` could become true from a name in a request). They're keys like any other now, as on the other targets.

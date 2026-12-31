@@ -153,7 +153,14 @@ fn console(name: &str, a: &[V]) -> Option<R> {
 
 fn fs(name: &str, a: &[V]) -> Option<R> {
     use std::fs as sfs;
-    let p = text(a, 0);
+    let mut p = text(a, 0);
+    // "assets/a.txt" in an app is the copy it carries: an app doesn't start
+    // in its own folder.
+    if matches!(name, "readFile" | "readBytes" | "readRange" | "size" | "exists" | "listDir" | "copyFile") && p.starts_with("assets/") && !std::path::Path::new(&p).exists() {
+        if let Some(own) = resource(&p) {
+            p = own;
+        }
+    }
     Some(match name {
         "readFile" => Ok(sfs::read_to_string(&p).map(string).unwrap_or(V::Nil)),
         "writeFile" => bool_v(sfs::write(&p, show(&arg(a, 1))).is_ok()),
@@ -1239,6 +1246,7 @@ fn env(name: &str, a: &[V]) -> Option<R> {
             Ok(V::Nil)
         }
         "args" => Ok(list(program_args().into_iter().map(string).collect())),
+        "resource" => Ok(resource(&k).map(string).unwrap_or(V::Nil)),
         // (A web page's language files: here every message is in the program.)
         "pageMessages" => Ok(V::Nil),
         // The user's languages, most wanted first, as the system names them
@@ -1267,6 +1275,27 @@ fn env(name: &str, a: &[V]) -> Option<R> {
         }
         _ => return None,
     })
+}
+
+/// `env.resource("a.txt")`: the full path of a file in the program's
+/// `assets` folder: the source's own under `damn run`, the copy in an app
+/// (a Mac app's Contents/Resources, an iPhone app's folder), else the one
+/// beside the program or here. None when it isn't there.
+pub(crate) fn resource(name: &str) -> Option<String> {
+    let name = name.strip_prefix("assets/").unwrap_or(name);
+    // (Only what's in the folder: no way out of it.)
+    if name.is_empty() || std::path::Path::new(name).components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
+        return None;
+    }
+    let beside = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    let places = [
+        crate::setting("ELYSIUM_ASSETS").ok().map(std::path::PathBuf::from),
+        beside.as_ref().map(|d| d.join("../Resources/assets")),
+        beside.as_ref().map(|d| d.join("assets")),
+        Some("assets".into()),
+    ];
+    let found = places.into_iter().flatten().map(|d| d.join(name)).find(|p| p.exists())?;
+    Some(found.canonicalize().unwrap_or(found).to_string_lossy().into_owned())
 }
 
 /// The program's arguments: those `damn run file -- a b` passed on (in

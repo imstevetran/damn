@@ -857,6 +857,11 @@ pub fn event(id: usize, event: &str, value: &str) -> String {
             }
         }
         if let f @ V::Fun(_) = key(&on, event) {
+            // (A Mac app says where the dropped files are.)
+            let value = match event {
+                "onDrop" => crate::files::from_host(&value, !matches!(key(&value, "read"), V::Bool(false))).unwrap_or(value),
+                _ => value,
+            };
             run_handler(f, value)?;
         }
         carry_on()?;

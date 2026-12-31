@@ -100,13 +100,13 @@ fn pick(target: &str) -> String {
     std::fs::write(&b, b"%PDF-1").unwrap();
     let given = std::env::join_paths([&a, &b]).unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_elysium"));
-    cmd.args(["run", "--target", target]).arg(root.join("examples/cli/pick.dn")).env("ELYSIUM_PICK_FILES", given);
+    cmd.args(["run", "--target", target]).arg(root.join("examples/cli/pick.dn")).env("ELYSIUM_PICK_FILES", given).env("ELYSIUM_BROWSER", "print");
     let out = piped(cmd, "");
     let _ = std::fs::remove_dir_all(&dir);
     out
 }
 
-const PICKED: &str = "receipt.png image/png 6 bytes, first 137\nnote.pdf application/pdf 6 bytes, first 37\none at a time: 1\n";
+const PICKED: &str = "receipt.png image/png 6 bytes, first 137\nnote.pdf application/pdf 6 bytes, first 37\none at a time: 1\nreceipt.png, 6 bytes, 0 of them read, there: true\nnote.pdf, 6 bytes, 0 of them read, there: true\ntrue false\n";
 
 #[test]
 fn picks_files_on_node() {

@@ -107,8 +107,8 @@ fn s(v: &str) -> String {
 /// `damn build --target swiftui` (the iOS Simulator) or `swiftui-macos`:
 /// `<dir>/<Name>.app`. Returns the app and its bundle id.
 /// `time_travel`: a debug build (any build without `--release`), with the bar that steps back.
-/// A note when the app's views take dropped or pasted files: only a web page
-/// gets them so far, so on `target` those handlers never run.
+/// A note when the app's views take dropped or pasted files: mostly a web page's
+/// so far, so on `target` those handlers never run.
 pub fn note_page_only_events(file: &Path, target: &str) {
     let dir = file.parent().unwrap_or(Path::new("."));
     let mut sources = vec![file.to_path_buf()];
@@ -116,6 +116,10 @@ pub fn note_page_only_events(file: &Path, target: &str) {
         sources.extend(entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| crate::driver::source::is_markup_ext(x)) && p != file));
     }
     for event in ["onDrop", "onPaste"] {
+        // (A Mac app takes dropped files.)
+        if event == "onDrop" && target == "Mac" {
+            continue;
+        }
         if sources.iter().any(|p| fs::read_to_string(p).is_ok_and(|t| t.contains(&format!("{}={{", event)))) {
             eprintln!("note: {} takes files only in a web page (--target web) so far; in this {} app it never runs. files.pick works here.", event, target);
         }
@@ -126,7 +130,7 @@ pub fn build_swiftui(file: &PathBuf, dir: &Path, env: &str, apple: Apple, time_t
     // The core: the app's components and logic, as a static library.
     let code = screen_code(file, env, time_travel, if apple == Apple::Macos { "swiftui-macos" } else { "swiftui" })?;
     let listens = (super::compile::permission_reason(file, "microphone"), super::compile::permission_reason(file, "camera"));
-    note_page_only_events(file, "SwiftUI");
+    note_page_only_events(file, if apple == Apple::Macos { "Mac" } else { "SwiftUI" });
     let (name, id) = identity(file);
     let crate_name = format!("ely_{}_ui", name);
     let krate = native_cache().join("apps").join(&crate_name);

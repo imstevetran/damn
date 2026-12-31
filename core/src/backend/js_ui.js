@@ -342,7 +342,7 @@ const __ui = (() => {
         e.stopPropagation();
         depth = 0;
         el.classList.remove("ely-drop-over");
-        const got = await __ely.filesOfList(e.dataTransfer.files);
+        const got = await __ely.filesOfList(e.dataTransfer.files, rec.v.a.readFiles !== false);
         if (got.length && rec.v.on.onDrop) __ely.resumed(rec.v.on.onDrop(got));
       });
     }
@@ -362,7 +362,7 @@ const __ui = (() => {
           const to = inside.length ? inside[inside.length - 1] : live[live.length - 1];
           if (!to) return;
           e.preventDefault();
-          const got = await __ely.filesOfList(list);
+          const got = await __ely.filesOfList(list, to.v.a.readFiles !== false);
           if (got.length && to.v.on.onPaste) __ely.resumed(to.v.on.onPaste(got));
         });
       }
@@ -635,7 +635,7 @@ const __ui = (() => {
         s.fontWeight = typeof a.weight === "number" ? String(Math.round(a.weight)) : a.bold === true ? "bold" : "";
         s.fontFamily = fontCss(a.font);
         s.fontStyle = a.italic === true ? "italic" : "";
-        s.textDecoration = a.underline === true ? "underline" : "";
+        s.textDecoration = [a.underline === true && "underline", a.strike === true && "line-through"].filter(Boolean).join(" ");
         // wrap={false}: kept on one line.
         s.whiteSpace = a.wrap === false ? "nowrap" : "";
         break;
@@ -649,6 +649,7 @@ const __ui = (() => {
         s.lineHeight = typeof a.lineHeight === "number" ? String(a.lineHeight) : "";
         s.textAlign = a.align === "center" || a.align === "end" || a.align === "start" ? a.align : "";
         s.fontVariantNumeric = a.tabular === true ? "tabular-nums" : "";
+        s.textDecoration = a.strike === true ? "line-through" : "";
         linesCss(s, a.lines);
         break;
       case "Button":

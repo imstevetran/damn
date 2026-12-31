@@ -527,7 +527,7 @@ fun spansOf(node: Node): androidx.compose.ui.text.AnnotatedString {
                 fontStyle = if (r.bool("italic") == true) androidx.compose.ui.text.font.FontStyle.Italic else null,
                 fontFamily = r.text("font")?.let { fontFamilyOf(it) },
                 background = color(r.text("background")) ?: Color.Unspecified,
-                textDecoration = if (r.bool("underline") == true) TextDecoration.Underline else null,
+                textDecoration = listOfNotNull(TextDecoration.Underline.takeIf { r.bool("underline") == true }, TextDecoration.LineThrough.takeIf { r.bool("strike") == true || node.bool("strike") == true }).takeIf { it.isNotEmpty() }?.let { TextDecoration.combine(it) },
             )
             val at = pushStyle(style)
             // wrap: false keeps it on one line (spaces and hyphens that don't break).
@@ -880,6 +880,7 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
                 Text(
                     spansOf(node),
                     modifier = m,
+                    textDecoration = if (node.bool("strike") == true && node.children.isEmpty()) TextDecoration.LineThrough else null,
                     fontSize = size.sp,
                     // weight 100..900 (bold is 700).
                     fontWeight = node.number("weight")?.let { FontWeight(it.toInt().coerceIn(1, 1000)) }

@@ -95,7 +95,8 @@ void start(dynamic Function() setup, Widget Function()? root) {
                 'name': '${f['name']}',
                 'type': '${f['type']}',
                 'size': (f['bytes'] as List).length,
-                'bytes': <dynamic>[...(f['bytes'] as List<int>)],
+                'bytes': <dynamic>[if (ely.pickReads) ...(f['bytes'] as List<int>)],
+                'path': null,
               }
         ]);
       }).catchError((Object e) => debugPrint('the files could not be chosen: $e'));
@@ -2664,7 +2665,7 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
         fontVariations: weight != null ? [FontVariation.weight(weight.clamp(1, 1000).toDouble())] : null,
         fontFamily: _fontFamily(a['font']),
         fontStyle: a['italic'] == true ? FontStyle.italic : null,
-        decoration: a['underline'] == true ? TextDecoration.underline : null,
+        decoration: a['underline'] == true || a['strike'] == true ? TextDecoration.combine([if (a['underline'] == true) TextDecoration.underline, if (a['strike'] == true) TextDecoration.lineThrough]) : null,
         color: color,
         backgroundColor: bg,
       ),
@@ -2693,6 +2694,7 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
           letterSpacing: spacing,
           height: line,
           fontFeatures: a['tabular'] == true ? const [FontFeature.tabularFigures()] : null,
+          decoration: a['strike'] == true ? TextDecoration.lineThrough : null,
           // A variable font draws at its weight by its `wght` axis (a font
           // of one weight leaves this out and is made bolder).
           fontVariations: weight != null ? [FontVariation.weight(weight.clamp(1, 1000).toDouble())] : a['bold'] == true ? const [FontVariation.weight(700)] : null,

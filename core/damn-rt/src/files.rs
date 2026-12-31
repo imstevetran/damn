@@ -1,5 +1,8 @@
 //! `files.pick(options, done)`: the user chooses files, and `done` gets
-//! each as `{name, type, size, bytes}` (nothing is called when they cancel).
+//! each as `{name, type, size, bytes, path}` (nothing is called when they
+//! cancel). `"read": false` leaves the bytes out (`[]`): a long recording is
+//! gigabytes, and its path is enough to play it or hand it to a program.
+//! `files.reveal(path)` shows a file in Finder, Explorer or the file manager.
 //!
 //! A program on a computer opens the system's own file dialog, through the
 //! tool each system has for it (`osascript` on macOS, PowerShell's
@@ -29,6 +32,14 @@ const TYPES: &[(&str, &str)] = &[
     ("mp3", "audio/mpeg"),
     ("wav", "audio/wav"),
     ("zip", "application/zip"),
+    ("webm", "video/webm"),
+    ("mkv", "video/x-matroska"),
+    ("m4v", "video/x-m4v"),
+    ("avi", "video/x-msvideo"),
+    ("m4a", "audio/mp4"),
+    ("aac", "audio/aac"),
+    ("flac", "audio/flac"),
+    ("ogg", "audio/ogg"),
 ];
 
 /// A file's type from its name.
@@ -65,21 +76,62 @@ fn field(v: &V, k: &str) -> V {
     }
 }
 
-/// The files at these paths, each `{name, type, size, bytes}`.
-pub fn files_of(paths: &[String]) -> V {
+/// The files at these paths, each `{name, type, size, bytes, path}`; its
+/// bytes only when `read`.
+pub fn files_of(paths: &[String], read: bool) -> V {
     let mut out = Vec::new();
     for p in paths {
-        if let Ok(b) = std::fs::read(p) {
-            let name = std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            out.push(rec(vec![
-                ("name", V::Str(name.clone().into())),
-                ("type", V::Str(type_of_name(&name).into())),
-                ("size", V::Int(b.len() as i64)),
-                ("bytes", list(b.into_iter().map(|x| V::Int(x as i64)).collect())),
-            ]));
-        }
+        // (A folder isn't a file, and one that can't be opened isn't given.)
+        let Ok(size) = std::fs::File::open(p).and_then(|f| f.metadata()).and_then(|m| if m.is_file() { Ok(m.len()) } else { Err(std::io::ErrorKind::InvalidInput.into()) }) else { continue };
+        let bytes = if read {
+            let Ok(b) = std::fs::read(p) else { continue };
+            b
+        } else {
+            Vec::new()
+        };
+        let name = std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        out.push(rec(vec![
+            ("name", V::Str(name.clone().into())),
+            ("type", V::Str(type_of_name(&name).into())),
+            ("size", V::Int(if read { bytes.len() as i64 } else { size as i64 })),
+            ("bytes", list(bytes.into_iter().map(|x| V::Int(x as i64)).collect())),
+            ("path", V::Str(p.as_str().into())),
+        ]));
     }
     list(out)
+}
+
+/// What a Mac app's host says was chosen or dropped, `{"paths": [...]}`, as
+/// files; None when it gave the files themselves (a phone).
+pub(crate) fn from_host(v: &V, read: bool) -> Option<V> {
+    match field(v, "paths") {
+        V::List(ps) => Some(files_of(&ps.to_vec().iter().map(show).collect::<Vec<_>>(), read)),
+        _ => None,
+    }
+}
+
+/// `files.reveal(path)`: show a file (or a folder) in Finder, Explorer or the
+/// file manager. Whether it's there and there's one to show it in.
+fn reveal(path: &str) -> bool {
+    let Ok(full) = std::path::Path::new(path).canonicalize() else { return false };
+    if crate::setting("ELYSIUM_BROWSER").is_ok_and(|b| b == "print") {
+        eprintln!("reveal {}", full.display());
+        return true;
+    }
+    #[cfg(target_os = "macos")]
+    let done = std::process::Command::new("open").arg("-R").arg(&full).status().is_ok_and(|s| s.success());
+    #[cfg(target_os = "windows")]
+    let done = {
+        use std::os::windows::process::CommandExt;
+        // (Explorer reads its own command line, and wants no \\\\?\\ before the path.)
+        let plain = full.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+        std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", plain)).spawn().is_ok()
+    };
+    #[cfg(all(target_os = "linux", not(target_os = "android")))]
+    let done = std::process::Command::new("xdg-open").arg(if full.is_dir() { full.as_path() } else { full.parent().unwrap_or(&full) }).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().is_ok();
+    #[cfg(not(any(target_os = "macos", target_os = "windows", all(target_os = "linux", not(target_os = "android")))))]
+    let done = false;
+    done
 }
 
 /// The system's file dialog: the chosen paths (none when cancelled).
@@ -133,8 +185,11 @@ fn system_pick(exts: &[String], multiple: bool) -> Vec<String> {
     out.unwrap_or_default().lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()
 }
 
-/// `files.pick(options, done)`.
+/// `files.pick(options, done)` and `files.reveal(path)`.
 pub(crate) fn module(name: &str, a: &[V]) -> Option<R> {
+    if name == "reveal" {
+        return Some(Ok(V::Bool(reveal(&a.first().map(show).unwrap_or_default()))));
+    }
     if name != "pick" {
         return None;
     }
@@ -146,6 +201,7 @@ pub(crate) fn module(name: &str, a: &[V]) -> Option<R> {
         other => vec![show(&other)],
     };
     let multiple = matches!(field(&opts, "multiple"), V::Bool(true));
+    let read = !matches!(field(&opts, "read"), V::Bool(false));
     let camera = match field(&opts, "camera") {
         V::Nil => String::new(),
         v => show(&v),
@@ -153,7 +209,14 @@ pub(crate) fn module(name: &str, a: &[V]) -> Option<R> {
     // Under a phone's own UI the host shows its picker (Photos, Files, the
     // camera) and answers with the files, their bytes in base64.
     if crate::share::is_host() && crate::setting("ELYSIUM_PICK_FILES").is_err() {
-        let asked = crate::screen::ask_host("pick", vec![("accept", list(accept.iter().map(|a| V::Str(a.as_str().into())).collect())), ("multiple", V::Bool(multiple)), ("camera", V::Str(camera.as_str().into()))]);
+        let asked = crate::screen::ask_host("pick", vec![("accept", list(accept.iter().map(|a| V::Str(a.as_str().into())).collect())), ("exts", list(accept_exts(&accept).into_iter().map(|e| V::Str(e.into())).collect())), ("multiple", V::Bool(multiple)), ("camera", V::Str(camera.as_str().into()))]);
+        // (A Mac app gives their paths.)
+        if let Some(got) = asked.as_ref().and_then(|v| from_host(v, read)) {
+            if matches!(&got, V::List(xs) if xs.is_empty()) || matches!(done, V::Nil) {
+                return Some(Ok(V::Nil));
+            }
+            return Some(call(&done, vec![got]).map(|_| V::Nil));
+        }
         let mut out = Vec::new();
         if let Some(V::List(xs)) = asked.as_ref().map(|v| field(v, "files")) {
             for f in xs.to_vec().iter() {
@@ -167,7 +230,8 @@ pub(crate) fn module(name: &str, a: &[V]) -> Option<R> {
                     ("name", V::Str(name.into())),
                     ("type", V::Str(ty.into())),
                     ("size", V::Int(bytes.len() as i64)),
-                    ("bytes", list(bytes.into_iter().map(|x| V::Int(x as i64)).collect())),
+                    ("bytes", list(if read { bytes.into_iter().map(|x| V::Int(x as i64)).collect() } else { Vec::new() })),
+                    ("path", V::Nil),
                 ]));
             }
         }
@@ -183,7 +247,7 @@ pub(crate) fn module(name: &str, a: &[V]) -> Option<R> {
     if !multiple {
         paths.truncate(1);
     }
-    let got = files_of(&paths);
+    let got = files_of(&paths, read);
     let any = matches!(&got, V::List(xs) if !xs.is_empty());
     if any && !matches!(done, V::Nil) {
         if let Err(e) = call(&done, vec![got]) {

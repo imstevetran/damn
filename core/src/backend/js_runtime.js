@@ -1234,12 +1234,12 @@ const __ely = (() => {
     };
   })();
   // files.pick(options, done): the user chooses files, and done gets each
-  // as {name, type, size, bytes}; nothing is called when they cancel. A
+  // as {name, type, size, bytes, path}; nothing is called when they cancel. A
   // page shows the browser's own chooser (from a click); `"camera"`
   // ("back" or "front") opens a phone's camera. Node opens the system's
   // file dialog. ELYSIUM_PICK_FILES (paths, separated as in PATH) answers
   // it without one, for tests.
-  const fileTypes = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp", heic: "image/heic", svg: "image/svg+xml", pdf: "application/pdf", txt: "text/plain", csv: "text/csv", json: "application/json", html: "text/html", mp4: "video/mp4", mov: "video/quicktime", mp3: "audio/mpeg", wav: "audio/wav", zip: "application/zip" };
+  const fileTypes = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp", heic: "image/heic", svg: "image/svg+xml", pdf: "application/pdf", txt: "text/plain", csv: "text/csv", json: "application/json", html: "text/html", mp4: "video/mp4", mov: "video/quicktime", mp3: "audio/mpeg", wav: "audio/wav", zip: "application/zip", webm: "video/webm", mkv: "video/x-matroska", m4v: "video/x-m4v", avi: "video/x-msvideo", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac", ogg: "audio/ogg" };
   const typeOfName = (n) => fileTypes[String(n).split(".").pop().toLowerCase()] || "application/octet-stream";
   // What `accept` lets through, as extensions (for the system dialogs).
   const acceptExts = (accept) => {
@@ -1254,12 +1254,17 @@ const __ely = (() => {
   };
   const pickOptions = (o) => {
     const acc = o && o.accept != null ? (Array.isArray(o.accept) ? o.accept : [o.accept]).map(String) : [];
-    return { accept: acc, multiple: !!(o && o.multiple === true), camera: o && o.camera != null ? String(o.camera) : "" };
+    return { accept: acc, multiple: !!(o && o.multiple === true), read: !(o && o.read === false), camera: o && o.camera != null ? String(o.camera) : "" };
   };
-  const filesOfPaths = (paths) => {
+  const filesOfPaths = (paths, read) => {
     const out = [];
     for (const p of paths) {
-      try { const b = nodeFs.readFileSync(p); out.push({ name: nodeRequire("path").basename(p), type: typeOfName(p), size: b.length, bytes: Array.from(b) }); } catch {}
+      try {
+        const st = nodeFs.statSync(p);
+        if (!st.isFile()) continue;
+        const b = read ? nodeFs.readFileSync(p) : [];
+        out.push({ name: nodeRequire("path").basename(p), type: typeOfName(p), size: read ? b.length : st.size, bytes: Array.from(b), path: p });
+      } catch {}
     }
     return out;
   };
@@ -1287,7 +1292,7 @@ const __ely = (() => {
       const o = pickOptions(options);
       const given = isNode && process.env.ELYSIUM_PICK_FILES != null ? process.env.ELYSIUM_PICK_FILES : null;
       if (given != null) {
-        const got = filesOfPaths(given.split(nodeRequire("path").delimiter).filter((p) => p !== "").slice(0, o.multiple ? undefined : 1));
+        const got = filesOfPaths(given.split(nodeRequire("path").delimiter).filter((p) => p !== "").slice(0, o.multiple ? undefined : 1), o.read);
         if (got.length) resumed(done(got));
         return null;
       }
@@ -1299,7 +1304,7 @@ const __ely = (() => {
         if (o.multiple) input.multiple = true;
         if (o.camera) input.setAttribute("capture", o.camera === "front" ? "user" : "environment");
         input.addEventListener("change", async () => {
-          const got = await filesOfList(input.files);
+          const got = await filesOfList(input.files, o.read);
           input.remove();
           if (got.length) resumed(done(got));
         });
@@ -1309,17 +1314,32 @@ const __ely = (() => {
         return null;
       }
       needNode("files.pick");
-      const got = filesOfPaths(systemPick(o).slice(0, o.multiple ? undefined : 1));
+      const got = filesOfPaths(systemPick(o).slice(0, o.multiple ? undefined : 1), o.read);
       if (got.length) resumed(done(got));
       return null;
     },
+    // Show a file in Finder, Explorer or the file manager: whether it could (a page can't).
+    reveal: (path) => {
+      if (typeof document !== "undefined" || !nodeFs) return false;
+      let full;
+      try { full = nodeFs.realpathSync(String(path)); } catch { return false; }
+      if (process.env.ELYSIUM_BROWSER === "print") { process.stderr.write("reveal " + full + "\n"); return true; }
+      const cp = nodeRequire("child_process");
+      const dir = nodeFs.statSync(full).isDirectory() ? full : nodeRequire("path").dirname(full);
+      try {
+        if (process.platform === "darwin") return cp.spawnSync("open", ["-R", full], { stdio: "ignore" }).status === 0;
+        if (process.platform === "win32") cp.spawn("explorer", [`/select,"${full}"`], { stdio: "ignore", detached: true, windowsVerbatimArguments: true }).unref();
+        else cp.spawn("xdg-open", [dir], { stdio: "ignore", detached: true }).on("error", () => {}).unref();
+        return true;
+      } catch { return false; }
+    },
   };
   // A page's File objects (a chooser's, a drop's, a paste's) as files.
-  async function filesOfList(list) {
+  async function filesOfList(list, read) {
     const out = [];
     for (const f of Array.from(list || [])) {
-      const b = new Uint8Array(await f.arrayBuffer());
-      out.push({ name: f.name || "pasted", type: f.type || typeOfName(f.name || ""), size: b.length, bytes: Array.from(b) });
+      const b = read ? new Uint8Array(await f.arrayBuffer()) : [];
+      out.push({ name: f.name || "pasted", type: f.type || typeOfName(f.name || ""), size: f.size, bytes: Array.from(b), path: null });
     }
     return out;
   }
@@ -1490,6 +1510,17 @@ const __ely = (() => {
         }
       }
       return out;
+    },
+    // The full path of a file in the program's `assets` folder: the source's
+    // own under `damn run`, else the one beside the program, or here.
+    resource: (name) => {
+      if (!isNode || !nodeFs) return null;
+      const path = nodeRequire("path");
+      const n = String(name).replace(/^assets\//, "");
+      if (n === "" || path.isAbsolute(n) || n.split(/[\\/]/).some((x) => x === "" || x === "." || x === "..")) return null;
+      const places = [process.env.ELYSIUM_ASSETS, process.argv[1] && path.join(path.dirname(process.argv[1]), "assets"), "assets"];
+      for (const d of places) if (d && nodeFs.existsSync(path.join(d, n))) return nodeFs.realpathSync(path.join(d, n));
+      return null;
     },
     // `damn run file -- a b` passes them in ELYSIUM_ARGS; a program run
     // by itself has its own.

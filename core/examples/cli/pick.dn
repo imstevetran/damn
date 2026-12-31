@@ -1,6 +1,7 @@
 // Choosing files from a program on a computer: files.pick opens the
 // system's own file dialog (osascript, PowerShell or zenity) and gives each
-// file's name, type, size and bytes. `DAMN_PICK_FILES=a.png:b.pdf`
+// file's name, type, size and bytes, and its path. `"read": false` leaves
+// the bytes out, for files too big to hold. `DAMN_PICK_FILES=a.png:b.pdf`
 // answers it without the dialog.
 
 func main() {
@@ -11,5 +12,11 @@ func main() {
     })
     files.pick({"accept": ["image/*"]}, (got) -> {
         print("one at a time: " + got.length)
+    })
+    files.pick({"multiple": true, "read": false}, (got) -> {
+        for f in got {
+            print(f.name + ", " + f.size + " bytes, " + f.bytes.length + " of them read, there: " + fs.exists(f.path))
+        }
+        print(files.reveal(got[0].path) + " " + files.reveal("no such file"))
     })
 }

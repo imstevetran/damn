@@ -2075,7 +2075,7 @@ pub fn run_dart_status(file: &PathBuf, env: &str, test: bool) -> error::Result<i
     sweep_old_runs("elysium-dart-");
     let dir = std::env::temp_dir().join(format!("elysium-dart-{}", std::process::id()));
     let main = build_dart(file, &dir, env, test)?;
-    let status = run_to_end(Command::new("dart").args(["run", "--offline"]).arg(&main).env("ELYSIUM_APP", app_name(file)))
+    let status = run_to_end(Command::new("dart").args(["run", "--offline"]).arg(&main).env("ELYSIUM_APP", app_name(file)).envs(assets_of(file).map(|d| ("ELYSIUM_ASSETS", d))))
         .map_err(|e| error::CompileError::new(format!("couldn't start dart (is the Dart or Flutter SDK installed?): {}", e)))?;
     let _ = fs::remove_dir_all(&dir);
     Ok(status.code().unwrap_or(1))
@@ -3420,7 +3420,7 @@ pub fn run_js_status(file: &PathBuf, env: &str, test: bool) -> error::Result<i32
         }
     }
     // Errors then name the .ely lines (through the source map).
-    let status = run_to_end(Command::new("node").arg("--enable-source-maps").arg(&out).env("ELYSIUM_APP", app_name(file)))
+    let status = run_to_end(Command::new("node").arg("--enable-source-maps").arg(&out).env("ELYSIUM_APP", app_name(file)).envs(assets_of(file).map(|d| ("ELYSIUM_ASSETS", d))))
         .map_err(|e| error::CompileError::new(format!("couldn't start node (is Node.js installed?): {}", e)))?;
     let _ = fs::remove_file(&out);
     Ok(status.code().unwrap_or(1))

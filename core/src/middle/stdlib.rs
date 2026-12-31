@@ -143,6 +143,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("clipboard", "copy", "(String) -> Bool"),
     ("clipboard", "copyPicture", "([Int]) -> Bool"),
     ("files", "pick", "(Any, Any) -> Nil"),
+    ("files", "reveal", "(String) -> Bool"),
     ("storage", "get", "(String) -> String?"),
     ("storage", "set", "(String, String) -> Nil"),
     ("storage", "remove", "(String) -> Nil"),
@@ -342,6 +343,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("env", "set", "(String, String) -> Nil"),
     // the program's arguments (`damn run app.dn -- a b`, or a built program's)
     ("env", "args", "() -> [String]"),
+    // the full path of a file in the program's `assets` folder, as it runs (inside the app too)
+    ("env", "resource", "(String) -> String?"),
     ("env", "languages", "() -> [String]"),
     // (for std/locale) a language's messages, from its own file beside a web page
     ("env", "pageMessages", "(String) -> Any"),
