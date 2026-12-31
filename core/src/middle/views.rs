@@ -207,7 +207,8 @@ pub const VIEWS: &[ViewSpec] = &[
             ("font", ArgType::String, false),
             ("wrap", ArgType::Bool, false),
         ],
-        events: &[],
+        // A word of the line that answers a click (a transcript's).
+        events: &[("onClick", None)],
         children: false,
     },
     ViewSpec { name: "Button", positional: Some((ArgType::String, false)), named: &[("label", ArgType::String, false), ("enabled", ArgType::Bool, false), ("variant", ArgType::String, false), ("size", ArgType::Num, false), ("weight", ArgType::Num, false), ("font", ArgType::String, false), ("lines", ArgType::Num, false), ("letterSpacing", ArgType::Num, false), ("tabular", ArgType::Bool, false), ("heading", ArgType::Num, false), ("submit", ArgType::Bool, false)], events: &[("onClick", None)], children: true },

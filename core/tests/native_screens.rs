@@ -574,6 +574,70 @@ fn swiftui_host_draws_and_answers() {
     assert_eq!(String::from_utf8_lossy(&run.stdout), "Count: 0 | [Increment]\nCount: 1 | [Increment]\n");
 }
 
+/// A growing child takes the room that's left (its long text wraps, its list
+/// scrolls), a Row's minHeight stretches its children, a Card's padding
+/// replaces its own, and a light theme stays light: read off a picture.
+#[test]
+fn a_mac_app_keeps_its_views_in_the_window() {
+    if !cfg!(target_os = "macos") || Command::new("xcrun").args(["--find", "swiftc"]).output().map_or(true, |o| !o.status.success()) {
+        eprintln!("no Xcode here: skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("ely-layout-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("damn.json"), r#"{"name": "clip-cutter", "version": "0.1.0"}"#).unwrap();
+    let rows: Vec<String> = (0..60).map(|i| i.to_string()).collect();
+    std::fs::write(dir.join("app.dnx"), r##"theme { background: "#ffffff", text: "#000000" }
+component App {
+    state rows = [ROWS]
+    render {
+        <Column grow={1} align="stretch" spacing={0}>
+            <Row grow={1} align="stretch" spacing={0}>
+                <Column width={100} spacing={0}>
+                    <Row minHeight={60} align="stretch"><Column width={40} background="#ff0000"><Text>"x"</Text></Column></Row>
+                    <Card background="#00ff00" radius={0} padding={0}><Spacer size={20} /></Card>
+                </Column>
+                <Column grow={1} align="stretch" spacing={0}>
+                    <Text>"A long line that says far more than fits in the room beside the panel, so it wraps onto several lines and leaves the window's edge where it is."</Text>
+                    <ScrollView grow={1}>for r in rows { <Text>"Row " + r</Text> }</ScrollView>
+                    <Row height={20} background="#0000ff"><Text>""</Text></Row>
+                </Column>
+            </Row>
+        </Column>
+    }
+}
+"##.replace("ROWS", &rows.join(", "))).unwrap();
+    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "swiftui-macos"]).arg(dir.join("app.dnx")).arg("-o").arg(dir.join("out")).output().unwrap();
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let app = dir.join("out/ClipCutter.app/Contents");
+    let plist = std::fs::read_to_string(app.join("Info.plist")).unwrap();
+    assert!(plist.contains("dev.damn.clip-cutter") && plist.contains("<string>Clip Cutter</string>"), "{plist}");
+    let png = dir.join("shot.png");
+    let run = Command::new(app.join("MacOS/ClipCutter")).env("ELYSIUM_SCREEN_CHECK", format!("{} 400x300", png.display())).output().unwrap();
+    assert!(png.exists(), "no picture: {}", String::from_utf8_lossy(&run.stderr));
+    // A bitmap without compression is read here with no library.
+    let bmp = dir.join("shot.bmp");
+    let made = Command::new("sips").args(["-z", "300", "400", "-s", "format", "bmp"]).arg(&png).arg("--out").arg(&bmp).output().unwrap();
+    assert!(made.status.success());
+    let b = std::fs::read(&bmp).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let n = |at: usize| i32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+    let (start, w, h, bytes) = (n(10) as usize, n(18) as usize, n(22), u16::from_le_bytes([b[28], b[29]]) as usize / 8);
+    let line = (w * bytes + 3) / 4 * 4;
+    // The strongest of red, green and blue there ('w' white, '.' none).
+    let at = |x: usize, y: usize| {
+        let row = if h > 0 { h as usize - 1 - y } else { y };
+        let p = &b[start + row * line + x * bytes..];
+        let (blue, green, red) = (p[0] as i32, p[1] as i32, p[2] as i32);
+        if red.min(green).min(blue) > 230 { 'w' } else if red > green.max(blue) + 90 { 'r' } else if green > red.max(blue) + 60 { 'g' } else if blue > red.max(green) + 90 { 'b' } else { '.' }
+    };
+    // The stretched column to the Row's full height; the card right under it,
+    // 20 high; the bar at the bottom edge, from the panel to the window's
+    // edge; the page's own white.
+    let seen: String = [(35, 55), (50, 70), (50, 90), (105, 290), (395, 290), (50, 200)].into_iter().map(|(x, y)| at(x, y)).collect();
+    assert_eq!(seen, "rgwbbw");
+}
+
 /// `--target xcode` writes an Xcode project that builds for the Simulator
 /// and for devices (signing is left to Xcode and your team).
 #[test]

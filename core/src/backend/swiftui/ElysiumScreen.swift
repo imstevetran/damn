@@ -604,8 +604,9 @@ func varied(_ name: String, size: CGFloat, weight: CGFloat) -> Font? {
 }
 
 /// A picture from the app's `assets` folder, which the build puts in the app.
+/// (A path from the root, such as a picked file's, is read as it is.)
 func bundled(_ path: String) -> Image? {
-    guard let file = Bundle.main.resourceURL?.appendingPathComponent(path).path else { return nil }
+    guard let file = path.hasPrefix("/") ? path : Bundle.main.resourceURL?.appendingPathComponent(path).path else { return nil }
     #if os(iOS)
     return UIImage(contentsOfFile: file).map { Image(uiImage: $0) }
     #else
@@ -737,6 +738,12 @@ struct NodeView: View {
             if struck || r.bool("strike") == true { piece.strikethroughStyle = .single }
             if let c = color(r.text("color")) { piece.foregroundColor = c }
             if let b = color(r.text("background")) { piece.backgroundColor = b }
+            // onClick: the run answers a click, inside the line, in the
+            // text's colour unless it has its own.
+            if r.events.contains("onClick") {
+                piece.link = URL(string: "damn-span:\(r.id)")
+                if r.text("color") == nil { piece.foregroundColor = color(node.text("color")) ?? role("text") ?? .primary }
+            }
             out += piece
         }
         return out
@@ -780,6 +787,11 @@ struct NodeView: View {
                 .truncationMode(.tail)
                 // The theme's text colour, where the view gives none of its own.
                 .modifier(Tint(color: node.text("color") == nil ? role("text") : nil))
+                .environment(\.openURL, OpenURLAction { url in
+                    guard url.scheme == "damn-span" else { return .systemAction }
+                    if let run = node.children.first(where: { url.absoluteString == "damn-span:\($0.id)" }) { screen.send(run, "onClick") }
+                    return .handled
+                })
         // A link: to a screen (its onClick runs nav.go), or a web address,
         // which the system opens.
         case "Link":
@@ -865,15 +877,15 @@ struct NodeView: View {
             }
         case "Slider":
             let range = (node.args["min"]?.number ?? 0)...(max(node.args["max"]?.number ?? 1, (node.args["min"]?.number ?? 0) + 0.0001))
-            let value = Binding(
+            // Rounded to the step here: SwiftUI's own `step` draws a mark for each.
+            let step = node.args["step"]?.number ?? 0
+            Slider(value: Binding(
                 get: { node.args["value"]?.number ?? 0 },
-                set: { screen.send(node, "onChange", String(($0 * 1e9).rounded() / 1e9)) }
-            )
-            if let step = node.args["step"]?.number, step > 0 {
-                Slider(value: value, in: range, step: step)
-            } else {
-                Slider(value: value, in: range)
-            }
+                set: { v in
+                    let at = step > 0 ? min(range.upperBound, range.lowerBound + ((v - range.lowerBound) / step).rounded() * step) : v
+                    screen.send(node, "onChange", String((at * 1e9).rounded() / 1e9))
+                }
+            ), in: range)
         case "Svg":
             SvgView(
                 layers: svgLayers,
@@ -902,7 +914,7 @@ struct NodeView: View {
         case "Spacer":
             if let size = node.number("size") { Spacer().frame(width: size, height: size) } else { Spacer() }
         case "Row":
-            Flex(row: true, spacing: spacing, align: node.text("align") ?? "center", justify: node.text("justify") ?? "start", wrap: node.bool("wrap") == true, fill: true) { kids }
+            Flex(row: true, spacing: spacing, align: node.text("align") ?? "center", justify: node.text("justify") ?? "start", wrap: node.bool("wrap") == true, fill: true, tall: max(0, CGFloat(node.number("minHeight") ?? 0) - sides(node.text("padding")).top - sides(node.text("padding")).bottom)) { kids }
         case "Grid":
             let n = max(1, Int((node.number("columns") ?? 1).rounded()))
             let a: HorizontalAlignment = .leading
@@ -935,7 +947,8 @@ struct NodeView: View {
             }
         case "Card":
             VStack(alignment: .leading, spacing: spacing) { kids }
-                .padding(12)
+                // Its own padding, unless it's given one (which goes around it).
+                .padding(node.text("padding") == nil ? 12 : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // A light grey card, unless it gives its own background.
                 .background(roundedShape(corners(node.text("radius")) ?? [12, 12, 12, 12]).fill(node.text("background") == nil ? Color.gray.opacity(0.12) : .clear))
@@ -1067,6 +1080,7 @@ struct NodeView: View {
             .modifier(DropReport(node: node, screen: screen, radius: corners(node.text("radius"))?.max() ?? 8))
             // What its Row, Column or Stack reads: its share of the room, its pins.
             .layoutValue(key: GrowKey.self, value: node.number("grow") ?? (parent.fill ? 1 : 0))
+            .layoutValue(key: LeastKey.self, value: [CGFloat(node.number("minWidth") ?? 0), CGFloat(node.number("minHeight") ?? 0)])
             // A Sheet covers its whole Stack (and draws its panel at the bottom).
             .layoutValue(key: PinKey.self, value: node.type == "Sheet" ? [0, 0, 0, 0] : [node.number("top"), node.number("left"), node.number("right"), node.number("bottom")])
     }
@@ -1629,9 +1643,11 @@ final class VideoPlayback: NSObject {
             if on && player.rate != 0 { player.rate = rate }
         }
         let source = n.text("src") ?? n.values.first ?? ""
-        if source != src || n.text("sound") != sound || n.args["parts"] != parts {
+        // sound="": the video's own, as with none.
+        let voice = n.text("sound").flatMap { $0.isEmpty ? nil : $0 }
+        if source != src || voice != sound || n.args["parts"] != parts {
             src = source
-            sound = n.text("sound")
+            sound = voice
             parts = n.args["parts"]
             asked = want
             askedPlaying = play
@@ -2179,6 +2195,15 @@ struct Tint: ViewModifier {
 struct ScreenRoot: View {
     @StateObject private var screen = Screen()
 
+    /// A theme with no `theme dark` looks the same whatever the system's
+    /// setting: its controls are drawn light, or dark on a dark background.
+    private var oneLook: ColorScheme? {
+        guard let light = appTheme.light, appTheme.dark == nil else { return nil }
+        guard let c = light["background"]?.text.flatMap(plainColor) else { return .light }
+        let v = c.resolve(in: EnvironmentValues())
+        return 0.2126 * v.red + 0.7152 * v.green + 0.0722 * v.blue < 0.4 ? .dark : .light
+    }
+
     var body: some View {
         VStack {
             if let tree = screen.tree {
@@ -2200,6 +2225,7 @@ struct ScreenRoot: View {
                 .modifier(Hinge(screen: screen, geometry: g))
         })
         .modifier(Keyboard(screen: screen))
+        .preferredColorScheme(oneLook)
         .safeAreaInset(edge: .bottom) {
             if let h = screen.history, h.of > 0 {
                 TimeBar(history: h, screen: screen)
@@ -2289,6 +2315,29 @@ struct ElysiumApp: App {
     init() {
         // A run without a window, for a test: print the tree's texts, press
         // the first button, print them again.
+        #if os(macOS)
+        // ...or drawn to a picture, "out.png 600x400", with no window on screen.
+        if let asked = ProcessInfo.processInfo.environment["ELYSIUM_SCREEN_CHECK"], asked.contains(".png ") {
+            MainActor.assumeIsolated {
+                let words = asked.components(separatedBy: ".png ")
+                let size = words[1].split(separator: "x").compactMap { Double($0) }
+                _ = NSApplication.shared
+                let box = NSRect(x: 0, y: 0, width: size[0], height: size[1])
+                let window = NSWindow(contentRect: box, styleMask: [.borderless], backing: .buffered, defer: false)
+                let view = NSHostingView(rootView: ScreenRoot())
+                view.sizingOptions = []
+                window.contentView = view
+                view.frame = box
+                RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+                view.layoutSubtreeIfNeeded()
+                if let rep = view.bitmapImageRepForCachingDisplay(in: box) {
+                    view.cacheDisplay(in: box, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: words[0] + ".png"))
+                }
+            }
+            exit(0)
+        }
+        #endif
         if ProcessInfo.processInfo.environment["ELYSIUM_SCREEN_CHECK"] != nil {
             MainActor.assumeIsolated {
                 let screen = Screen()
@@ -2321,6 +2370,7 @@ struct ElysiumApp: App {
 /// A child's share of the room its Row or Column leaves (`grow`), and its
 /// smallest and largest size (`minWidth`, `maxWidth`, ...).
 struct GrowKey: LayoutValueKey { static let defaultValue: CGFloat = 0 }
+struct LeastKey: LayoutValueKey { static let defaultValue: [CGFloat] = [0, 0] }
 
 /// The edges a child of a Stack is pinned to: top, left, right, bottom.
 struct PinKey: LayoutValueKey { static let defaultValue: [CGFloat?] = [nil, nil, nil, nil] }
@@ -2339,11 +2389,22 @@ struct Flex: Layout {
     /// Take all the room along it that's offered (a Row; a Column with a
     /// height of its own), instead of only what its children need.
     var fill: Bool
+    /// A Row's minHeight, inside its padding: its children stretch to it.
+    var tall: CGFloat = 0
 
     private func main(_ s: CGSize) -> CGFloat { row ? s.width : s.height }
     private func cross(_ s: CGSize) -> CGFloat { row ? s.height : s.width }
+    private func least(_ v: LayoutSubview) -> CGFloat { v[LeastKey.self][row ? 0 : 1] }
     private func size(main m: CGFloat?, cross c: CGFloat?) -> ProposedViewSize {
         row ? ProposedViewSize(width: m, height: c) : ProposedViewSize(width: c, height: m)
+    }
+
+    /// A child's size. One in a Row taller than the Row may be is asked again
+    /// within that height: a ScrollView then scrolls instead of running off.
+    private func measure(_ v: LayoutSubview, _ m: CGFloat?, _ c: CGFloat?, _ proposal: ProposedViewSize) -> CGSize {
+        let s = v.sizeThatFits(size(main: m, cross: c))
+        if row, let h = proposal.height, h.isFinite, s.height > h { return v.sizeThatFits(ProposedViewSize(width: m, height: h)) }
+        return s
     }
 
     /// Each line of children: their indices and sizes along and across.
@@ -2356,7 +2417,7 @@ struct Flex: Layout {
         var out: [[(Int, CGFloat, CGFloat)]] = [[]]
         var used: CGFloat = 0
         for (i, v) in subviews.enumerated() {
-            let s = v.sizeThatFits(size(main: nil, cross: across))
+            let s = measure(v, nil, across, proposal)
             let m = main(s)
             if wrap, let r = finite, !out[out.count - 1].isEmpty, used + spacing + m > r {
                 out.append([])
@@ -2365,21 +2426,34 @@ struct Flex: Layout {
             used += (out[out.count - 1].isEmpty ? 0 : spacing) + m
             out[out.count - 1].append((i, m, cross(s)))
         }
-        // Growing children share what's left on their line.
+        // Growing children share the room the others leave, whatever they hold
+        // (as on the web: text in them wraps, a ScrollView scrolls), and none
+        // gets less than its minWidth (minHeight in a Column).
         if let r = finite {
             for l in out.indices {
-                let total = out[l].reduce(CGFloat(0)) { $0 + subviews[$1.0][GrowKey.self] }
-                if total <= 0 { continue }
-                let sizes: CGFloat = out[l].reduce(CGFloat(0)) { $0 + $1.1 }
-                let used: CGFloat = sizes + spacing * CGFloat(max(0, out[l].count - 1))
-                let free = max(0, r - used)
+                var growing: [Int] = []
+                var taken: CGFloat = spacing * CGFloat(max(0, out[l].count - 1))
                 for k in out[l].indices {
-                    let (i, m, _) = out[l][k]
-                    let g = subviews[i][GrowKey.self]
-                    if g <= 0 { continue }
-                    let mm = m + free * g / total
-                    let s = subviews[i].sizeThatFits(size(main: mm, cross: across))
-                    out[l][k] = (i, mm, cross(s))
+                    if subviews[out[l][k].0][GrowKey.self] > 0 { growing.append(k) } else { taken += out[l][k].1 }
+                }
+                while !growing.isEmpty {
+                    var total: CGFloat = 0
+                    for k in growing { total += subviews[out[l][k].0][GrowKey.self] }
+                    let free: CGFloat = max(0, r - taken)
+                    var small: [Int] = []
+                    for k in growing {
+                        let v = subviews[out[l][k].0]
+                        if least(v) > free * v[GrowKey.self] / total { small.append(k) }
+                    }
+                    let settled = small.isEmpty ? growing : small
+                    for k in settled {
+                        let v = subviews[out[l][k].0]
+                        let mm: CGFloat = small.isEmpty ? free * v[GrowKey.self] / total : least(v)
+                        let s = measure(v, mm, across, proposal)
+                        out[l][k] = (out[l][k].0, mm, cross(s))
+                        taken += mm
+                    }
+                    growing.removeAll { settled.contains($0) }
                 }
             }
         }
@@ -2404,6 +2478,7 @@ struct Flex: Layout {
             c += thick
         }
         c += spacing * CGFloat(max(0, ls.count - 1))
+        c = max(c, tall)
         let grows = subviews.contains { $0[GrowKey.self] > 0 }
         let m: CGFloat = (fill || grows || justify != "start") ? (room ?? widest) : widest
         // A Column that places its children across takes the width it's offered.

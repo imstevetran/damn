@@ -1109,6 +1109,15 @@ thread_local! {
     static ENV: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
 }
 
+/// What `env.set` gave so far: a task starts with a copy of it.
+pub fn env_given() -> HashMap<String, String> {
+    ENV.with(|e| e.borrow().clone())
+}
+
+pub fn env_take(given: HashMap<String, String>) {
+    ENV.with(|e| *e.borrow_mut() = given);
+}
+
 /// `process.run(cmd, args, input?, timeoutSeconds?)`: run a program (found
 /// on the PATH), give it `input`, wait for it (at most `timeoutSeconds`, if
 /// given) and return `{code, out, err}`. `code` is -1 when it couldn't start

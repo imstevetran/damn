@@ -114,8 +114,10 @@ pub fn spawn_task(init: fn() -> R, run: fn(Vec<V>) -> R, args: Vec<V>) -> R {
     #[allow(unreachable_code)]
     let out = slot.outcome.clone();
     let boxes = (slot.to_task.clone(), slot.to_parent.clone());
+    let settings = crate::modules::env_given();
     let started = std::thread::Builder::new().stack_size(64 * 1024 * 1024).spawn(move || {
         PARENT.with(|p| *p.borrow_mut() = Some(boxes));
+        crate::modules::env_take(settings);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
             let go = || -> R {
                 SETTING_UP.with(|s| s.set(true));

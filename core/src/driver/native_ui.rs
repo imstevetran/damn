@@ -52,18 +52,26 @@ fn fail(what: &str) -> impl Fn(std::io::Error) -> CompileError + '_ {
     move |e| CompileError::new(format!("couldn't {}: {}", what, e))
 }
 
-/// The app's name and bundle id: `ui.mobile` in damn.json (as for Flutter).
+/// The app's name and bundle id: `ui.mobile` in damn.json (as for Flutter),
+/// or the project's own name for its main file (`app.dnx`, `main.dn`, or the
+/// `entry`). Two apps with one id would share the system's permissions.
 fn identity(file: &PathBuf) -> (String, String) {
-    let mobile = file
+    let manifest = file
         .canonicalize()
         .ok()
         .and_then(|f| f.parent().map(|d| d.to_path_buf()))
         .and_then(|d| crate::epm::manifest::find_project_root(&d))
-        .and_then(|root| crate::epm::manifest::load_manifest(&root).ok())
-        .map(|m| m.ui.mobile)
-        .unwrap_or_default();
-    let name = mobile.name.as_deref().map(|n| flutter_name(&PathBuf::from(n))).unwrap_or_else(|| flutter_name(file));
-    let org = mobile.org.unwrap_or_else(|| "dev.elysium".into());
+        .and_then(|root| crate::epm::manifest::load_manifest(&root).ok());
+    let stem = file.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let project = manifest.as_ref().and_then(|m| {
+        let entry = m.entry.as_deref().is_some_and(|e| PathBuf::from(e).file_name() == file.file_name());
+        // "@org/my-app" is "my-app".
+        let own = m.name.rsplit('/').next().unwrap_or("").to_string();
+        (!own.is_empty() && (entry || ["app", "main", "index"].contains(&stem.as_str()))).then_some(own)
+    });
+    let mobile = manifest.map(|m| m.ui.mobile).unwrap_or_default();
+    let name = mobile.name.or(project).map(|n| flutter_name(&PathBuf::from(n))).unwrap_or_else(|| flutter_name(file));
+    let org = mobile.org.unwrap_or_else(|| "dev.damn".into());
     let id = format!("{}.{}", org, name.replace('_', "-"));
     (name, id)
 }
@@ -363,7 +371,7 @@ pub fn build_compose(file: &PathBuf, dir: &Path, env: &str, apk: bool, time_trav
         .and_then(|d| crate::epm::manifest::find_project_root(&d))
         .and_then(|root| crate::epm::manifest::load_manifest(&root).ok())
         .and_then(|m| m.ui.mobile.org)
-        .unwrap_or_else(|| "dev.elysium".into());
+        .unwrap_or_else(|| "dev.damn".into());
     let id = format!("{}.{}", org, name);
     let core = android_core(file, env, &name, &sdk, time_travel)?;
     compose_project(dir, &id, &display(&name), &sdk)?;

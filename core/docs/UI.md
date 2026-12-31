@@ -168,7 +168,7 @@ component Route {
 
 See `examples/vector.dnx`.
 
-**A line in several styles.** A `Text` that holds `<Span>`s is one paragraph, wrapping as one, each run in its own style: `<Text><Span weight={600}>"Why this house. "</Span>"One level fits."</Text>`. A Span takes `weight`, `bold`, `italic`, `underline`, `strike` (crossed out, as a `Text` does too), `size`, `font`, `color` and `background` (a chip in a sentence: `<Span background="primary/10" radius={4} padding="0 4">`; on phones its background has no corners or padding), and the text and `{values}` between them are runs too (`examples/spans.dnx`).
+**A line in several styles.** A `Text` that holds `<Span>`s is one paragraph, wrapping as one, each run in its own style: `<Text><Span weight={600}>"Why this house. "</Span>"One level fits."</Text>`. A Span takes `weight`, `bold`, `italic`, `underline`, `strike` (crossed out, as a `Text` does too), `size`, `font`, `color` and `background` (a chip in a sentence: `<Span background="primary/10" radius={4} padding="0 4">`; on phones its background has no corners or padding), and the text and `{values}` between them are runs too (`examples/spans.dnx`). `onClick` on a Span makes that run a button inside the line, such as a word of a transcript: `<Span onClick={seek(word)}>word.text</Span>`.
 
 **For screen readers.** `<Text heading={1}>` is a heading, 1 (the page's title) to 6: an `<h1>` on the web, a header with its level in Flutter, SwiftUI and Compose. A `Button` or a clickable `Card` takes `heading={3}` too: a heading that holds the button (`<h3><button>` on the web), as a list of sections that open and close has, so a screen reader can jump between them. It doesn't change how the text looks. Any view takes `description="Close"`, which is what a screen reader says for it (give one to a button that shows only an icon), `pressed={starred}` for a toggle that's on, and `expanded={open}` for something that opens, such as a menu or a section. See `examples/access.dnx`. `radius={8}` rounds the corners (each its own way as CSS writes them: `radius="14 0 0 14"` is top-left, top-right, bottom-right, bottom-left, so a handle at the screen's right edge rounds only its left side), `border="1 #e4e4e7"` draws a line around the view (its width, then its colour; a colour alone is 1 wide), and `shadow={2}` floats it over what's under it (0 for none, up to 4). These three work on every view and every target, game menus included.
 
@@ -987,6 +987,8 @@ damn run --target swiftui todo_app.dnx    # the iOS Simulator
 damn build --target swiftui-macos todo_app.dnx
 damn run --target compose todo_app.dnx    # a phone or emulator (adb)
 ```
+
+The app's name and identifier come from `damn.json`: `"ui": {"mobile": {"name": "Clip Cutter", "org": "com.example"}}` gives `com.example.clip-cutter`. Without them, a project's main file (`app.dnx`, `main.dnx` or its `entry`) takes the project's own `name`, and any other file its own.
 
 Or set `"ui": {"mobile": {"target": "native"}}` in `damn.json`, and `--target ios` / `--target android` build these instead of Flutter.
 

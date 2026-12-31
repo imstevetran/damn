@@ -6,7 +6,7 @@
 library;
 
 import 'package:flutter/foundation.dart' show kDebugMode, listEquals, defaultTargetPlatform, TargetPlatform;
-import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:flutter/gestures.dart' show PointerScrollEvent, TapGestureRecognizer;
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/rendering.dart' show RenderProxyBox, RenderRepaintBoundary;
 import 'dart:convert' as cv;
@@ -2431,7 +2431,12 @@ class _OnAppearState extends State<_OnAppear> {
 class _Span extends StatelessWidget {
   final String text;
   final TextStyle style;
-  const _Span(this.text, this.style);
+  final dynamic click;
+  const _Span(this.text, this.style, [this.click]);
+  // onClick: the run answers a tap, inside the line, and shows the hand.
+  InlineSpan get run => click == null
+      ? TextSpan(text: text, style: style)
+      : TextSpan(text: text, style: style, mouseCursor: SystemMouseCursors.click, recognizer: TapGestureRecognizer()..onTap = () => click());
   @override
   Widget build(BuildContext context) => Text(text, style: style);
 }
@@ -2669,6 +2674,7 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
         color: color,
         backgroundColor: bg,
       ),
+      on['onClick'],
     );
   }
   Widget w;
@@ -2679,7 +2685,7 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
       final line = _num(a['lineHeight']);
       final weight = _num(a['weight']);
       // The Spans it holds: one paragraph of runs, each in its own style.
-      final runs = children.whereType<_Span>().map((s) => TextSpan(text: s.text, style: s.style)).toList();
+      final runs = children.whereType<_Span>().map((s) => s.run).toList();
       w = Text.rich(
         runs.isEmpty ? TextSpan(text: values.map((v) => ely.show(v)).join()) : TextSpan(children: runs),
         textAlign: a['align'] == 'center' ? TextAlign.center : a['align'] == 'end' ? TextAlign.end : a['align'] == 'start' ? TextAlign.start : null,
@@ -2969,7 +2975,8 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
       ));
     case 'Card':
       final click = on['onClick'];
-      final body = Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children));
+      // Its own padding, unless it's given one (which goes around it).
+      final body = Padding(padding: a['padding'] == null ? const EdgeInsets.all(12) : EdgeInsets.zero, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children));
       // A card that answers a click is a button for screen readers (and
       // the keyboard: Enter or Space, as InkWell has it).
       // Its colour, corners, shadow and colours under the mouse are the

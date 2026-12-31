@@ -1157,8 +1157,11 @@ Task spawnTask(Function f, List<dynamic> args, Function init) {
   final toTask = io.Directory('${dir.path}/$_taskCount.in')..createSync();
   final fromTask = io.Directory('${dir.path}/$_taskCount.out')..createSync();
   final given = List<dynamic>.of(args);
+  final settings = Map.of(_env);
   Isolate.run(() async {
     String text;
+    // What `env.set` gave before the task started.
+    _env.addAll(settings);
     _fromParent = TaskMailbox(toTask.path);
     _toParent = TaskMailbox(fromTask.path);
     try {

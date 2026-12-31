@@ -46,6 +46,7 @@ async func main() {
 
 - Async functions take turns: they don't run at the same moment, and each stops only at a wait.
 - Work that keeps the processor busy goes in a `spawn`ed task, which runs a top-level function in the background.
+- A task starts with a copy of what `env.set` gave before it, not of the program's variables: pass those as arguments.
   - `task.done()` says whether it has finished.
   - `task.result()` gives what it returned. Asking before `done()` is an error.
 - In a UI, `timer.after(ms, f)` and `timer.every(ms, f)` run code later.

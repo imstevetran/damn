@@ -384,6 +384,7 @@ const __ui = (() => {
     switch (rec.v.name) {
       case "Button":
       case "Card":
+      case "Span":
         // (A form's submit button sends the form through its submit event.)
         d.addEventListener("click", (e) => {
           // A control in a card (a checkbox, a button, a field, a link) answers its own click, not the card.
@@ -391,7 +392,7 @@ const __ui = (() => {
           if (rec.v.on.onClick && !(d.type === "submit" && d.form)) rec.v.on.onClick();
         });
         // A card that answers a click is a button for the keyboard too.
-        if (rec.v.name === "Card") {
+        if (rec.v.name !== "Button") {
           d.addEventListener("keydown", (e) => {
             if ((e.key === "Enter" || e.key === " ") && rec.v.on.onClick && e.target === d) {
               e.preventDefault();
@@ -638,6 +639,16 @@ const __ui = (() => {
         s.textDecoration = [a.underline === true && "underline", a.strike === true && "line-through"].filter(Boolean).join(" ");
         // wrap={false}: kept on one line.
         s.whiteSpace = a.wrap === false ? "nowrap" : "";
+        // onClick: a button in the line, for the mouse, the keyboard and screen readers.
+        d.classList.toggle("ely-clickable", typeof v.on.onClick === "function");
+        if (typeof v.on.onClick === "function") {
+          if (d.getAttribute("role") !== "button") { d.setAttribute("role", "button"); d.tabIndex = 0; }
+          s.cursor = "pointer";
+        } else if (d.hasAttribute("role")) {
+          d.removeAttribute("role");
+          d.removeAttribute("tabindex");
+          s.cursor = "";
+        }
         break;
       case "Text":
         // Its text, or the Spans it holds (one paragraph).

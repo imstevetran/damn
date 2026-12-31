@@ -515,7 +515,7 @@ var appAssets: android.content.res.AssetManager? = null
  * A Text's text, or the Spans it holds: runs of one paragraph, each in its
  * own style (bolder, coloured, on a tint).
  */
-fun spansOf(node: Node): androidx.compose.ui.text.AnnotatedString {
+fun spansOf(node: Node, screen: Screen): androidx.compose.ui.text.AnnotatedString {
     val runs = node.children.filter { it.type == "Span" }
     if (runs.isEmpty()) return androidx.compose.ui.text.AnnotatedString(node.shown)
     return androidx.compose.ui.text.buildAnnotatedString {
@@ -529,10 +529,13 @@ fun spansOf(node: Node): androidx.compose.ui.text.AnnotatedString {
                 background = color(r.text("background")) ?: Color.Unspecified,
                 textDecoration = listOfNotNull(TextDecoration.Underline.takeIf { r.bool("underline") == true }, TextDecoration.LineThrough.takeIf { r.bool("strike") == true || node.bool("strike") == true }).takeIf { it.isNotEmpty() }?.let { TextDecoration.combine(it) },
             )
+            // onClick: the run answers a tap, inside the line.
+            val link = if ("onClick" in r.events) pushLink(androidx.compose.ui.text.LinkAnnotation.Clickable("span", null) { screen.send(r, "onClick") }) else null
             val at = pushStyle(style)
             // wrap: false keeps it on one line (spaces and hyphens that don't break).
             append(if (r.bool("wrap") == false) r.shown.replace(' ', '\u00A0').replace('-', '\u2011') else r.shown)
             pop(at)
+            link?.let { pop(it) }
         }
     }
 }
@@ -878,7 +881,7 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
             "Text" -> {
                 val size = node.number("size") ?: 16.0
                 Text(
-                    spansOf(node),
+                    spansOf(node, screen),
                     modifier = m,
                     textDecoration = if (node.bool("strike") == true && node.children.isEmpty()) TextDecoration.LineThrough else null,
                     fontSize = size.sp,
@@ -1111,7 +1114,8 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
                 colors = if (ownFill && bg != null) CardDefaults.cardColors(containerColor = bg) else CardDefaults.cardColors(),
                 elevation = (if (node.text("shadow") == "none") 0.0 else node.number("shadow"))?.let { CardDefaults.cardElevation(defaultElevation = it.coerceIn(0.0, 4.0).dp) } ?: CardDefaults.cardElevation(),
             ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = spacing) { Kids(node, screen) }
+                // Its own padding, unless it's given one (which goes around it).
+                Column(Modifier.padding(if (node.text("padding") == null) 12.dp else 0.dp), verticalArrangement = spacing) { Kids(node, screen) }
             }
             "Screen" -> Scaffold(
                 modifier = m,

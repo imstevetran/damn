@@ -7,6 +7,14 @@
 - `strike={true}` on a `Span` or a `Text` crosses it out, on every target.
 - `env.resource("tool.py")` gives the full path of a file in the program's `assets` folder, in a Mac app too, and `fs.readFile("assets/a.txt")` reads the copy an app carries.
 - `files.reveal(path)` shows a file in Finder, Explorer or the file manager.
+- `onClick` on a `Span`: a word inside a line of text answers a click, on every target.
+- Mac and iPhone apps in SwiftUI: children with `grow` share the room as on the web, so long text in one wraps and a `ScrollView` scrolls instead of running past the window's edge. A Row's `minHeight` stretches its children too.
+- A SwiftUI app whose theme has no `theme dark` keeps its look when the system is in dark mode; its sliders and checkboxes turned dark.
+- `padding` on a `Card` replaces the card's own 12 points in SwiftUI, Compose and Flutter apps, as on the web.
+- A `Slider` with a `step` draws no row of marks in a Mac app.
+- An app's name and identifier come from damn.json's `name` for the project's main file, so two apps no longer share one identifier. The identifier starts with `dev.damn` unless `ui.mobile.org` says otherwise.
+- `<Image src>` in a SwiftUI app reads a full path, and `<Video sound="">` plays the video's own sound.
+- A `spawn`ed task sees what `env.set` gave before it started, natively and in Dart, as on JavaScript.
 
 ## 0.7.3
 
