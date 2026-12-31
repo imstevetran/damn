@@ -1577,6 +1577,47 @@ pub fn http_async(name: &str, a: &[V]) -> R {
     }
 }
 
+/// curl's address and headers as a config (`-K`): on its command line, a
+/// token in one would show in the computer's list of running programs.
+fn curl_config(url: &str, headers: &[(String, String)]) -> String {
+    let quoted = |t: &str| t.replace('\\', "\\\\").replace('"', "\\\"").replace(['\r', '\n'], " ");
+    let mut out = format!("url = \"{}\"\n", quoted(url));
+    for (k, v) in headers {
+        out.push_str(&format!("header = \"{}: {}\"\n", quoted(k), quoted(v)));
+    }
+    out
+}
+
+/// A file only this user can read, gone when it's dropped.
+struct PrivateFile(std::path::PathBuf);
+
+impl PrivateFile {
+    fn new(text: &str) -> std::io::Result<PrivateFile> {
+        use std::io::Write;
+        static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let path = std::env::temp_dir().join(format!("damn-http-{}-{}-{}", std::process::id(), n, t));
+        let mut how = std::fs::OpenOptions::new();
+        how.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            how.mode(0o600);
+        }
+        let mut f = how.open(&path)?;
+        let made = PrivateFile(path);
+        f.write_all(text.as_bytes())?;
+        Ok(made)
+    }
+}
+
+impl Drop for PrivateFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// A request with curl: the reply's bytes, or what went wrong. `whole`:
 /// the headers come first (`-D -`), for http.fetch. The body goes on curl's
 /// input, so its bytes arrive as they are (`--data-binary @-`). `to`: the
@@ -1591,30 +1632,36 @@ fn curl(method: &str, url: &str, headers: &[(String, String)], body: Option<&[u8
     if let Some(path) = to {
         cmd.args(["-o", path]);
     }
-    cmd.args(["-X", method, url]);
+    cmd.args(["-X", method]);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
-    for (k, v) in headers {
-        cmd.args(["-H", &format!("{}: {}", k, v)]);
-    }
+    // The config goes on curl's input, or in a private file when the body does.
+    let config = curl_config(url, headers);
+    let mut kept = None;
     if body.is_some() {
-        cmd.args(["--data-binary", "@-"]);
+        let file = PrivateFile::new(&config).map_err(|e| e.to_string())?;
+        cmd.arg("-K").arg(&file.0).args(["--data-binary", "@-"]);
+        kept = Some(file);
+    } else {
+        cmd.args(["-K", "-"]);
     }
-    cmd.stdin(if body.is_some() { std::process::Stdio::piped() } else { std::process::Stdio::null() });
+    cmd.stdin(std::process::Stdio::piped());
     cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-    if let (Some(b), Some(mut input)) = (body, child.stdin.take()) {
+    if let Some(mut input) = child.stdin.take() {
         // Written on its own thread, so a big body and a big reply can't
         // wait on each other.
-        let b = b.to_vec();
+        let b = body.map(|b| b.to_vec()).unwrap_or_else(|| config.into_bytes());
         std::thread::spawn(move || {
             let _ = input.write_all(&b);
         });
     }
-    match child.wait_with_output() {
+    let done = child.wait_with_output();
+    drop(kept);
+    match done {
         Ok(out) if out.status.success() => Ok(out.stdout),
         Ok(out) => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
         Err(e) => Err(e.to_string()),
@@ -1818,10 +1865,8 @@ fn download_to(url: &str, path: &str, hs: &[(String, String)], retries: u32) -> 
                 cmd.args(["-H", &format!("If-Range: {}", t.trim())]);
             }
         }
-        for (k, v) in hs {
-            cmd.args(["-H", &format!("{}: {}", k, v)]);
-        }
-        cmd.arg(url);
+        let config = PrivateFile::new(&curl_config(url, hs)).map_err(|e| e.to_string())?;
+        cmd.arg("-K").arg(&config.0);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

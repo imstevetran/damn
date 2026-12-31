@@ -4915,23 +4915,38 @@ Map<String, String> _requestHeaders(dynamic headers, dynamic body) {
   return h;
 }
 
+/// Runs curl with its address and headers in a config file only this user can
+/// read: on its command line, a token in one would show in the computer's
+/// list of running programs. A body goes in a file beside it, so its bytes
+/// arrive as they are.
+io.ProcessResult _curl(List<String> args, String url, Map<String, String> headers, [List<int>? body]) {
+  // createTempSync makes a folder only this user can open.
+  final dir = io.Directory.systemTemp.createTempSync('damn-http-');
+  try {
+    String quoted(String t) => t.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll(RegExp(r'[\r\n]'), ' ');
+    final config = StringBuffer('url = "${quoted(url)}"\n');
+    headers.forEach((k, v) => config.write('header = "${quoted(k)}: ${quoted(v)}"\n'));
+    final file = io.File('${dir.path}${io.Platform.pathSeparator}config')..writeAsStringSync('$config');
+    final all = [...args, '-K', file.path];
+    if (body != null) {
+      final b = io.File('${dir.path}${io.Platform.pathSeparator}body')..writeAsBytesSync(body);
+      all.addAll(['--data-binary', '@${b.path}']);
+    }
+    return io.Process.runSync('curl', all, stdoutEncoding: null);
+  } finally {
+    dir.deleteSync(recursive: true);
+  }
+}
+
 dynamic _httpSync(String method, dynamic url, dynamic body, dynamic headers, {bool whole = false}) {
   final dev = RegExp(r'^__([a-z]+)__/').firstMatch('$url');
   if (dev != null) panic("${dev.group(1)!.toUpperCase()} devices can't be reached from the Dart target yet");
   if (io.Platform.isIOS || io.Platform.isAndroid) {
     panic("http calls that wait for the answer aren't available on phones yet (use the native target)");
   }
-  final args = ['-sS', if (whole) ...['-D', '-'], '-X', method, _urlSafe('$url')];
-  _requestHeaders(headers, body).forEach((k, v) => args.addAll(['-H', '$k: $v']));
-  // The body goes in a file curl reads, so its bytes arrive as they are.
-  io.File? bodyFile;
-  if (body != null) {
-    bodyFile = io.File('${io.Directory.systemTemp.path}${io.Platform.pathSeparator}elysium-body-${io.pid}-${DateTime.now().microsecondsSinceEpoch}');
-    bodyFile.writeAsBytesSync(_bodyBytes(body));
-    args.addAll(['--data-binary', '@${bodyFile.path}']);
-  }
+  final args = ['-sS', if (whole) ...['-D', '-'], '-X', method];
   try {
-    final r = io.Process.runSync('curl', args, stdoutEncoding: null);
+    final r = _curl(args, _urlSafe('$url'), _requestHeaders(headers, body), body == null ? null : _bodyBytes(body));
     if (r.exitCode != 0) {
       writeErr('http $method $url failed: ${'${r.stderr}'.trim()}\n');
       return null;
@@ -4941,8 +4956,6 @@ dynamic _httpSync(String method, dynamic url, dynamic body, dynamic headers, {bo
   } catch (e) {
     writeErr('http $method $url failed: $e\n');
     return null;
-  } finally {
-    if (bodyFile != null && bodyFile.existsSync()) bodyFile.deleteSync();
   }
 }
 
@@ -4969,11 +4982,9 @@ dynamic _downloadSync(String url, String path, dynamic opts) {
   while (true) {
     final have = part.existsSync() ? part.lengthSync() : 0;
     final args = ['-sS', '-D', '-', '-o', part.path, if (have > 0) ...['-C', '-', if (tag != null) ...['-H', 'If-Range: $tag']]];
-    headers.forEach((k, v) => args.addAll(['-H', '$k: $v']));
-    args.add(_urlSafe(url));
     final io.ProcessResult r;
     try {
-      r = io.Process.runSync('curl', args, stdoutEncoding: null);
+      r = _curl(args, _urlSafe(url), headers);
     } catch (e) {
       writeErr('http GET $url failed: $e\n');
       return null;
