@@ -210,7 +210,7 @@ fn a_theme_comes_with_the_first_tree() {
 fn a_video_says_where_it_is() {
     let mut s = Screen::start("video/player.dnx");
     let id = s.find("Video", "")["id"].clone();
-    let mut say = |s: &mut Screen, event: &str, value: &str| s.send(&format!("event {} {} {}", id, event, value));
+    let say = |s: &mut Screen, event: &str, value: &str| s.send(&format!("event {} {} {}", id, event, value));
     say(&mut s, "onReady", r#"{"duration":4.0,"width":320.0,"height":180.0}"#);
     say(&mut s, "onPlaying", "true");
     assert_eq!(s.find("Video", "")["args"]["playing"], true);
@@ -312,6 +312,73 @@ fn a_microphone_needs_a_mac_app_and_a_reason() {
         assert!(!out.status.success() && said.contains(why), "{target}: {said}");
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A Video's parts, one after another at their speeds, with another file's
+/// sound cut where the picture is. (The edit is written out to look at it.)
+#[test]
+fn a_video_plays_its_parts() {
+    if !cfg!(target_os = "macos") || Command::new("xcrun").args(["--find", "swiftc"]).output().map_or(true, |o| !o.status.success()) {
+        eprintln!("no Xcode here: skipped");
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = std::env::temp_dir().join(format!("ely-parts-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // The other sound: 4 seconds, silent but for the third.
+    let mut wav = Vec::new();
+    let samples: Vec<i16> = (0..4 * 8000).map(|i| if (16000..24000).contains(&i) { if i % 16 < 8 { 9000 } else { -9000 } } else { 0 }).collect();
+    let size = samples.len() as u32 * 2;
+    wav.extend(b"RIFF");
+    wav.extend((36 + size).to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    for (n, len) in [(16u32, 4), (1, 2), (1, 2), (8000, 4), (16000, 4), (2, 2), (16, 2)] {
+        wav.extend(&n.to_le_bytes()[..len]);
+    }
+    wav.extend(b"data");
+    wav.extend(size.to_le_bytes());
+    wav.extend(samples.iter().flat_map(|s| s.to_le_bytes()));
+    std::fs::write(dir.join("voice.wav"), wav).unwrap();
+    let main = dir.join("main.swift");
+    std::fs::write(&main, r#"
+import AVFoundation
+enum Value { case number(Double), record([String: Value])
+    var number: Double? { if case .number(let n) = self { return n } else { return nil } } }
+let film = URL(fileURLWithPath: CommandLine.arguments[1]), voice = URL(fileURLWithPath: CommandLine.arguments[2])
+func part(_ f: Double, _ t: Double, _ r: Double? = nil) -> VideoPart {
+    var v: [String: Value] = ["from": .number(f), "to": .number(t)]
+    if let r { v["rate"] = .number(r) }
+    return VideoPart(.record(v))
+}
+do {
+    // Silence, half the loud second, silence, all of it twice as fast.
+    let edit = try await videoEdit(film, voice, [part(0, 1), part(2, 2.5), part(1, 2), part(2, 3, 2)])
+    print("seconds", (edit.duration.seconds * 100).rounded() / 100, "tracks", edit.tracks.count)
+    let reader = try AVAssetReader(asset: edit)
+    let out = AVAssetReaderTrackOutput(track: edit.tracks(withMediaType: .audio)[0], outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 8000, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false])
+    reader.add(out)
+    reader.startReading()
+    var all: [Float] = []
+    while let b = out.copyNextSampleBuffer() {
+        guard let d = CMSampleBufferGetDataBuffer(b) else { continue }
+        var part = [Float](repeating: 0, count: CMBlockBufferGetDataLength(d) / 4)
+        _ = part.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(d, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
+        all += part
+    }
+    // Loud or not, in the middle of each quarter second.
+    print("loud", stride(from: 0.125, to: 3, by: 0.25).map { t in
+        let i = Int(t * 8000)
+        return i + 100 < all.count && all[i..<i + 100].contains { abs($0) > 0.1 } ? "x" : "." }.joined())
+    _ = try await videoEdit(film, nil, [part(2, 1)])
+} catch { print((error as? VideoProblem)?.why ?? "\(error)") }
+"#).unwrap();
+    let exe = dir.join("parts");
+    let built = Command::new("xcrun").arg("swiftc").arg(root.join("src/backend/swiftui/ElysiumVideo.swift")).arg(&main).arg("-o").arg(&exe).output().unwrap();
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    let ran = Command::new(&exe).arg(root.join("examples/video/assets/clock.mp4")).arg(dir.join("voice.wav")).output().unwrap();
+    let said = String::from_utf8_lossy(&ran.stdout).to_string();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(said.starts_with("seconds 3.0 tracks 2\nloud ....xx....xx\npart 1 isn't right"), "{said}");
 }
 
 /// Where a Video doesn't play yet, the build says so, and where it does.

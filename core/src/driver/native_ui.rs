@@ -10,7 +10,7 @@ use std::process::Command;
 use super::compile::{cargo_build, flutter_name, native_cache, native_root, native_target, screen_code, write_crate, CrateKind};
 use crate::error::{CompileError, Result};
 
-pub const SWIFT_HOST: &str = concat!(include_str!("../backend/swiftui/ElysiumScreen.swift"), "\n", include_str!("../backend/ios/ElysiumPicker.swift"), "\n", include_str!("../backend/swiftui/ElysiumMicrophone.swift"));
+pub const SWIFT_HOST: &str = concat!(include_str!("../backend/swiftui/ElysiumScreen.swift"), "\n", include_str!("../backend/ios/ElysiumPicker.swift"), "\n", include_str!("../backend/swiftui/ElysiumMicrophone.swift"), "\n", include_str!("../backend/swiftui/ElysiumVideo.swift"));
 
 /// Where a SwiftUI app runs.
 #[derive(Clone, Copy, PartialEq)]

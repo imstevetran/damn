@@ -69,6 +69,8 @@ component Player {
 - `time` is in seconds. Keep it in `state` with `onTime`, which comes about ten times for each second of video: a time it didn't just give is a place to go to, exactly. Keep what `onTime` gives as it is (round it where you show it), or the video goes to the rounded time.
 - `onPlaying` says when it starts or stops by itself: its own `controls`, a headset, or a browser that wants a click before it plays sound.
 - `rate` (0.25 to 4) keeps the voices' pitch, `volume` is 0 to 1, and `muted`, `controls` and `fit` (`"contain"`, `"cover"`, `"fill"`) are as they sound. Without a `width` or a `height` it keeps the video's shape.
+- `parts={[{"from": 2.0, "to": 4.0}, {"from": 8.0, "to": 9.0, "rate": 2.0}]}` plays pieces of the file one after another with no gap, without making a new file: an edit, in seconds of the file. `time`, `onTime` and `duration` are then in the edit's own time. Change the list and it plays the new edit from `time`. SwiftUI apps only.
+- `sound="/Users/ann/clean.wav"` plays another file's sound in place of its own, beside the whole file, so `parts` cuts both. SwiftUI apps only.
 - `onReady` gives `{duration, width, height}`, and `onError` says why it can't play.
 
 See `examples/video/player.dnx`: a transcript that follows the video.

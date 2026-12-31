@@ -249,6 +249,8 @@ pub const VIEWS: &[ViewSpec] = &[
             ("muted", ArgType::Bool, false),
             ("controls", ArgType::Bool, false),
             ("fit", ArgType::String, false),
+            ("parts", ArgType::List, false),
+            ("sound", ArgType::String, false),
         ],
         events: &[("onReady", Some(ArgType::VideoInfo)), ("onTime", Some(ArgType::Float)), ("onPlaying", Some(ArgType::Bool)), ("onEnd", None), ("onError", Some(ArgType::String))],
         children: false,

@@ -1508,6 +1508,9 @@ final class VideoPlayback: NSObject {
     // What the last draw asked for: only a change is acted on, so a player's
     // own controls aren't undone by the next draw.
     private var src: String?
+    private var sound: String?
+    private var parts: Value?
+    private var loads = 0
     private var asked: Double?
     private var askedPlaying = false
     // Whether it should be playing now, and the last time given to onTime.
@@ -1534,6 +1537,7 @@ final class VideoPlayback: NSObject {
     }
 
     func close() {
+        loads += 1
         player.pause()
         unload()
         if let ticks { player.removeTimeObserver(ticks) }
@@ -1557,8 +1561,10 @@ final class VideoPlayback: NSObject {
             if on && player.rate != 0 { player.rate = rate }
         }
         let source = n.text("src") ?? n.values.first ?? ""
-        if source != src {
+        if source != src || n.text("sound") != sound || n.args["parts"] != parts {
             src = source
+            sound = n.text("sound")
+            parts = n.args["parts"]
             asked = want
             askedPlaying = play
             on = play
@@ -1641,24 +1647,49 @@ final class VideoPlayback: NSObject {
         if let json = (try? JSONEncoder().encode(why)).flatMap({ String(data: $0, encoding: .utf8) }) { send("onError", json) }
     }
 
-    private func load(_ source: String, at t: Double) {
-        player.pause()
-        unload()
-        guard !source.isEmpty else { player.replaceCurrentItem(with: nil); return }
-        let url: URL
+    /// Where a `src` or a `sound` is: an address, or a file (nil when it's not there).
+    private static func place(_ source: String) -> URL? {
         if source.hasPrefix("http://") || source.hasPrefix("https://"), let u = URL(string: source) {
-            url = u
+            return u
         } else {
             let path = source.hasPrefix("file://") ? (URL(string: source)?.path ?? source) : (source as NSString).expandingTildeInPath
             let file = path.hasPrefix("/") ? URL(fileURLWithPath: path) : (Bundle.main.resourceURL ?? URL(fileURLWithPath: "/")).appendingPathComponent(path)
-            guard FileManager.default.fileExists(atPath: file.path) else {
-                player.replaceCurrentItem(with: nil)
-                later { if $0.src == source { $0.fail("there's no file \(source)") } }
-                return
-            }
-            url = file
+            return FileManager.default.fileExists(atPath: file.path) ? file : nil
         }
-        let item = AVPlayerItem(url: url)
+    }
+
+    private func load(_ source: String, at t: Double) {
+        player.pause()
+        unload()
+        loads += 1
+        let mine = loads
+        guard !source.isEmpty else { player.replaceCurrentItem(with: nil); return }
+        let files = [source] + (sound.map { [$0] } ?? [])
+        let urls = files.map(Self.place)
+        if let gone = urls.firstIndex(where: { $0 == nil }) {
+            player.replaceCurrentItem(with: nil)
+            later { if $0.loads == mine { $0.fail("there's no file \(files[gone])") } }
+            return
+        }
+        var pieces: [VideoPart]?
+        if case .list(let rs)? = parts { pieces = rs.map(VideoPart.init) }
+        guard pieces != nil || sound != nil else { return show(AVPlayerItem(url: urls[0]!), at: t) }
+        // An edit: its pieces are put on a timeline of their own, which
+        // plays through the cuts. (What's shown stays until it's ready.)
+        let voice = sound == nil ? nil : urls[1]
+        Task { @MainActor [weak self] in
+            do {
+                let edit = try await videoEdit(urls[0]!, voice, pieces)
+                guard let self, self.loads == mine else { return }
+                self.show(AVPlayerItem(asset: edit), at: t)
+            } catch {
+                guard let self, self.loads == mine else { return }
+                self.fail((error as? VideoProblem)?.why ?? error.localizedDescription)
+            }
+        }
+    }
+
+    private func show(_ item: AVPlayerItem, at t: Double) {
         item.audioTimePitchAlgorithm = .timeDomain
         watches.append(item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             DispatchQueue.main.async { self?.settled(item, at: t) }

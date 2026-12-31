@@ -404,7 +404,7 @@ pub fn load_checked(file: &PathBuf, env: &str, target: &str) -> error::Result<(a
     refuse_screen_capture(&mut program, target)?;
     super::npm::refuse(&program, target)?;
     // ("native": the host decides, in `screen_code`. "js" runs the specs.)
-    if !matches!(target, "web" | "js" | "native") {
+    if !matches!(target, "js" | "native") {
         refuse_video(&program, target)?;
     }
     if !matches!(target, "js" | "native") {
@@ -452,11 +452,25 @@ pub(super) fn refuse_video(program: &ast::Program, target: &str) -> error::Resul
             ast::ViewChild::Splice { .. } => false,
         })
     }
-    let shown = program.items.iter().any(|i| match &i.value {
-        ast::Item::Component(c) => c.view.as_ref().is_some_and(|v| v.name == "Video" || has(&v.children)),
-        _ => false,
-    });
-    if !shown {
+    fn has_edit(v: &ast::ViewNode) -> bool {
+        fn within(cs: &[ast::ViewChild]) -> bool {
+            cs.iter().any(|c| match c {
+                ast::ViewChild::View(v) => has_edit(v),
+                ast::ViewChild::If { then, els, .. } => within(then) || within(els),
+                ast::ViewChild::For { body, .. } => within(body),
+                ast::ViewChild::Splice { .. } => false,
+            })
+        }
+        (v.name == "Video" && v.args.iter().any(|a| matches!(a.name.as_deref(), Some("parts" | "sound")))) || within(&v.children)
+    }
+    let views = || program.items.iter().filter_map(|i| if let ast::Item::Component(c) = &i.value { c.view.as_ref() } else { None });
+    if target == "web" {
+        if views().any(has_edit) {
+            return Err(error::CompileError::new("a `Video`'s `parts` and `sound` work in SwiftUI apps so far: build with --target swiftui-macos (a Mac app) or --target swiftui (an iPhone app)"));
+        }
+        return Ok(());
+    }
+    if !views().any(|v| v.name == "Video" || has(&v.children)) {
         return Ok(());
     }
     let here = match target {
