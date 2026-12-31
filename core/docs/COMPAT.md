@@ -342,6 +342,7 @@ A package runs where everything it uses does: its calls and the packages it impo
 
 | Package | Web page | WebGPU page | Node | Desktop | Raspberry Pi | iOS app | Android app | Flutter | ESP32 |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| `@damn/agent-pages` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
 | `@elysium/ads1115` | — | — | 🟡 | 🟡 | ✅ | — | — | 🟡 | ✅ |
 | `@elysium/aht20` | — | — | 🟡 | 🟡 | ✅ | — | — | 🟡 | ✅ |
 | `@elysium/auth` | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | — |
@@ -361,6 +362,11 @@ A package runs where everything it uses does: its calls and the packages it impo
 
 What stops them:
 
+- `@damn/agent-pages` on Web page: http (in an async func (fetch); download offers the file as a download); server (a page can't serve)
+- `@damn/agent-pages` on WebGPU page: http (in an async func (fetch)); server (a page can't serve)
+- `@damn/agent-pages` on iOS app: server (apps don't serve)
+- `@damn/agent-pages` on Android app: server (apps don't serve)
+- `@damn/agent-pages` on ESP32: http.fetch (not on a board yet); regex (not on a board yet); server (not on a board yet); string.fromBytes (not on a board yet)
 - `@elysium/ads1115` on Web page: i2c (no bus)
 - `@elysium/ads1115` on WebGPU page: i2c (no bus)
 - `@elysium/ads1115` on iOS app: i2c (no bus)
