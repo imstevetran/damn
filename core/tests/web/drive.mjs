@@ -8,8 +8,9 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 const [chrome, url, profile] = process.argv.slice(2);
+// (A new profile would ask the Mac for a keychain, in a dialog on the user's screen.)
 const proc = spawn(chrome, [
-  "--headless=new", "--disable-gpu", "--no-first-run", "--no-sandbox", "--remote-debugging-port=0", "--disable-popup-blocking",
+  "--headless=new", "--use-mock-keychain", "--password-store=basic", "--disable-gpu", "--no-first-run", "--no-sandbox", "--remote-debugging-port=0", "--disable-popup-blocking",
   `--user-data-dir=${profile}`, "about:blank",
 ], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

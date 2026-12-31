@@ -13,8 +13,9 @@ import { join } from "node:path";
 
 const [chrome, url, profile, pointsText] = process.argv.slice(2);
 const points = JSON.parse(pointsText);
+// (A new profile would ask the Mac for a keychain, in a dialog on the user's screen.)
 const proc = spawn(chrome, [
-  "--headless=new", "--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-webgpu-adapter=swiftshader",
+  "--headless=new", "--use-mock-keychain", "--password-store=basic", "--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-webgpu-adapter=swiftshader",
   "--no-first-run", "--no-sandbox", "--remote-debugging-port=0", "--window-size=400,300", "--force-device-scale-factor=1",
   `--user-data-dir=${profile}`, "about:blank",
 ], { stdio: "ignore" });

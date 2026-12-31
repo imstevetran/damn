@@ -25,7 +25,8 @@ const online = () => new Promise((ok) => {
 });
 const offline = () => new Promise((ok) => { server.close(ok); server.closeAllConnections(); });
 await online();
-const proc = spawn(chrome, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+// (A new profile would ask the Mac for a keychain, in a dialog on the user's screen.)
+const proc = spawn(chrome, ["--headless=new", "--use-mock-keychain", "--password-store=basic", "--disable-gpu", "--no-first-run", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
 const stop = setTimeout(() => { console.log("too slow"); proc.kill(); process.exit(1); }, 120000);
 try {
   while (!existsSync(join(profile, "DevToolsActivePort"))) await sleep(100);
