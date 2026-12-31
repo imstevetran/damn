@@ -251,6 +251,18 @@ fn a_game_draws_with_its_theme() {
     assert_eq!(px(21, 21), (0xf7, 0xf7, 0xf5), "the Card's corner, rounded");
 }
 
+/// A `game.ui` dialog centred by `justify` and `align`, its padding by side,
+/// with a soft shadow written as text ("0 8 24 #000000/60").
+#[test]
+fn a_games_dialog_is_centred_over_its_shadow() {
+    let Some(px) = capture("game/dialog", 3, 400, 300) else { return };
+    assert_eq!(px(110, 150), (0xff, 0xff, 0xff), "the dialog");
+    assert_eq!(px(20, 20), (0xff, 0xd1, 0x66), "the game away from it");
+    let reds = [203, 211, 219].map(|y| px(200, y).0);
+    assert!(reds[0] < reds[1] && reds[1] < reds[2] && reds[2] < 255, "the shadow fades out as it goes down: {reds:?}");
+    assert_eq!(px(200, 230).0, 255, "past the shadow");
+}
+
 /// The puppy cursor showcase builds natively and draws its desktop: the
 /// files, the ball and the tray with the current mood lit. (The puppy
 /// itself is the system's cursor, so it isn't in the frame.)

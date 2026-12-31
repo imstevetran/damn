@@ -14,7 +14,9 @@
 //!
 //! - `Column` (and `Card`, `ListView`, `Screen`) stacks its children
 //!   from the top and stretches them to its width; `Row` lines them up from
-//!   the left and centres them vertically. `spacing` is the gap.
+//!   the left and centres them vertically. `spacing` is the gap. `justify`
+//!   (start, center, end, between, around, evenly) and `align` (start,
+//!   center, end, stretch) place them otherwise, as on a screen.
 //! - `padding`, `width` and `height` (the outer size, padding included),
 //!   `background` and `color` work on every view. A `Card` has 12 of
 //!   padding and a background unless it says otherwise.
@@ -30,7 +32,7 @@ use crate::value::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use taffy::prelude::{length as px, Display, FlexDirection, NodeId, Rect, Size, Style, TaffyMaxContent, TaffyTree};
-use taffy::style::AlignItems;
+use taffy::style::{AlignItems, JustifyContent};
 
 /// A built-in view with its component instances resolved.
 struct View {
@@ -324,6 +326,59 @@ fn border(b: &V) -> Option<(f32, [f32; 4])> {
     })
 }
 
+/// One layer of shadow="0 8 24 #1c191722": across, down, blur, spread, colour.
+#[derive(Debug, PartialEq)]
+struct Shadow {
+    x: f32,
+    y: f32,
+    blur: f32,
+    spread: f32,
+    color: [f32; 4],
+}
+
+/// A shadow written as text: several split by commas, each `across down
+/// blur spread colour` (one number is the blur, two are down and blur). One
+/// inside the box (`inset`) isn't drawn in a game.
+fn shadows(v: &V) -> Vec<Shadow> {
+    let V::Str(t) = v else { return vec![] };
+    let mut out = Vec::new();
+    for layer in t.split(',') {
+        let mut parts: Vec<&str> = layer.split_whitespace().collect();
+        if parts.contains(&"inset") {
+            continue;
+        }
+        let mut n: Vec<f32> = Vec::new();
+        while let Some(k) = parts.first().and_then(|p| p.trim_end_matches("px").parse().ok()) {
+            n.push(k);
+            parts.remove(0);
+        }
+        let (x, y, blur, spread) = match n.len() {
+            0 => continue,
+            1 => (0.0, 0.0, n[0], 0.0),
+            2 => (0.0, n[0], n[1], 0.0),
+            3 => (n[0], n[1], n[2], 0.0),
+            _ => (n[0], n[1], n[2], n[3]),
+        };
+        out.push(Shadow { x, y, blur: blur.max(0.0), spread, color: game::color(&s(parts.first().copied().unwrap_or("#00000033"))) });
+    }
+    out
+}
+
+/// A soft edge from layers, each a little smaller than the last: together
+/// they reach the shadow's colour (the other runtimes draw the same ones).
+fn draw_shadow(s: &Shadow, (x, y, w, h): (f32, f32, f32, f32), radius: [f32; 4]) {
+    let n = if s.blur > 0.0 { (s.blur / 2.0).ceil().clamp(2.0, 12.0) } else { 1.0 };
+    let each = 1.0 - (1.0 - s.color[3].min(0.999)).powf(1.0 / n);
+    for i in 0..n as usize {
+        let grow = s.spread + s.blur * 0.6 * (1.0 - (2.0 * i as f32 + 1.0) / n);
+        let (w, h) = (w + grow * 2.0, h + grow * 2.0);
+        if w > 0.0 && h > 0.0 {
+            let r = radius.map(|k| (k + grow).clamp(0.0, w.min(h) / 2.0));
+            game::fill_rounded(x + s.x - grow, y + s.y - grow, w, h, r, [s.color[0], s.color[1], s.color[2], each]);
+        }
+    }
+}
+
 /// padding={12}, or by side as in CSS: "12 20" (top and bottom, then the
 /// sides), "12 20 8" (top, sides, bottom) or "12 20 8 4" (top, right,
 /// bottom, left). Top, right, bottom, left.
@@ -453,7 +508,25 @@ fn build(tree: &mut TaffyTree<(f32, f32)>, v: &View, in_column: bool) -> NodeId 
         let gap = num(&key(&v.args, "spacing")).unwrap_or(0.0);
         style.display = Display::Flex;
         style.flex_direction = if row { FlexDirection::Row } else { FlexDirection::Column };
-        style.align_items = if row { AlignItems::CENTER } else { AlignItems::STRETCH };
+        style.align_items = match key(&v.args, "align") {
+            V::Str(a) if &*a == "start" => AlignItems::START,
+            V::Str(a) if &*a == "center" => AlignItems::CENTER,
+            V::Str(a) if &*a == "end" => AlignItems::END,
+            V::Str(a) if &*a == "stretch" => AlignItems::STRETCH,
+            _ if row => AlignItems::CENTER,
+            _ => AlignItems::STRETCH,
+        };
+        style.justify_content = match key(&v.args, "justify") {
+            V::Str(j) => match &*j {
+                "center" => JustifyContent::CENTER,
+                "end" => JustifyContent::END,
+                "between" => JustifyContent::SPACE_BETWEEN,
+                "around" => JustifyContent::SPACE_AROUND,
+                "evenly" => JustifyContent::SPACE_EVENLY,
+                _ => JustifyContent::START,
+            },
+            _ => JustifyContent::START,
+        };
         style.gap = Size { width: px(gap), height: px(gap) };
         let children: Vec<NodeId> = v.children.iter().map(|c| build(tree, c, !row)).collect();
         tree.new_with_children(style, &children).expect("a layout node")
@@ -857,6 +930,9 @@ fn draw_view(v: &View, (x, y, w, h): (f32, f32, f32, f32), hover: bool, held: bo
         "Card" | "Button" => theme_radius(v),
         _ => corners(&key(&v.args, "radius")).unwrap_or([0.0; 4]),
     };
+    for s in shadows(&key(&v.args, "shadow")).iter().rev() {
+        draw_shadow(s, (x, y, w, h), radius);
+    }
     let lift = num(&key(&v.args, "shadow")).unwrap_or(0.0).clamp(0.0, 4.0);
     if lift > 0.0 {
         game::fill_rounded(x, y + lift, w, h, radius, [0.0, 0.0, 0.0, 0.08 + lift * 0.03]);
@@ -874,8 +950,16 @@ fn draw_view(v: &View, (x, y, w, h): (f32, f32, f32, f32), hover: bool, held: bo
                 V::Nil => game::color(&themed("text", "#e8e6f0")),
                 c => game::color(&c),
             };
+            let size = text_size(v);
+            // align="center" (or "end"): each line in the room its box has.
+            let part = match key(&v.args, "align") {
+                V::Str(a) if &*a == "center" => 0.5,
+                V::Str(a) if &*a == "end" || &*a == "right" => 1.0,
+                _ => 0.0,
+            };
             for (k, l) in lines(v).iter().enumerate() {
-                game::write(l, x + pl, y + pt + k as f32 * line_gap(text_size(v)), text_size(v), c);
+                let left = if part > 0.0 { (w - pl - pr - game::text_width(l, size)) * part } else { 0.0 };
+                game::write(l, x + pl + left, y + pt + k as f32 * line_gap(text_size(v)), text_size(v), c);
             }
         }
         "Button" => {
@@ -992,6 +1076,16 @@ mod tests {
         assert_eq!((b[2].2, b[2].3), (44.0, 24.0));
         assert_eq!((b[3].2, b[3].3), (160.0, 32.0));
         assert_eq!(b[0], (0.0, 0.0, 160.0 + 8.0 + 44.0 + 8.0 + 160.0, 32.0));
+    }
+
+    #[test]
+    fn a_shadow_is_read_as_on_a_screen() {
+        let c = |t: &str| game::color(&s(t));
+        assert_eq!(shadows(&s("0 8 24 #1c191722")), vec![Shadow { x: 0.0, y: 8.0, blur: 24.0, spread: 0.0, color: c("#1c191722") }]);
+        assert_eq!(shadows(&s("0 1 2 #0F1E33/6, 1 2 3 4 red")).len(), 2);
+        assert_eq!(shadows(&s("inset 0 0 0 2 #fff")), vec![]);
+        assert_eq!(shadows(&s("none")), vec![]);
+        assert_eq!(shadows(&V::Int(2)), vec![]);
     }
 
     #[test]

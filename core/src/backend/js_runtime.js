@@ -5900,8 +5900,8 @@ const __ely = (() => {
   // ---------- a game's components (game.ui) ----------
   // The same rules as the native runtime (damn-rt/src/game_ui.rs, laid
   // out there by Taffy): Column stacks and stretches, Row lines up and
-  // centres, spacing is the gap; padding, width and height (outer) on any
-  // view; Text is `size` tall and 0.6 of it wide per letter; a Button is its
+  // centres, unless justify and align say otherwise, spacing is the gap;
+  // padding (by side too), width and height (outer) on any view; Text is `size` tall and 0.6 of it wide per letter; a Button is its
   // label at 16 plus 16 on each side and 10 above and below; a Spacer takes
   // its size, or an equal share of what's left; nothing shrinks.
   const gameUi = (() => {
@@ -5955,7 +5955,40 @@ const __ely = (() => {
     const containers = new Set(["Column", "Row", "Card", "ListView", "Screen", "ScrollView", "Stack"]);
     const label = (v) => (v.a.label !== undefined && v.a.label !== null ? txt(v.a.label) : v.values.length ? txt(v.values[0]) : "");
     const textSize = (v) => num(v.a.size) ?? 16;
-    const pad = (v) => num(v.a.padding) ?? (v.name === "Card" ? 12 : 0);
+    // padding={12}, or by side as CSS writes it: [top, right, bottom, left].
+    const pad = (v) => {
+      const p = v.a.padding;
+      if (typeof p === "string") {
+        const n = p.trim().split(/\s+/).map((w) => parseFloat(w)).filter((k) => !Number.isNaN(k));
+        return n.length === 1 ? [n[0], n[0], n[0], n[0]] : n.length === 2 ? [n[0], n[1], n[0], n[1]] : n.length === 3 ? [n[0], n[1], n[2], n[1]] : n.length === 4 ? n : [0, 0, 0, 0];
+      }
+      const k = num(p) ?? (v.name === "Card" ? 12 : 0);
+      return [k, k, k, k];
+    };
+    // Where the children start and how much more goes between them, for the
+    // room left over (justify).
+    const spread = (v, room, n) => {
+      const j = v.a.justify, r = Math.max(0, room);
+      if (j === "center") return [room / 2, 0];
+      if (j === "end") return [room, 0];
+      if (j === "between") return [0, n > 1 ? r / (n - 1) : 0];
+      if (j === "around") return n ? [r / n / 2, r / n] : [0, 0];
+      if (j === "evenly") return [r / (n + 1), r / (n + 1)];
+      return [0, 0];
+    };
+    // shadow="0 8 24 #1c191722": layers of [across, down, blur, spread, colour].
+    const shadowsOf = (t) => {
+      const out = [];
+      for (const layer of t.split(",")) {
+        const parts = layer.trim().split(/\s+/), n = [];
+        if (parts.includes("inset")) continue;
+        while (parts.length && /^-?[\d.]+(px)?$/.test(parts[0])) n.push(parseFloat(parts.shift()));
+        if (!n.length) continue;
+        const [x, y, blur, more] = n.length === 1 ? [0, 0, n[0], 0] : n.length === 2 ? [0, n[0], n[1], 0] : [n[0], n[1], n[2], n[3] ?? 0];
+        out.push([x, y, Math.max(0, blur), more, parts[0] || "#00000033"]);
+      }
+      return out;
+    };
     const imageName = (v) => (v.a.src !== undefined && v.a.src !== null ? txt(v.a.src) : v.values.length ? txt(v.values[0]) : "");
     const letters = (s) => [...s].length;
     // A Text with a width wraps at spaces to fit inside it (a word longer than
@@ -5964,7 +5997,7 @@ const __ely = (() => {
       const t = v.values.map(txt).join(""), s = textSize(v), w = num(v.a.width);
       if (w === null) return [t];
       // As wide as the font draws it (game.font), with a hair to spare.
-      const room = w - 2 * pad(v) + s * 0.6e-6, fits = (x) => game.textWidth(x, s) <= room, out = [];
+      const [, pr, , pl] = pad(v), room = w - pl - pr + s * 0.6e-6, fits = (x) => game.textWidth(x, s) <= room, out = [];
       for (const para of t.split("\n")) {
         let line = "";
         for (let word of para.split(" ")) {
@@ -6005,7 +6038,7 @@ const __ely = (() => {
     const grows = (v) => v.name === "Spacer" && num(v.a.size) === null;
     // The size a view asks for: [w, h], padding included.
     function measure(v, inColumn) {
-      const p = pad(v);
+      const [pt, pr, pb, pl] = pad(v);
       let w, h;
       if (containers.has(v.name)) {
         const row = v.name === "Row" || (v.name === "ScrollView" && v.a.horizontal === true);
@@ -6024,28 +6057,34 @@ const __ely = (() => {
       } else {
         [w, h] = content(v);
       }
-      return [num(v.a.width) ?? w + 2 * p, num(v.a.height) ?? h + 2 * p];
+      return [num(v.a.width) ?? w + pl + pr, num(v.a.height) ?? h + pt + pb];
     }
     function place(v, x, y, w, h, out) {
       out.push([v, x, y, w, h]);
       if (!containers.has(v.name)) return;
-      const p = pad(v), row = v.name === "Row" || (v.name === "ScrollView" && v.a.horizontal === true), gap = num(v.a.spacing) ?? 0;
-      const [ix, iy, iw, ih] = [x + p, y + p, w - 2 * p, h - 2 * p];
+      const [pt, pr, pb, pl] = pad(v), row = v.name === "Row" || (v.name === "ScrollView" && v.a.horizontal === true), gap = num(v.a.spacing) ?? 0;
+      const [ix, iy, iw, ih] = [x + pl, y + pt, w - pl - pr, h - pt - pb];
       const sizes = v.children.map((c) => measure(c, !row));
       const used = sizes.reduce((t, s, i) => t + (grows(v.children[i]) ? 0 : row ? s[0] : s[1]), 0) + gap * Math.max(0, v.children.length - 1);
       const growers = v.children.filter(grows).length;
-      const share = growers ? Math.max(0, (row ? iw : ih) - used) / growers : 0;
-      let at = row ? ix : iy;
+      const left = (row ? iw : ih) - used;
+      const share = growers ? Math.max(0, left) / growers : 0;
+      const [from, more] = spread(v, growers ? Math.min(0, left) : left, v.children.length);
+      const how = ["start", "center", "end", "stretch"].includes(v.a.align) ? v.a.align : row ? "center" : "stretch";
+      const part = how === "center" ? 0.5 : how === "end" ? 1 : 0;
+      let at = (row ? ix : iy) + from;
       v.children.forEach((c, i) => {
         const [cw, ch] = sizes[i];
         if (row) {
           const w2 = grows(c) ? share : cw;
-          place(c, at, iy + (ih - ch) / 2, w2, ch, out);
-          at += w2 + gap;
+          const h2 = how === "stretch" ? num(c.a.height) ?? ih : ch;
+          place(c, at, iy + (ih - h2) * part, w2, h2, out);
+          at += w2 + gap + more;
         } else {
           const h2 = grows(c) ? share : ch;
-          place(c, ix, at, num(c.a.width) ?? iw, h2, out);
-          at += h2 + gap;
+          const w2 = how === "stretch" ? num(c.a.width) ?? iw : cw;
+          place(c, ix + (iw - w2) * part, at, w2, h2, out);
+          at += h2 + gap + more;
         }
       });
     }
@@ -6251,8 +6290,22 @@ const __ely = (() => {
         if (bg && answers && over) bg = d.shade(bg, held ? -0.12 : 0.18);
         // Rounded corners, a shadow under it, a line around it.
         const c2 = d.ctx, radius = (v.name === "Card" || v.name === "Button" ? themeRadius(v) : cornersOf(v.a.radius) ?? [0, 0, 0, 0]).map((k) => Math.max(0, Math.min(k, bw / 2, bh / 2)));
-        const lift = Math.min(4, Math.max(0, Number(v.a.shadow) || 0));
+        const lift = Math.min(4, Math.max(0, num(v.a.shadow) ?? 0));
         const shape = (x, y, w, h, r) => { c2.beginPath(); if (c2.roundRect) c2.roundRect(x, y, w, h, r.map((k) => Math.max(0, k))); else c2.rect(x, y, w, h); };
+        // Written as text: a soft edge from layers, each a little smaller than
+        // the last, that together reach its colour (as damn-rt draws it).
+        if (c2 && typeof v.a.shadow === "string") for (const [sx, sy, blur, more, tint] of shadowsOf(v.a.shadow).reverse()) {
+          let hex = d.col(tint).slice(1);
+          if (hex.length < 6) hex = [...hex].map((k) => k + k).join("");
+          const alpha = Math.min(0.999, hex.length === 8 ? parseInt(hex.slice(6), 16) / 255 : 1);
+          const n = blur > 0 ? Math.min(12, Math.max(2, Math.ceil(blur / 2))) : 1;
+          const rgb = [0, 2, 4].map((k) => parseInt(hex.slice(k, k + 2), 16)).join(",");
+          c2.fillStyle = `rgba(${rgb},${1 - (1 - alpha) ** (1 / n)})`;
+          for (let i = 0; i < n; i++) {
+            const grow = more + blur * 0.6 * (1 - (2 * i + 1) / n), w = bw + grow * 2, h = bh + grow * 2;
+            if (w > 0 && h > 0) { shape(bx + sx - grow, by + sy - grow, w, h, radius.map((k) => Math.max(0, Math.min(k + grow, w / 2, h / 2)))); c2.fill(); }
+          }
+        }
         if (c2 && lift > 0) { shape(bx, by + lift, bw, bh, radius); c2.fillStyle = `rgba(0,0,0,${0.08 + lift * 0.03})`; c2.fill(); }
         if (bg && c2) { shape(bx, by, bw, bh, radius); c2.fillStyle = d.col(bg); c2.fill(); }
         const line = typeof v.a.border === "string" ? v.a.border.trim().split(/\s+/) : null;
@@ -6261,13 +6314,15 @@ const __ely = (() => {
           shape(bx + w2 / 2, by + w2 / 2, bw - w2, bh - w2, radius.map((k) => k - w2 / 2));
           c2.strokeStyle = d.col(lc); c2.lineWidth = w2; c2.stroke();
         }
-        const p = pad(v);
-        if (v.name === "Text") lines(v).forEach((l, k) => game.text(l, bx + p, by + p + k * lineGap(textSize(v)), textSize(v), colour(v.a.color) ?? themed("text", "#e8e6f0")));
+        const [pt, pr, pb, pl] = pad(v);
+        // align="center" (or "end"): each line in the room its box has.
+        const part = v.a.align === "center" ? 0.5 : v.a.align === "end" || v.a.align === "right" ? 1 : 0;
+        if (v.name === "Text") lines(v).forEach((l, k) => game.text(l, bx + pl + (part ? (bw - pl - pr - game.textWidth(l, textSize(v))) * part : 0), by + pt + k * lineGap(textSize(v)), textSize(v), colour(v.a.color) ?? themed("text", "#e8e6f0")));
         if (v.name === "Button") {
           const t = label(v);
           game.text(t, bx + (bw - game.textWidth(t, 16)) / 2, by + (bh - 16) / 2, 16, colour(v.a.color) ?? themed(onRole(variantOf(v)), "#ffffff"));
         }
-        if (v.name === "Image") game.image(imageName(v), bx + p, by + p, bw - 2 * p, bh - 2 * p);
+        if (v.name === "Image") game.image(imageName(v), bx + pl, by + pt, bw - pl - pr, bh - pt - pb);
       });
       // A press outside this component's TextField takes the typing away from it.
       if (pressed && !focusHere && focused && focused.startsWith(name + "#")) focused = null;

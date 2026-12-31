@@ -584,6 +584,25 @@ class _Game {
       });
       return null;
     },
+    // A menu's soft shadow: x, y, w, h, its four corners, colour, blur and
+    // spread. Layers, each a little smaller than the last, that together
+    // reach its colour (as damn-rt draws it).
+    '_shadow': (a) {
+      final (x, y, w, h, c, blur, more) = (_n(a[0]), _n(a[1]), _n(a[2]), _n(a[3]), _c(a[5]), _n(a[6]), _n(a[7]));
+      final rs = (a[4] as List).map(_n).toList();
+      _draw('shadow ${_t(x)} ${_t(y)} ${_t(w)} ${_t(h)} ${a[5]} ${_t(blur)}', (cv) {
+        final n = blur > 0 ? (blur / 2).ceil().clamp(2, 12) : 1;
+        final paint = Paint()..color = c.withValues(alpha: 1 - math.pow(1 - math.min(0.999, c.a), 1 / n).toDouble());
+        for (var i = 0; i < n; i++) {
+          final grow = more + blur * 0.6 * (1 - (2 * i + 1) / n);
+          final box = Rect.fromLTWH(x - grow, y - grow, w + grow * 2, h + grow * 2);
+          if (box.width <= 0 || box.height <= 0) continue;
+          Radius r(int k) => Radius.circular((rs[k] + grow).clamp(0.0, box.shortestSide / 2));
+          cv.drawRRect(RRect.fromRectAndCorners(box, topLeft: r(0), topRight: r(1), bottomRight: r(2), bottomLeft: r(3)), paint);
+        }
+      });
+      return null;
+    },
     'circle': (a) {
       final (x, y, r, c) = (_n(a[0]), _n(a[1]), _n(a[2]), _c(a[3]));
       _draw('circle ${_t(x)} ${_t(y)} ${_t(r)} ${a[3]}', (cv) => cv.drawCircle(Offset(x, y), r, Paint()..color = c));

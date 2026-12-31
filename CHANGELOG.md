@@ -9,6 +9,8 @@
 - A `<Game>` view on a page is no longer blank while WebGPU gets ready: its 2D canvas stays until the first whole WebGPU frame is drawn, and a `--target webgpu` page shows its launch screen until then instead of black. Both fetch their assets all at once.
 - `game.sound` gives a handle: `stop()` ends the sound and `volume(to, seconds)` fades it; `{"loop": true}` plays it again and again. It also plays samples made in code (`game.sound(samples, {"rate": 22050})`) or a WAV file's bytes. On every target. On a page, a loop started before the first press begins with it, and sounds in a `<Game>` view are no longer silent after one.
 - Fixed: `websocket.connect` in a WebGPU game (`--target webgpu`) goes over the browser's own WebSocket, where it tried a TCP connection a page can't make.
+- `game.ui` menus read `justify` and `align`, as screens do, so a `Column` as big as the game centres a dialog in it (`examples/game/dialog.dnx`), and a `Text` takes `align="center"`. Fixed: padding by side (`padding="10 20"`) was ignored in the JavaScript and Flutter builds.
+- Fixed: a `game.ui` view with a `shadow` written as text (`"0 8 24 #1c191722"`) stopped a Flutter game, and other targets left the shadow out. It's drawn softly on every target now.
 
 ## 0.7.2
 

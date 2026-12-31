@@ -1,0 +1,24 @@
+// A dialog in the middle of a game: a `Column` as big as the window centres
+// it (`justify` and `align`), its padding is written by side, and its shadow
+// is soft, written as on a screen.
+
+component Dialog {
+    render {
+        <Column justify="center" align="center">
+            <Column padding="16 24" spacing={12} width={200} radius={12} background="#ffffff" shadow="0 8 24 #000000/60">
+                <Text size={20} align="center" color="#1c1917">"Ready?"</Text>
+                <Row justify="between">
+                    <Button label="No" />
+                    <Button label="Go" />
+                </Row>
+            </Column>
+        </Column>
+    }
+}
+
+func main() {
+    game.run("Dialog", 400, 300, (dt) -> {
+        game.clear("#ffd166")
+        game.ui("Dialog", 0.0, 0.0, 400.0, 300.0)
+    })
+}
