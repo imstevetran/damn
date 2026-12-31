@@ -113,7 +113,7 @@ func connect(w: shared.World) {
 /// Summary: Tries again after a while, longer each time.
 func later() {
     tries = tries + 1
-    tryIn = math.min(60.0, 4.0 * math.pow(2.0, tries - 1.0))
+    tryIn = math.min(60.0, math.pow(2.0, tries - 1.0))
 }
 
 /// Summary: The hello that asks to join, with where this player is.

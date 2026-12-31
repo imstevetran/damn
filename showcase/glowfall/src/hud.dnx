@@ -24,8 +24,8 @@ class Places {
 
 /// Summary: Everything the HUD's places depend on: the screen, what its edges cover, and where it folds.
 class Shape {
-    let w: Float
-    let h: Float
+    var w: Float
+    var h: Float
     var top: Float = 0.0
     var bottom: Float = 0.0
     var left: Float = 0.0
@@ -58,7 +58,7 @@ func shapeNow() -> Shape {
     s
 }
 
-/// Summary: Where everything goes: the friends at the top left and the sky at the top right (under the boss's bar, `bossHigh` tall, where they'd meet it), your own health at the bottom left by the thumb. Opened like a book, each side of the hinge has its own; half open like a laptop, your own health and the friends are on the half that lies flat, and the island keeps the half that stands.
+/// Summary: Where everything goes: the friends at the top left and the sky at the top right (under the boss's bar, `bossHigh` tall, where they'd meet it), your own health at the bottom left by the thumb. Opened like a book, each side of the hinge has its own; half open like a laptop, your own health and the friends are along the bottom of the half that lies flat, by the thumbs, and the half that stands keeps only the sky.
 func arrange(s: Shape, bossHigh: Float) -> Places {
     let small = math.min(s.w, s.h) < 500.0
     let size = if small { 13.0 } else { 15.0 }
@@ -79,21 +79,24 @@ func arrange(s: Shape, bossHigh: Float) -> Places {
             if f.h > f.w && f.x > 100.0 && f.x + f.w < s.w - 100.0 {
                 // A book: nothing of the HUD lies across the hinge.
                 let leftWide = f.x - gap - left
+                // The boss's bar has only one side to itself, so the corners go under it.
+                let under = s.top + gap + bossHigh
                 let other = f.x + f.w + gap
                 let w = math.min(wide, leftWide)
                 return Places(Box(left, bottom - healthHigh, w, healthHigh),
-                    Box(left, top, w, friendsHigh),
-                    Box(right - 110.0, top, 110.0, line * 2.0),
+                    Box(left, under, w, friendsHigh),
+                    Box(right - 110.0, under, 110.0, line * 2.0),
                     Box(other, bottom - line, right - other, line), size)
             }
             if f.w >= f.h && s.fold == "half" && f.y > 100.0 && f.y + f.h < s.h - 100.0 {
                 // A laptop: the lower half is the HUD's.
                 let under = f.y + f.h + gap
-                let half = (right - left - gap) / 2.0
-                return Places(Box(left, under, half, healthHigh),
-                    Box(left + half + gap, under, half, math.min(friendsHigh, bottom - under)),
+                let half = math.min(300.0, (right - left - gap) / 2.0)
+                let high = math.min(friendsHigh, bottom - under)
+                return Places(Box(left, bottom - healthHigh, half, healthHigh),
+                    Box(right - half, bottom - high, half, high),
                     Box(right - 110.0, top, 110.0, line * 2.0),
-                    Box(left, bottom - line, half, line), size)
+                    Box(left, bottom - healthHigh - line * 2.2, half, line), size)
             }
         }
     }
@@ -344,6 +347,10 @@ spec "the HUD" {
         for b in boxes(open) {
             expect !meet(b, book.hinges[0])
         }
+        book.w = 1104.0
+        book.h = 884.0
+        book.hinges = [Box(540.0, 0.0, 24.0, 884.0)]
+        expect arrange(book, 58.0).friends.y >= 58.0
         // Half open like a laptop: your health and your friends on the lower half, the sky above.
         let laptop = Shape(1104.0, 884.0)
         laptop.fold = "half"
