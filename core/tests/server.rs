@@ -355,6 +355,20 @@ fn a_captured_game_hears_the_room() {
         .env("DAMN_GAME_CAPTURE", work.join("shot.bmp"))
         .env("DAMN_GAME_FRAMES", "60")
         .output();
+    // With no GPU (a Mac has no Vulkan) the game says so and the program
+    // ends, though a timer and a connection are open: it ran on for ever.
+    #[cfg(target_os = "macos")]
+    {
+        let without = Command::new(env!("CARGO_BIN_EXE_elysium"))
+            .args(["run", "--target", "native"])
+            .arg(work.join("online.dn"))
+            .env("DAMN_GAME_CAPTURE", work.join("none.bmp"))
+            .env("DAMN_GAME_FRAMES", "2")
+            .env("WGPU_BACKEND", "vulkan")
+            .output()
+            .unwrap();
+        assert!(!without.status.success() && String::from_utf8_lossy(&without.stderr).contains("no GPU"), "{without:?}");
+    }
     stop(&mut child);
     let out = out.unwrap();
     let (text, err) = (String::from_utf8_lossy(&out.stdout).to_string(), String::from_utf8_lossy(&out.stderr).to_string());

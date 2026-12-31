@@ -55,6 +55,7 @@
 - Lists have `repeat`: `[0].repeat(1000)` is a list of a thousand zeros.
 - Functions of numbers stay quick natively when they use `if` as a value (`let x = if a > b { a } else { b }`) or `math.abs`, `math.min` and `math.max` of whole numbers. So do functions that make lists of lists of numbers (`[[Float]]`, `[[Int]]`, `[[Bool]]`): one that keeps the rows it works out took 414 ms, and takes 50 now.
 - Hashes and checksums are quick natively: `hash.sha256` of 16 MB takes 0.8 s and `compress.crc32` 0.05 s in a release build (tens of seconds before), since `bits` works in number code. `bits` is quicker on JavaScript too, for numbers up to 2^32. New: `hash.sha256File(path)`, for a file of any size.
+- Fixed: a native game that couldn't draw (a computer with no GPU) or failed in a frame said so but never ended while a timer or a connection was open.
 - `plist.parse` reads a document in one pass: 80 KB of `<data>` takes 22 ms natively (8.9 s before).
 - Natively, filling and reading a record or a `dict` of many keys, and parsing JSON with one, no longer slows down with each key: 20,000 keys take 11 ms in a record and 12 ms in a `dict` (531 ms and 1.3 s before).
 

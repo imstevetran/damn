@@ -2178,8 +2178,17 @@ impl App {
 }
 
 /// Open the window and run frames until it's closed (or the frame fails).
+/// A program whose game failed ends there: its timers and connections don't
+/// keep it running with nothing to see.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn run(title: String, w: f64, h: f64, frame: V) -> R {
+    let played = run_frames(title, w, h, frame);
+    crate::value::GAME_OVER.with(|g| g.set(played.is_err()));
+    played
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn run_frames(title: String, w: f64, h: f64, frame: V) -> R {
     if let Ok(path) = crate::setting("ELYSIUM_GAME_CAPTURE") {
         let frames = crate::setting("ELYSIUM_GAME_FRAMES").ok().and_then(|n| n.parse().ok()).unwrap_or(60);
         return capture(&path, frames, w, h, &frame);

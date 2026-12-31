@@ -1867,6 +1867,12 @@ pub fn run_main(main: fn() -> R) {
     flush_console();
 }
 
+#[cfg(feature = "game")]
+thread_local! {
+    /// Whether the last `game.run` failed (no GPU, or an error in a frame).
+    pub(crate) static GAME_OVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Run the program's top level and `main`, report what went wrong, exit.
 #[cfg(not(all(target_arch = "wasm32", feature = "webgpu")))]
 pub fn run_main(main: fn() -> R) -> ! {
@@ -1875,6 +1881,10 @@ pub fn run_main(main: fn() -> R) -> ! {
     {
         if let Err(e) = finish(main()) {
             report(e);
+            if GAME_OVER.with(|g| g.get()) {
+                let _ = std::io::stdout().flush();
+                std::process::exit(1);
+            }
         }
         crate::fiber::finish_alongside();
         crate::modules::run_scheduled();
