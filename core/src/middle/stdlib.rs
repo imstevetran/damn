@@ -498,7 +498,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("pagekey", "create", "(String, Any) -> Nil"),
     ("pagekey", "get", "(String, Any) -> Nil"),
     ("pagesocket", "available", "() -> Bool"),
-    ("pagesocket", "open", "(String) -> Int"),
+    ("pagesocket", "open", "(String, Any) -> Int"),
     ("pagesocket", "listen", "(Int, Any, Any) -> Nil"),
     ("pagesocket", "send", "(Int, Any) -> Bool"),
     ("pagesocket", "state", "(Int) -> String"),

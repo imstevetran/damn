@@ -2108,22 +2108,13 @@ final Map<String, Map<String, Fn>> modules = {
     },
   },
   'timer': _timer,
-  // A page's own WebSocket (for the websocket module in a browser): there's
-  // no page here.
   // A page's passkeys: there's no page here.
   'pagekey': <String, dynamic Function(List<dynamic>)>{
     'available': (a) => false,
     'create': (a) => null,
     'get': (a) => null,
   },
-  'pagesocket': <String, dynamic Function(List<dynamic>)>{
-    'available': (a) => false,
-    'open': (a) => -1,
-    'listen': (a) => null,
-    'send': (a) => false,
-    'state': (a) => 'closed',
-    'close': (a) => null,
-  },
+  'pagesocket': _pagesocket,
   'nav': _nav,
   'sqlite': _sqliteMod,
   'spi': _spi,
@@ -6930,6 +6921,107 @@ final Map<String, dynamic Function(List<dynamic>)> _tabs = {
 
 // The parts of the route drawn last (nav.at).
 dynamic _navParams = <String, dynamic>{};
+
+// A Flutter app's WebSocket (for the websocket module), as a web page has its
+// own: it connects while the app goes on. Messages that come before listen
+// are kept for it, and what's sent before it opens goes once it does. A Dart
+// program with no screen talks over tcp instead, where it can wait.
+class _AppSocket {
+  io.WebSocket? ws;
+  final List<dynamic> queue = [];
+  final List<String> early = [];
+  Function? onMessage, onClose;
+  bool closed = false;
+
+  void end() {
+    if (closed) return;
+    closed = true;
+    final f = onClose;
+    onClose = null;
+    if (f != null) _timerRun(f);
+  }
+}
+
+final Map<int, _AppSocket> _appSockets = {};
+var _appSocketNext = 1;
+final Map<String, dynamic Function(List<dynamic>)> _pagesocket = {
+  'available': (a) => const bool.fromEnvironment('dart.library.ui'),
+  'open': (a) {
+    final id = _appSocketNext++;
+    final p = _appSockets[id] = _AppSocket();
+    final sent = _arg(a, 1);
+    final headers = <String, dynamic>{if (sent is Map) for (final e in sent.entries) '${e.key}': show(e.value)};
+    io.WebSocket.connect(show(a[0]), headers: headers).then((ws) {
+      if (p.closed) {
+        ws.close(1000);
+        return;
+      }
+      p.ws = ws;
+      for (final m in p.queue) {
+        ws.add(m);
+      }
+      p.queue.clear();
+      ws.listen((data) {
+        final text = data is String ? data : cv.utf8.decode(data as List<int>, allowMalformed: true);
+        final f = p.onMessage;
+        if (f == null) {
+          p.early.add(text);
+        } else {
+          _timerRun(() => f(text));
+        }
+      }, onDone: p.end, onError: (_) => p.end(), cancelOnError: true);
+    }).catchError((Object e) {
+      writeErr('couldn\'t connect to ${a[0]}: $e\n');
+      p.end();
+    });
+    return id;
+  },
+  'listen': (a) {
+    final p = _appSockets[a[0]];
+    if (p == null) return null;
+    final f = a[1] as Function;
+    p.onMessage = f;
+    final early = List.of(p.early);
+    p.early.clear();
+    for (final m in early) {
+      _timerRun(() => f(m));
+    }
+    if (p.closed) {
+      _timerRun(a[2]);
+    } else {
+      p.onClose = a[2] as Function;
+    }
+    return null;
+  },
+  'send': (a) {
+    final p = _appSockets[a[0]];
+    if (p == null || p.closed) return false;
+    final m = _isByteList(a[1]) ? _bytesOf(a[1]) : show(a[1]);
+    final ws = p.ws;
+    if (ws == null) {
+      p.queue.add(m);
+    } else {
+      ws.add(m);
+    }
+    return true;
+  },
+  'state': (a) {
+    final p = _appSockets[a[0]];
+    if (p == null || p.closed) return 'closed';
+    return p.ws == null ? 'connecting' : 'open';
+  },
+  'close': (a) {
+    final p = _appSockets.remove(a[0]);
+    if (p == null) return null;
+    final ws = p.ws;
+    if (ws == null) {
+      p.end();
+    } else {
+      ws.close(1000);
+    }
+    return null;
+  },
+};
 
 // The `after` timers waiting (for settle): when each is due, and its function.
 final Map<int, List<dynamic>> _timerWaiting = {};

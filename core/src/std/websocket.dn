@@ -1,4 +1,4 @@
-/// Summary: A WebSocket client (RFC 6455): connect to a server (`ws://` or `wss://`), send text or bytes, and read its messages, waiting or with a function called for each. Written in Damn over `tcp`, so it runs where `tcp` does (natively, on Node and in Flutter apps on a computer), and over the page's own WebSocket in a web page (there, messages come to listen: receive and next can't wait); `wss://` checks the server's certificate. No import.
+/// Summary: A WebSocket client (RFC 6455): connect to a server (`ws://` or `wss://`), send text or bytes, and read its messages, waiting or with a function called for each. Written in Damn over `tcp`, so it runs where `tcp` does (natively, on Node and in Dart programs), and over the platform's own WebSocket in a web page and a Flutter app, phones included (there, messages come to listen: receive and next can't wait); `wss://` checks the server's certificate. No import.
 
 /// Summary: One message from the server: its kind ("text" or "binary"), its text (the bytes as UTF-8 for a binary one) and its bytes.
 class Message {
@@ -28,7 +28,7 @@ class Socket {
     var parts: [Int]
     /// Summary: The kind of the message in pieces (1 text, 2 binary), or 0.
     var partKind: Int
-    /// Summary: In a web page, the page's own WebSocket under it (a pagesocket), else 0.
+    /// Summary: In a web page or a Flutter app, the platform's own WebSocket under it (a pagesocket), else 0.
     let page: Int
 
     /// Summary: Send a text message; whether it went.
@@ -170,9 +170,9 @@ func connectWith(url: String, headers: Any, waitMs: Int) -> Socket {
         return failed(url, "a WebSocket address starts with ws:// or wss://, not " + url)
     }
     if pagesocket.available() {
-        // In a web page: the page's own WebSocket (the browser sends its own
-        // headers, so these aren't sent).
-        return Socket(-1, url, [], true, nil, 0, [], 0, pagesocket.open(url))
+        // In a web page or a Flutter app: the platform's own WebSocket (a
+        // browser sends its own headers, so these aren't sent there).
+        return Socket(-1, url, [], true, nil, 0, [], 0, pagesocket.open(url, headers))
     }
     let rest = url.substring((if secure { 6 } else { 5 }), url.length)
     let slash = rest.indexOf("/")

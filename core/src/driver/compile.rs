@@ -1892,6 +1892,15 @@ pub fn flutter_platform(dir: &Path, platform: &str) -> error::Result<()> {
         return Err(error::CompileError::new(format!("`flutter create --platforms {}` failed", platform)));
     }
     let _ = fs::remove_dir_all(dir.join("test"));
+    // A Mac app runs in a sandbox: it goes online only if it says so.
+    for name in ["DebugProfile", "Release"] {
+        let path = dir.join(format!("macos/Runner/{}.entitlements", name));
+        if let Ok(text) = fs::read_to_string(&path) {
+            if !text.contains("com.apple.security.network.client") {
+                write_file(&path, &text.replacen("<dict>\n", "<dict>\n\t<key>com.apple.security.network.client</key>\n\t<true/>\n", 1))?;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -1999,6 +2008,18 @@ pub fn build_flutter(file: &PathBuf, dir: &std::path::Path, env: &str) -> error:
             if !plist.contains("NSCameraUsageDescription") {
                 let plist = plist.replacen("<dict>\n", "<dict>\n\t<key>NSCameraUsageDescription</key>\n\t<string>To take a photo for the app.</string>\n", 1);
                 write_file(&plist_path, &plist)?;
+            }
+        }
+    }
+    // Android lets a release build online only if its manifest says so.
+    let online = std::iter::once(&code)
+        .chain(flutter.libraries.iter().map(|(_, c)| c))
+        .any(|c| ["http", "pagesocket", "tcp"].iter().any(|m| c.contains(&format!("$ely.call(\"{}\"", m))));
+    let manifest_path = dir.join("android/app/src/main/AndroidManifest.xml");
+    if online {
+        if let Ok(manifest) = fs::read_to_string(&manifest_path) {
+            if !manifest.contains("android.permission.INTERNET") {
+                write_file(&manifest_path, &manifest.replacen("    <application", "    <uses-permission android:name=\"android.permission.INTERNET\" />\n    <application", 1))?;
             }
         }
     }
