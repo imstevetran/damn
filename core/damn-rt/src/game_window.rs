@@ -2116,6 +2116,9 @@ struct Gpu {
     /// A page's view: the canvas is see-through where the frame clears to a
     /// see-through colour (premultiplied), showing the page under it.
     clear_through: bool,
+    /// Its first frame has gone to the GPU.
+    #[cfg(target_arch = "wasm32")]
+    sent: bool,
 }
 
 struct App {
@@ -2207,6 +2210,18 @@ thread_local! {
     /// A page's <Game> view: "", "starting", "running", "failed: why" or
     /// "stopped: why" (the page draws it on a 2D canvas again).
     static VIEW: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// Whether the GPU has finished the game's first frame.
+#[cfg(target_arch = "wasm32")]
+static DRAWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the canvas has a whole frame to show: until then the page keeps
+/// what it had (a view's 2D canvas, a game's launch screen).
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn ely_drawn() -> bool {
+    DRAWN.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// A page's <Game> view drawn with WebGPU: the app runs on the page's canvas,
@@ -2345,7 +2360,19 @@ impl Gpu {
         surface.configure(&device, &config);
         let srgb = config.format.remove_srgb_suffix() != config.format;
         let painter = Painter::new(&device, &queue, config.format, srgb);
-        Ok(Gpu { window, surface, device, queue, config, painter, buffer: None, srgb, clear_through })
+        Ok(Gpu {
+            window,
+            surface,
+            device,
+            queue,
+            config,
+            painter,
+            buffer: None,
+            srgb,
+            clear_through,
+            #[cfg(target_arch = "wasm32")]
+            sent: false,
+        })
     }
 
     fn resize(&mut self, w: u32, h: u32) {
@@ -2408,6 +2435,13 @@ impl Gpu {
             read
         });
         self.queue.submit([encoder.finish()]);
+        // The first frame can take seconds (the GPU's programs are compiled
+        // for it): the page shows the canvas once it's done.
+        #[cfg(target_arch = "wasm32")]
+        if !self.sent {
+            self.sent = true;
+            self.queue.on_submitted_work_done(|| DRAWN.store(true, std::sync::atomic::Ordering::Relaxed));
+        }
         self.window.pre_present_notify();
         self.queue.present(texture);
         let read = read?;
@@ -2427,6 +2461,18 @@ impl App {
             return;
         }
         crate::modules::run_due();
+        // The game waits for its first frame to be on the page (ten seconds
+        // at most), so nothing goes by unseen.
+        #[cfg(target_arch = "wasm32")]
+        if self.gpu.as_ref().is_some_and(|g| g.sent) && !ely_drawn() {
+            if seconds() - self.last < 10.0 {
+                if let Some(gpu) = &self.gpu {
+                    gpu.window.request_redraw();
+                }
+                return;
+            }
+            DRAWN.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         #[cfg(target_arch = "wasm32")]
         self.fit_canvas();
         self.follow_window();

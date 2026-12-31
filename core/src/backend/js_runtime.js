@@ -4163,6 +4163,11 @@ const __ely = (() => {
           if (c.className !== d.className) c.className = d.className;
           if (c.style.cssText !== css) c.style.cssText = css;
           if (d.style.display !== "none") d.style.display = "none";
+        } else {
+          // Until its first frame is done: the view's size, unseen, while
+          // the 2D canvas stays (compiling the GPU's programs takes a while).
+          const r = d.getBoundingClientRect();
+          c.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;opacity:0;pointer-events:none`;
         }
         return true;
       };
@@ -4175,14 +4180,13 @@ const __ely = (() => {
         if (!embeds.has(st) && st.canvas.isConnected) { embeds.add(st); st.last = performance.now(); if (!embedLoop) { embedLoop = true; requestAnimationFrame(embedTick); } }
       };
       (async () => {
+        // The assets its 3D loads (models, pictures), as the game build does,
+        // fetched all at once and while the renderer loads.
+        const loading = fetch(new URL("gpu/assets.json", document.baseURI)).then((r) => (r.ok ? r.json() : []), () => [])
+          .then((names) => Promise.all(names.map((n) => fetch(assetUrl("assets/" + n)).then(async (r) => (r.ok ? [n, new Uint8Array(await r.arrayBuffer())] : null)).catch(() => null))));
         const m = await import(new URL(globalThis.__elyGpu, document.baseURI).href);
         await m.default();
-        // The assets its 3D loads (models, pictures), as the game build does.
-        const names = await fetch(new URL("gpu/assets.json", document.baseURI)).then((r) => (r.ok ? r.json() : []), () => []);
-        for (const n of names) {
-          const r = await fetch(assetUrl("assets/" + n)).catch(() => null);
-          if (r && r.ok) m.ely_asset(n, new Uint8Array(await r.arrayBuffer()));
-        }
+        for (const a of await loading) if (a) m.ely_asset(a[0], a[1]);
         gpuMod = m;
         if (!place()) return back("");
         // Kept over the view each frame (a redraw may move or rebuild its parent).
@@ -4194,12 +4198,9 @@ const __ely = (() => {
         requestAnimationFrame(keep);
         const step = (dt) => {
           if (!st.canvas.isConnected) return;
-          if (!st.gpu) {
-            // Running: the renderer draws from here on, in the view's place.
-            st.gpu = true;
-            place();
-            embeds.delete(st);
-          }
+          // Running: the renderer draws from here on. The view's own canvas
+          // keeps its last frame until the renderer's first is done.
+          embeds.delete(st);
           // The theme in the mode the page shows, sent again when it changes
           // (its colour roles, "primary" and the rest, draw on the GPU too).
           const shown = Object.assign({}, themeLight || {}, darkMode() && themeDark ? Object.fromEntries(Object.entries(themeDark).filter(([, v]) => v != null)) : {});
@@ -4215,6 +4216,14 @@ const __ely = (() => {
           } finally { gpuOn = false; }
         };
         if (!m.ely_view(c, step)) return back("");
+        // The first frame is done: the renderer's canvas takes the view's place.
+        const swap = () => {
+          if (st.gpu === false) return;
+          if (!m.ely_drawn()) return void requestAnimationFrame(swap);
+          st.gpu = true;
+          place();
+        };
+        requestAnimationFrame(swap);
         const watch = () => {
           const s = m.ely_view_state();
           if (s.startsWith("failed") || s.startsWith("stopped")) return back(s.replace(/^\w+: /, ""));

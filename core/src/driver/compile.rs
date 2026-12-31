@@ -1192,6 +1192,18 @@ self.onmessage = async (e) => {
         list_files(&from, "", &mut files);
     }
     let title = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "game".into());
+    let project = file
+        .canonicalize()
+        .ok()
+        .and_then(|f| f.parent().map(Path::to_path_buf))
+        .and_then(|d| crate::epm::manifest::find_project_root(&d))
+        .and_then(|root| crate::epm::manifest::load_manifest(&root).ok().map(|m| (root, m)));
+    let picture = project.as_ref().and_then(|(root, m)| m.ui.browser.launch.as_ref().map(|p| root.join(p)));
+    let picture = match picture {
+        Some(p) => Some(copy_launch_picture(&p, dir)?),
+        None => None,
+    };
+    let (launch_style, launch) = launch_screen(&program, &title, picture, ("#000000", "#e8e6f0"));
     // Videos aren't fetched first: a <video> streams them as they play.
     let list = files
         .iter()
@@ -1211,12 +1223,16 @@ self.onmessage = async (e) => {
   html, body {{ margin: 0; height: 100%; background: #000; display: flex; align-items: center; justify-content: center; }}
   canvas {{ display: block; outline: none; touch-action: none; }}
   #why {{ color: #ccc; font: 16px system-ui, sans-serif; max-width: 32em; padding: 1em; text-align: center; }}
+  {launch_style}
 </style>
 </head>
 <body>
+{launch}
 <script type="module">
-import init, {{ ely_asset, ely_start }} from "./game.js";
+import init, {{ ely_asset, ely_drawn, ely_start }} from "./game.js";
+const launch = document.getElementById("ely-launch");
 const why = (text) => {{
+  launch.remove();
   const p = document.createElement("p");
   p.id = "why";
   p.textContent = text;
@@ -1225,13 +1241,22 @@ const why = (text) => {{
 if (!navigator.gpu) {{
   why("This game draws with WebGPU, which this browser doesn't have. Try a recent Chrome, Edge or Safari.");
 }} else {{
-  await init();
-  // The assets folder, fetched before the game starts.
-  for (const name of [{list}]) {{
+  // The assets folder, fetched all at once (while the game's code loads)
+  // before the game starts.
+  const loading = Promise.all([{list}].map(async (name) => {{
     const res = await fetch("assets/" + name);
-    if (res.ok) ely_asset(name, new Uint8Array(await res.arrayBuffer()));
-  }}
+    return [name, res.ok ? new Uint8Array(await res.arrayBuffer()) : null];
+  }}));
+  await init();
+  for (const [name, bytes] of await loading) if (bytes) ely_asset(name, bytes);
   ely_start();
+  // The launch screen shows until the first frame is done.
+  const shown = () => {{
+    if (!ely_drawn()) return void requestAnimationFrame(shown);
+    launch.style.opacity = "0";
+    setTimeout(() => launch.remove(), 260);
+  }};
+  requestAnimationFrame(shown);
   // The canvas takes the keys.
   document.querySelector("canvas")?.focus();
 }}
@@ -2516,11 +2541,11 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
         let b = b.trim().trim_matches('/');
         if b.is_empty() { "/".to_string() } else { format!("/{}/", b) }
     };
-    if let Some(p) = &picture {
-        let name = p.file_name().ok_or_else(|| error::CompileError::new("damn.json: ui.browser.launch names no file"))?;
-        fs::copy(p, dir.join(name)).map_err(|e| error::CompileError::new(format!("damn.json: the launch picture {}: {}", p.display(), e)))?;
-    }
-    let (launch_style, launch) = launch_screen(&program, &title, picture.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()));
+    let picture = match picture {
+        Some(p) => Some(copy_launch_picture(&p, dir)?),
+        None => None,
+    };
+    let (launch_style, launch) = launch_screen(&program, &title, picture, ("#ffffff", "#1c1917"));
     // damn.json's `languages`, more than one: a page for each, the first
     // at the site's root and the others in their folders (example.com/es/),
     // each drawn in its language, with its title and description from the
@@ -2989,10 +3014,18 @@ fn theme_colors(program: &ast::Program, name: &str) -> std::collections::HashMap
     out
 }
 
+/// damn.json's `ui.browser.launch`, put in the build; its name there.
+fn copy_launch_picture(p: &Path, dir: &Path) -> error::Result<String> {
+    let name = p.file_name().ok_or_else(|| error::CompileError::new("damn.json: ui.browser.launch names no file"))?;
+    fs::copy(p, dir.join(name)).map_err(|e| error::CompileError::new(format!("damn.json: the launch picture {}: {}", p.display(), e)))?;
+    Ok(name.to_string_lossy().to_string())
+}
+
 /// The launch screen: in the page itself, so it shows at once, before the
 /// code has loaded, in the theme's colours (its dark ones in dark mode), with
 /// the launch picture or the app's name; the app fades it out when it starts.
-fn launch_screen(program: &ast::Program, title: &str, picture: Option<String>) -> (String, String) {
+/// `or` is its background and text without a theme.
+fn launch_screen(program: &ast::Program, title: &str, picture: Option<String>, or: (&str, &str)) -> (String, String) {
     let safe = |c: &str| c.chars().all(|ch| ch.is_ascii_alphanumeric() || "#(),.% ".contains(ch));
     let pick = |t: &std::collections::HashMap<String, String>, roles: &[&str], or: &str| {
         roles.iter().find_map(|r| t.get(*r).filter(|c| safe(c)).cloned()).unwrap_or_else(|| or.to_string())
@@ -3001,8 +3034,8 @@ fn launch_screen(program: &ast::Program, title: &str, picture: Option<String>) -
     let dark = theme_colors(program, "theme_dark");
     let mut style = format!(
         "#ely-launch{{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:{};color:{};font:600 28px/1.2 {};transition:opacity .25s}}#ely-launch img{{max-width:40vw;max-height:40vh}}",
-        pick(&light, &["background", "surface"], "#ffffff"),
-        pick(&light, &["primary", "text"], "#1c1917"),
+        pick(&light, &["background", "surface"], or.0),
+        pick(&light, &["primary", "text"], or.1),
         pick(&light, &["font"], "system-ui, sans-serif")
     );
     if !dark.is_empty() {

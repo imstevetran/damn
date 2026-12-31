@@ -6,6 +6,7 @@
 - `server.pass(headers)`: a Cloudflare Worker (`--target worker`) that stands in front of a site lets the site answer, its reply sent on as it comes with these headers added. `http` in a Worker reads the files it was deployed with (`"assets:/about.html"`).
 - The package `@damn/agent-pages`: Markdown for AI agents, for any site. A request with `Accept: text/markdown` gets the page as Markdown, and a missing page a 404 that says where to look. damnlang.org uses it.
 - A game captured without a window (`DAMN_GAME_CAPTURE`) runs its timers and hears its WebSocket between frames, so an online game is drawn with the others in it.
+- A `<Game>` view on a page is no longer blank while WebGPU gets ready: its 2D canvas stays until the first whole WebGPU frame is drawn, and a `--target webgpu` page shows its launch screen until then instead of black. Both fetch their assets all at once.
 
 ## 0.7.2
 
