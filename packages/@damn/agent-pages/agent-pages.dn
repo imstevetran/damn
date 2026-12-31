@@ -430,16 +430,23 @@ private func isPage(path: String) -> Bool {
     !last.contains(".") || last.endsWith(".html") || last.endsWith(".htm")
 }
 
+// The site's own reply. `no-transform` has Cloudflare leave it as it is: by
+// default it adds its analytics script to each page, and rewrites what looks
+// like an email address, such as `auth@0.2.0` in an install command.
+private func untouched(headers: Any) -> Any {
+    server.pass(headers)
+}
+
 /// Summary: The reply to a request at a site's front door: Markdown for one that asks for it, and the site's own answer for the rest.
 async func answer(req: Any, site: Any) -> Any {
     let path: String = req.path
     let method: String = req.method
     if method != "GET" && method != "HEAD" || !isPage(path) {
-        return server.pass()
+        return untouched({"cache-control": "no-transform"})
     }
     let headers: Any = req.headers
     if !wantsMarkdown(headers["accept"] ?? "") {
-        return server.pass({"vary": "Accept"})
+        return untouched({"vary": "Accept", "cache-control": "no-transform"})
     }
     let origin: String = site.origin
     let pages: Any = site.pages ?? {}
@@ -447,14 +454,14 @@ async func answer(req: Any, site: Any) -> Any {
     let from = url.safe(if chosen is String { chosen } else { path })
     let got = http.fetch("GET", if site.assets == true { "assets:" + from } else { origin + from }, nil, {"accept": "text/html"})
     if got == nil {
-        return server.pass({"vary": "Accept"})
+        return untouched({"vary": "Accept", "cache-control": "no-transform"})
     }
     if got.status == 404 {
         return reply(404, missing(path, site))
     }
     // A move to another address, or a page the site won't give: as it says.
     if got.status != 200 {
-        return server.pass({"vary": "Accept"})
+        return untouched({"vary": "Accept", "cache-control": "no-transform"})
     }
     let type: String = got.headers["content-type"] ?? ""
     if type.contains("text/html") {
@@ -463,7 +470,7 @@ async func answer(req: Any, site: Any) -> Any {
     if type.startsWith("text/") {
         return reply(200, got.body)
     }
-    server.pass({"vary": "Accept"})
+    untouched({"vary": "Accept", "cache-control": "no-transform"})
 }
 
 spec "agent-pages" {

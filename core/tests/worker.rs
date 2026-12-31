@@ -73,8 +73,8 @@ fn a_worker_in_front_of_a_site() {
     let missing = "\"# 404: page not found\\n\\n`/nope` isn't a page of a test site. It may have moved.\\n\\n- [Sitemap](https://site.test/sitemap.xml)\\n\"";
     let page = "\"# Hello\\n\\nTo [B](https://site.test/b/).\\n\"";
     let html = "\"<html><body><nav>menu</nav><main><h1>Hello</h1><p>To <a href='b/'>B</a>.</p></main></body></html>\"";
-    let md = "text/markdown; charset=utf-8 vary=Accept etag=null to=null";
-    let site = "text/html; charset=utf-8 vary=Accept-Encoding, Accept etag=\"1\" to=null";
+    let md = "text/markdown; charset=utf-8 vary=Accept cache=max-age=600 etag=null to=null";
+    let site = "text/html; charset=utf-8 vary=Accept-Encoding, Accept cache=max-age=600, no-transform etag=\"1\" to=null";
     assert_eq!(
         said,
         format!(
@@ -83,13 +83,14 @@ fn a_worker_in_front_of_a_site() {
              HEAD / text/markdown -> 200 {md} \"\"\n\
              GET /nope text/markdown -> 404 {md} {missing}\n\
              GET /nope text/html -> 404 {site} \"<h1>no such page</h1>\"\n\
-             GET /old/ text/markdown -> 301  vary=Accept etag=null to=/new/ \"\"\n\
-             GET /logo.png text/markdown -> 200 image/png vary=null etag=null to=null 137,0,255\n\
-             POST /send text/markdown -> 200 text/plain;charset=UTF-8 vary=null etag=null to=null \"POST a body\"\n\
+             GET /old/ text/markdown -> 301  vary=Accept cache=no-transform etag=null to=/new/ \"\"\n\
+             GET /logo.png text/markdown -> 200 image/png vary=null cache=no-transform etag=null to=null 137,0,255\n\
+             POST /send text/markdown -> 200 text/plain;charset=UTF-8 vary=null cache=no-transform etag=null to=null \"POST a body\"\n\
              packed for [\"\",null]: null, echo identity\n\
              packed for [\"gzip, br\",null]: gzip, echo gzip, br\n\
              packed for [\"gzip, br\",\"\"]: null, echo identity\n\
              packed for [\"gzip, br\",\"gzip\"]: gzip, echo gzip\n\
+             a page that came unpacked: gzip\n\
              GET / text/markdown -> 200 {md} {page}\n\
              GET / text/html -> 200 {site} {html}\n"
         )

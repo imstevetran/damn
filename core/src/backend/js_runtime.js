@@ -2174,7 +2174,7 @@ const __ely = (() => {
       try {
         // "assets:/about.html" in a Worker: a file it was deployed with.
         const own = workerEnv && workerEnv.ASSETS && /^assets:/.test(String(url));
-        const get = own ? (u, o) => workerEnv.ASSETS.fetch(new Request(u, o)) : fetch;
+        const get = own ? (u, o) => workerEnv.ASSETS.fetch(new Request(u, o)) : globalThis.__elyWorker ? (u, o) => fetch(u, { ...o, ...workerAsIs }) : fetch;
         const r = await get(httpSafe(own ? "https://assets.local/" + String(url).slice(7).replace(/^\/+/, "") : url), { method, body: bodyOut(body), headers: httpHeaders(headers, body), redirect: typeof window === "undefined" ? "manual" : "follow" });
         return replyOf(r.status, r.headers, new Uint8Array(await r.arrayBuffer()));
       } catch (e) {
@@ -3442,7 +3442,10 @@ const __ely = (() => {
   // on as it comes (a large file, a part of one, a WebSocket), with these
   // headers added.
   class Passed { constructor(headers) { this.headers = headers; } }
-  const workerSite = (request) => (workerEnv && workerEnv.ASSETS ? workerEnv.ASSETS.fetch(request) : fetch(request));
+  // (What Cloudflare does to pages by itself is off for them: it would take
+  // `auth@0.2.0` for an email address, and hide it.)
+  const workerAsIs = { cf: { scrapeShield: false, apps: false } };
+  const workerSite = (request) => (workerEnv && workerEnv.ASSETS ? workerEnv.ASSETS.fetch(request) : fetch(request, workerAsIs));
   async function workerPass(request, whole, headers) {
     // What the visitor can unpack: Cloudflare writes its own list over the
     // request's and keeps theirs in cf. The site is asked for that and no
@@ -3455,14 +3458,19 @@ const __ely = (() => {
     const more = Object.entries(headers || {});
     const packed = (r.headers.get("content-encoding") || "").toLowerCase();
     const unpack = packed && packed !== "identity" && r.status === 200 && !takes.includes(packed) && !takes.includes("*");
+    // A page Cloudflare unpacked on the way here, and won't pack again once
+    // it's told no-transform: a Response with this header is packed as it goes.
+    const plain = !packed && r.status === 200 && r.body && takes.includes("gzip") && more.some(([k, v]) => /^cache-control$/i.test(k) && /no-transform/i.test(v))
+      && /^(text\/|application\/(json|javascript|xml|manifest\+json|x-sh)|image\/svg)/i.test(r.headers.get("content-type") || "");
     if (r.webSocket || (!more.length && !unpack)) return r;
     const h = new Headers(r.headers);
     // (fetch has unpacked the body already: without this header it goes out plain.)
     if (unpack) { h.delete("content-encoding"); h.delete("content-length"); }
+    if (plain) { h.set("content-encoding", "gzip"); h.delete("content-length"); }
     for (const [k, v] of more) {
       const had = h.get(k);
-      // (`vary` lists what a reply depends on: the site's own stays.)
-      if (k.toLowerCase() !== "vary" || !had) h.set(k, String(v));
+      // (`vary` and `cache-control` are lists: the site's own part stays.)
+      if (!/^(vary|cache-control)$/i.test(k) || !had) h.set(k, String(v));
       else if (!had.split(",").some((x) => x.trim().toLowerCase() === String(v).toLowerCase())) h.set(k, had + ", " + v);
     }
     return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });

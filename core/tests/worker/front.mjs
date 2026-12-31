@@ -3,7 +3,7 @@ import worker from "./front-out/worker.js";
 const site = async (request, init) => {
   const r = request instanceof Request ? request : new Request(request, init);
   const at = new URL(r.url).pathname;
-  const html = { "content-type": "text/html; charset=utf-8", vary: "Accept-Encoding", etag: "\"1\"" };
+  const html = { "content-type": "text/html; charset=utf-8", vary: "Accept-Encoding", "cache-control": "max-age=600", etag: "\"1\"" };
   if (at === "/") return new Response("<html><body><nav>menu</nav><main><h1>Hello</h1><p>To <a href='b/'>B</a>.</p></main></body></html>", { headers: html });
   if (at === "/logo.png") return new Response(new Uint8Array([137, 0, 255]), { headers: { "content-type": "image/png" } });
   // A site that packs its reply whatever it's asked for (fetch unpacks the body).
@@ -16,7 +16,7 @@ const ask = async (env, method, path, accept, body) => {
   const r = await worker.fetch(new Request("https://site.test" + path, { method, body, redirect: "manual", headers: accept ? { accept } : {} }), env, {});
   const bytes = new Uint8Array(await r.arrayBuffer());
   const said = r.headers.get("content-type") === "image/png" ? [...bytes].join(",") : JSON.stringify(new TextDecoder().decode(bytes));
-  console.log([method, path, accept || "-", "->", r.status, r.headers.get("content-type"), "vary=" + r.headers.get("vary"), "etag=" + r.headers.get("etag"), "to=" + r.headers.get("location"), said].join(" "));
+  console.log([method, path, accept || "-", "->", r.status, r.headers.get("content-type"), "vary=" + r.headers.get("vary"), "cache=" + r.headers.get("cache-control"), "etag=" + r.headers.get("etag"), "to=" + r.headers.get("location"), said].join(" "));
 };
 const md = "text/markdown";
 globalThis.fetch = site;
@@ -35,6 +35,8 @@ for (const [header, cf] of [["", undefined], ["gzip, br", undefined], ["gzip, br
   const r = await worker.fetch(request, {}, {});
   console.log("packed for " + JSON.stringify([header, cf ?? null]) + ": " + r.headers.get("content-encoding") + ", " + (await r.text()));
 }
+const page = await worker.fetch(new Request("https://site.test/", { headers: { "accept-encoding": "gzip, br" } }), {}, {});
+console.log("a page that came unpacked: " + page.headers.get("content-encoding"));
 // The same, with the site's files deployed with the Worker.
 globalThis.fetch = () => { throw new Error("no site to ask"); };
 const own = { OWN_FILES: "yes", ASSETS: { fetch: site } };
