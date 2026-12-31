@@ -747,17 +747,15 @@ pub(crate) fn native_root() -> PathBuf {
 ///
 /// With `ELYSIUM_NATIVE_BUILDS=n` (the test suite sets 3), up to n programs
 /// build at once: each `damn` takes the first of n folders no other one
-/// is using (by a lock it keeps while it runs), and waits for one when all
-/// are taken. Each folder compiles the runtime's libraries once.
+/// is using (by a lock it keeps until its program is built: free_native_target),
+/// and waits for one when all are taken. Each folder compiles the runtime's libraries once.
 pub(crate) fn native_target() -> PathBuf {
-    static CHOSEN: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    static HELD: std::sync::OnceLock<fs::File> = std::sync::OnceLock::new();
-    CHOSEN
-        .get_or_init(|| {
+    let mut held = NATIVE_HELD.lock().unwrap_or_else(|e| e.into_inner());
+    held.get_or_insert_with(|| {
             let first = native_root().join("target");
             let n = std::env::var("ELYSIUM_NATIVE_BUILDS").ok().and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(1).clamp(1, 8);
             if n == 1 {
-                return first;
+                return (first, None);
             }
             let folder = |k: usize| if k == 0 { first.clone() } else { native_root().join(format!("target-{}", k)) };
             let _ = fs::create_dir_all(native_root());
@@ -765,21 +763,26 @@ pub(crate) fn native_target() -> PathBuf {
             for k in 0..n {
                 if let Some(f) = open(k) {
                     if f.try_lock().is_ok() {
-                        let _ = HELD.set(f);
-                        return folder(k);
+                        return (folder(k), Some(f));
                     }
                 }
             }
             // All taken: wait for one (a different one for each program).
             let k = std::process::id() as usize % n;
-            if let Some(f) = open(k) {
-                if f.lock().is_ok() {
-                    let _ = HELD.set(f);
-                }
-            }
-            folder(k)
+            let lock = open(k).filter(|f| f.lock().is_ok());
+            (folder(k), lock)
         })
+        .0
         .clone()
+}
+
+/// The build folder this `damn` took, and the lock that keeps it.
+static NATIVE_HELD: std::sync::Mutex<Option<(PathBuf, Option<fs::File>)>> = std::sync::Mutex::new(None);
+
+/// The build folder is free for the next `damn`: a program that runs on (a
+/// server) must not keep others from building.
+fn free_native_target() {
+    *NATIVE_HELD.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 /// Where Damn keeps what it builds and downloads to go faster next time.
@@ -1829,6 +1832,7 @@ pub fn run_native_status(file: &PathBuf, env: &str, test: bool) -> error::Result
         cmd.env("ELYSIUM_ASSETS", assets);
     }
     cmd.env("ELYSIUM_APP", app_name(file));
+    free_native_target();
     let status = run_to_end(&mut cmd).map_err(|e| error::CompileError::new(format!("couldn't run {}: {}", exe.display(), e)))?;
     let _ = fs::remove_file(&exe);
     Ok(status.code().unwrap_or(1))

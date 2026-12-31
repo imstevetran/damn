@@ -129,7 +129,7 @@ fn the_guides_code_type_checks() {
     copy(&root.parent().unwrap().join("packages/@elysium"), &work.join("packages/@elysium"));
     let mut n = 0;
     // (A block fenced ```damn no-run, a sketch or a wrong way, isn't checked.)
-    let mut guides = vec!["docs/ai.md".to_string(), "docs/build.md".to_string(), "docs/SYNTAX.md".to_string(), "docs/UI.md".to_string()];
+    let mut guides = vec!["docs/ai.md".to_string(), "docs/deploy.md".to_string(), "docs/build.md".to_string(), "docs/SYNTAX.md".to_string(), "docs/UI.md".to_string()];
     for dir in ["docs/make", "docs/guide"] {
         let mut names: Vec<String> = std::fs::read_dir(root.join(dir)).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).filter(|n| n.ends_with(".md")).collect();
         names.sort();

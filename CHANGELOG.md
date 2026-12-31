@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A guide to putting a site or a service online (damnlang.org/deploy.html, and `damn guide deploy`): Cloudflare, GitHub Pages, Netlify, Node hosts, containers and your own Linux server.
 - `server.pass(headers)`: a Cloudflare Worker (`--target worker`) that stands in front of a site lets the site answer, its reply sent on as it comes with these headers added. `http` in a Worker reads the files it was deployed with (`"assets:/about.html"`).
 - The package `@damn/agent-pages`: Markdown for AI agents, for any site. A request with `Accept: text/markdown` gets the page as Markdown, and a missing page a 404 that says where to look. damnlang.org uses it.
 

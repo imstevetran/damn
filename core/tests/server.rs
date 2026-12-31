@@ -908,7 +908,8 @@ fn a_stopped_or_failed_server_ends() {
         std::thread::spawn(move || {
             let _ = tell.send(Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", target]).arg(&file).output().unwrap());
         });
-        let out = told.recv_timeout(Duration::from_secs(120)).unwrap_or_else(|_| panic!("{}: still running on a taken port", target));
+        // (A first native build can take minutes while the whole suite runs.)
+        let out = told.recv_timeout(Duration::from_secs(600)).unwrap_or_else(|_| panic!("{}: still running on a taken port", target));
         let err = String::from_utf8_lossy(&out.stderr).to_string();
         assert!(out.status.code() == Some(1) && err.contains("can't listen on port"), "{}: {} {}", target, out.status, err);
         let _ = std::fs::remove_dir_all(&dir);

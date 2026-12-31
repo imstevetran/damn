@@ -24,6 +24,7 @@ pub const CARDS: &[(&str, &str)] = &[
     ("server", include_str!("../../docs/guide/server.md")),
     ("service", include_str!("../../docs/guide/service.md")),
     ("sql", include_str!("../../docs/guide/sql.md")),
+    ("deploy", include_str!("../../docs/guide/deploy.md")),
     ("numbers", include_str!("../../docs/guide/numbers.md")),
     ("text", include_str!("../../docs/guide/text.md")),
     ("game", include_str!("../../docs/guide/game.md")),
@@ -57,6 +58,7 @@ const ALSO: &[(&str, &str)] = &[
     ("3D", "3d"), ("lights", "3d"), ("shadows", "3d"), ("models", "3d"), ("camera3d", "3d"),
     ("controls", "input"), ("keys", "input"), ("gamepad", "input"), ("controller", "input"),
     ("gpio", "hardware"), ("boards", "hardware"), ("needs", "hardware"), ("esp32", "hardware"), ("pi", "hardware"),
+    ("deploying", "deploy"), ("deployment", "deploy"), ("host", "deploy"), ("hosting", "deploy"), ("publish", "deploy"), ("docker", "deploy"), ("cloudflare", "deploy"), ("netlify", "deploy"), ("systemd", "deploy"),
     ("spec", "specs"), ("tests", "specs"), ("test", "specs"), ("testing", "specs"),
     ("add", "packages"), ("npm", "packages"), ("pypi", "packages"), ("import", "packages"), ("port", "packages"), ("libraries", "packages"),
     ("targets", "platforms"), ("build", "platforms"), ("expect", "platforms"), ("actual", "platforms"), ("release", "platforms"), ("compat", "platforms"),
@@ -96,7 +98,7 @@ pub fn sheet() -> String {
     out.push_str(component.trim_end());
     out.push_str("\n```\n\n## Things models often get wrong\n\n");
     out.push_str(mistakes);
-    out.push_str("\n\n## Topics: elysium guide <topic>\n\n");
+    out.push_str("\n\n## Topics: damn guide <topic>\n\n");
     for (name, card) in CARDS {
         out.push_str(&format!("- {:<11} {}\n", name, field(card, "description")));
     }
