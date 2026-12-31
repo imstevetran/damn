@@ -753,7 +753,7 @@ fn windows_console(file: &Path) -> bool {
         .ok()
         .and_then(|f| f.parent().map(|d| d.to_path_buf()))
         .and_then(|d| crate::epm::manifest::find_project_root(&d))
-        .and_then(|root| crate::epm::manifest::load_manifest(&root).ok())
+        .and_then(|root| crate::epm::manifest::manifest_or_note(&root))
         .and_then(|m| m.windows)
         .map_or(true, |w| w.console)
 }
@@ -1373,7 +1373,7 @@ self.onmessage = async (e) => {
         .ok()
         .and_then(|f| f.parent().map(Path::to_path_buf))
         .and_then(|d| crate::epm::manifest::find_project_root(&d))
-        .and_then(|root| crate::epm::manifest::load_manifest(&root).ok().map(|m| (root, m)));
+        .and_then(|root| crate::epm::manifest::manifest_or_note(&root).map(|m| (root, m)));
     let picture = project.as_ref().and_then(|(root, m)| m.ui.browser.launch.as_ref().map(|p| root.join(p)));
     let picture = match picture {
         Some(p) => Some(copy_launch_picture(&p, dir)?),
@@ -2175,7 +2175,7 @@ pub fn build_flutter(file: &PathBuf, dir: &std::path::Path, env: &str) -> error:
         .ok()
         .and_then(|f| f.parent().map(|d| d.to_path_buf()))
         .and_then(|d| crate::epm::manifest::find_project_root(&d))
-        .and_then(|root| crate::epm::manifest::load_manifest(&root).ok().map(|m| (root, m)));
+        .and_then(|root| crate::epm::manifest::manifest_or_note(&root).map(|m| (root, m)));
     let mobile = project.as_ref().map(|(_, m)| m.ui.mobile.clone()).unwrap_or_default();
     if !mobile.target.is_empty() && mobile.target != "flutter" && mobile.target != "native" {
         return Err(error::CompileError::new(format!(
@@ -2558,7 +2558,7 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
         .ok()
         .and_then(|f| f.parent().map(|d| d.to_path_buf()))
         .and_then(|d| crate::epm::manifest::find_project_root(&d))
-        .and_then(|root| crate::epm::manifest::load_manifest(&root).ok().map(|m| (root, m)));
+        .and_then(|root| crate::epm::manifest::manifest_or_note(&root).map(|m| (root, m)));
     let mut core = std::collections::HashMap::new();
     if let Some((root, m)) = project.as_ref().filter(|(_, m)| !m.core.is_empty()) {
         let source = read_source(file)?;

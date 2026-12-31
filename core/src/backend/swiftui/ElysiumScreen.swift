@@ -999,7 +999,10 @@ struct NodeView: View {
                 // Its own padding, unless it's given one: part of the card, so
                 // it answers a click too.
                 .padding(node.text("padding") == nil ? EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12) : sides(node.text("padding")))
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // As tall as it's asked to be, all of it answering a click.
+                .frame(maxWidth: .infinity,
+                       minHeight: node.number("height") ?? node.number("minHeight"),
+                       maxHeight: node.number("height") ?? (fillsHeight ? .infinity : nil), alignment: .topLeading)
                 // A light grey card, unless it gives its own background.
                 .background(roundedShape(corners(node.text("radius")) ?? [12, 12, 12, 12]).fill(node.text("background") == nil ? Color.gray.opacity(0.12) : .clear))
                 .contentShape(Rectangle())

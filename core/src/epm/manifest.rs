@@ -4,10 +4,16 @@ use std::path::{Path, PathBuf};
 
 use crate::error;
 
-/// The structure of an elysium.json project manifest.
+fn first_version() -> String {
+    "0.1.0".into()
+}
+
+/// The structure of a damn.json project manifest.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Manifest {
     pub name: String,
+    /// An app needn't give one (a package that's published does).
+    #[serde(default = "first_version")]
     pub version: String,
     #[serde(default)]
     pub dependencies: HashMap<String, String>,
@@ -326,6 +332,20 @@ pub fn load_manifest(from_dir: &Path) -> error::Result<Manifest> {
             format!("Cannot parse {}: {}", manifest_path.display(), e)
         ))?;
     Ok(manifest)
+}
+
+/// The project's damn.json for a build, which goes on without it: a file that
+/// can't be read (no "name", a comma too many) is said once, or its
+/// settings would be left out without a word.
+pub fn manifest_or_note(root: &Path) -> Option<Manifest> {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    match load_manifest(root) {
+        Ok(m) => Some(m),
+        Err(e) => {
+            SAID.call_once(|| eprintln!("warning: the project's settings are left out. {}", e.message));
+            None
+        }
+    }
 }
 
 /// Resolve environment aliases from the project's elysium.json manifest.

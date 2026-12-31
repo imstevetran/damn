@@ -159,3 +159,28 @@ fn a_damn_project_runs_with_the_new_names() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// An app's damn.json needs no version, and one that can't be read is said:
+/// its settings were left out without a word.
+#[test]
+fn a_damn_json_is_read_or_a_warning_says_why() {
+    let dir = std::env::temp_dir().join(format!("damn-json-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("app.dnx"), "component App {\n    render {\n        <Text>\"Hi\"</Text>\n    }\n}\n").unwrap();
+    let build = |json: &str| {
+        std::fs::write(dir.join("damn.json"), json).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_damn")).args(["build", "--target", "web", "app.dnx", "-o", "out"]).current_dir(&dir).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr).to_string();
+        assert!(out.status.success(), "{said}");
+        said
+    };
+    let fine = build("{\"name\": \"x\"}\n");
+    assert!(!fine.contains("settings are left out"), "{fine}");
+    for broken in ["{\"name\": \"x\",}\n", "{\"version\": \"0.1.0\"}\n"] {
+        let said = build(broken);
+        assert_eq!(said.matches("settings are left out").count(), 1, "{broken}: {said}");
+        assert!(said.contains("damn.json"), "{said}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

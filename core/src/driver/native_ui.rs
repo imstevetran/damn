@@ -61,7 +61,7 @@ fn identity(file: &PathBuf) -> (String, String) {
         .ok()
         .and_then(|f| f.parent().map(|d| d.to_path_buf()))
         .and_then(|d| crate::epm::manifest::find_project_root(&d))
-        .and_then(|root| crate::epm::manifest::load_manifest(&root).ok());
+        .and_then(|root| crate::epm::manifest::manifest_or_note(&root));
     let stem = file.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
     let project = manifest.as_ref().and_then(|m| {
         let entry = m.entry.as_deref().is_some_and(|e| PathBuf::from(e).file_name() == file.file_name());
@@ -82,7 +82,7 @@ fn window_size(file: &Path) -> crate::epm::manifest::WindowSize {
         .ok()
         .and_then(|f| f.parent().map(|d| d.to_path_buf()))
         .and_then(|d| crate::epm::manifest::find_project_root(&d))
-        .and_then(|root| crate::epm::manifest::load_manifest(&root).ok())
+        .and_then(|root| crate::epm::manifest::manifest_or_note(&root))
         .map(|m| m.ui.desktop.window)
         .unwrap_or_default()
 }
@@ -94,7 +94,7 @@ pub fn wants_native(file: &PathBuf) -> bool {
         .ok()
         .and_then(|f| f.parent().map(|d| d.to_path_buf()))
         .and_then(|d| crate::epm::manifest::find_project_root(&d))
-        .and_then(|root| crate::epm::manifest::load_manifest(&root).ok())
+        .and_then(|root| crate::epm::manifest::manifest_or_note(&root))
         .is_some_and(|m| m.ui.mobile.target == "native")
 }
 
@@ -388,7 +388,7 @@ pub fn build_compose(file: &PathBuf, dir: &Path, env: &str, apk: bool, time_trav
         .ok()
         .and_then(|f| f.parent().map(|d| d.to_path_buf()))
         .and_then(|d| crate::epm::manifest::find_project_root(&d))
-        .and_then(|root| crate::epm::manifest::load_manifest(&root).ok())
+        .and_then(|root| crate::epm::manifest::manifest_or_note(&root))
         .and_then(|m| m.ui.mobile.org)
         .unwrap_or_else(|| "dev.damn".into());
     let id = format!("{}.{}", org, name);
