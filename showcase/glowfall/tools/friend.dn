@@ -1,0 +1,56 @@
+/// Summary: A friend who isn't there: joins an island, wanders about and strikes now and then, to
+/// try the server with company. `damn run tools/friend.dn -- Ada` (GLOWFALL_SERVER names another
+/// server, SECONDS how long to stay). It says who it sees when it leaves.
+
+import "../src/shared.dn" as shared
+import "../src/online.dn" as online
+
+func main() {
+    let args = env.args()
+    let name = if args.length > 0 { args[0] } else { "Ada" }
+    env.set("GLOWFALL_NAME", name)
+    if (env.get("GLOWFALL_SERVER") ?? "") == "" {
+        env.set("GLOWFALL_SERVER", "ws://localhost:18797/play")
+    }
+    let stay = string.toFloat(env.get("SECONDS") ?? "") ?? 60.0
+    let w = shared.newWorld()
+    w.players.push(shared.Player(1, name, 0.0, 12.0))
+    online.setup(w)
+    var t = 0.0
+    var seen: [String] = []
+    var strikes = 0
+    var loop = 0
+    loop = timer.every(33, () -> {
+        let dt = 0.033
+        t = t + dt
+        let p = shared.me(w)
+        if p != nil {
+            // Round the clearing, near the shore where friends arrive.
+            let turn = t * 0.5 + name.length
+            p.goX = math.sin(turn) * 4.0
+            p.goZ = 11.0 + math.cos(turn) * 2.5
+            let far = math.max(0.01, math.hypot(p.goX - p.x, p.goZ - p.z))
+            let go = math.min(far, 5.4 * dt)
+            p.facing = math.atan2(p.goX - p.x, p.goZ - p.z)
+            p.x = p.x + (p.goX - p.x) / far * go
+            p.z = p.z + (p.goZ - p.z) / far * go
+            p.strike = math.floor(t / 1.5) > strikes
+            if p.strike {
+                strikes = strikes + 1
+            }
+        }
+        online.update(w, dt)
+        for q in w.players {
+            if q.id != w.me && q.name != "" && !seen.contains(q.name) {
+                seen.push(q.name)
+                print(name + " sees " + q.name + " at " + math.round(q.x) + ", " + math.round(q.z))
+            }
+        }
+        w.events = []
+        if t > stay {
+            timer.cancel(loop)
+            print(name + " leaves: online " + online.online() + ", " + w.players.length + " players, " + w.creatures.length + " creatures, day " + w.day)
+            process.exit(if seen.length > 0 { 0 } else { 1 })
+        }
+    })
+}
