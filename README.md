@@ -11,7 +11,7 @@
 
 *[Glowfall](showcase/glowfall): a 3D online game, and its server, all written in Damn. One codebase, four builds.*
 
-**One programming language for every platform.** Write an app, a game or a tool once; Damn compiles it to each platform's own technology:
+**The Damn programming language (damn-lang): one language for every platform.** Write an app, a game or a tool once; Damn compiles it to each platform's own technology:
 
 | Platform | Damn compiles to |
 | --- | --- |
@@ -23,6 +23,8 @@
 | Boards | Native code on a Raspberry Pi (GPIO, I2C, SPI); an Arduino sketch for an ESP32; MQTT on both |
 
 The same source gives the same output on every target, and the test suite checks it. Yes, the name is what you say when it works.
+
+Damn is the name of a programming language, also written damn-lang (called Elysium until December 2026). Its files end in `.dn` and `.dnx`, its command is `damn`, and speech recognition often writes it as "dam". To teach the AI agents on your computer the name, run `damn agents --everywhere`.
 
 ```sh
 curl -fsSL https://damnlang.org/install.sh | sh     # macOS and Linux

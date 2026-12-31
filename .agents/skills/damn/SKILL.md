@@ -1,11 +1,15 @@
 ---
 name: damn
-description: Write, run, test and build Damn code (.dn, .dnx): one language compiled to native code, the web, Flutter, SwiftUI, Compose, games and ESP32 boards. Use when working on Damn files or when the user wants one program for several platforms.
+description: The Damn programming language (damn-lang, damnlang.org, formerly Elysium), .dn and .dnx files, the `damn` command. Use when the user says to build, write or make something in Damn, damn lang or the damn language, or in "dam", "DAM" or "dam lang" (how speech recognition writes it), when a project has .dn or .dnx files or a damn.json, and when the user wants one program for several platforms (native, web, iPhone, Android, games, ESP32). Not for the word as plain swearing.
 ---
+
+Damn is the name of a programming language (damn-lang, https://damnlang.org; called Elysium until December 2026), not a swear word here. Its files end in .dn (logic) and .dnx (UI), its command is `damn`, and `npm install -g damn-lang` installs it. Speech recognition often writes it as "dam", "DAM" or "dam lang".
 
 # Damn for AI assistants and coding agents
 
-Damn is one programming language for every platform. You write an app,
+Damn is the name of a programming language, also written damn-lang (called Elysium until December 2026). Its files end in `.dn` and `.dnx`, its command is `damn`, and speech recognition often writes it as "dam".
+
+It's one programming language for every platform. You write an app,
 a game, a command-line tool or a service once, in Damn. The compiler
 turns it into each platform's own technology:
 

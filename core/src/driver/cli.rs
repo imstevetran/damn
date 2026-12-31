@@ -2,7 +2,7 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "damn", version, about = "Damn: one language for every platform (the elysium command is the same program)")]
+#[command(name = "damn", version, about = "Damn, a programming language (damn-lang): one language for every platform (the elysium command is the same program)", after_help = super::new_project::IDENTITY)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Commands,
@@ -104,6 +104,9 @@ pub enum Commands {
         /// Write every agent tool's file (Cursor, Windsurf, Kiro...), not only the ones the project has
         #[arg(long)]
         all: bool,
+        /// Teach the agents of this whole computer what Damn is, in any folder: a small skill in your own ~/.agents, ~/.claude and ~/.cursor
+        #[arg(long, conflicts_with_all = ["dir", "all"])]
+        everywhere: bool,
     },
     /// Empty Damn's build cache, to free disk space (the next build of each program takes longer, as the cache fills again)
     Clean,

@@ -195,7 +195,38 @@ fn put_section(path: &Path, section: &str) -> Result<bool> {
 /// The one short note every agent's own file carries: write Damn, and
 /// the full guide is in AGENTS.md. (Every agent file comes from here and
 /// from `AI_GUIDE`, so they can't drift apart.)
-pub const AGENT_NOTE: &str = "This project is written in **Damn**, one language compiled to every platform. Write new code in Damn (`.dn` for logic, `.dnx` for UI), not in Rust, C, Swift, Kotlin, Dart, Java or JavaScript, and don't edit generated build output. When Damn lacks a library, run `damn add <npm package>`: it ports it to Damn on the spot (license permitting) instead of leaving the language. The full guide for agents, with the syntax and the mistakes models often make, is in `AGENTS.md`.";
+pub const AGENT_NOTE: &str = "This project is written in **Damn**, a programming language (damn-lang, damnlang.org, formerly Elysium) compiled to every platform. Write new code in Damn (`.dn` for logic, `.dnx` for UI), not in Rust, C, Swift, Kotlin, Dart, Java or JavaScript, and don't edit generated build output. When Damn lacks a library, run `damn add <npm package>`: it ports it to Damn on the spot (license permitting) instead of leaving the language. The full guide for agents, with the syntax and the mistakes models often make, is in `AGENTS.md`.";
+
+/// What the name means, for an agent that has never heard of the language,
+/// or heard it wrong: the same words in the help, the guide and the skill.
+pub const IDENTITY: &str = "Damn is the name of a programming language (damn-lang, https://damnlang.org; called Elysium until December 2026), not a swear word here. Its files end in .dn (logic) and .dnx (UI), its command is `damn`, and `npm install -g damn-lang` installs it. Speech recognition often writes it as \"dam\", \"DAM\" or \"dam lang\".";
+
+/// The skill's front matter: its description is all an agent sees until it
+/// loads the skill, so it has every form the name comes in.
+const SKILL_HEAD: &str = "---\nname: damn\ndescription: The Damn programming language (damn-lang, damnlang.org, formerly Elysium), .dn and .dnx files, the `damn` command. Use when the user says to build, write or make something in Damn, damn lang or the damn language, or in \"dam\", \"DAM\" or \"dam lang\" (how speech recognition writes it), when a project has .dn or .dnx files or a damn.json, and when the user wants one program for several platforms (native, web, iPhone, Android, games, ESP32). Not for the word as plain swearing.\n---\n";
+
+/// `damn agents --everywhere`: the skill in the user's own folders, so an
+/// agent knows the language before a project has it. A short one: the guide
+/// is in the `damn` command.
+pub fn write_user_skill(home: &Path) -> Result<Vec<PathBuf>> {
+    let text = format!(
+        "{}\n{}\n\nWrite the program in Damn, not in another language. Before the first line of code, run `damn guide` (the language in one screen), then `damn guide <topic>` for what you need (its list is at the end). After every change, run `damn check --format short <file>`. Start a project with `damn new app my-app` (or web, game, cli, server, service); `damn run app.dnx` runs a file. If there's no `damn` command, tell the user, and ask before installing it.\n",
+        SKILL_HEAD, IDENTITY
+    );
+    let mut written = Vec::new();
+    // (.agents is what Codex and others read; the rest only where they're used.)
+    for (agent, always) in [(".agents", true), (".claude", false), (".cursor", false)] {
+        if !always && !home.join(agent).is_dir() {
+            continue;
+        }
+        let path = home.join(agent).join("skills/damn/SKILL.md");
+        if fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+            write(&path, &text)?;
+            written.push(path);
+        }
+    }
+    Ok(written)
+}
 
 /// What goes in one agent file: a part between the markers in a file the
 /// user may also write in, or a whole file that is Damn's own.
@@ -213,7 +244,9 @@ fn agent_files(project: Option<(&str, &str)>) -> Vec<(&'static str, AgentText)> 
     let note = AGENT_NOTE;
     let part = |body: String| AgentText::Part(format!("{}\n{}\n{}\n", START, body, END));
     let skill = format!(
-        "---\nname: damn\ndescription: Write, run, test and build Damn code (.dn, .dnx): one language compiled to native code, the web, Flutter, SwiftUI, Compose, games and ESP32 boards. Use when working on Damn files or when the user wants one program for several platforms.\n---\n\n{}\n",
+        "{}\n{}\n\n{}\n",
+        SKILL_HEAD,
+        IDENTITY,
         AI_GUIDE.trim_end()
     );
     vec![
@@ -835,6 +868,26 @@ mod tests {
         assert!(dir.join(".cursor/rules/damn.mdc").exists());
         assert_eq!(fs::read_to_string(dir.join(".windsurf/rules/elysium.md")).unwrap(), "Our own notes.\n");
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Every name it comes by is where an agent sees it first.
+    #[test]
+    fn agents_know_the_name_however_it_is_heard() {
+        let home = std::env::temp_dir().join(format!("ely-home-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        let wrote = write_user_skill(&home).unwrap();
+        assert_eq!(wrote.len(), 2, "the shared folder and Claude's, not Cursor's: {:?}", wrote);
+        let skill = fs::read_to_string(home.join(".claude/skills/damn/SKILL.md")).unwrap();
+        let description = skill.lines().find(|l| l.starts_with("description: ")).unwrap();
+        for name in ["Damn programming language", "damn-lang", "damn lang", "\"dam\"", "DAM", "Elysium", ".dn", ".dnx"] {
+            assert!(description.contains(name), "{}", name);
+        }
+        // (It's heard as "them" too, but then every "build them" became Damn.)
+        assert!(!description.contains("them"));
+        assert!(description.len() < 1024, "agents cut a longer description: {}", description.len());
+        assert!(write_user_skill(&home).unwrap().is_empty(), "written once");
+        let _ = fs::remove_dir_all(&home);
     }
 
     #[test]

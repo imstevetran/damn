@@ -160,7 +160,18 @@ fn main() {
                 _ => Err(damn::error::CompileError::new("write `damn new <kind> <name>` (app, web, game, cli, server or service), or `damn new <category> <template> <name>` (`damn new --list` shows the templates)".to_string())),
             }
         }
-        cli::Commands::Agents { dir, all } => {
+        cli::Commands::Agents { everywhere: true, .. } => match dirs::home_dir() {
+            Some(home) => damn::driver::new_project::write_user_skill(&home).map(|files| {
+                if files.is_empty() {
+                    println!("The agents of this computer know Damn already.");
+                }
+                for f in files {
+                    println!("Wrote {}", f.display());
+                }
+            }),
+            None => Err(damn::error::CompileError::new("couldn't find your home folder")),
+        },
+        cli::Commands::Agents { dir, all, .. } => {
             let dir = dir.clone().unwrap_or_else(|| PathBuf::from("."));
             let project = damn::driver::new_project::project_of(&dir);
             damn::driver::new_project::refresh_agent_files(&dir, project.as_ref().map(|(k, e)| (k.as_str(), e.as_str())), *all).map(|files| {

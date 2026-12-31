@@ -94,7 +94,8 @@ pub fn sheet() -> String {
     let first_block = screen.split("```damn\n").nth(1).and_then(|b| b.split("```").next()).unwrap_or("");
     let component = screen.split("```damn\n").find(|b| b.starts_with("component ")).and_then(|b| b.split("```").next()).unwrap_or("");
     let mistakes = section(AI_GUIDE, "## Things models often get wrong");
-    let mut out = String::from("# Damn in one screen\n\nOne language for every platform: .dn files for logic, .dnx for UI. `damn check --format short <files or folder>` after every change; `damn guide <topic>` for one topic.\n\n```damn\n");
+    let mut out = format!("# Damn in one screen\n\n{}\n\n", super::new_project::IDENTITY);
+    out.push_str("One language for every platform: .dn files for logic, .dnx for UI. `damn check --format short <files or folder>` after every change; `damn guide <topic>` for one topic.\n\n```damn\n");
     out.push_str(first_block.trim_end());
     out.push_str("\n```\n\nA component (app.dnx):\n\n```damn\n");
     out.push_str(component.trim_end());

@@ -3427,8 +3427,17 @@ mod cache_tests {
             lock.lock().unwrap();
             trim_cache(&target, 100, now, &mut std::collections::HashMap::new());
             assert!(files.iter().all(|f| f.exists()), "{name} is held");
+            lock.unlock().unwrap();
         }
-        trim_cache(&target, 100, now, &mut std::collections::HashMap::new());
+        // (A program another test starts right now has a copy of the locks for
+        // a moment: the next cleanup does it.)
+        for _ in 0..100 {
+            trim_cache(&target, 100, now, &mut std::collections::HashMap::new());
+            if !files[0].exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
         assert!(!files[0].exists() && !files[1].exists(), "the old crate and program go");
         assert!(files[2].exists(), "a build script's output stays");
         let _ = fs::remove_dir_all(&target);
