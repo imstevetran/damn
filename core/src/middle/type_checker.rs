@@ -4290,7 +4290,17 @@ impl TypeChecker {
                     }
                     let contracts = self.refinements.get(&fname).cloned();
                     for (i, arg) in args.iter().enumerate() {
+                        // A lambda's parameter that is given an object is that
+                        // class's in its body, whatever the body does with it first.
+                        if let (Expr::Lambda { .. }, Some(Type::Function(ps, _, _))) = (&arg.value, params.get(i).map(|t| self.shallow(t))) {
+                            let known: Vec<Type> = ps.iter().map(|t| match self.shallow(t) {
+                                Type::Named(n, args) if args.is_empty() => Type::Named(n, args),
+                                _ => self.fresh(),
+                            }).collect();
+                            self.lambda_params = Some(known);
+                        }
                         let arg_ty = self.check_expr(&arg.value);
+                        self.lambda_params = None;
                         if let Expr::Identifier(a) = &arg.value {
                             if let Some((BindKind::Only { .. }, _)) = self.lookup_kind(a) {
                                 self.lends.push((fname.clone(), i, a.clone(), self.current_fn.clone()));

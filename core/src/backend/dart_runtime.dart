@@ -1193,7 +1193,7 @@ Future<void> _finish() async {
   if (!exitWhenDone) return;
   // The program waits for its timers (timer.after) and the async funcs still
   // running, as Node does.
-  while (_timers.isNotEmpty || _running > 0) {
+  while (_timers.isNotEmpty || _running > 0 || _appListening.isNotEmpty) {
     await Future<void>.delayed(const Duration(milliseconds: 2));
   }
   try {
@@ -7093,6 +7093,7 @@ class _AppSocket {
   void end() {
     if (closed) return;
     closed = true;
+    _appListening.remove(this);
     final f = onClose;
     onClose = null;
     if (f != null) _timerRun(f);
@@ -7100,9 +7101,14 @@ class _AppSocket {
 }
 
 final Map<int, _AppSocket> _appSockets = {};
+// Those open with a function to call: the program goes on until they close.
+final Set<_AppSocket> _appListening = {};
 var _appSocketNext = 1;
 final Map<String, dynamic Function(List<dynamic>)> _pagesocket = {
   'available': (a) => const bool.fromEnvironment('dart.library.ui'),
+  // Whether websocket.connectLater goes over it: Dart's sockets connect while
+  // the program goes on only this way, on a computer too.
+  'later': (a) => true,
   'open': (a) {
     final id = _appSocketNext++;
     final p = _appSockets[id] = _AppSocket();
@@ -7147,6 +7153,7 @@ final Map<String, dynamic Function(List<dynamic>)> _pagesocket = {
       _timerRun(a[2]);
     } else {
       p.onClose = a[2] as Function;
+      _appListening.add(p);
     }
     return null;
   },
@@ -7228,7 +7235,23 @@ final Map<String, dynamic Function(List<dynamic>)> _timer = {
 // computer; not in a page or on a phone).
 final Map<int, io.RawSynchronousSocket> _tcpConns = {};
 var _tcpNext = 1;
+final Map<int, String> _tcpStates = {};
 final Map<String, dynamic Function(List<dynamic>)> _tcp = {
+  // These sockets can't connect while the program goes on: it's done (or
+  // has failed) when this comes back, and `opened` says which.
+  'open': (a) {
+    final tls = _arg(a, 2) != null;
+    final id = tls ? null : _tcp['connect']!(a);
+    if (id != null) {
+      _tcpStates[id as int] = 'open';
+      return id;
+    }
+    if (tls) writeErr('tcp open: TLS isn\'t on the Dart target yet (use the native target)\n');
+    final failed = _tcpNext++;
+    _tcpStates[failed] = tls ? 'untrusted' : 'unreachable';
+    return failed;
+  },
+  'opened': (a) => _tcpStates[(a[0] as num).toInt()] ?? 'closed',
   'connect': (a) {
     final address = show(a[0]);
     // Dart's sockets that wait for each answer take network addresses only.
@@ -7291,6 +7314,7 @@ final Map<String, dynamic Function(List<dynamic>)> _tcp = {
     return false;
   },
   'close': (a) {
+    _tcpStates.remove((a[0] as num).toInt());
     final s = _tcpConns.remove((a[0] as num).toInt());
     try {
       s?.closeSync();

@@ -11,6 +11,7 @@
 - `js.get`, `js.set`, `js.keys`, `js.hasKey` and `js.merge` take an object of a class on every target (they failed natively and on Dart).
 - `env.flags(["no-open"])` with `--no-open` gives `"no-open": true`, not `"open": false`.
 - `tcp.startTls` waits up to 10 seconds for its handshake, whatever the last `tcp.receive` waited (after `receive(conn, 0)` it failed at once natively).
+- `websocket.connectLater(url, headers, waitMs, onDone)` connects while the program goes on: a game keeps drawing, and `onDone` gets the socket once it's open or couldn't be. Under it, `tcp.open` and `tcp.opened`. Also, a class's `init` may `return` early on Dart.
 
 ## 0.7.2
 

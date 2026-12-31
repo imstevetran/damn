@@ -40,7 +40,7 @@ const DART_RESERVED: &[&str] = &[
 
 /// Members every Dart object has: a Damn method or field with one of
 /// these names gets another name.
-const OBJECT_MEMBERS: &[&str] = &["toString", "hashCode", "runtimeType", "noSuchMethod", "$type", "$fields", "$get", "$set"];
+const OBJECT_MEMBERS: &[&str] = &["toString", "hashCode", "runtimeType", "noSuchMethod", "$type", "$fields", "$get", "$set", "$init"];
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum DartMode {
@@ -737,7 +737,16 @@ impl<'a> DartEmitter<'a> {
                 if m.body.statements.is_empty() {
                     self.line(&format!("{}({});", name, ps.join(", ")));
                 } else {
-                    self.line(&format!("{}({}) {{", name, ps.join(", ")));
+                    // A Dart constructor can't `return` a value, and an early
+                    // `return` is `return null` in what's shared here: such an
+                    // `init` is a method the constructor calls.
+                    if format!("{:?}", m.body).contains("Return(") {
+                        let args: Vec<String> = m.params.iter().map(|p| self.locals.last().unwrap()[&p.name].clone()).collect();
+                        self.line(&format!("{}({}) {{ $init({}); }}", name, ps.join(", "), args.join(", ")));
+                        self.line(&format!("void $init({}) {{", ps.join(", ")));
+                    } else {
+                        self.line(&format!("{}({}) {{", name, ps.join(", ")));
+                    }
                     self.indent += 1;
                     self.emit_block_stmts(&m.body, false);
                     self.indent -= 1;

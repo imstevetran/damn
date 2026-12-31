@@ -89,7 +89,7 @@ pub fn try_call(module: &str, name: &str, a: Vec<V>) -> Option<R> {
         "pagekey" => Some(Ok(if name == "available" { V::Bool(false) } else { V::Nil })),
         // A page's own WebSocket: there's no page here.
         "pagesocket" => Some(Ok(match name {
-            "available" => V::Bool(false),
+            "available" | "later" => V::Bool(false),
             "open" => V::Int(-1),
             "send" => V::Bool(false),
             "state" => V::Str("closed".into()),
