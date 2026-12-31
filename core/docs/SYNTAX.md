@@ -346,6 +346,10 @@ class Disc: shapes.Shape { ... }
 func widest(boxes: [shapes.Box]) -> shapes.Box { ... }
 ```
 
+So is a component: `<hud.Score n={3} />` as a tag, and
+`game.ui("hud.Score", 0, 0, 0, 0, {"n": 3})` where a game draws it. In its
+own file it's `Score`, whichever file the program starts from.
+
 A file imported from several places (by the program and by a file it
 imports) is loaded once: its variables are one set, shared by all of them,
 even when each place gives it a name of its own (`as counter` here, `as

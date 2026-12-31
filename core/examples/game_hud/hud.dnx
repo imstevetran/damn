@@ -1,0 +1,49 @@
+// A game's score, in a file of its own (see game_hud.dnx).
+
+var best = 40
+
+func points(n: Int) -> String {
+    "" + n + " points"
+}
+
+func keep(n: Float) {
+    best = math.floor(n)
+}
+
+component Tag(text: String) {
+    render {
+        <Row padding="2 6" background="#33415c">
+            <Text size={12}>{text}</Text>
+        </Row>
+    }
+}
+
+component Score(n: Int) {
+    state shown = points(best)
+
+    render {
+        <Row padding={8} spacing={8}>
+            <Text>{points(n)}</Text>
+            if n > best {
+                <Tag text="best" />
+            }
+            for k in [1] {
+                <Tag text={"" + k} />
+            }
+            <Tag text={shown} />
+            <Button label="Keep" onClick={best = n} />
+            <Slider value={n} onChange={(best) -> keep(best)} />
+        </Row>
+    }
+}
+
+/// Summary: How many views the score has: it names its own component.
+func views(n: Int) -> Int {
+    game.uiLayout("Score", 0, 0, {"n": n}).length
+}
+
+spec "hud" {
+    it "has one tag more over the best" {
+        expect views(50) == views(3) + 2
+    }
+}

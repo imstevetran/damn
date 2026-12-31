@@ -1,0 +1,23 @@
+/// Summary: A component a game draws has one name, whichever file the
+/// program starts from: "Score" in its own file, "hud.Score" here.
+
+import "./game_hud/hud.dnx" as hud
+import "./game_hud/hud.dnx" as again
+
+component Panel {
+    render {
+        <Card><hud.Score n={7} /><again.Tag text="x" /></Card>
+    }
+}
+
+func main() {
+    print(hud.views(3))
+    print(hud.views(50))
+    print(again.views(50))
+    for b in game.uiLayout("hud.Score", 0, 0, {"n": 50}) {
+        print(b)
+    }
+    print(game.uiLayout("again.Score", 0, 0, {"n": 3}).length)
+    print(game.uiLayout("hud_Score", 0, 0, {"n": 3}).length)
+    print(game.uiLayout("Panel").length)
+}

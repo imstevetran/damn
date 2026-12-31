@@ -228,6 +228,8 @@ pub fn load_with_imports(file: &PathBuf) -> error::Result<(String, ast::Program,
         }
     }
 
+    component_names(&mut state.items);
+
     // Style sheets become the views' props and the theme's roles.
     super::stylesheet::apply(&mut state.items, &state.sheets)?;
 
@@ -265,6 +267,92 @@ struct Loading {
     sheets: Vec<super::stylesheet::Sheet>,
 }
 
+/// The component names written in a `game.ui("Score", ...)` or
+/// `game.uiLayout("Score", ...)`, for `f` to change.
+fn game_ui_names(e: &mut ast::Expr, f: &mut dyn FnMut(&mut String)) {
+    let ast::Expr::MethodCall { object, method, args } = e else { return };
+    if (method == "ui" || method == "uiLayout") && matches!(&object.value, ast::Expr::Identifier(m) if m == "game") {
+        if let Some(name) = args.first_mut() {
+            // (`if big { "Large" } else { "Small" }` has two.)
+            ast::walk_expr_mut(&mut name.value, &mut |e| {
+                if let ast::Expr::Literal(l) = e {
+                    if let ast::Literal::String(s) = &mut l.value {
+                        f(s);
+                    }
+                }
+            });
+        }
+    }
+}
+
+/// `<hud.Score />` and `game.ui("hud.Score", ...)`, a component of a file
+/// imported `as hud`: the name it goes by here, `hud_Score`.
+fn component_names(items: &mut [ast::Node<ast::Item>]) {
+    let components: std::collections::HashSet<String> = items.iter().filter_map(|i| if let ast::Item::Component(c) = &i.value { Some(c.name.clone()) } else { None }).collect();
+    let known = |n: &mut String| {
+        let name = n.replace('.', "_");
+        if components.contains(&name) {
+            *n = name;
+        }
+    };
+    let mut fix = |e: &mut ast::Expr| game_ui_names(e, &mut |n| known(n));
+    for item in items {
+        match &mut item.value {
+            ast::Item::Function(f) => ast::walk_block_exprs_mut(&mut f.body, &mut fix),
+            ast::Item::Class(c) => c.methods.iter_mut().for_each(|m| ast::walk_block_exprs_mut(&mut m.body, &mut fix)),
+            ast::Item::Spec(s) => s.feats.iter_mut().for_each(|f| ast::walk_block_exprs_mut(&mut f.body, &mut fix)),
+            ast::Item::Component(c) => {
+                ast::walk_block_exprs_mut(&mut c.body, &mut fix);
+                if let Some(v) = &mut c.view {
+                    each_view(v, &mut |v| {
+                        known(&mut v.name);
+                        v.args.iter_mut().for_each(|a| ast::walk_expr_mut(&mut a.value, &mut fix));
+                        v.handlers.iter_mut().for_each(|h| ast::walk_block_exprs_mut(&mut h.body, &mut fix));
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// `v` and every view in it.
+fn each_view(v: &mut ast::ViewNode, f: &mut dyn FnMut(&mut ast::ViewNode)) {
+    fn children(cs: &mut [ast::ViewChild], f: &mut dyn FnMut(&mut ast::ViewNode)) {
+        for c in cs {
+            match c {
+                ast::ViewChild::View(v) => each_view(v, f),
+                ast::ViewChild::If { then, els, .. } => {
+                    children(then, f);
+                    children(els, f);
+                }
+                ast::ViewChild::For { body, .. } => children(body, f),
+                ast::ViewChild::Splice { .. } => {}
+            }
+        }
+    }
+    f(v);
+    children(&mut v.children, f);
+}
+
+/// The names a component's views bind (a `for`'s).
+fn names_in_views(cs: &[ast::ViewChild], out: &mut Vec<String>) {
+    for c in cs {
+        match c {
+            ast::ViewChild::View(v) => names_in_views(&v.children, out),
+            ast::ViewChild::If { then, els, .. } => {
+                names_in_views(then, out);
+                names_in_views(els, out);
+            }
+            ast::ViewChild::For { var, body, .. } => {
+                out.push(var.clone());
+                names_in_views(body, out);
+            }
+            ast::ViewChild::Splice { .. } => {}
+        }
+    }
+}
+
 /// `second.token` where `second` names a file loaded as `first`: `first.token`,
 /// in every part of the file that wrote it (functions, classes, components,
 /// specs), and in its types, `is` checks and views (`second.Box`, `<second.Icon>`,
@@ -274,11 +362,12 @@ fn rename_aliases(program: &mut ast::Program, renames: &[(String, String)]) {
         return;
     }
     let qualified = |n: &mut String| {
-        if let Some(r) = renames.iter().find_map(|(from, to)| n.strip_prefix(&format!("{}_", from)).map(|rest| format!("{}_{}", to, rest))) {
+        if let Some(r) = renames.iter().find_map(|(from, to)| n.strip_prefix(from.as_str()).and_then(|rest| rest.strip_prefix(['_', '.'])).map(|rest| format!("{}_{}", to, rest))) {
             *n = r;
         }
     };
     let mut rename = |e: &mut ast::Expr| {
+        game_ui_names(e, &mut |n| qualified(n));
         match e {
             ast::Expr::MemberAccess { target, .. } | ast::Expr::MethodCall { object: target, .. } => {
                 if let ast::Expr::Identifier(n) = &mut target.value {
@@ -695,6 +784,9 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                         _ => None,
                     })
                     .collect();
+                // Its components, which its views and its `game.ui` name.
+                let own_components: std::collections::HashSet<String> =
+                    imported_program.items.iter().filter_map(|it| if let ast::Item::Component(c) = &it.value { Some(c.name.clone()) } else { None }).collect();
                 // Its own functions, which a body can also use as values (`let f = twice`).
                 let own_functions: std::collections::HashSet<String> = imported_program
                     .items
@@ -841,6 +933,11 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                                     });
                                 }
                                 let mut rename = |e: &mut ast::Expr| match e {
+                                    ast::Expr::MethodCall { object, .. } if matches!(&object.value, ast::Expr::Identifier(m) if m == "game") => game_ui_names(e, &mut |n| {
+                                        if own_components.contains(n.as_str()) {
+                                            *n = format!("{}_{}", alias_name, n);
+                                        }
+                                    }),
                                     ast::Expr::Call { callee, .. } => {
                                         if let ast::Expr::Identifier(n) = &mut callee.value {
                                             if own_names.contains(n.as_str()) {
@@ -1016,6 +1113,72 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                                // A component's own names (its props, its state, what its
+                                // body and views bind) hide the module's, as a function's do.
+                                ast::Item::Component(c) => {
+                                    let mut names: Vec<String> = c.params.iter().map(|p| p.name.clone()).chain(c.state_vars.iter().map(|s| s.name.clone())).collect();
+                                    let mut declared = std::collections::HashSet::new();
+                                    ast::declared_names(&c.body, &mut declared);
+                                    names.extend(declared);
+                                    if let Some(v) = &c.view {
+                                        names_in_views(&[ast::ViewChild::View(v.clone())], &mut names);
+                                    }
+                                    let named = |name: String| ast::Param { name, type_ann: None, is_rest: false, refinement: None, default: None };
+                                    let own: Vec<ast::Param> = names.into_iter().map(named).collect();
+                                    let in_expr = |e: &mut ast::Expr| {
+                                        let span = crate::error::SourceSpan::new(0, 0);
+                                        let taken = std::mem::replace(e, ast::Expr::Literal(ast::Node::new(ast::Literal::Nil, span.clone())));
+                                        let mut b = ast::Block { statements: vec![ast::Node::new(ast::Stmt::Expr(Box::new(ast::Node::new(taken, span.clone()))), span)] };
+                                        rename_in(&mut b, &own, false);
+                                        if let Some(ast::Stmt::Expr(new)) = b.statements.pop().map(|s| s.value) {
+                                            *e = new.value;
+                                        }
+                                    };
+                                    for p in &mut c.params {
+                                        if let Some(t) = &mut p.type_ann {
+                                            rename_type(t, &own_types, alias_name);
+                                        }
+                                        p.default.iter_mut().for_each(in_expr);
+                                    }
+                                    for s in &mut c.state_vars {
+                                        if let Some(t) = &mut s.type_ann {
+                                            rename_type(t, &own_types, alias_name);
+                                        }
+                                        s.initial_value.iter_mut().for_each(in_expr);
+                                    }
+                                    rename_in(&mut c.body, &own, false);
+                                    fn conditions(cs: &mut [ast::ViewChild], f: &dyn Fn(&mut ast::Expr)) {
+                                        for c in cs {
+                                            match c {
+                                                ast::ViewChild::View(_) => {}
+                                                ast::ViewChild::If { cond, then, els, .. } => {
+                                                    f(cond);
+                                                    conditions(then, f);
+                                                    conditions(els, f);
+                                                }
+                                                ast::ViewChild::For { iter, body, .. } => {
+                                                    f(iter);
+                                                    conditions(body, f);
+                                                }
+                                                ast::ViewChild::Splice { expr, .. } => f(expr),
+                                            }
+                                        }
+                                    }
+                                    if let Some(v) = &mut c.view {
+                                        each_view(v, &mut |v| {
+                                            if own_components.contains(&v.name) {
+                                                v.name = format!("{}_{}", alias_name, v.name);
+                                            }
+                                            v.args.iter_mut().for_each(|a| in_expr(&mut a.value));
+                                            for h in &mut v.handlers {
+                                                // (A handler's value hides one only in its body.)
+                                                let own: Vec<ast::Param> = own.iter().cloned().chain(h.param.clone().map(named)).collect();
+                                                rename_in(&mut h.body, &own, false);
+                                            }
+                                            conditions(&mut v.children, &in_expr);
+                                        });
                                     }
                                 }
                                 _ => {}
