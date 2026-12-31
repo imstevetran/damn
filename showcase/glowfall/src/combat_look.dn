@@ -107,6 +107,7 @@ var looks: [Look] = []
 var bits: [Bit] = []
 var fx: [Fx] = []
 var shaking = 0.0
+var painted = false
 var clock = 0.0
 // The screen's own: red when hurt, and what was just picked up or happened.
 var red = 0.0
@@ -144,7 +145,8 @@ func colorOf(kind: String) -> String {
 }
 
 /// Summary: Makes the materials: each colour glowing, whole and in four steps of fading out.
-func setup() {
+func paint() {
+    painted = true
     for c in COLORS {
         game.material(c[0], {"color": c[1], "emissive": 1.7, "roughness": 1.0})
         for i in 1..5 {
@@ -288,9 +290,9 @@ func onEvent(w: shared.World, e: shared.Event) {
         }
         case "hit" => {
             let l = lookAt(e.x, e.z)
-            let heavy = e.text == "charged"
+            let heavy = e.text == "charged" || (e.text == "boss" && e.amount >= 40)
             let color = if e.text == "burn" { "ember" } else if e.text == "volt" { "volt" } else if e.text == "gale" { "gale" } else { "blade" }
-            if l != nil && e.text != "burn" {
+            if l != nil && e.text != "burn" && e.text != "boss" {
                 l.flash = if heavy { 0.16 } else { 0.09 }
                 l.hold = if heavy { 0.11 } else { 0.05 }
                 l.hurt = 2.5
@@ -447,6 +449,9 @@ func cameraShake() -> [Float] {
 
 /// Summary: Draws the creatures, the drops and the effects.
 func draw(w: shared.World, t: Float) {
+    if !painted {
+        paint()
+    }
     for d in w.drops {
         drawDrop(d, t)
     }
