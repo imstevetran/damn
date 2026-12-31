@@ -747,15 +747,27 @@ impl<'a> E<'a> {
         }
         let mut xs = Vec::new();
         let mut decimals = true;
+        // The same numbers as they are, while they're all whole.
+        let mut whole = Vec::new();
         for a in args {
             xs.push(match self.expr(&a.value)? {
                 (T::N(S::Float), x) => x,
                 (T::N(S::Int), x) => {
                     decimals = false;
+                    whole.push(x.clone());
                     format!("({} as f64)", x)
                 }
                 _ => return None,
             });
+        }
+        // `abs`, `min` and `max` of whole numbers are whole.
+        if whole.len() == xs.len() {
+            match (f, whole.as_slice()) {
+                ("abs", [x]) => return Some((S::Int, format!("iabs({})?", x))),
+                ("min", [x, y]) => return Some((S::Int, format!("({}).min({})", x, y))),
+                ("max", [x, y]) => return Some((S::Int, format!("({}).max({})", x, y))),
+                _ => {}
+            }
         }
         Some(match (f, xs.as_slice()) {
             ("sqrt" | "sin" | "cos" | "tan" | "atan" | "asin" | "acos" | "exp" | "log10" | "log2", [x]) => (S::Float, format!("{}.{}()", x, f)),
@@ -831,8 +843,50 @@ impl<'a> E<'a> {
         }
     }
 
+    /// `if c { a } else { b }` as a value. (Of two kinds, the usual code: it
+    /// gives each as it is, a whole number or a decimal.)
+    fn choice(&mut self, c: &Expr, then: impl FnOnce(&mut Self) -> Fx<(S, String)>, other: impl FnOnce(&mut Self) -> Fx<(S, String)>) -> Fx<(S, String)> {
+        let c = self.value(c, T::N(S::Bool))?;
+        let (t, a) = then(self)?;
+        let (o, b) = other(self)?;
+        (t == o).then(|| (t, format!("(if {} {{ {} }} else {{ {} }})", c, a, b)))
+    }
+
+    /// A block's value: its last expression's, after its other statements.
+    fn block_value(&mut self, b: &Block) -> Fx<(S, String)> {
+        let (last, rest) = b.statements.split_last()?;
+        self.scopes.push(HashMap::new());
+        let saved = std::mem::take(&mut self.out);
+        let mut go = || -> Fx<(S, String)> {
+            for s in rest {
+                self.at(s);
+                self.stmt(&s.value)?;
+            }
+            self.at(last);
+            match &last.value {
+                Stmt::Expr(e) => self.plain(&e.value),
+                Stmt::If(i) => {
+                    let i = &i.value;
+                    let other = i.else_block.as_ref()?;
+                    self.choice(&i.condition.value, |e| e.block_value(&i.then_block), |e| e.block_value(other))
+                }
+                _ => None,
+            }
+        };
+        let got = go();
+        let before = std::mem::replace(&mut self.out, saved);
+        self.scopes.pop();
+        let (t, v) = got?;
+        Some((t, if before.is_empty() { v } else { format!("{{\n{}{} }}", before, v) }))
+    }
+
     fn scalar(&mut self, e: &Expr) -> Fx<(S, String)> {
         Some(match e {
+            Expr::IfThenElse { condition, then_expr, else_expr } => {
+                let other = else_expr.as_ref()?;
+                self.choice(&condition.value, |e| e.plain(&then_expr.value), |e| e.plain(&other.value))?
+            }
+            Expr::Block(b) => self.block_value(b)?,
             Expr::Literal(l) => match &l.value {
                 Literal::Int(n) => (S::Int, format!("{}_i64", n)),
                 Literal::Float(f) => (S::Float, float_text(*f)),

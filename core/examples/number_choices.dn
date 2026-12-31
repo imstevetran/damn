@@ -1,0 +1,66 @@
+// `if` as a value, and whole-number abs, min and max, in functions of
+// numbers: plain number code natively, the same answers on every target.
+
+func nearest(a: Int, b: Int, c: Int) -> Int {
+    let p = a + b - c
+    let pa = math.abs(p - a)
+    let pb = math.abs(p - b)
+    let pc = math.abs(p - c)
+    if pa <= pb && pa <= pc { a } else if pb <= pc { b } else { c }
+}
+
+func pick(kind: Int, xs: [Int]) -> Int {
+    let v = if kind == 1 { xs[0] } else if kind == 2 { xs[1] } else { 0 }
+    v * 2 + (if v > 5 { 1 } else { -1 })
+}
+
+// A branch with statements of its own.
+func steps(n: Int) -> Int {
+    var total = 0
+    for i in 0..n {
+        let add = if i % 2 == 0 {
+            let twice = i * 2
+            twice + 1
+        } else {
+            var k = 0
+            while true {
+                k = k + 1
+                if k >= i { break }
+            }
+            k
+        }
+        total = total + add
+    }
+    total
+}
+
+// One branch whole, one decimal: each stays what it is.
+func mixed(whole: Bool) -> Float {
+    let x = if whole { 1 } else { 2.5 }
+    x * 1.5
+}
+
+func bounds(a: Int, b: Int) -> Int {
+    math.max(math.min(a, b), 0) * 100 + math.abs(b - a)
+}
+
+func half(xs: [Float], up: Bool) -> Float {
+    let x = if up { xs[0] / 2.0 } else { math.min(xs[1], 0.25) }
+    math.max(x, -1.0)
+}
+
+func outside(xs: [Int], far: Bool) -> Int {
+    let i = if far { xs[40] } else { xs[1] }
+    i + 1
+}
+
+func main() {
+    print(nearest(10, 20, 15) + " " + nearest(3, 200, 100) + " " + nearest(7, 7, 7))
+    print(pick(1, [9, 4]) + " " + pick(2, [9, 4]) + " " + pick(3, [9, 4]))
+    print(steps(7))
+    print(mixed(true) + " " + mixed(false))
+    print(bounds(3, 12) + " " + bounds(-4, 5))
+    print(half([3.0, 8.0], true) + " " + half([3.0, 8.0], false))
+    print(outside([5, 6], false))
+    print(outside([5, 6], true))
+}

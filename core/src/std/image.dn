@@ -130,8 +130,8 @@ func chunk(kind: String, body: [Int], table: [Int]) -> [Int] {
     var out = be32(body.length)
     var typed: [Int] = []
     for i in 0..4 { typed.push(kind.charCodeAt(i)) }
-    for b in body { typed.push(b) }
-    for b in typed { out.push(b) }
+    putAll(typed, body)
+    putAll(out, typed)
     for b in be32(crc32(typed, table)) { out.push(b) }
     out
 }
@@ -294,32 +294,8 @@ func canonical(lengths: [Int]) -> [Int] {
     codes
 }
 
-/// Summary: The bytes compressed with deflate (LZ77 matches, then Huffman codes made for them), as zlib and PNG use it.
-func deflate(raw: [Int]) -> [Int] {
-    let lenBase = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258]
-    let lenExtra = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0]
-    let distBase = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577]
-    let distExtra = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13]
-    // The length and distance of any match to its code, looked up.
-    var lenSym: [Int] = []
-    for l in 0..259 {
-        var k = 0
-        while k + 1 < 29 && lenBase[k + 1] <= l { k = k + 1 }
-        lenSym.push(k)
-    }
-    // The stream as symbols: a literal or a length (0 to 285) with its extra
-    // bits, and for a length the distance's symbol (else -1) with its own.
-    var sym: [Int] = []
-    var ex: [Int] = []
-    var exn: [Int] = []
-    var dsym: [Int] = []
-    var dex: [Int] = []
-    var dexn: [Int] = []
-    // Where each three bytes were last seen, and before that.
-    var head: [Int] = []
-    for i in 0..32768 { head.push(-1) }
-    var prev: [Int] = []
-    for i in 0..raw.length { prev.push(-1) }
+/// Summary: The bytes as literals and matches, put in the lists given. (Loops over plain lists of numbers: number code, natively.)
+private func findMatches(raw: [Int], head: [Int], prev: [Int], lenSym: [Int], lenBase: [Int], lenExtra: [Int], distBase: [Int], distExtra: [Int], sym: [Int], ex: [Int], exn: [Int], dsym: [Int], dex: [Int], dexn: [Int]) -> Int {
     let n = raw.length
     var at = 0
     while at < n {
@@ -329,7 +305,7 @@ func deflate(raw: [Int]) -> [Int] {
             let h = (raw[at] * 1024 + raw[at + 1] * 32 + raw[at + 2]) % 32768
             var j = head[h]
             var tries = 0
-            let most = math.min(258, n - at)
+            let most = if n - at < 258 { n - at } else { 258 }
             while j >= 0 && at - j <= 32768 && tries < 32 && best < most {
                 if raw[j + best] == raw[at + best] {
                     var l = 0
@@ -372,6 +348,57 @@ func deflate(raw: [Int]) -> [Int] {
         }
         at = at + step
     }
+    n
+}
+
+/// Summary: The symbols' codes and extra bits, put at the end of the lists given.
+private func putCodes(sym: [Int], ex: [Int], exn: [Int], dsym: [Int], dex: [Int], dexn: [Int], litCodes: [Int], litLens: [Int], distCodes: [Int], distLens: [Int], codes: [Int], lens: [Int]) -> Int {
+    for k in 0..sym.length {
+        codes.push(litCodes[sym[k]])
+        lens.push(litLens[sym[k]])
+        if exn[k] > 0 {
+            codes.push(ex[k])
+            lens.push(exn[k])
+        }
+        if dsym[k] >= 0 {
+            codes.push(distCodes[dsym[k]])
+            lens.push(distLens[dsym[k]])
+            if dexn[k] > 0 {
+                codes.push(dex[k])
+                lens.push(dexn[k])
+            }
+        }
+    }
+    codes.length
+}
+
+/// Summary: The bytes compressed with deflate (LZ77 matches, then Huffman codes made for them), as zlib and PNG use it.
+func deflate(raw: [Int]) -> [Int] {
+    let lenBase = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258]
+    let lenExtra = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0]
+    let distBase = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577]
+    let distExtra = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13]
+    // The length and distance of any match to its code, looked up.
+    var lenSym: [Int] = []
+    for l in 0..259 {
+        var k = 0
+        while k + 1 < 29 && lenBase[k + 1] <= l { k = k + 1 }
+        lenSym.push(k)
+    }
+    // The stream as symbols: a literal or a length (0 to 285) with its extra
+    // bits, and for a length the distance's symbol (else -1) with its own.
+    var sym: [Int] = []
+    var ex: [Int] = []
+    var exn: [Int] = []
+    var dsym: [Int] = []
+    var dex: [Int] = []
+    var dexn: [Int] = []
+    // Where each three bytes were last seen, and before that.
+    var head: [Int] = []
+    for i in 0..32768 { head.push(-1) }
+    var prev: [Int] = []
+    for i in 0..raw.length { prev.push(-1) }
+    findMatches(raw, head, prev, lenSym, lenBase, lenExtra, distBase, distExtra, sym, ex, exn, dsym, dex, dexn)
     sym.push(256)
     ex.push(0)
     exn.push(0)
@@ -466,22 +493,7 @@ func deflate(raw: [Int]) -> [Int] {
             lens.push(clxn[k])
         }
     }
-    for k in 0..sym.length {
-        codes.push(litCodes[sym[k]])
-        lens.push(litLens[sym[k]])
-        if exn[k] > 0 {
-            codes.push(ex[k])
-            lens.push(exn[k])
-        }
-        if dsym[k] >= 0 {
-            codes.push(distCodes[dsym[k]])
-            lens.push(distLens[dsym[k]])
-            if dexn[k] > 0 {
-                codes.push(dex[k])
-                lens.push(dexn[k])
-            }
-        }
-    }
+    putCodes(sym, ex, exn, dsym, dex, dexn, litCodes, litLens, distCodes, distLens, codes, lens)
     pack(codes, lens)
 }
 
@@ -494,34 +506,63 @@ func paeth(a: Int, b: Int, c: Int) -> Int {
     if pa <= pb && pa <= pc { a } else if pb <= pc { b } else { c }
 }
 
+/// Summary: Row y of the picture's bytes under filter f, put in `line`: how big what's left is.
+private func filterRow(data: [Int], y: Int, row: Int, f: Int, line: [Int]) -> Int {
+    var cost = 0
+    let at = y * row
+    line[0] = f
+    for i in 0..row {
+        let x = data[at + i]
+        let a = if i >= 4 { data[at + i - 4] } else { 0 }
+        let b = if y > 0 { data[at - row + i] } else { 0 }
+        let c = if i >= 4 && y > 0 { data[at - row + i - 4] } else { 0 }
+        let guess = if f == 1 { a } else if f == 2 { b } else if f == 3 { (a + b) / 2 } else if f == 4 { paeth(a, b, c) } else { 0 }
+        let v = (x - guess + 256) % 256
+        line[i + 1] = v
+        cost = cost + (if v < 128 { v } else { 256 - v })
+    }
+    cost
+}
+
+/// Summary: The numbers of `more` put at the end of `out`: how many it has then.
+private func putAll(out: [Int], more: [Int]) -> Int {
+    for v in more { out.push(v) }
+    out.length
+}
+
 /// Summary: The image's rows as PNG stores them before compressing: each row starts with the filter that makes it smallest (none, the byte to its left, the one above, their average, or Paeth's guess), then its bytes less that guess.
 func filtered(img: Image) -> [Int] {
     var raw: [Int] = []
     let row = img.width * 4
+    let data = img.data
+    // The best row so far, and the one being tried.
+    var best = zerosOf(row + 1)
+    var line = zerosOf(row + 1)
     for y in 0..img.height {
-        var best: [Int] = []
         var bestCost = -1
         for f in 0..5 {
-            var line: [Int] = [f]
-            var cost = 0
-            for i in 0..row {
-                let x = img.data[y * row + i]
-                let a = if i >= 4 { img.data[y * row + i - 4] } else { 0 }
-                let b = if y > 0 { img.data[(y - 1) * row + i] } else { 0 }
-                let c = if i >= 4 && y > 0 { img.data[(y - 1) * row + i - 4] } else { 0 }
-                let guess = if f == 1 { a } else if f == 2 { b } else if f == 3 { (a + b) / 2 } else if f == 4 { paeth(a, b, c) } else { 0 }
-                let v = (x - guess + 256) % 256
-                line.push(v)
-                cost = cost + (if v < 128 { v } else { 256 - v })
-            }
+            let cost = filterRow(data, y, row, f, line)
             if bestCost < 0 || cost < bestCost {
+                let kept = best
                 best = line
+                line = kept
                 bestCost = cost
             }
         }
-        for v in best { raw.push(v) }
+        putAll(raw, best)
     }
     raw
+}
+
+/// Summary: The Adler-32 checksum of bytes, as zlib ends with.
+private func adler32(raw: [Int]) -> Int {
+    var a = 1
+    var b = 0
+    for v in raw {
+        a = (a + v) % 65521
+        b = (b + a) % 65521
+    }
+    b * 65536 + a
 }
 
 /// Summary: The image as the bytes of a PNG file: RGBA, 8 bits a channel, each row filtered and the whole compressed with deflate.
@@ -536,15 +577,9 @@ func png(img: Image) -> [Int] {
     let raw = filtered(img)
     // zlib: a header, the deflate stream, then the Adler-32 of the raw bytes.
     var z: [Int] = [120, 1]
-    for v in deflate(raw) { z.push(v) }
-    var a = 1
-    var b = 0
-    for v in raw {
-        a = (a + v) % 65521
-        b = (b + a) % 65521
-    }
-    for v in be32(b * 65536 + a) { z.push(v) }
-    for v in chunk("IDAT", z, table) { out.push(v) }
+    putAll(z, deflate(raw))
+    for v in be32(adler32(raw)) { z.push(v) }
+    putAll(out, chunk("IDAT", z, table))
     for v in chunk("IEND", [], table) { out.push(v) }
     out
 }
