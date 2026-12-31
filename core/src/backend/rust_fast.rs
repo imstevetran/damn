@@ -740,6 +740,12 @@ impl<'a> E<'a> {
                 }
                 return self.call(name, args);
             }
+            Expr::MethodCall { object, method, args } if method == "repeat" => {
+                let (t, l) = self.expr(&object.value)?;
+                let (T::List(_), [n]) = (t, args.as_slice()) else { return None };
+                let n = self.value(&n.value, T::N(S::Int))?;
+                return Some((t, format!("{{ let __l = {}; lrepeat(&__l, {}) }}", l, n)));
+            }
             Expr::MethodCall { object, method, args } if method == "push" => {
                 let [x] = args.as_slice() else { return None };
                 let Expr::Identifier(name) = &object.value else {

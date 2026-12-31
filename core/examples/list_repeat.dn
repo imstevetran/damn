@@ -1,0 +1,37 @@
+// `repeat` gives a list's items again and again; `[0].repeat(n)` is the
+// quick way to a list of zeros. A picture made of such a list is written as
+// a PNG and read back the same.
+
+func zeros(n: Int) -> [Int] {
+    let xs = [0].repeat(n)
+    if n > 2 { xs[2] = 5 }
+    xs
+}
+
+func spots(w: Int, h: Int) -> image.Image {
+    let img = image.new(w, h)
+    for y in 0..h {
+        for x in 0..w {
+            if (x * x + y * 3) % 11 < 4 { image.setRgba(img, x, y, x * 5 % 256, y * 9 % 256, (x + y) % 256, 255 - x % 9) }
+        }
+    }
+    img
+}
+
+func main() {
+    print([1, 2].repeat(3))
+    print(["a", nil].repeat(2))
+    print([1.5].repeat(2))
+    print([true].repeat(0).length + " " + [7].repeat(-1).length + " " + [].repeat(5).length)
+    print(zeros(4))
+    let once = [3]
+    let more = once.repeat(3)
+    more.push(4)
+    print(once + " " + more)
+    for size in [[1, 1], [5, 3], [70, 41], [300, 12]] {
+        let img = spots(size[0], size[1])
+        let bytes = image.png(img)
+        let back = image.decode(bytes)
+        print(size[0] + "x" + size[1] + " " + (back != nil && back.data == img.data) + " " + compress.crc32(bytes))
+    }
+}

@@ -1380,6 +1380,7 @@ fn list_method(lv: &V, l: &List, name: &str, a: &[V]) -> Option<R> {
                 let sep = if a.is_empty() || a[0].is_nil() { ",".to_string() } else { str_arg(a, 0) };
                 string(l.to_vec().iter().map(show).collect::<Vec<_>>().join(&sep))
             }
+            "repeat" => V::List(Rc::new(l.repeat(num_arg(a, 0).unwrap_or(0).max(0) as usize))),
             "reversed" => {
                 let made = l.slice(0, l.len());
                 made.reverse();

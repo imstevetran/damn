@@ -13,6 +13,7 @@ same pixels on every target.
 - `image.fit`, `image.crop`, `image.rotate`, `image.blur` and `image.text` change a picture.
 - `image.drawText(img, words, x, y, {"font": "Avenir Next", "size": 44, "weight": 700, "color": "white", "width": 1100, "align": "center"})` writes with the computer's own fonts, smooth, with emoji and any script. Everything in the style may be left out: the font is the system's then. `width` breaks the lines to fit. Natively on a Mac, an iPhone and an iPad; elsewhere it's the small pixel font `image.text` writes with.
 - `image.measureText(words, style)` gives `{width, height}` of the same text, and `image.roundedRect(img, x, y, w, h, radius, "#000000b0")` puts a box behind it. A new image is see-through, and its PNG stays so.
+- Many pictures (a video's captions): `spawn` a top-level function that makes and saves some of them, once for each core (`damn guide async`).
 - `image.png(img)` and `image.jpeg(img, quality)` give the bytes to save or send.
 
 ```elysium

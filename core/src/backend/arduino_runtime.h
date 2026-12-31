@@ -1010,6 +1010,13 @@ inline bool list_method(const V& o, const std::string& name, std::vector<V>& a, 
         out = V::list(std::move(r));
         return true;
     }
+    if (name == "repeat") {
+        List r;
+        int64_t k = static_cast<int64_t>(num(arg(a, 0), "repeat"));
+        for (int64_t i = 0; i < k; i++) r.insert(r.end(), l.begin(), l.end());
+        out = V::list(std::move(r));
+        return true;
+    }
     if (name == "insert") {
         check_not_sealed(o);
         int64_t k = static_cast<int64_t>(num(arg(a, 0), "insert"));

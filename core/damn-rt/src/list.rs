@@ -165,6 +165,28 @@ impl ListCell {
         ListCell { items: RefCell::new(items) }
     }
 
+    /// The items again and again, `n` times, as a list of the same kind.
+    pub fn repeat(&self, n: usize) -> ListCell {
+        fn times<T: Clone>(v: &[T], n: usize) -> Vec<T> {
+            match v {
+                [x] => vec![x.clone(); n],
+                v => (0..n).flat_map(|_| v.iter().cloned()).collect(),
+            }
+        }
+        // (Packed first, so `[0].repeat(n)` makes numbers, not values.)
+        let short = match &*self.items.borrow() {
+            Items::Any(v, false) => Some(pack(v.clone())),
+            _ => None,
+        };
+        let items = match short.as_ref().unwrap_or(&*self.items.borrow()) {
+            Items::Any(v, mixed) => Items::Any(times(v, n), *mixed),
+            Items::Ints(v) => Items::Ints(times(v, n)),
+            Items::Floats(v) => Items::Floats(times(v, n)),
+            Items::Bools(v) => Items::Bools(times(v, n)),
+        };
+        ListCell { items: RefCell::new(items) }
+    }
+
     /// Item `i` (which is there) becomes `x`.
     #[inline]
     pub fn set(&self, i: usize, x: V) {

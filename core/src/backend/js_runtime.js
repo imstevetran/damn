@@ -339,6 +339,12 @@ const __ely = (() => {
     sort: (a, f) => a.sort(f ? (x, y) => f(x, y) : (x, y) => (x < y ? -1 : x > y ? 1 : 0)),
     slice: (a, s, e) => a.slice(s, e),
     concat: (a, ...xs) => a.concat(...xs),
+    repeat: (a, n) => {
+      if (a.length === 1) return n > 0 ? new Array(n).fill(a[0]) : [];
+      const out = [];
+      for (let i = 0; i < n; i++) for (const x of a) out.push(x);
+      return out;
+    },
     insert: (a, i, x) => { a.splice(i, 0, x); return null; },
     remove: (a, i) => at(a, i) && a.splice(i, 1)[0],
     toString: (a) => show(a),

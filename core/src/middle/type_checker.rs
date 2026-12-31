@@ -3680,12 +3680,13 @@ impl TypeChecker {
             }
             "slice" => { arity(self, 1..=2); fits(self, 0, &Type::Int); fits(self, 1, &Type::Int); arr }
             "concat" => { arity(self, 1..=usize::MAX); for i in 0..arg_tys.len() { fits(self, i, &arr); } arr }
+            "repeat" => { arity(self, 1..=1); fits(self, 0, &Type::Int); arr }
             "insert" => { arity(self, 2..=2); fits(self, 0, &Type::Int); fits(self, 1, &elem); Type::Nil }
             "remove" => { arity(self, 1..=1); fits(self, 0, &Type::Int); elem }
             "toString" => { arity(self, 0..=0); Type::String }
             _ => {
                 self.errors.push(CompileError::new(format!(
-                    "a list has no method `{}`. It has: length, isEmpty, push, pop, first, last, contains, indexOf, map, filter, find, any, all, forEach, reduce, join, reversed, sorted, slice, concat, insert, remove",
+                    "a list has no method `{}`. It has: length, isEmpty, push, pop, first, last, contains, indexOf, map, filter, find, any, all, forEach, reduce, join, reversed, sorted, slice, concat, repeat, insert, remove",
                     method
                 )));
                 Type::Error

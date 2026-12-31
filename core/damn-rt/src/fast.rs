@@ -252,6 +252,11 @@ pub fn llen<T: Elem>(l: &L) -> i64 {
     unsafe { l.raw::<T>() }.map(|v| v.len()).unwrap_or(0) as i64
 }
 
+/// `xs.repeat(n)`: `[0].repeat(n)` is a list of n zeros, made at once.
+pub fn lrepeat(l: &L, n: i64) -> L {
+    Rc::new(l.repeat(n.max(0) as usize))
+}
+
 pub fn litems<T: Elem>(l: &L) -> Vec<T> {
     unsafe { l.raw::<T>() }.cloned().unwrap_or_default()
 }

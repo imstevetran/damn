@@ -562,6 +562,9 @@ final Map<String, dynamic Function(List, List)> arrayMethods = {
   'all': (l, a) => l.every((x) => a[0](x) == true),
   'join': (l, a) => l.map((x) => show(x)).join(_arg(a, 0) ?? ','),
   'reversed': (l, a) => l.reversed.toList(),
+  'repeat': (l, a) => <dynamic>[
+        for (var i = 0; i < (a[0] as num); i++) ...l,
+      ],
   'reverse': (l, a) {
     final r = l.reversed.toList();
     l.setAll(0, r);

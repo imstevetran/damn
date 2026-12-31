@@ -639,7 +639,8 @@ The `string` functions are also methods, with the string first:
 `name.trim()`, `line.split(",")`, `token.startsWith("ely_")`. Lists have
 `length`, `isEmpty`, `push`, `pop → T?`, `first → T?`, `last → T?`,
 `contains`, `indexOf`, `map`, `filter`, `find → T?`, `any`, `all`, `forEach`,
-`reduce`, `join`, `reversed`, `sorted`, `slice`, `concat`, `insert`, `remove`.
+`reduce`, `join`, `reversed`, `sorted`, `slice`, `concat`, `repeat`, `insert`, `remove`.
+`[0].repeat(1000)` is a list of a thousand zeros.
 These are checked too: `[1, 2].push("a")` is an error.
 
 Numbers have methods too, checked the same way:

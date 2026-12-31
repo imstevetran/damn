@@ -14,11 +14,7 @@ class Image {
 func new(w: Int, h: Int) -> Image {
     let width = if w > 0 { w } else { 1 }
     let height = if h > 0 { h } else { 1 }
-    var data: [Int] = []
-    for i in 0..(width * height * 4) {
-        data.push(0)
-    }
-    Image(width, height, data)
+    Image(width, height, [0].repeat(width * height * 4))
 }
 
 /// Summary: The value of one hexadecimal digit (0 for any other character).
@@ -144,27 +140,6 @@ func reverseBits(code: Int, n: Int) -> Int {
         out = out * 2 + c % 2
         c = c / 2
     }
-    out
-}
-
-/// Summary: The bytes of bits given as codes and their lengths, packed lowest bit first, as deflate stores them.
-func pack(codes: [Int], lens: [Int]) -> [Int] {
-    var out: [Int] = []
-    var acc = 0
-    var have = 0
-    var weight = 1
-    for i in 0..codes.length {
-        acc = acc + codes[i] * weight
-        have = have + lens[i]
-        weight = weight * bits.shiftLeft(1, lens[i])
-        while have >= 8 {
-            out.push(acc % 256)
-            acc = acc / 256
-            weight = weight / 256
-            have = have - 8
-        }
-    }
-    if have > 0 { out.push(acc % 256) }
     out
 }
 
@@ -294,82 +269,128 @@ func canonical(lengths: [Int]) -> [Int] {
     codes
 }
 
-/// Summary: The bytes as literals and matches, put in the lists given. (Loops over plain lists of numbers: number code, natively.)
-private func findMatches(raw: [Int], head: [Int], prev: [Int], lenSym: [Int], lenBase: [Int], lenExtra: [Int], distBase: [Int], distExtra: [Int], sym: [Int], ex: [Int], exn: [Int], dsym: [Int], dex: [Int], dexn: [Int]) -> Int {
+/// Summary: The bytes as tokens, put in `tokens`: how many. A token is a byte (0 to 255), or 256 + (length - 3) * 32768 + distance - 1 for bytes seen before. `head` and `prev` hold where each three bytes were last seen, and before that (each place + 1; 0 for none).
+private func findMatches(raw: [Int], head: [Int], prev: [Int], tokens: [Int]) -> Int {
     let n = raw.length
+    var made = 0
     var at = 0
     while at < n {
         var best = 0
-        var bestDist = 0
+        var far = 0
         if at + 2 < n {
-            let h = (raw[at] * 1024 + raw[at + 1] * 32 + raw[at + 2]) % 32768
-            var j = head[h]
+            let h = bits.and(raw[at] * 1024 + raw[at + 1] * 32 + raw[at + 2], 32767)
+            var j = head[h] - 1
             var tries = 0
-            let most = if n - at < 258 { n - at } else { 258 }
+            let most = math.min(258, n - at)
             while j >= 0 && at - j <= 32768 && tries < 32 && best < most {
                 if raw[j + best] == raw[at + best] {
                     var l = 0
                     while l < most && raw[j + l] == raw[at + l] { l = l + 1 }
                     if l > best {
                         best = l
-                        bestDist = at - j
+                        far = at - j
                     }
                 }
-                j = prev[j]
+                j = prev[j] - 1
                 tries = tries + 1
             }
         }
         let step = if best >= 3 { best } else { 1 }
-        if best >= 3 {
-            let k = lenSym[best]
-            var d = 0
-            while d + 1 < 30 && distBase[d + 1] <= bestDist { d = d + 1 }
-            sym.push(257 + k)
-            ex.push(best - lenBase[k])
-            exn.push(lenExtra[k])
-            dsym.push(d)
-            dex.push(bestDist - distBase[d])
-            dexn.push(distExtra[d])
-        } else {
-            sym.push(raw[at])
-            ex.push(0)
-            exn.push(0)
-            dsym.push(-1)
-            dex.push(0)
-            dexn.push(0)
-        }
-        // Remember where these bytes are, for later matches.
-        for p in at..(at + step) {
-            if p + 2 < n {
-                let h = (raw[p] * 1024 + raw[p + 1] * 32 + raw[p + 2]) % 32768
-                prev[p] = head[h]
-                head[h] = p
-            }
+        tokens[made] = if best >= 3 { 256 + (best - 3) * 32768 + far - 1 } else { raw[at] }
+        made = made + 1
+        // Remember where these bytes are, for later matches: of a long match its first ones and its last, which is enough.
+        let end = math.min(at + step, n - 2)
+        var p = at
+        while p < end {
+            let h = bits.and(raw[p] * 1024 + raw[p + 1] * 32 + raw[p + 2], 32767)
+            prev[p] = head[h]
+            head[h] = p + 1
+            p = if p == at + 31 && end > p + 1 { end - 1 } else { p + 1 }
         }
         at = at + step
     }
+    made
+}
+
+/// Summary: Each distance's symbol, looked up: of 1 to 256 at distance - 1, of a longer one at 256 + (distance - 1) / 128.
+private func distSymbols(distBase: [Int]) -> [Int] {
+    var out: [Int] = []
+    for k in 0..512 {
+        let d = if k < 256 { k + 1 } else { (k - 256) * 128 + 1 }
+        var s = 0
+        while s + 1 < 30 && distBase[s + 1] <= d { s = s + 1 }
+        out.push(s)
+    }
+    out
+}
+
+/// Summary: How often each symbol comes, put in litFreq and distFreq.
+private func countSymbols(tokens: [Int], n: Int, lenSym: [Int], distSym: [Int], litFreq: [Int], distFreq: [Int]) -> Int {
+    for i in 0..n {
+        let t = tokens[i]
+        if t < 256 {
+            litFreq[t] = litFreq[t] + 1
+        } else {
+            let k = 257 + lenSym[(t - 256) / 32768 + 3]
+            let d = bits.and(t - 256, 32767)
+            let s = distSym[if d < 256 { d } else { 256 + d / 128 }]
+            litFreq[k] = litFreq[k] + 1
+            distFreq[s] = distFreq[s] + 1
+        }
+    }
+    litFreq[256] = 1
     n
 }
 
-/// Summary: The symbols' codes and extra bits, put at the end of the lists given.
-private func putCodes(sym: [Int], ex: [Int], exn: [Int], dsym: [Int], dex: [Int], dexn: [Int], litCodes: [Int], litLens: [Int], distCodes: [Int], distLens: [Int], codes: [Int], lens: [Int]) -> Int {
-    for k in 0..sym.length {
-        codes.push(litCodes[sym[k]])
-        lens.push(litLens[sym[k]])
-        if exn[k] > 0 {
-            codes.push(ex[k])
-            lens.push(exn[k])
+/// Summary: A block's bytes, its bits packed lowest first as deflate stores them: what's given as codes and their lengths (its tables), then the tokens, then the end.
+private func packed(codes: [Int], lens: [Int], tokens: [Int], n: Int, litCodes: [Int], litLens: [Int], distCodes: [Int], distLens: [Int], lenSym: [Int], lenBase: [Int], lenExtra: [Int], distSym: [Int], distBase: [Int], distExtra: [Int]) -> [Int] {
+    var out: [Int] = []
+    var acc = 0
+    var have = 0
+    for i in 0..codes.length {
+        acc = acc + bits.shiftLeft(codes[i], have)
+        have = have + lens[i]
+        while have >= 8 {
+            out.push(bits.and(acc, 255))
+            acc = bits.shiftRight(acc, 8)
+            have = have - 8
         }
-        if dsym[k] >= 0 {
-            codes.push(distCodes[dsym[k]])
-            lens.push(distLens[dsym[k]])
-            if dexn[k] > 0 {
-                codes.push(dex[k])
-                lens.push(dexn[k])
+    }
+    for i in 0..(n + 1) {
+        let t = if i < n { tokens[i] } else { 0 }
+        // (The end is symbol 256.)
+        let k = if i == n { 256 } else if t < 256 { t } else { 257 + lenSym[(t - 256) / 32768 + 3] }
+        acc = acc + bits.shiftLeft(litCodes[k], have)
+        have = have + litLens[k]
+        while have >= 8 {
+            out.push(bits.and(acc, 255))
+            acc = bits.shiftRight(acc, 8)
+            have = have - 8
+        }
+        if t >= 256 {
+            let l = (t - 256) / 32768 + 3
+            acc = acc + bits.shiftLeft(l - lenBase[k - 257], have)
+            have = have + lenExtra[k - 257]
+            let d = bits.and(t - 256, 32767)
+            let s = distSym[if d < 256 { d } else { 256 + d / 128 }]
+            acc = acc + bits.shiftLeft(distCodes[s], have)
+            have = have + distLens[s]
+            while have >= 8 {
+                out.push(bits.and(acc, 255))
+                acc = bits.shiftRight(acc, 8)
+                have = have - 8
+            }
+            acc = acc + bits.shiftLeft(d + 1 - distBase[s], have)
+            have = have + distExtra[s]
+            while have >= 8 {
+                out.push(bits.and(acc, 255))
+                acc = bits.shiftRight(acc, 8)
+                have = have - 8
             }
         }
     }
-    codes.length
+    if have > 0 { out.push(bits.and(acc, 255)) }
+    out
 }
 
 /// Summary: The bytes compressed with deflate (LZ77 matches, then Huffman codes made for them), as zlib and PNG use it.
@@ -385,35 +406,14 @@ func deflate(raw: [Int]) -> [Int] {
         while k + 1 < 29 && lenBase[k + 1] <= l { k = k + 1 }
         lenSym.push(k)
     }
-    // The stream as symbols: a literal or a length (0 to 285) with its extra
-    // bits, and for a length the distance's symbol (else -1) with its own.
-    var sym: [Int] = []
-    var ex: [Int] = []
-    var exn: [Int] = []
-    var dsym: [Int] = []
-    var dex: [Int] = []
-    var dexn: [Int] = []
-    // Where each three bytes were last seen, and before that.
-    var head: [Int] = []
-    for i in 0..32768 { head.push(-1) }
-    var prev: [Int] = []
-    for i in 0..raw.length { prev.push(-1) }
-    findMatches(raw, head, prev, lenSym, lenBase, lenExtra, distBase, distExtra, sym, ex, exn, dsym, dex, dexn)
-    sym.push(256)
-    ex.push(0)
-    exn.push(0)
-    dsym.push(-1)
-    dex.push(0)
-    dexn.push(0)
+    let distSym = distSymbols(distBase)
+    // The stream as tokens: a byte, or a match of earlier ones.
+    let tokens = [0].repeat(raw.length)
+    let n = findMatches(raw, [0].repeat(32768), [0].repeat(raw.length), tokens)
     // A dynamic block: Huffman codes made for these symbols.
-    var litFreq: [Int] = []
-    for i in 0..286 { litFreq.push(0) }
-    var distFreq: [Int] = []
-    for i in 0..30 { distFreq.push(0) }
-    for i in 0..sym.length {
-        litFreq[sym[i]] = litFreq[sym[i]] + 1
-        if dsym[i] >= 0 { distFreq[dsym[i]] = distFreq[dsym[i]] + 1 }
-    }
+    var litFreq = [0].repeat(286)
+    var distFreq = [0].repeat(30)
+    countSymbols(tokens, n, lenSym, distSym, litFreq, distFreq)
     var litLens = codeLengths(litFreq, 15)
     var distLens = codeLengths(distFreq, 15)
     if distFreq.filter((f) -> f > 0).length == 0 { distLens[0] = 1 }
@@ -493,8 +493,7 @@ func deflate(raw: [Int]) -> [Int] {
             lens.push(clxn[k])
         }
     }
-    putCodes(sym, ex, exn, dsym, dex, dexn, litCodes, litLens, distCodes, distLens, codes, lens)
-    pack(codes, lens)
+    packed(codes, lens, tokens, n, litCodes, litLens, distCodes, distLens, lenSym, lenBase, lenExtra, distSym, distBase, distExtra)
 }
 
 /// Summary: Paeth's guess for a byte from the bytes to its left, above, and above-left (PNG's filter 4).
@@ -506,22 +505,74 @@ func paeth(a: Int, b: Int, c: Int) -> Int {
     if pa <= pb && pa <= pc { a } else if pb <= pc { b } else { c }
 }
 
-/// Summary: Row y of the picture's bytes under filter f, put in `line`: how big what's left is.
-private func filterRow(data: [Int], y: Int, row: Int, f: Int, line: [Int]) -> Int {
-    var cost = 0
+/// Summary: What PNG's filter f guesses for the byte at o, the i-th of row y (what's outside the picture is 0).
+private func guessAt(data: [Int], o: Int, i: Int, y: Int, row: Int, f: Int) -> Int {
+    let a = if i >= 4 { data[o - 4] } else { 0 }
+    let b = if y > 0 { data[o - row] } else { 0 }
+    if f == 0 {
+        0
+    } else if f == 1 {
+        a
+    } else if f == 2 {
+        b
+    } else if f == 3 {
+        bits.shiftRight(a + b, 1)
+    } else {
+        paeth(a, b, if i >= 4 && y > 0 { data[o - row - 4] } else { 0 })
+    }
+}
+
+/// Summary: How big what's left of row y is under filter f (each byte's distance from 0, added up); `most` or more once it's that. (A loop for each filter, past the first pixel: this is where a PNG's time goes.)
+private func rowCost(data: [Int], y: Int, row: Int, f: Int, most: Int) -> Int {
     let at = y * row
-    line[0] = f
-    for i in 0..row {
-        let x = data[at + i]
-        let a = if i >= 4 { data[at + i - 4] } else { 0 }
-        let b = if y > 0 { data[at - row + i] } else { 0 }
-        let c = if i >= 4 && y > 0 { data[at - row + i - 4] } else { 0 }
-        let guess = if f == 1 { a } else if f == 2 { b } else if f == 3 { (a + b) / 2 } else if f == 4 { paeth(a, b, c) } else { 0 }
-        let v = (x - guess + 256) % 256
-        line[i + 1] = v
-        cost = cost + (if v < 128 { v } else { 256 - v })
+    var cost = 0
+    for i in 0..4 {
+        let v = bits.and(data[at + i] - guessAt(data, at + i, i, y, row, f), 255)
+        cost = cost + math.min(v, 256 - v)
+    }
+    if f == 0 {
+        for o in (at + 4)..(at + row) {
+            let v = data[o]
+            cost = cost + math.min(v, 256 - v)
+            if cost >= most { return cost }
+        }
+    } else if f == 1 {
+        for o in (at + 4)..(at + row) {
+            let v = bits.and(data[o] - data[o - 4], 255)
+            cost = cost + math.min(v, 256 - v)
+            if cost >= most { return cost }
+        }
+    } else if f == 2 {
+        for o in (at + 4)..(at + row) {
+            let v = bits.and(data[o] - data[o - row], 255)
+            cost = cost + math.min(v, 256 - v)
+            if cost >= most { return cost }
+        }
+    } else if f == 3 {
+        for o in (at + 4)..(at + row) {
+            let v = bits.and(data[o] - bits.shiftRight(data[o - 4] + data[o - row], 1), 255)
+            cost = cost + math.min(v, 256 - v)
+            if cost >= most { return cost }
+        }
+    } else {
+        for o in (at + 4)..(at + row) {
+            let v = bits.and(data[o] - paeth(data[o - 4], data[o - row], data[o - row - 4]), 255)
+            cost = cost + math.min(v, 256 - v)
+            if cost >= most { return cost }
+        }
     }
     cost
+}
+
+/// Summary: Row y under filter f, put in `raw` where the row goes: the filter, then what's left of each byte.
+private func putRow(data: [Int], y: Int, row: Int, f: Int, raw: [Int]) -> Int {
+    let at = y * row
+    let to = y * (row + 1) + 1
+    raw[to - 1] = f
+    for i in 0..row {
+        raw[to + i] = bits.and(data[at + i] - guessAt(data, at + i, i, y, row, f), 255)
+    }
+    to
 }
 
 /// Summary: The numbers of `more` put at the end of `out`: how many it has then.
@@ -532,24 +583,27 @@ private func putAll(out: [Int], more: [Int]) -> Int {
 
 /// Summary: The image's rows as PNG stores them before compressing: each row starts with the filter that makes it smallest (none, the byte to its left, the one above, their average, or Paeth's guess), then its bytes less that guess.
 func filtered(img: Image) -> [Int] {
-    var raw: [Int] = []
     let row = img.width * 4
     let data = img.data
-    // The best row so far, and the one being tried.
-    var best = zerosOf(row + 1)
-    var line = zerosOf(row + 1)
+    let raw = [0].repeat((row + 1) * img.height)
+    // The last row's filter first: it's mostly this one's too, and the others stop as soon as they're no better.
+    var best = 0
     for y in 0..img.height {
-        var bestCost = -1
-        for f in 0..5 {
-            let cost = filterRow(data, y, row, f, line)
-            if bestCost < 0 || cost < bestCost {
-                let kept = best
-                best = line
-                line = kept
-                bestCost = cost
+        // (The first row has none above: only itself, or the byte to its left.)
+        let kinds = if y == 0 { 2 } else { 5 }
+        let first = best
+        var least = rowCost(data, y, row, first, 1000000000)
+        for f in 0..kinds {
+            if f != first && least > 0 {
+                let cost = rowCost(data, y, row, f, least)
+                if cost < least {
+                    best = f
+                    least = cost
+                }
             }
         }
-        putAll(raw, best)
+        // (What's left is all zeros, as `raw` is.)
+        if least == 0 { raw[y * (row + 1)] = best } else { putRow(data, y, row, best, raw) }
     }
     raw
 }
@@ -558,9 +612,17 @@ func filtered(img: Image) -> [Int] {
 private func adler32(raw: [Int]) -> Int {
     var a = 1
     var b = 0
-    for v in raw {
-        a = (a + v) % 65521
-        b = (b + a) % 65521
+    var at = 0
+    while at < raw.length {
+        // (So many add up to less than 2^32.)
+        let end = math.min(at + 5000, raw.length)
+        for i in at..end {
+            a = a + raw[i]
+            b = b + a
+        }
+        a = a % 65521
+        b = b % 65521
+        at = end
     }
     b * 65536 + a
 }
