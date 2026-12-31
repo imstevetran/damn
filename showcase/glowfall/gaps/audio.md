@@ -46,8 +46,20 @@ The project gets `assets/` beside `src/`, but the entry is `src/game.dnx` and bu
 
 Workaround: the sounds are in `src/assets`.
 
-## 6. `damn run src/game.dnx` makes a Flutter app, not a native window
+## 6. A game whose entry is `.dnx` can't run natively
 
-A game in a `.dnx` file runs through Flutter on a Mac, so `DAMN_GAME_CAPTURE` does nothing, though the project's own `AGENTS.md` says the command opens a window.
+`damn run src/game.dnx` makes a Flutter app on a Mac, and so does `damn run --target native src/game.dnx`: any `.dnx` entry counts as a UI app unless that file itself uses `game.ui`, even when it only calls `game.run` (and `damn new game` makes the entry a `.dnx`). `DAMN_GAME_CAPTURE` is ignored then, though the project's `AGENTS.md` says the command opens a window.
 
-Workaround: `damn run --target native src/game.dnx`.
+Wanted: a program whose `main` calls `game.run` and that has no components is a game, whatever its extension.
+
+Workaround: a `.dn` file that starts it (an import can't reach `main`):
+
+```elysium
+import "./game.dnx" as glow
+import "./world.dn" as world
+
+func main() {
+    world.setup(glow.w)
+    game.run("Glowfall", 0, 0, (dt) -> { glow.frame(dt) })
+}
+```

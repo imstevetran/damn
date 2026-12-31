@@ -33,7 +33,6 @@ class Music {
     var dodge: Float = 0.0
     var charge: Float = 0.0
     var strike: Bool = false
-    var mods: Int = 0
     var phase: String = "away"
     var night: Bool = false
     // When each effect last played, so one thing heard twice sounds once.
@@ -55,7 +54,7 @@ func danger(w: shared.World) -> Float {
     }
     var most = 0.0
     for c in w.creatures {
-        if c.hp > 0 && c.state != "idle" && c.state != "flee" && c.state != "scatter" {
+        if c.hp > 0 && !["idle", "prowl", "flee", "scatter"].includes(c.state) {
             let far = math.hypot(c.x - p.x, c.z - p.z)
             most = math.max(most, 1.0 - far / hearing)
         }
@@ -63,10 +62,10 @@ func danger(w: shared.World) -> Float {
     most
 }
 
-/// Summary: Queues a sound effect, unless the same one has just played.
+/// Summary: Queues a sound effect, unless the same one has just played (the great ones: seconds ago).
 func effect(m: Music, name: String, volume: Float) {
-    let before: Float = m.last[name] ?? -1.0
-    if volume > 0.02 && m.time - before >= 0.09 {
+    let before: Float = m.last[name] ?? -100.0
+    if volume > 0.02 && m.time - before >= (if ["pack", "crack", "roar", "victory"].includes(name) { 4.0 } else { 0.09 }) {
         m.last[name] = m.time
         m.cues.push(Cue(name, volume))
     }
@@ -82,25 +81,38 @@ func nearness(w: shared.World, x: Float, z: Float) -> Float {
     k * k
 }
 
-/// Summary: The effect for something that happened.
+/// Summary: The effect for something that happened. What this player does and suffers is heard from
+/// their own state instead (see `notice`), at once and not when the server says so.
 func hear(m: Music, w: shared.World, e: shared.Event) {
     let near = nearness(w, e.x, e.z)
+    if e.who == w.me && ["strike", "hurt", "down", "dodge"].includes(e.kind) {
+        return
+    }
     if e.kind == "strike" {
-        effect(m, if e.amount >= 25 || e.text == "charged" { "heavy" } else { "swing" }, 0.45 * near)
+        effect(m, if e.text == "charged" { "heavy" } else { "swing" }, 0.35 * near)
     } else if e.kind == "hit" {
         effect(m, "hit", 0.55 * near)
     } else if e.kind == "fall" {
         effect(m, "slay", 0.5 * near)
-    } else if e.kind == "hurt" {
-        effect(m, "hurt", 0.6 * near)
-    } else if e.kind == "dodge" {
-        effect(m, "dodge", 0.4 * near)
+    } else if e.kind == "hurt" || e.kind == "down" || e.kind == "dodge" {
+        effect(m, e.kind, 0.35 * near)
     } else if e.kind == "drop" {
         effect(m, "drop", 0.4 * near)
     } else if e.kind == "pickup" {
         effect(m, "pickup", 0.5 * near)
-    } else if e.kind == "roar" {
-        effect(m, "roar", 0.7)
+    } else if e.kind == "howl" {
+        effect(m, "pack", 0.4 * near)
+    } else if e.kind == "burst" {
+        effect(m, "slam", 0.35 * near)
+    } else if e.kind == "boss" {
+        // The boss is heard all over the island.
+        if e.text == "crack" {
+            effect(m, "crack", 0.7)
+        } else if e.text == "roar" || e.text == "enrage" {
+            effect(m, "roar", 0.6)
+        } else if e.text == "slam" || e.text == "wave" {
+            effect(m, "slam", 0.3 + 0.4 * near)
+        }
     }
 }
 
@@ -117,7 +129,6 @@ func notice(m: Music, w: shared.World) {
     let dodge = p?.dodge ?? 0.0
     let charge = p?.charge ?? 0.0
     let strike = p?.strike ?? false
-    let mods = p?.mods.length ?? 0
     if m.seen {
         if night != m.night {
             effect(m, if night { "dusk" } else { "dawn" }, 0.5)
@@ -133,9 +144,6 @@ func notice(m: Music, w: shared.World) {
         }
         if strike && !m.strike {
             effect(m, if math.max(charge, m.charge) >= 0.6 { "heavy" } else { "swing" }, 0.45)
-        }
-        if mods > m.mods {
-            effect(m, "pickup", 0.5)
         }
         if w.boss.phase != m.phase {
             if w.boss.phase == "entrance" {
@@ -153,7 +161,6 @@ func notice(m: Music, w: shared.World) {
     m.dodge = dodge
     m.charge = charge
     m.strike = strike
-    m.mods = mods
     m.phase = w.boss.phase
 }
 
@@ -203,7 +210,7 @@ let music = Music()
 
 // The browser and the phone fetch a sound the first time it plays: the first frames play each one
 // silently, one a frame, so none is late when it's needed.
-let files = ["calm0", "drums0", "boss0", "calm1", "drums1", "drums2", "drums3", "calm2", "drums4", "drums5", "calm3", "drums6", "drums7", "boss1", "boss2", "boss3", "calm4", "calm5", "calm6", "calm7", "swing", "heavy", "hit", "slay", "hurt", "dodge", "charge", "drop", "pickup", "pack", "crack", "roar", "victory", "dusk", "dawn", "down"]
+let files = ["calm0", "drums0", "boss0", "calm1", "drums1", "drums2", "drums3", "calm2", "drums4", "drums5", "calm3", "drums6", "drums7", "boss1", "boss2", "boss3", "calm4", "calm5", "calm6", "calm7", "swing", "heavy", "hit", "slay", "hurt", "dodge", "charge", "drop", "pickup", "pack", "crack", "roar", "victory", "dusk", "dawn", "down", "slam"]
 var warmed = 0
 
 /// Summary: Called once for each thing that happened this frame.
@@ -258,6 +265,7 @@ spec "music and sound" {
         // One far away, and one near that isn't hunting.
         w.creatures.push(shared.Creature(1, "wolf", 60.0, 0.0, 10, 10, "chase"))
         w.creatures.push(shared.Creature(2, "wolf", 3.0, 0.0, 10, 10, "idle"))
+        w.creatures.push(shared.Creature(3, "shade", 4.0, 0.0, 10, 10, "prowl"))
         expect heard(Music(), w, 20.0) == ["calm"]
     }
     it "keeps the beat: a bar each 2.5 seconds" {
@@ -302,12 +310,31 @@ spec "music and sound" {
         let w = testWorld()
         let m = Music()
         heard(m, w, 0.1)
-        hear(m, w, shared.Event("strike", 1.0, 0.0, 10, 1, ""))
-        hear(m, w, shared.Event("hit", 1.0, 0.0, 10, 1, ""))
-        hear(m, w, shared.Event("hit", 1.0, 0.0, 10, 1, ""))
-        hear(m, w, shared.Event("fall", 2.0, 0.0, 0, 1, ""))
-        hear(m, w, shared.Event("hit", 90.0, 0.0, 10, 1, ""))
-        expect m.cues.map((c) -> c.name) == ["swing", "hit", "slay"]
+        for e in [
+            shared.Event("strike", 1.0, 0.0, 10, 2, "quick"),
+            shared.Event("strike", 1.0, 0.0, 40, 3, "charged"),
+            shared.Event("hit", 1.0, 0.0, 10, 1, "quick"),
+            shared.Event("hit", 1.0, 0.0, 10, 1, "quick"),
+            shared.Event("fall", 2.0, 0.0, 0, 1, "shade"),
+            shared.Event("drop", 90.0, 0.0, 0, 0, "ember"),
+            shared.Event("pickup", 0.0, 0.0, 0, 1, "ember"),
+            shared.Event("boss", 0.0, 60.0, 0, 0, "roar"),
+            shared.Event("boss", 0.0, 60.0, 0, 0, "slam")
+        ] {
+            hear(m, w, e)
+        }
+        expect m.cues.map((c) -> c.name) == ["swing", "heavy", "hit", "slay", "pickup", "roar", "slam"]
+    }
+    it "sounds this player's own strike once, though the server says it again later" {
+        let w = testWorld()
+        let m = Music()
+        heard(m, w, 0.1)
+        w.players[0].strike = true
+        expect heard(m, w, 0.05) == ["swing"]
+        w.players[0].strike = false
+        heard(m, w, 0.15)
+        hear(m, w, shared.Event("strike", 0.0, 0.0, 10, w.me, "quick"))
+        expect m.cues.length == 0
     }
     it "hears what the player does and what happens to them" {
         let w = testWorld()
@@ -316,9 +343,8 @@ spec "music and sound" {
         heard(m, w, 0.1)
         p.dodge = 0.3
         p.hp = 80
-        p.mods = ["ember"]
         w.day = 0.6
-        expect heard(m, w, 0.05) == ["dusk", "hurt", "dodge", "pickup"]
+        expect heard(m, w, 0.05) == ["dusk", "hurt", "dodge"]
         p.charge = 1.0
         expect heard(m, w, 0.05) == ["charge"]
         p.charge = 0.0
