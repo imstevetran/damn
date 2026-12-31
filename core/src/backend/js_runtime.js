@@ -742,6 +742,8 @@ const __ely = (() => {
       // A browser worker hears its starter between turns: a task that waits
       // (`wait`) between tries gets its messages.
       self.onmessage = (e) => {
+        // Only its starter can post to it, and those messages have no origin.
+        if (e.origin !== "" && e.origin !== undefined) return;
         if (e.data && e.data.elysiumTask) runTask(e.data.name, e.data.args).then((r) => self.postMessage(r));
         else if (e.data && "message" in e.data) parentQueue.push(e.data.message);
       };
@@ -1385,6 +1387,24 @@ const __ely = (() => {
     },
     has: (k) => (workerEnv && typeof workerEnv[k] === "string") || (isNode && process.env ? k in process.env : false),
     set: (k, v) => { if (isNode) process.env[k] = String(v); return null; },
+    // One language's messages, from its own file beside the page (text-es.js:
+    // a web build puts only the default language in app.js). The page of that
+    // language has loaded it before app.js; another language's, chosen later,
+    // is fetched here, once. nil when there's none (or no connection).
+    pageMessages: (lang) => {
+      const have = globalThis.__elyText || (globalThis.__elyText = {});
+      if (Object.prototype.hasOwnProperty.call(have, lang)) return have[lang];
+      const file = (globalThis.__elyTextFiles || {})[lang];
+      if (!file || typeof XMLHttpRequest === "undefined") return null;
+      let book = null;
+      try {
+        const r = new XMLHttpRequest();
+        r.open("GET", file, false);
+        r.send();
+        if (r.status === 200) book = JSON.parse(r.responseText.slice(r.responseText.indexOf("]=") + 2).replace(/;\s*$/, ""));
+      } catch { /* the default language's text shows */ }
+      return (have[lang] = book);
+    },
     // The user's languages, most wanted first: the browser's, or on Node the
     // system's (LANGUAGE's list, then LC_ALL, LC_MESSAGES, LANG).
     languages: () => {
@@ -2728,14 +2748,15 @@ const __ely = (() => {
   if (navPage) window.addEventListener("popstate", () => { const s = navHashSection(); navSeek = s ? { name: s, smooth: true } : null; if (uiRedraw) uiRedraw(); });
   // "?a=1&b=two+words" as {a: "1", b: "two words"}.
   const navQueryOf = (q) => {
-    const out = {};
+    const out = new Map();
     const dec = (x) => { try { return decodeURIComponent(x.replace(/\+/g, " ")); } catch { return x; } };
     for (const part of String(q || "").replace(/^\?/, "").split("&")) {
       if (!part) continue;
       const i = part.indexOf("=");
-      Object.defineProperty(out, dec(i < 0 ? part : part.slice(0, i)), { value: dec(i < 0 ? "" : part.slice(i + 1)), enumerable: true, writable: true, configurable: true });
+      out.set(dec(i < 0 ? part : part.slice(0, i)), dec(i < 0 ? "" : part.slice(i + 1)));
     }
-    return out;
+    // (Names from an address are plain keys, `__proto__` too.)
+    return Object.fromEntries(out);
   };
   // The parts of the route drawn last (nav.at).
   let navParams = {};
@@ -3497,15 +3518,14 @@ const __ely = (() => {
         req.on("end", () => {
           if (refused) return;
           const [path, q = ""] = String(req.url).split(/\?(.*)/s);
-          // Names from the request are plain keys, `__proto__` too.
-          const own = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
-          const query = {};
-          for (const p of q.split("&")) if (p) { const i = p.indexOf("="); own(query, serverDecode(i < 0 ? p : p.slice(0, i)), i < 0 ? "" : serverDecode(p.slice(i + 1))); }
-          const headers = {};
+          const asked = new Map(), fields = new Map();
+          for (const p of q.split("&")) if (p) { const i = p.indexOf("="); asked.set(serverDecode(i < 0 ? p : p.slice(0, i)), i < 0 ? "" : serverDecode(p.slice(i + 1))); }
           // (HTTP/2's own fields, `:path` and the rest, aren't headers: its
           // `:authority` is the host.)
-          for (const [k, x] of Object.entries(req.headers)) if (k[0] !== ":") own(headers, k, Array.isArray(x) ? x.join(", ") : String(x));
-          if (headers.host == null && req.headers[":authority"] != null) own(headers, "host", String(req.headers[":authority"]));
+          for (const [k, x] of Object.entries(req.headers)) if (k[0] !== ":") fields.set(k, Array.isArray(x) ? x.join(", ") : String(x));
+          if (!fields.has("host") && req.headers[":authority"] != null) fields.set("host", String(req.headers[":authority"]));
+          // Names from the request are plain keys, `__proto__` too.
+          const query = Object.fromEntries(asked), headers = Object.fromEntries(fields);
           const whole = Buffer.concat(chunks);
           // The body as text, and its exact bytes (an upload, a picture).
           const record = { method: req.method, path: serverDecode(path), query, headers, body: whole.toString("utf8"), bytes: Array.from(whole) };

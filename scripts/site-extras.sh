@@ -24,7 +24,7 @@ fi
 {
   echo '<?xml version="1.0" encoding="UTF-8"?>'
   echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-  (cd "$SITE" && find . \( -name '*.html' -o -name '*.md' -o -name 'llms*.txt' \) -not -name '404.html' -not -path './play/*/*/*' -not -path './play/*/source.html' -not -path './templates/demo/*' -not -path './_layouts/*' | sort) |
+  (cd "$SITE" && find . \( -name '*.html' -o -name '*.md' -o -name 'llms*.txt' \) -not -name '404.html' -not -name 'questions.html' -not -path './play/*/*/*' -not -path './play/*/source.html' -not -path './templates/demo/*' -not -path './_layouts/*' | sort) |
     while read -r f; do
       f="${f#./}"
       case "$f" in

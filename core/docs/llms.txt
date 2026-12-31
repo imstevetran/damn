@@ -14,7 +14,8 @@ Install with `npm install -g damn-lang`, then `damn run app.dn`. Files of the ol
 - [One app across devices](https://damnlang.org/make/devices.html): say what hardware a program needs, with units (`needs gps(accuracy <= 10 m)`), check what a device has (`when has camera as cam`), device profiles that inherit, and a compiler that refuses a device that can't run it
 - [A Raspberry Pi, an ESP32 or an Arduino](https://damnlang.org/make/boards.html): the `gpio` module natively on a Pi, an Arduino sketch for an ESP32, simulated pins to test without a board; compared with MicroPython, Arduino and ESPHome
 - [All of them, with one command each](https://damnlang.org/build.md)
-- [Questions people ask](https://damnlang.org/faq.md)
+- [Questions people ask](https://damnlang.org/faq.html)
+- [About Damn](https://damnlang.org/about.html): who makes it, the license (MIT) and the price (free)
 
 ## Start here
 
