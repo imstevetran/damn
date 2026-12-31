@@ -1,30 +1,620 @@
 /// Summary: The island and the player: a dusk-lit island with a day and night cycle, the light,
 /// the camera, and the controls: tap to move, swipe to dodge, hold to charge a strike (keys and a
 /// controller too). The controls set the player's goX/goZ, dodge, charge and strike.
+///
+/// For the other parts: `facing` is an angle whose direction is (sin, cos); `dodge` is the seconds
+/// left of a dodge (nothing hits them meanwhile); `charge` is 0 to 1; `strike` is true for the one
+/// frame a strike lands, with `charge` still saying how charged it was. `rules` tells the "dusk",
+/// "night" and "dawn" events, and `update` the "join" and "dodge" ones.
 
 import "./shared.dn" as shared
+import "./controls.dn" as controls
+import "./camera.dn" as camera
+import "./daylight.dn" as daylight
+import "./island.dn" as island
+import "./hero.dn" as hero
+
+let speed = 5.4
+let dodgeSpeed = 15.0
+let dodgeTime = 0.26
+let dodgeRest = 0.45
+/// Summary: How near a creature a tapped strike is thrown from.
+let armsReach = 1.7
+
+let touch = controls.Touch()
+let view = camera.View()
+var looks: [hero.Look] = []
+
+// What this game's own player is up to.
+var keyHeld = 0.0
+var rest = 0.0
+var pause = 0.0
+var target = 0
+var markX = 0.0
+var markZ = 0.0
+var markAge = 9.0
+var steering = false
+var watching = 0.0
+var painted = false
+var busy = false
+// Where the last frame left this player, to tell when the rules put them somewhere else.
+var leftX = 0.0
+var leftZ = 0.0
+
+/// Summary: The boss's number as something to strike (creatures' numbers are above 0).
+let theBoss = -1
 
 /// Summary: Sets up the controls and anything the world needs once, before the first frame.
 func setup(w: shared.World) {
-    w.players.push(shared.Player(w.me, "You", 0.0, 0.0))
+    let p = shared.Player(w.me, "You", 0.0, 0.0)
+    let at = arrival(w.me)
+    p.x = at[0]
+    p.z = at[1]
+    p.goX = p.x
+    p.goZ = p.z
+    p.facing = math.pi
+    w.players.push(p)
+    // The first thing anyone sees is the sun going down.
+    w.day = 0.43
+    bindControls()
+}
+
+/// Summary: The keys and the controller's buttons (players can rebind them through `input`).
+func bindControls() {
+    input.axis("moveX", ["Left", "A"], ["Right", "D", "pad:LX"])
+    input.axis("moveY", ["Up", "W"], ["Down", "S", "pad:LY"])
+    input.bind("dodge", ["Shift", "pad:B"])
+    input.bind("strike", ["Space", "pad:A", "pad:X"])
+}
+
+/// Summary: Where a player arrives: side by side on the south shore, looking to the stone circle.
+func arrival(id: Int) -> [Float] {
+    let n = id % 5
+    let side = if n % 2 == 0 { 1.0 } else { -1.0 }
+    [side * math.floor((n + 1) / 2) * 1.5, 14.5 + 0.6 * (n % 2)]
 }
 
 /// Summary: The island's rules, by `dt` seconds: run by the game when it plays alone, and by the server for everyone when online. No drawing here.
 func rules(w: shared.World, dt: Float) {
+    let before = daylight.phase(w.day)
+    let was = w.day
+    w.day = daylight.later(w.day, dt)
+    if was < 0.5 && w.day >= 0.5 {
+        w.night = w.night + 1
+    }
+    if w.day >= 1.0 {
+        w.day = w.day - 1.0
+    }
+    let now = daylight.phase(w.day)
+    if now != before {
+        w.events.push(shared.Event(now, 0.0, 0.0, w.night, 0, ""))
+    }
+}
+
+/// Summary: Whether a panel is open over the game, so that taps are for it and not for the island.
+func holdControls(on: Bool) {
+    busy = on
 }
 
 /// Summary: Reads the controls and moves this game's player on by `dt` seconds (on every frame, online or not).
 func update(w: shared.World, dt: Float) {
+    watching = watching + dt
+    markAge = markAge + dt
+    rest = math.max(0.0, rest - dt)
+    pause = math.max(0.0, pause - dt)
+    let p = shared.me(w)
+    if p != nil {
+        if p.strike {
+            p.strike = false
+            p.charge = 0.0
+        }
+        if math.hypot(p.x - leftX, p.z - leftZ) > 2.0 {
+            // Woken up somewhere else: they stay there, and don't walk back.
+            p.goX = p.x
+            p.goZ = p.z
+            target = 0
+        }
+        if p.hp > 0 && !busy {
+            view.width = if game.width() > 0.0 { game.width() } else { view.width }
+            view.height = if game.height() > 0.0 { game.height() } else { view.height }
+            // A tap can come and go between two frames: `mousePressed` still tells of it.
+            touch.feel(game.mouseDown() || game.mousePressed(), game.mouseX(), game.mouseY(), dt, swipeLength())
+            useTouch(w, p)
+            useKeys(w, p, dt)
+            hunt(w, p)
+        } else {
+            p.charge = 0.0
+            p.goX = p.x
+            p.goZ = p.z
+            target = 0
+        }
+        step(p, dt)
+        leftX = p.x
+        leftZ = p.z
+    }
+    watch(w, dt)
+}
+
+/// Summary: How far a finger goes, in game pixels, for a swipe.
+func swipeLength() -> Float {
+    math.max(26.0, math.min(view.width, view.height) * 0.075)
+}
+
+/// Summary: Does what the finger asked: tap to move (or to strike a creature), swipe to dodge, hold to charge.
+func useTouch(w: shared.World, p: shared.Player) {
+    if touch.kind == "tap" {
+        target = foeAt(w, touch.x, touch.y)
+        let g = camera.toGround(view, touch.x, touch.y)
+        if target == 0 && g != nil {
+            moveTo(p, g[0], g[1])
+        }
+    } else if touch.kind == "swipe" {
+        dodge(w, p, touch.dirX, touch.dirY)
+    } else if touch.kind == "charge" {
+        p.charge = touch.charge
+        aim(w, p, touch.dirX, touch.dirY)
+    } else if touch.kind == "strike" {
+        p.charge = touch.charge
+        aim(w, p, touch.dirX, touch.dirY)
+        p.strike = true
+    }
+}
+
+/// Summary: Does what the keys or a controller asked.
+func useKeys(w: shared.World, p: shared.Player, dt: Float) {
+    let mx = input.value("moveX")
+    let my = input.value("moveY")
+    let far = math.sqrt(mx * mx + my * my)
+    if far > 0.2 {
+        let k = 1.2 / math.max(1.0, far)
+        p.goX = p.x + mx * k
+        p.goZ = p.z + my * k
+        steering = true
+        target = 0
+    } else if steering {
+        steering = false
+        p.goX = p.x
+        p.goZ = p.z
+    }
+    if input.pressed("dodge") {
+        if far > 0.2 {
+            dodge(w, p, mx / far, my / far)
+        } else {
+            dodge(w, p, math.sin(p.facing), math.cos(p.facing))
+        }
+    }
+    if input.down("strike") {
+        keyHeld = keyHeld + dt
+        if keyHeld > controls.holdAfter {
+            p.charge = controls.chargeOf(keyHeld)
+        }
+        aim(w, p, 0.0, 0.0)
+    } else if keyHeld > 0.0 {
+        p.charge = if keyHeld > controls.holdAfter { controls.chargeOf(keyHeld) } else { 0.0 }
+        keyHeld = 0.0
+        if pause == 0.0 {
+            aim(w, p, 0.0, 0.0)
+            p.strike = true
+            pause = 0.28
+        }
+    }
+}
+
+/// Summary: Sends the player to a place and marks it.
+func moveTo(p: shared.Player, x: Float, z: Float) {
+    let to = island.stand(x, z)
+    p.goX = to[0]
+    p.goZ = to[1]
+    markX = to[0]
+    markZ = to[1]
+    markAge = 0.0
+}
+
+/// Summary: Throws the player that way (as the screen shows it), if they've got their breath back.
+func dodge(w: shared.World, p: shared.Player, dx: Float, dz: Float) {
+    if p.dodge > 0.0 || rest > 0.0 {
+        return
+    }
+    p.facing = math.atan2(dx, dz)
+    p.dodge = dodgeTime
+    p.charge = 0.0
+    target = 0
+    rest = dodgeTime + dodgeRest
+    // They stay where the dodge ends.
+    let to = island.stand(p.x + dx * dodgeSpeed * dodgeTime, p.z + dz * dodgeSpeed * dodgeTime)
+    p.goX = to[0]
+    p.goZ = to[1]
+    w.events.push(shared.Event("dodge", p.x, p.z, 0, p.id, ""))
+}
+
+/// Summary: Faces a strike the way a finger drags it, or else to the nearest foe.
+func aim(w: shared.World, p: shared.Player, dx: Float, dz: Float) {
+    if dx != 0.0 || dz != 0.0 {
+        p.facing = math.atan2(dx, dz)
+        return
+    }
+    var best = 5.5
+    for c in w.creatures {
+        let d = math.hypot(c.x - p.x, c.z - p.z)
+        if c.hp > 0 && d < best {
+            best = d
+            p.facing = math.atan2(c.x - p.x, c.z - p.z)
+        }
+    }
+    if w.boss.phase == "fight" && math.hypot(w.boss.x - p.x, w.boss.z - p.z) - 2.0 < best {
+        p.facing = math.atan2(w.boss.x - p.x, w.boss.z - p.z)
+    }
+}
+
+/// Summary: The creature shown under a point of the screen (its number, or `theBoss`), or 0.
+func foeAt(w: shared.World, sx: Float, sy: Float) -> Int {
+    var best = math.min(view.width, view.height) * 0.085
+    var found = 0
+    for c in w.creatures {
+        let s = camera.toScreen(view, c.x, 0.6, c.z)
+        if s != nil && c.hp > 0 {
+            let d = math.hypot(s[0] - sx, s[1] - sy)
+            if d < best {
+                best = d
+                found = c.id
+            }
+        }
+    }
+    if found == 0 && w.boss.phase == "fight" {
+        let s = camera.toScreen(view, w.boss.x, 2.0, w.boss.z)
+        if s != nil && math.hypot(s[0] - sx, s[1] - sy) < view.height * 2.6 / s[2] {
+            found = theBoss
+        }
+    }
+    found
+}
+
+/// Summary: After a tap on a foe: runs to it, and strikes it again and again until it falls or the player does something else.
+func hunt(w: shared.World, p: shared.Player) {
+    if target == 0 {
+        return
+    }
+    var x = w.boss.x
+    var z = w.boss.z
+    var near = armsReach + 2.0
+    var there = target == theBoss && w.boss.phase == "fight"
+    for c in w.creatures {
+        if c.id == target && c.hp > 0 {
+            x = c.x
+            z = c.z
+            near = armsReach
+            there = true
+        }
+    }
+    if !there {
+        target = 0
+        p.goX = p.x
+        p.goZ = p.z
+    } else if math.hypot(x - p.x, z - p.z) > near {
+        p.goX = x
+        p.goZ = z
+    } else {
+        p.goX = p.x
+        p.goZ = p.z
+        p.facing = math.atan2(x - p.x, z - p.z)
+        if pause == 0.0 && p.charge == 0.0 {
+            p.strike = true
+            pause = 0.45
+        }
+    }
+}
+
+/// Summary: Moves a player by `dt` seconds the way they're going: a dodge, or towards goX, goZ, round what stands in the way. The server can run it for everyone.
+func step(p: shared.Player, dt: Float) {
+    var dx = 0.0
+    var dz = 0.0
+    if p.dodge > 0.0 {
+        let part = math.min(dt, p.dodge)
+        dx = math.sin(p.facing) * dodgeSpeed * part
+        dz = math.cos(p.facing) * dodgeSpeed * part
+        p.dodge = math.max(0.0, p.dodge - dt)
+    } else if p.hp > 0 {
+        let gx = p.goX - p.x
+        let gz = p.goZ - p.z
+        let far = math.sqrt(gx * gx + gz * gz)
+        if far > 0.05 {
+            // Charging slows a run to a walk.
+            let go = math.min(far, speed * (if p.charge > 0.0 { 0.4 } else { 1.0 }) * dt)
+            dx = gx / far * go
+            dz = gz / far * go
+            if p.charge == 0.0 && !p.strike {
+                p.facing = math.atan2(gx, gz)
+            }
+        }
+    }
+    if dx == 0.0 && dz == 0.0 {
+        return
+    }
+    let to = island.stand(p.x + dx, p.z + dz)
+    // Straight into a trunk or a stone: slide past it on one side.
+    let went = math.hypot(to[0] - p.x, to[1] - p.z)
+    let meant = math.hypot(dx, dz)
+    if went < meant * 0.4 && p.dodge == 0.0 && math.hypot(p.x, p.z) < island.reach - 0.2 {
+        let round = island.stand(p.x - dz, p.z + dx)
+        p.x = round[0]
+        p.z = round[1]
+    } else {
+        p.x = to[0]
+        p.z = to[1]
+    }
+}
+
+/// Summary: Keeps each player's look going, and tells when a friend drops in.
+func watch(w: shared.World, dt: Float) {
+    for l in looks {
+        l.seen = false
+    }
+    for p in w.players {
+        var mine: hero.Look? = nil
+        for l in looks {
+            if l.id == p.id {
+                mine = l
+            }
+        }
+        if mine == nil {
+            let l = hero.Look(p.id, p.x, p.z, p.facing)
+            looks.push(l)
+            w.events.push(shared.Event("join", p.x, p.z, 0, p.id, p.name))
+        } else {
+            mine.seen = true
+            hero.follow(mine, p, dt, p.id == w.me)
+        }
+    }
+    looks = looks.filter((l) -> l.seen)
+}
+
+/// Summary: Where a place in the world shows on the screen, in game pixels (x, y, and how far ahead of the camera it is), or nil behind it: for names, numbers and marks.
+func toScreen(x: Float, y: Float, z: Float) -> [Float]? {
+    camera.toScreen(view, x, y, z)
+}
+
+/// Summary: How dark it is: 0 by day, 1 at night.
+func darkness(w: shared.World) -> Float {
+    daylight.at(w.day)[11]
+}
+
+/// Summary: Puts the camera south of the player, further off on a tall screen, moved by `shake`; the first seconds swoop in from the sea.
+func placeCamera(w: shared.World, shake: [Float]) {
+    let p = shared.me(w)
+    let x = if p != nil { p.x } else { 0.0 }
+    let z = if p != nil { p.z } else { 0.0 }
+    let shape = view.width / math.max(1.0, view.height)
+    let away = if shape < 1.0 { 1.0 + (1.0 - shape) * 0.55 } else { 1.0 }
+    let swoop = 1.0 - ease.cubicOut(math.min(1.0, watching / 2.4))
+    view.eye = [x - 9.0 * swoop + shake[0], 7.6 * away - 3.0 * swoop + shake[1], z + 10.2 * away + 9.0 * swoop + shake[2]]
+    view.look = [x + shake[3], 1.0 + 1.5 * swoop + shake[4], z - 2.4 + shake[5]]
+    let e = view.eye
+    let l = view.look
+    game.camera(e[0], e[1], e[2], l[0], l[1], l[2], camera.fov)
 }
 
 /// Summary: Clears the screen and draws the world: camera (moved by `shake`, six numbers: eye x, y, z, then look x, y, z), light, ground, players.
 func draw(w: shared.World, t: Float, shake: [Float]) {
-    game.clear("#05040a")
+    if !painted {
+        painted = true
+        island.paint()
+        hero.paint()
+    }
+    view.width = if game.width() > 0.0 { game.width() } else { view.width }
+    view.height = if game.height() > 0.0 { game.height() } else { view.height }
+    let rich = game.gpu()
+    let h = daylight.at(w.day)
+    let dark = h[11]
+    let sky = daylight.colour(h[1], h[2], h[3], 1.0)
+    let sun = daylight.colour(h[4], h[5], h[6], 1.0)
+    placeCamera(w, shake)
+    game.clear(sky)
+    // Without the light from the sky and the lamps, the shade needs more of its own.
+    game.light(h[8], h[9], h[10], if rich { h[7] } else { h[7] + 0.22 }, sun)
+    // The canvas and Flutter fog a piece of ground at a time, which shows: there the sea takes the sky's colour instead.
+    if rich {
+        game.fog(sky, 20.0, 72.0)
+    }
+    if rich {
+        game.shadows(true)
+        game.skyLight(sky, "#33454c", 0.45 + 0.1 * (1.0 - dark))
+        game.occlusion(0.8, 0.6)
+        game.bloom(0.3)
+        game.tonemap("agx")
+        game.exposure(0.75)
+        game.grade({"saturation": 1.3})
+        game.antialias(true)
+    }
+    let p = shared.me(w)
+    let x = if p != nil { p.x } else { 0.0 }
+    let z = if p != nil { p.z } else { 0.0 }
+    // Everyone carries a little light of their own in the dark: the nearest two others' show.
+    if rich && dark > 0.2 {
+        game.lamp(x, 1.9, z + 0.5, 4.0 + 4.0 * dark, "#ffc98a", {"shadows": false})
+        var others = 0
+        for l in looks {
+            if l.id != w.me && others < 2 && math.hypot(l.x - x, l.z - z) < 16.0 {
+                others = others + 1
+                game.lamp(l.x, 1.9, l.z + 0.5, 3.0 + 3.0 * dark, hero.hueOf(l.id), {"shadows": false})
+            }
+        }
+    }
+    let sea = daylight.colour(h[1] * 0.55 + 12.0, h[2] * 0.6 + 22.0, h[3] * 0.6 + 40.0, 1.0)
+    island.drawGround(x, z, t, rich, sea)
+    island.drawThings(x, z, t, dark, rich)
+    island.drawFireflies(x, z, t, dark, rich)
+    if markAge < 0.5 {
+        island.ringAt(markX, 0.05, markZ, 0.75 - markAge, "white")
+    }
+    for l in looks {
+        let who = shared.playerOf(w, l.id)
+        if who != nil {
+            hero.draw(l, who, t, rich)
+        }
+    }
 }
 
-spec "the island (to come)" {
-    it "turns from dusk to night to dawn" { todo "world: day and night" }
-    it "moves where you tap" { todo "world: tap to move" }
-    it "dodges on a swipe" { todo "world: swipe to dodge" }
-    it "charges a strike while you hold" { todo "world: hold to charge" }
+/// Summary: A world with one player in the clearing, for the specs.
+func forSpecs() -> shared.World {
+    let w = shared.newWorld()
+    setup(w)
+    let p = w.players[0]
+    p.x = 0.0
+    p.z = 3.0
+    p.goX = 0.0
+    p.goZ = 3.0
+    target = 0
+    rest = 0.0
+    pause = 0.0
+    keyHeld = 0.0
+    watching = 9.0
+    looks = []
+    placeCamera(w, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+    w
+}
+
+/// Summary: One frame of a finger, as the specs try it.
+func finger(w: shared.World, down: Bool, x: Float, y: Float, dt: Float) {
+    let p = w.players[0]
+    if p.strike {
+        p.strike = false
+        p.charge = 0.0
+    }
+    touch.feel(down, x, y, dt, swipeLength())
+    useTouch(w, p)
+    hunt(w, p)
+    step(p, dt)
+}
+
+spec "the island" {
+    it "turns from dusk to night to dawn" {
+        let w = forSpecs()
+        let told: [String] = []
+        for i in 0..2300 {
+            rules(w, 0.1)
+            for e in w.events {
+                told.push(e.kind)
+            }
+            w.events = []
+        }
+        expect told[0] == "dusk" || told[0] == "night"
+        expect told.contains("night") && told.contains("dawn") && told.contains("day")
+        expect told.indexOf("night") < told.indexOf("dawn")
+        expect w.night == 1
+        expect w.day >= 0.0 && w.day < 1.0
+    }
+    it "is dark at night" {
+        let w = forSpecs()
+        w.day = 0.75
+        expect darkness(w) == 1.0
+        w.day = 0.25
+        expect darkness(w) < 0.2
+    }
+    it "moves where you tap" {
+        let w = forSpecs()
+        let p = w.players[0]
+        let s = toScreen(3.0, 0.0, -1.0) ?? [0.0, 0.0, 0.0]
+        finger(w, true, s[0], s[1], 0.016)
+        finger(w, false, s[0], s[1], 0.016)
+        expect math.abs(p.goX - 3.0) < 0.01
+        for i in 0..90 {
+            finger(w, false, 0.0, 0.0, 0.016)
+        }
+        expect math.hypot(p.x - 3.0, p.z + 1.0) < 0.1
+        expect p.dodge == 0.0 && !p.strike
+    }
+    it "dodges on a swipe" {
+        let w = forSpecs()
+        let p = w.players[0]
+        finger(w, true, 100.0, 400.0, 0.016)
+        finger(w, true, 180.0, 400.0, 0.05)
+        expect p.dodge > 0.0
+        expect w.events.filter((e) -> e.kind == "dodge").length == 1
+        for i in 0..30 {
+            finger(w, false, 0.0, 0.0, 0.016)
+        }
+        expect p.x > 3.0
+        expect math.abs(p.z - 3.0) < 0.01
+        expect p.dodge == 0.0
+    }
+    it "charges a strike while you hold" {
+        let w = forSpecs()
+        let p = w.players[0]
+        finger(w, true, 100.0, 400.0, 0.016)
+        finger(w, true, 100.0, 400.0, 0.6)
+        expect p.charge > 0.3 && p.charge < 1.0
+        expect !p.strike
+        finger(w, true, 100.0, 400.0, 0.9)
+        finger(w, false, 0.0, 0.0, 0.016)
+        expect p.strike && p.charge == 1.0
+        finger(w, false, 0.0, 0.0, 0.016)
+        expect !p.strike && p.charge == 0.0
+    }
+    it "runs to a creature you tap and strikes it" {
+        let w = forSpecs()
+        let p = w.players[0]
+        w.creatures.push(shared.Creature(7, "wisp", -4.0, 1.0, 10, 10))
+        let s = toScreen(-4.0, 0.6, 1.0) ?? [0.0, 0.0, 0.0]
+        finger(w, true, s[0], s[1], 0.016)
+        finger(w, false, s[0], s[1], 0.016)
+        var struck = false
+        for i in 0..90 {
+            finger(w, false, 0.0, 0.0, 0.016)
+            struck = struck || p.strike
+        }
+        expect struck
+        expect math.hypot(p.x + 4.0, p.z - 1.0) <= armsReach
+        w.creatures = []
+        finger(w, false, 0.0, 0.0, 0.016)
+        expect target == 0
+    }
+    it "takes keys and a controller too" {
+        let w = forSpecs()
+        let p = w.players[0]
+        input.simulate("pad:LX", 1.0)
+        input.tick(0.016)
+        update(w, 0.1)
+        expect p.x > 0.4
+        input.simulate("pad:LX", 0.0)
+        input.simulate("Space", 1.0)
+        input.tick(0.016)
+        update(w, 0.6)
+        expect p.charge > 0.3
+        input.simulate("Space", 0.0)
+        input.tick(0.016)
+        update(w, 0.016)
+        expect p.strike && p.charge > 0.3
+        // A press belongs to the frame it's made in: a new frame, then the press.
+        input.tick(0.016)
+        input.simulate("pad:B", 1.0)
+        update(w, 0.016)
+        expect p.dodge > 0.0
+        input.simulate("pad:B", 0.0)
+        input.tick(0.016)
+    }
+    it "stays where it wakes up after a fall" {
+        let w = forSpecs()
+        let p = w.players[0]
+        p.x = 12.0
+        p.hp = 0
+        update(w, 0.016)
+        p.hp = 100
+        p.x = 0.0
+        p.z = 0.0
+        for i in 0..20 {
+            update(w, 0.05)
+        }
+        expect math.hypot(p.x, p.z) < 0.01
+    }
+    it "lets friends drop in" {
+        let w = forSpecs()
+        update(w, 0.016)
+        w.events = []
+        w.players.push(shared.Player(2, "Ada", 2.0, 14.0))
+        update(w, 0.016)
+        expect w.events.filter((e) -> e.kind == "join" && e.who == 2).length == 1
+        w.players.pop()
+        update(w, 0.016)
+        expect looks.length == 1
+    }
 }
