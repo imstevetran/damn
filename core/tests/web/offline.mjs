@@ -37,7 +37,9 @@ try {
   await new Promise((r) => ws.addEventListener("open", r, { once: true }));
   let id = 0;
   const waiting = new Map();
-  ws.addEventListener("message", (e) => { const m = JSON.parse(e.data); if (waiting.has(m.id)) { waiting.get(m.id)(m.result); waiting.delete(m.id); } });
+  // Each of the page's service workers' state, as the browser tells it.
+  const workers = new Map();
+  ws.addEventListener("message", (e) => { const m = JSON.parse(e.data); if (m.method === "ServiceWorker.workerVersionUpdated") for (const v of m.params.versions) if (v.scriptURL.startsWith(`http://127.0.0.1:${port}/`)) workers.set(v.versionId, v.status); if (waiting.has(m.id)) { waiting.get(m.id)(m.result); waiting.delete(m.id); } });
   const send = (method, params = {}) => new Promise((r) => { waiting.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
   const run = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true }); return r?.result?.value; };
   const open = async (path) => { await send("Page.navigate", { url: "about:blank" }); await send("Page.navigate", { url: `http://127.0.0.1:${port}${path}` }); };
@@ -49,6 +51,7 @@ try {
     console.log(step + ": " + (await run("document.getElementById(\"app\").innerText")).trim());
   };
   const ready = (n) => until(n + " kept", `navigator.serviceWorker.getRegistration().then(async (r) => !!r && !!r.active && r.active.state === "activated" && !r.installing && !r.waiting && (await caches.keys()).length === ${n})`);
+  await send("ServiceWorker.enable");
   await open("/");
   await shows("first visit", "Version one at /");
   await ready(1);
@@ -67,7 +70,10 @@ try {
   await until("the new one waits", "navigator.serviceWorker.getRegistration().then((r) => !!r.waiting)");
   console.log("kept versions: " + (await run("caches.keys().then((k) => k.length)")));
   await send("Page.navigate", { url: "about:blank" });
-  await sleep(1000);
+  // With no page on the old version, the new one takes over (in its own time on a busy machine).
+  const here = () => [...workers.values()].filter((s) => s !== "redundant");
+  for (let i = 0; i < 300 && !(here().length === 1 && here()[0] === "activated"); i++) await sleep(100);
+  if (here().join() !== "activated") console.log("never took over: " + JSON.stringify([...workers]));
   slow = true;
   const asked = Date.now();
   await open("/");
