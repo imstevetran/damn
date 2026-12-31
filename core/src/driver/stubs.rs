@@ -28,6 +28,7 @@ pub fn filter_stubs_raw(mut program: ast::Program, env: &str) -> ast::Program {
     // with a case of the same name.
     let all = 0..program.items.len();
     super::imports::tell_cases_apart(&mut program.items, &[(all, false)]);
+    super::desugar::rename_own_self(&mut program);
     super::desugar::desugar_enum_cases(&mut program, &std::collections::HashSet::new());
     program.items.retain(|item| {
         match &item.value {

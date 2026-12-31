@@ -426,6 +426,145 @@ pub(crate) fn declared_in_item(item: &ast::Item, out: &mut std::collections::Has
     });
 }
 
+/// `self` in a method is `this`, unless the function (or closure) has a
+/// parameter or variable of that name: then it's an ordinary name, which goes
+/// by `self_` so that no backend takes it for the object.
+pub fn rename_own_self(program: &mut ast::Program) {
+    // The names a block binds, in its statements at any depth (not in closures).
+    fn bindings(b: &mut ast::Block, f: &mut dyn FnMut(&mut String)) {
+        fn pattern(p: &mut ast::Pattern, f: &mut dyn FnMut(&mut String)) {
+            match p {
+                ast::Pattern::Binding(n) => f(n),
+                ast::Pattern::EnumVariant { bindings, .. } => bindings.iter_mut().for_each(f),
+                _ => {}
+            }
+        }
+        for st in &mut b.statements {
+            match &mut st.value {
+                ast::Stmt::Let(l) => f(&mut l.value.name),
+                ast::Stmt::LetDestruct(d) => d.value.names.iter_mut().for_each(&mut *f),
+                ast::Stmt::If(i) => {
+                    bindings(&mut i.value.then_block, f);
+                    if let Some(e) = &mut i.value.else_block {
+                        bindings(e, f);
+                    }
+                }
+                ast::Stmt::For(x) => {
+                    x.value.variables.iter_mut().for_each(&mut *f);
+                    bindings(&mut x.value.body, f);
+                }
+                ast::Stmt::While(w) => bindings(&mut w.value.body, f),
+                ast::Stmt::Match(m) => m.value.arms.iter_mut().for_each(|a| {
+                    pattern(&mut a.pattern, f);
+                    bindings(&mut a.body, f);
+                }),
+                ast::Stmt::TryCatch(t) => {
+                    bindings(&mut t.value.try_block, f);
+                    if let Some(p) = &mut t.value.catch_pattern {
+                        pattern(p, f);
+                    }
+                    bindings(&mut t.value.catch_block, f);
+                    if let Some(b) = &mut t.value.finally_block {
+                        bindings(b, f);
+                    }
+                }
+                ast::Stmt::OnlyGuard(g) => bindings(&mut g.value.body, f),
+                ast::Stmt::UnsafeBlock(u) => bindings(&mut u.value.body, f),
+                ast::Stmt::Bench(b) => bindings(&mut b.value.body, f),
+                _ => {}
+            }
+        }
+    }
+    // ...and in the blocks and matches its expressions hold.
+    fn all_bindings(b: &mut ast::Block, f: &mut dyn FnMut(&mut String)) {
+        bindings(b, f);
+        ast::walk_block_exprs_mut(b, &mut |e| match e {
+            ast::Expr::Block(b) => bindings(b, f),
+            ast::Expr::MatchExpression { arms, .. } => arms.iter_mut().for_each(|a| {
+                match &mut a.pattern {
+                    ast::Pattern::Binding(n) => f(n),
+                    ast::Pattern::EnumVariant { bindings, .. } => bindings.iter_mut().for_each(&mut *f),
+                    _ => {}
+                }
+                bindings(&mut a.body, f);
+            }),
+            ast::Expr::Lambda { params, .. } => params.iter_mut().for_each(|p| f(&mut p.name)),
+            _ => {}
+        });
+    }
+    fn binds(params: &[ast::Param], body: &mut ast::Block) -> bool {
+        let mut found = params.iter().any(|p| p.name == "self");
+        bindings(body, &mut |n| found |= n == "self");
+        found
+    }
+    fn rename(params: &mut [ast::Param], body: &mut ast::Block) {
+        let mut taken = params.iter().any(|p| p.name == "self_");
+        all_bindings(body, &mut |n| taken |= n == "self_");
+        let new = if taken { "self__" } else { "self_" };
+        let mut to = |n: &mut String| {
+            if n == "self" {
+                *n = new.to_string();
+            }
+        };
+        for p in params {
+            to(&mut p.name);
+            match &mut p.refinement {
+                Some(ast::Refinement::Compare(_, e)) => names(e, &mut to),
+                Some(ast::Refinement::Range { start, end, .. }) => {
+                    names(start, &mut to);
+                    names(end, &mut to);
+                }
+                None => {}
+            }
+        }
+        all_bindings(body, &mut to);
+        ast::walk_block_exprs_mut(body, &mut |e| {
+            if let ast::Expr::Identifier(n) = e {
+                to(n);
+            }
+        });
+    }
+    fn names(e: &mut ast::Expr, to: &mut dyn FnMut(&mut String)) {
+        ast::walk_expr_mut(e, &mut |e| {
+            if let ast::Expr::Identifier(n) = e {
+                to(n);
+            }
+        });
+    }
+    for item in &mut program.items {
+        // Closures first, then the function around them.
+        walk_item_exprs(&mut item.value, &mut |e| {
+            let ast::Expr::Lambda { params, body, .. } = e else { return };
+            let span = body.span.clone();
+            let as_block = !matches!(body.value, ast::Expr::Block(_));
+            let mut block = match std::mem::replace(&mut body.value, ast::Expr::Literal(ast::Node::new(ast::Literal::Nil, span.clone()))) {
+                ast::Expr::Block(b) => b,
+                other => ast::Block { statements: vec![ast::Node::new(ast::Stmt::Expr(Box::new(ast::Node::new(other, span.clone()))), span)] },
+            };
+            if binds(params, &mut block) {
+                rename(params, &mut block);
+            }
+            body.value = match as_block {
+                true => match block.statements.pop().map(|s| s.value) {
+                    Some(ast::Stmt::Expr(e)) => e.value,
+                    _ => unreachable!("the closure's one expression"),
+                },
+                false => ast::Expr::Block(block),
+            };
+        });
+        let function = |f: &mut ast::Function| {
+            if binds(&f.params, &mut f.body) {
+                rename(&mut f.params, &mut f.body);
+            }
+        };
+        match &mut item.value {
+            ast::Item::Function(f) => function(f),
+            ast::Item::Class(c) => c.methods.iter_mut().for_each(function),
+            _ => {}
+        }
+    }
+}
+
 /// Every expression in an item: its bodies, its fields' and parameters'
 /// defaults, a component's state and views, a spec's features.
 pub(crate) fn walk_item_exprs(item: &mut ast::Item, f: &mut dyn FnMut(&mut ast::Expr)) {
