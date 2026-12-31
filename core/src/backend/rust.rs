@@ -24,6 +24,8 @@ pub const RUNTIME_FILES: &[(&str, &str)] = &[
     ("src/lib.rs", include_str!("../../damn-rt/src/lib.rs")),
     ("src/value.rs", include_str!("../../damn-rt/src/value.rs")),
     ("src/fast.rs", include_str!("../../damn-rt/src/fast.rs")),
+    ("src/fields.rs", include_str!("../../damn-rt/src/fields.rs")),
+    ("src/list.rs", include_str!("../../damn-rt/src/list.rs")),
     ("src/ffi.rs", include_str!("../../damn-rt/src/ffi.rs")),
     ("src/fiber.rs", include_str!("../../damn-rt/src/fiber.rs")),
     ("src/game.rs", include_str!("../../damn-rt/src/game.rs")),
@@ -90,7 +92,7 @@ struct Local {
 pub struct RustEmitter<'a> {
     tc: Option<&'a TypeChecker>,
     /// Functions with a typed fast path: their code (see `rust_fast`).
-    fast: HashMap<String, String>,
+    fast: HashMap<String, super::rust_fast::Fast>,
     out: String,
     indent: usize,
     /// variant name → (enum name, field names)
@@ -875,13 +877,17 @@ impl<'a> RustEmitter<'a> {
 
     fn emit_function(&mut self, f: &Function, class_fields: Option<&HashSet<String>>) {
         if class_fields.is_none() && self.current_class.is_none() {
-            if let Some(code) = self.fast.get(&f.name) {
-                self.out.push_str(code);
-                return;
+            if let Some(fast) = self.fast.get(&f.name) {
+                self.out.push_str(&fast.code);
+                if !fast.keeps_usual {
+                    return;
+                }
             }
         }
         let name = match (&self.current_class, class_fields) {
             (Some(c), Some(_)) => format!("m_{}_{}", ident(c), ident(&f.name)),
+            // (Its fast version takes it over: `f_name` calls one or the other.)
+            _ if self.fast.contains_key(&f.name) => format!("s_{}", ident(&f.name)),
             _ => format!("f_{}", ident(&f.name)),
         };
         let saved_fields = self.class_fields.take();
@@ -1514,6 +1520,13 @@ impl<'a> RustEmitter<'a> {
         }
     }
 
+    /// Whether a list literal is one of Floats with whole numbers among them.
+    fn widens(&self, e: &Expr, items: &[Node<Expr>]) -> bool {
+        matches!(self.type_of(e), Type::Array(t) if matches!(*t, Type::Float))
+            && items.iter().any(|x| matches!(self.type_of(&x.value), Type::Int))
+            && !items.iter().any(|x| matches!(x.value, Expr::Spread(_)))
+    }
+
     fn float_result(&self, e: &Expr, code: String) -> String {
         if matches!(self.type_of(e), Type::Float) {
             format!("to_d({})", code)
@@ -1563,6 +1576,17 @@ impl<'a> RustEmitter<'a> {
                 let inner = std::mem::replace(&mut self.out, saved);
                 self.indent = saved_indent;
                 format!("{{\n    let mut {r}: V = V::Nil;\n{inner}    {r}\n}}")
+            }
+            // `[1, 2.5]`: a list of Floats, so its 1 is 1.0.
+            Expr::Array(items) if self.widens(e, items) => {
+                let items: Vec<String> = items
+                    .iter()
+                    .map(|x| {
+                        let v = self.expr(&x.value);
+                        if matches!(self.type_of(&x.value), Type::Int) { format!("to_d({})", v) } else { v }
+                    })
+                    .collect();
+                format!("list(vec![{}])", items.join(", "))
             }
             Expr::Array(items) | Expr::Tuple(items) => format!("list({})", self.vec_of(items)),
             Expr::Record(fields) => {

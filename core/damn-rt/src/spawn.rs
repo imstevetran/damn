@@ -32,8 +32,8 @@ fn to_plain(v: &V) -> Result<Plain, String> {
         V::Int(n) => Plain::Int(*n),
         V::Float(x) => Plain::Float(*x),
         V::Str(t) => Plain::Str(t.to_string()),
-        V::List(l) => Plain::List(l.borrow().iter().map(to_plain).collect::<Result<_, _>>()?),
-        V::Set(l) => Plain::Set(l.borrow().iter().map(to_plain).collect::<Result<_, _>>()?),
+        V::List(l) => Plain::List(l.to_vec().iter().map(to_plain).collect::<Result<_, _>>()?),
+        V::Set(l) => Plain::Set(l.to_vec().iter().map(to_plain).collect::<Result<_, _>>()?),
         V::Rec(r) => Plain::Rec(
             r.borrow().iter().map(|(k, v)| Ok((k.to_string(), to_plain(v)?))).collect::<Result<_, String>>()?,
         ),
@@ -54,7 +54,7 @@ fn from_plain(p: Plain) -> V {
         Plain::Float(x) => V::Float(x),
         Plain::Str(t) => string(t),
         Plain::List(xs) => list(xs.into_iter().map(from_plain).collect()),
-        Plain::Set(xs) => V::Set(Rc::new(RefCell::new(xs.into_iter().map(from_plain).collect()))),
+        Plain::Set(xs) => V::Set(Rc::new(crate::list::ListCell::new(xs.into_iter().map(from_plain).collect()))),
         Plain::Rec(fs) => V::Rec(Rc::new(RefCell::new(
             fs.into_iter().map(|(k, v)| (Rc::from(k.as_str()), from_plain(v))).collect(),
         ))),
@@ -444,7 +444,7 @@ mod tests {
     }
     fn sum(a: Vec<V>) -> R {
         let V::List(l) = &a[0] else { return panic("not a list") };
-        let n: i64 = l.borrow().iter().map(|v| if let V::Int(n) = v { *n } else { 0 }).sum();
+        let n: i64 = l.to_vec().iter().map(|v| if let V::Int(n) = v { *n } else { 0 }).sum();
         Ok(rec(vec![("total", V::Int(n)), ("of", a[1].clone())]))
     }
     fn fails(_: Vec<V>) -> R {

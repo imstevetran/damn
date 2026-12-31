@@ -1053,7 +1053,8 @@ impl<'a> DartEmitter<'a> {
                     (it, 1) => {
                         let it = self.expr(it);
                         let v = self.declare_let(&f.variables[0]);
-                        self.line(&format!("for (final dynamic {} in $ely.iter({})) {{", v, it));
+                        let iter = if may_change_lists(f) { "iterCopy" } else { "iter" };
+                        self.line(&format!("for (final dynamic {} in $ely.{}({})) {{", v, iter, it));
                     }
                     (it, _) => {
                         let it = self.expr(it);
@@ -1465,6 +1466,17 @@ impl<'a> DartEmitter<'a> {
                 text
             }
             Expr::Block(b) => self.closure(|s| s.emit_block(b, true)),
+            // `[1, 2.5]`: a list of Floats, so its 1 is 1.0.
+            Expr::Array(items) if matches!(self.type_of(e), Type::Array(t) if matches!(*t, Type::Float)) && !Self::has_spread(items) => {
+                let items: Vec<String> = items
+                    .iter()
+                    .map(|x| {
+                        let v = self.expr(&x.value);
+                        if matches!(self.type_of(&x.value), Type::Int) { format!("$ely.toD({})", v) } else { v }
+                    })
+                    .collect();
+                format!("<dynamic>[{}]", items.join(", "))
+            }
             Expr::Array(items) | Expr::Tuple(items) => format!("<dynamic>[{}]", self.list_items(items)),
             Expr::Record(fields) => {
                 let parts: Vec<String> = fields

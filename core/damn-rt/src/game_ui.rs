@@ -389,7 +389,7 @@ fn line_gap(size: f32) -> f32 {
 /// A Picker's options, as text.
 fn picker_options(v: &View) -> Vec<String> {
     match key(&v.args, "options") {
-        V::List(l) => l.borrow().iter().map(text).collect(),
+        V::List(l) => l.to_vec().iter().map(text).collect(),
         _ => vec![],
     }
 }

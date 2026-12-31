@@ -15,6 +15,7 @@
 
 use crate::ast::*;
 use crate::error::{CompileError, Result};
+use crate::type_checker::{Type, TypeChecker};
 use std::collections::{HashMap, HashSet};
 
 /// The runtime, written next to the sketch as `elysium.h`.
@@ -100,7 +101,8 @@ fn check_supported(m: &str, f: &str) -> Result<()> {
     }
 }
 
-struct Emitter {
+struct Emitter<'a> {
+    types: &'a TypeChecker,
     out: String,
     indent: usize,
     /// Top-level functions and how many parameters each takes.
@@ -128,11 +130,11 @@ struct ClassInfo {
 }
 
 /// The sketch for a program; built with ELYSIUM_HOST it also runs on a computer.
-pub fn emit_program(program: &Program) -> Result<String> {
+pub fn emit_program(program: &Program, types: &TypeChecker) -> Result<String> {
     let shown = format!("{:?}", program);
     let net = ["wifi", "http", "mqtt"].iter().any(|m| shown.contains(&format!("\"{}\"", m)) || shown.contains(&format!("__{}_", m)));
     let i2c = format!("{:?}", program).contains("\"i2c\"") || format!("{:?}", program).contains("__i2c_");
-    let mut e = Emitter { out: String::new(), indent: 0, fns: HashMap::new(), globals: HashSet::new(), scopes: Vec::new(), in_top: false, captured: Vec::new(), tmp: 0, classes: HashMap::new(), variants: HashMap::new(), class_fields: None };
+    let mut e = Emitter { types, out: String::new(), indent: 0, fns: HashMap::new(), globals: HashSet::new(), scopes: Vec::new(), in_top: false, captured: Vec::new(), tmp: 0, classes: HashMap::new(), variants: HashMap::new(), class_fields: None };
     e.program(program)?;
     if net {
         e.out = e.out.replacen("#include \"elysium.h\"", "#define ELYSIUM_NET\n#include \"elysium.h\"", 1);
@@ -161,7 +163,7 @@ pub fn emit_program(program: &Program) -> Result<String> {
     Ok(e.out)
 }
 
-impl Emitter {
+impl Emitter<'_> {
     fn line(&mut self, text: &str) {
         for _ in 0..self.indent {
             self.out.push_str("    ");
@@ -969,7 +971,15 @@ impl Emitter {
                     }
                     format!("[&]() -> V {{ {} return V::list(std::move({})); }}()", parts.join(" "), t)
                 } else {
-                    let xs: Result<Vec<String>> = items.iter().map(|x| self.expr(&x.value)).collect();
+                    // `[1, 2.5]`: a list of Floats, so its 1 is 1.0.
+                    let floats = matches!(self.types.type_of(e), Type::Array(t) if matches!(*t, Type::Float));
+                    let xs: Result<Vec<String>> = items
+                        .iter()
+                        .map(|x| {
+                            let v = self.expr(&x.value)?;
+                            Ok(if floats && matches!(self.types.type_of(&x.value), Type::Int) { format!("to_d({})", v) } else { v })
+                        })
+                        .collect();
                     format!("V::list(List{{{}}})", xs?.join(", "))
                 }
             }

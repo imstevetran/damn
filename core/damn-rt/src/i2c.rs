@@ -45,7 +45,7 @@ fn byte(v: &V) -> Result<u8, Ctl> {
 
 fn bytes_of(v: Option<&V>) -> Result<Vec<u8>, Ctl> {
     match v {
-        Some(V::List(l)) => l.borrow().iter().map(byte).collect(),
+        Some(V::List(l)) => l.to_vec().iter().map(byte).collect(),
         Some(V::Int(_)) => Ok(vec![byte(v.unwrap())?]),
         other => Err(Ctl::Panic(format!("i2c.write sends a list of bytes, not {}", other.map(show).unwrap_or_else(|| "nothing".into())))),
     }
@@ -63,7 +63,7 @@ fn shown(bytes: &[u8]) -> String {
 }
 
 fn as_list(bytes: Vec<u8>) -> V {
-    list(bytes.into_iter().map(|b| V::Int(b as i64)).collect())
+    crate::value::byte_list(&bytes)
 }
 
 pub fn call(name: &str, a: &[V]) -> Option<R> {

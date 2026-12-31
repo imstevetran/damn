@@ -141,7 +141,7 @@ pub(crate) fn module(name: &str, a: &[V]) -> Option<R> {
     let opts = a.first().cloned().unwrap_or(V::Nil);
     let done = a.get(1).cloned().unwrap_or(V::Nil);
     let accept: Vec<String> = match field(&opts, "accept") {
-        V::List(xs) => xs.borrow().iter().map(show).collect(),
+        V::List(xs) => xs.to_vec().iter().map(show).collect(),
         V::Nil => Vec::new(),
         other => vec![show(&other)],
     };
@@ -156,7 +156,7 @@ pub(crate) fn module(name: &str, a: &[V]) -> Option<R> {
         let asked = crate::screen::ask_host("pick", vec![("accept", list(accept.iter().map(|a| V::Str(a.as_str().into())).collect())), ("multiple", V::Bool(multiple)), ("camera", V::Str(camera.as_str().into()))]);
         let mut out = Vec::new();
         if let Some(V::List(xs)) = asked.as_ref().map(|v| field(v, "files")) {
-            for f in xs.borrow().iter() {
+            for f in xs.to_vec().iter() {
                 let bytes = crate::modules::from_b64(&field(f, "bytes")).unwrap_or_default();
                 let name = show(&field(f, "name"));
                 let ty = match field(f, "type") {
@@ -184,7 +184,7 @@ pub(crate) fn module(name: &str, a: &[V]) -> Option<R> {
         paths.truncate(1);
     }
     let got = files_of(&paths);
-    let any = matches!(&got, V::List(xs) if !xs.borrow().is_empty());
+    let any = matches!(&got, V::List(xs) if !xs.is_empty());
     if any && !matches!(done, V::Nil) {
         if let Err(e) = call(&done, vec![got]) {
             return Some(Err(e));

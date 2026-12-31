@@ -429,6 +429,9 @@ Iterable<dynamic> iter(dynamic x) {
   panic("can't loop over a ${typeName(x)}");
 }
 
+/// The items there when a loop starts, whatever its body does to the list.
+Iterable<dynamic> iterCopy(dynamic x) => x is List ? List<dynamic>.of(x) : iter(x);
+
 List<dynamic> enumerate(dynamic x) {
   var i = 0;
   return iter(x).map((v) => <dynamic>[i++, v]).toList();

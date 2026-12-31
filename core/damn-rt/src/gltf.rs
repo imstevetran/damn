@@ -47,7 +47,7 @@ fn get(v: &V, k: &str) -> V {
 
 fn items(v: &V) -> Vec<V> {
     match v {
-        V::List(l) => l.borrow().clone(),
+        V::List(l) => l.to_vec(),
         _ => Vec::new(),
     }
 }

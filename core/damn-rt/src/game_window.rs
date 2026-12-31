@@ -2264,7 +2264,7 @@ pub fn ely_theme(theme: &str) {
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn ely_game(name: &str, args: &str) -> Result<String, wasm_bindgen::JsValue> {
     let a = match crate::modules::json_parse(args) {
-        V::List(l) => l.borrow().clone(),
+        V::List(l) => l.to_vec(),
         _ => Vec::new(),
     };
     match crate::game::call(name, &a) {

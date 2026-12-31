@@ -176,7 +176,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "send" => {
             let id = int(a.first()).unwrap_or(0);
             let bytes: Vec<u8> = match a.get(1) {
-                Some(V::List(l)) => l.borrow().iter().map(|v| int(Some(v)).unwrap_or(0) as u8).collect(),
+                Some(V::List(l)) => l.to_vec().iter().map(|v| int(Some(v)).unwrap_or(0) as u8).collect(),
                 _ => Vec::new(),
             };
             V::Bool(CONNECTIONS.with(|c| match c.borrow_mut().get_mut(&id) {
@@ -195,7 +195,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                     s.wait_for(timeout);
                     let mut buf = vec![0u8; 65536];
                     match s.io().read(&mut buf) {
-                        Ok(n) => list(buf[..n].iter().map(|b| V::Int(*b as i64)).collect()),
+                        Ok(n) => crate::value::byte_list(&buf[..n]),
                         Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => V::Nil,
                         Err(e) => {
                             write_err(&format!("tcp receive failed: {}\n", e));

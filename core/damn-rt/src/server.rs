@@ -45,7 +45,7 @@ fn by_table(table: &V, req: V, raw: &str) -> R {
     let V::Rec(t) = table else { return Ok(V::Nil) };
     let method = text_of(&field(&req, "method"));
     let mut allowed: Vec<String> = Vec::new();
-    let routes: Vec<(Rc<str>, V)> = t.borrow().clone();
+    let routes: Vec<(Rc<str>, V)> = t.borrow().to_vec();
     for (key, f) in routes {
         let key = key.trim();
         let (want, pattern) = match key.split_once(char::is_whitespace) {
@@ -192,7 +192,7 @@ pub fn to_reply(v: &V) -> (i64, Vec<(String, String)>, Vec<u8>) {
                 V::Nil => Vec::new(),
                 V::Str(t) => t.as_bytes().to_vec(),
                 // A file's bytes, as a list of numbers.
-                V::List(xs) => xs.borrow().iter().map(|x| if let V::Int(n) = x { *n as u8 } else { 0 }).collect(),
+                V::List(xs) => xs.to_vec().iter().map(|x| if let V::Int(n) = x { *n as u8 } else { 0 }).collect(),
                 other => {
                     if !headers.iter().any(|(k, _)| k == "content-type") {
                         headers.push(("content-type".into(), "application/json".into()));
@@ -292,7 +292,7 @@ pub fn parse_request_within(buf: &[u8], max_body: usize) -> Result<Option<(V, us
         ("headers", dyn_rec(headers)),
         // The body as text, and its exact bytes (an upload, a picture).
         ("body", string(String::from_utf8_lossy(body).into_owned())),
-        ("bytes", crate::value::list(body.iter().map(|b| V::Int(*b as i64)).collect())),
+        ("bytes", crate::value::byte_list(&body)),
     ]);
     Ok(Some((req, start + length)))
 }
@@ -1009,7 +1009,7 @@ pub fn call_module(name: &str, a: &[V]) -> Option<R> {
                 Ok(bytes) if !path.split('/').any(|p| p == "..") => rec(vec![
                     ("status", V::Int(200)),
                     ("headers", dyn_rec(file_headers(&path, bytes.len()))),
-                    ("body", list(bytes.into_iter().map(|b| V::Int(b as i64)).collect())),
+                    ("body", crate::value::byte_list(&bytes)),
                 ]),
                 _ => V::Nil,
             })
@@ -1039,7 +1039,7 @@ pub fn call_module(name: &str, a: &[V]) -> Option<R> {
                     Some(bytes) => rec(vec![
                         ("status", V::Int(200)),
                         ("headers", dyn_rec(vec![("content-type".into(), s(content_type(&k)))])),
-                        ("body", list(bytes.into_iter().map(|b| V::Int(b as i64)).collect())),
+                        ("body", crate::value::byte_list(&bytes)),
                     ]),
                     None => V::Nil,
                 },

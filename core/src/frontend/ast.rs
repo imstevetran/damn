@@ -701,6 +701,29 @@ pub fn declared_names(block: &Block, out: &mut std::collections::HashSet<String>
     }
 }
 
+/// Whether a `for`'s body may change the list it goes over: it sets an item
+/// or calls something that may (a method, a function). The loop goes over the
+/// items there when it starts, so then it's given a copy.
+pub fn may_change_lists(f: &For) -> bool {
+    match &f.iterable.value {
+        Expr::Range { .. } | Expr::Array(_) => return false,
+        // Ported JavaScript's `for ... of`, which sees what's added.
+        Expr::MethodCall { object, .. } if matches!(&object.value, Expr::Identifier(m) if m == "js") => return false,
+        _ => {}
+    }
+    if format!("{:?}", f.body).contains("Assign { target: Node { value: Index {") {
+        return true;
+    }
+    let mut calls = false;
+    walk_block_exprs_mut(&mut f.body.clone(), &mut |e| match e {
+        Expr::MethodCall { object, .. } => calls |= !matches!(&object.value, Expr::Identifier(m) if matches!(m.as_str(), "math" | "string" | "game" | "console" | "bits")),
+        Expr::Call { callee, .. } => calls |= !matches!(&callee.value, Expr::Identifier(n) if n == "print" || n.starts_with("__math_") || n.starts_with("__string_")),
+        Expr::Await(_) => calls = true,
+        _ => {}
+    });
+    calls
+}
+
 pub fn walk_block_exprs_mut(block: &mut Block, f: &mut dyn FnMut(&mut Expr)) {
     for stmt in &mut block.statements {
         walk_stmt_exprs_mut(&mut stmt.value, f);

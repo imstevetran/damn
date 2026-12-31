@@ -4557,7 +4557,10 @@ impl TypeChecker {
                         members.push(t);
                     }
                 }
-                if members.len() == 1 {
+                if members.len() == 2 && members.iter().all(Self::is_numeric) {
+                    // `[1, 2.5]` is a list of Floats, 1.0 and 2.5, on every target.
+                    Type::Array(Box::new(Type::Float))
+                } else if members.len() == 1 {
                     Type::Array(Box::new(members.remove(0)))
                 } else {
                     Type::Array(Box::new(Type::Union(members)))

@@ -13,6 +13,11 @@
 - `tcp.startTls` waits up to 10 seconds for its handshake, whatever the last `tcp.receive` waited (after `receive(conn, 0)` it failed at once natively).
 - `websocket.connectLater(url, headers, waitMs, onDone)` connects while the program goes on: a game keeps drawing, and `onDone` gets the socket once it's open or couldn't be. Under it, `tcp.open` and `tcp.opened`. Also, a class's `init` may `return` early on Dart.
 - A function, class, enum case or top-level value of the program is the one its name means on every target, whatever built-in one has that name: on JavaScript `round`, `len`, `sum`, `min` and others lost to the built-in ones without a word, and a function named `fetch` or `setTimeout` was the one the runtime called. An enum may have cases `Ok`, `Err`, `Some` and `None`. Nothing at the top of a file can be named `self`, which check now says.
+- Natively, functions of number lists run on plain numbers (G156): a function whose parameters, locals and result are `Int`, `Float`, `Bool` or lists of them reads, sets, pushes and loops over the items where they are, with the same checks and messages. A dot product of 1000 items, 10000 times: 9 ms (79 ms before; 20 ms on Node).
+- Natively, a list of numbers is kept packed (G157): 8 bytes an item (1 for a `Bool`) instead of 24, with nothing to change in a program.
+- `[1, 2.5]` is a `[Float]` on every target: it prints `[1.0, 2.5]` natively and on Dart too.
+- A `for` over a list goes over the items there when it starts, on every target, even if its body adds to the list (it never ended on JavaScript, and stopped with an error on Dart).
+- Natively, filling and reading a record or a `dict` of many keys, and parsing JSON with one, no longer slows down with each key: 20,000 keys take 11 ms in a record and 12 ms in a `dict` (531 ms and 1.3 s before).
 
 ## 0.7.2
 

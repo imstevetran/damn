@@ -32,7 +32,7 @@ fn bytes_of(v: Option<&V>) -> Result<Vec<u8>, Ctl> {
         other => Err(Ctl::Panic(format!("a byte is a number from 0 to 255, not {}", show(other)))),
     };
     match v {
-        Some(V::List(l)) => l.borrow().iter().map(byte).collect(),
+        Some(V::List(l)) => l.to_vec().iter().map(byte).collect(),
         other => Err(Ctl::Panic(format!("spi.transfer sends a list of bytes, not {}", other.map(show).unwrap_or_else(|| "nothing".into())))),
     }
 }
@@ -59,7 +59,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         } else {
             hw::transfer(chip, &data, speed, mode)?
         };
-        Ok(list(got.into_iter().map(|b| V::Int(b as i64)).collect()))
+        Ok(crate::value::byte_list(&got))
     };
     Some(run())
 }

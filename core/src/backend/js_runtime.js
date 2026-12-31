@@ -229,6 +229,8 @@ const __ely = (() => {
     if (typeof x === "number") return range(0, x, false);
     return Object.keys(x);
   }
+  // The items there when a loop starts, whatever its body does to the list.
+  function iterCopy(x) { return Array.isArray(x) ? x.slice() : iter(x); }
   function enumerate(x) { return [...iter(x)].map((v, i) => [i, v]); }
   function destruct(v, i, name) {
     if (Array.isArray(v)) return at(v, i);
@@ -6370,7 +6372,7 @@ const __ely = (() => {
 
   return {
     Panic, Propagate, print, show, write, iadd, isub, imul, idiv, imod, div, mod, add, eq, is, typeName,
-    length, at, ati, setAt, setAti, member, range, iter, enumerate, destruct, method, ok, err, isOk, isErr, propagate,
+    length, at, ati, setAt, setAti, member, range, iter, iterCopy, enumerate, destruct, method, ok, err, isOk, isErr, propagate,
     toThrow, caught, isPanic, checkFailed, noMatch, panic, expect, todo, question, runSpecs, sleep, sleepAsync, resumed, httpAsync,
     benchStart, benchEnd, schedule, toInt, toFloat, str, runMain, keep, restoreKept, globals, seal, spawn, tasks, asTask,
     floor: Math.floor, ceil: Math.ceil, round: Math.round,

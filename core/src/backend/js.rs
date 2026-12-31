@@ -1386,7 +1386,8 @@ impl<'a> JsEmitter<'a> {
                     }
                     (it, 1) => {
                         let it = self.expr(it);
-                        self.line(&format!("for (const {} of __ely.iter({})) {{", mangle(&f.variables[0]), it));
+                        let iter = if may_change_lists(f) { "iterCopy" } else { "iter" };
+                        self.line(&format!("for (const {} of __ely.{}({})) {{", mangle(&f.variables[0]), iter, it));
                     }
                     (it, _) => {
                         let it = self.expr(it);

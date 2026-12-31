@@ -250,18 +250,18 @@ fn copy(v: &V, seen: &mut HashMap<usize, V>) -> V {
     }
     match v {
         V::List(l) | V::Set(l) => {
-            let out = Rc::new(RefCell::new(Vec::new()));
+            let out = Rc::new(crate::list::ListCell::new(Vec::new()));
             let made = if matches!(v, V::Set(_)) { V::Set(out.clone()) } else { V::List(out.clone()) };
             seen.insert(id, made.clone());
-            let items: Vec<V> = l.borrow().iter().map(|x| copy(x, seen)).collect();
-            *out.borrow_mut() = items;
+            let items: Vec<V> = l.to_vec().iter().map(|x| copy(x, seen)).collect();
+            out.replace(items);
             made
         }
         V::Rec(r) => {
-            let out = Rc::new(RefCell::new(Vec::new()));
+            let out = Rc::new(RefCell::new(crate::fields::Fields::default()));
             seen.insert(id, V::Rec(out.clone()));
             let items: Vec<_> = r.borrow().iter().map(|(k, x)| (k.clone(), copy(x, seen))).collect();
-            *out.borrow_mut() = items;
+            *out.borrow_mut() = items.into();
             V::Rec(out)
         }
         V::Obj(o) => {
@@ -338,7 +338,7 @@ pub fn module(name: &str, a: &[V]) -> Option<R> {
             let mut out = Vec::new();
             for x in iter(arg(a, 0)).ok()? {
                 match x {
-                    V::List(l) => out.extend(l.borrow().iter().cloned()),
+                    V::List(l) => out.extend(l.to_vec().into_iter()),
                     V::Nil => {}
                     other => out.push(other),
                 }
@@ -351,7 +351,7 @@ pub fn module(name: &str, a: &[V]) -> Option<R> {
             let mut out = Vec::new();
             for x in iter(arg(a, 0))? {
                 match call(&f, vec![x])? {
-                    V::List(l) => out.extend(l.borrow().iter().cloned()),
+                    V::List(l) => out.extend(l.to_vec().into_iter()),
                     other => out.push(other),
                 }
             }

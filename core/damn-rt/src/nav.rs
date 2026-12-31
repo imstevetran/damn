@@ -382,7 +382,7 @@ mod by_host {
             other => text(other),
         };
         let mut fields: Vec<(Rc<str>, V)> = match a.get(1) {
-            Some(V::Rec(r)) => r.borrow().clone(),
+            Some(V::Rec(r)) => r.borrow().to_vec(),
             _ => Vec::new(),
         };
         let state = match fields.iter().find(|(k, _)| &**k == "state") {
@@ -395,7 +395,7 @@ mod by_host {
             }
             Some((_, v)) => text(Some(v)),
         };
-        let address = with_query(&url, Some(&V::Rec(Rc::new(RefCell::new(fields)))));
+        let address = with_query(&url, Some(&V::Rec(Rc::new(RefCell::new(fields.into())))));
         let Some(answer) = crate::screen::ask_host("signin", vec![("url", s(&address)), ("scheme", s(&scheme))]) else {
             return Ok(err(s("sign in from an async handler on a phone: `await nav.popup(...)` in an `async func`")));
         };
@@ -495,7 +495,7 @@ mod signin {
             other => text(other),
         };
         let mut fields: Vec<(Rc<str>, V)> = match a.get(1) {
-            Some(V::Rec(r)) => r.borrow().clone(),
+            Some(V::Rec(r)) => r.borrow().to_vec(),
             _ => Vec::new(),
         };
         let state = match fields.iter().find(|(k, _)| &**k == "state") {
@@ -520,7 +520,7 @@ mod signin {
         if let Err(e) = port() {
             return Ok(err(s(&format!("no return address: {}", e))));
         }
-        let address = with_query(&url, Some(&V::Rec(Rc::new(RefCell::new(fields)))));
+        let address = with_query(&url, Some(&V::Rec(Rc::new(RefCell::new(fields.into())))));
         browse(&address);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f64(seconds);
         LISTENER.with(|l| {

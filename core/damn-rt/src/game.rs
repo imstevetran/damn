@@ -115,7 +115,7 @@ fn set_cursor(a: &[V]) -> R {
     let hot = (num_at(a, 1) as f64, num_at(a, 2) as f64);
     let c = match a.first() {
         Some(V::List(l)) => {
-            let pictures: Vec<String> = l.borrow().iter().map(show).collect();
+            let pictures: Vec<String> = l.to_vec().iter().map(show).collect();
             let fps = if a.len() > 3 { num_at(a, 3) as f64 } else { 10.0 };
             Cursor { name: String::new(), pictures, hot, fps }
         }
@@ -834,7 +834,7 @@ pub(crate) fn png_of(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
 /// Hand PNG bytes to the functions that asked for them.
 pub(crate) fn give_snapshot(fs: Vec<V>, png: &[u8]) -> Result<(), Ctl> {
     for f in fs {
-        let bytes = list(png.iter().map(|&b| V::Int(b as i64)).collect());
+        let bytes = crate::value::byte_list(&png);
         crate::value::call(&f, vec![bytes])?;
     }
     Ok(())
@@ -981,7 +981,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "loaded" => Ok(V::Bool(crate::game3d::ready(&a.first().map(show).unwrap_or_default()))),
         "preload" => {
             if let Some(V::List(l)) = a.first() {
-                for name in l.borrow().iter() {
+                for name in l.to_vec().iter() {
                     crate::game3d::ready(&show(name));
                 }
             }

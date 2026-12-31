@@ -6,16 +6,19 @@
 //! reference runtime (decision 7: same output on every target).
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use crate::fields::Fields;
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::rc::Rc;
 
+use crate::list::ListCell;
+
 // ---------- values ----------
 
 pub type Str = Rc<str>;
-pub type List = Rc<RefCell<Vec<V>>>;
-pub type Rec = Rc<RefCell<Vec<(Str, V)>>>;
+pub type List = Rc<ListCell>;
+pub type Rec = Rc<RefCell<Fields>>;
 
 /// A function value: a lambda, a top-level function or a built-in.
 pub struct Fun(pub Box<dyn Fn(Vec<V>) -> R>);
@@ -100,8 +103,13 @@ pub fn s(text: &str) -> V {
 pub fn string(text: String) -> V {
     V::Str(Rc::from(text))
 }
+/// Bytes as a list of numbers from 0 to 255.
+pub fn byte_list(bytes: &[u8]) -> V {
+    V::List(Rc::new(ListCell::packed(bytes.iter().map(|b| *b as i64).collect::<Vec<i64>>())))
+}
+
 pub fn list(items: Vec<V>) -> V {
-    V::List(Rc::new(RefCell::new(items)))
+    V::List(Rc::new(ListCell::new(items)))
 }
 pub fn rec(fields: Vec<(&str, V)>) -> V {
     V::Rec(Rc::new(RefCell::new(fields.into_iter().map(|(k, v)| (Rc::from(k), v)).collect())))
@@ -260,8 +268,8 @@ pub fn show_in(v: &V, nested: bool) -> String {
             }
         }
         V::Fun(_) => "<function>".into(),
-        V::List(l) => format!("[{}]", join_shown(&l.borrow())),
-        V::Set(l) => format!("{{{}}}", join_shown(&l.borrow())),
+        V::List(l) => format!("[{}]", join_shown(&l.to_vec())),
+        V::Set(l) => format!("{{{}}}", join_shown(&l.to_vec())),
         V::Res(r) => {
             if r.ok {
                 format!("ok({})", show_in(&r.value, true))
@@ -594,7 +602,7 @@ pub fn eq(a: &V, b: &V) -> bool {
                 return true;
             }
             let (x, y) = (x.borrow(), y.borrow());
-            x.len() == y.len() && x.iter().all(|(k, v)| y.iter().any(|(k2, v2)| k == k2 && eq(v, v2)))
+            x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|v2| eq(v, v2)))
         }
         (V::Var(x), V::Var(y)) => {
             x.tag == y.tag && x.values.len() == y.values.len() && x.values.iter().zip(&y.values).all(|(p, q)| eq(p, q))
@@ -721,7 +729,7 @@ pub fn length(x: &V) -> Result<i64, Ctl> {
     Ok(match x {
         V::Nil => return panic("can't take the length of nil"),
         V::Str(t) => text_length(t) as i64,
-        V::List(l) | V::Set(l) => l.borrow().len() as i64,
+        V::List(l) | V::Set(l) => l.len() as i64,
         V::Rec(r) => r.borrow().len() as i64,
         V::Obj(o) => o.fields.borrow().len() as i64,
         other => return panic(format!("a {} has no length", type_name(other))),
@@ -759,7 +767,7 @@ pub fn at_r(t: &V, i: &V) -> R {
                 });
             }
             Ok(match t {
-                V::List(l) => l.borrow()[idx as usize].clone(),
+                V::List(l) => l.get(idx as usize).unwrap_or(V::Nil),
                 V::Str(text) => string(utf16_at(text, idx as usize)),
                 _ => unreachable!(),
             })
@@ -769,7 +777,7 @@ pub fn at_r(t: &V, i: &V) -> R {
                 V::Str(k) => k.to_string(),
                 other => show(other),
             };
-            Ok(r.borrow().iter().find(|(k, _)| **k == *key).map(|(_, v)| v.clone()).unwrap_or(V::Nil))
+            Ok(r.borrow().get(&key).cloned().unwrap_or(V::Nil))
         }
         V::Obj(o) => {
             let key = show(i);
@@ -780,7 +788,8 @@ pub fn at_r(t: &V, i: &V) -> R {
 }
 
 thread_local! {
-    static SEALED: RefCell<HashSet<usize>> = RefCell::new(HashSet::new());
+    /// Each kept, so its address can't become another value's.
+    static SEALED: RefCell<HashMap<usize, V>> = RefCell::new(HashMap::new());
 }
 
 fn addr(v: &V) -> Option<usize> {
@@ -794,9 +803,15 @@ fn addr(v: &V) -> Option<usize> {
 
 pub fn seal(v: V) -> R {
     if let Some(a) = addr(&v) {
-        SEALED.with(|s| s.borrow_mut().insert(a));
+        SEALED.with(|s| s.borrow_mut().insert(a, v.clone()));
     }
     Ok(v)
+}
+
+/// Whether number code may change `v` (nothing sealed it).
+#[inline]
+pub(crate) fn open_to_change(v: &V) -> bool {
+    check_not_sealed(v).is_ok()
 }
 
 fn check_not_sealed(v: &V) -> Result<(), Ctl> {
@@ -805,7 +820,7 @@ fn check_not_sealed(v: &V) -> Result<(), Ctl> {
         return Ok(());
     }
     if let Some(a) = addr(v) {
-        if SEALED.with(|s| s.borrow().contains(&a)) {
+        if SEALED.with(|s| s.borrow().contains_key(&a)) {
             return panic("this value is sealed, so it can't be changed");
         }
     }
@@ -818,9 +833,9 @@ fn check_not_sealed(v: &V) -> Result<(), Ctl> {
 #[inline]
 pub fn set_at_n(t: &V, i: i64, v: V) -> Result<(), Ctl> {
     if let V::List(l) = t {
-        if i >= 0 && (i as usize) < l.borrow().len() {
+        if i >= 0 && (i as usize) < l.len() {
             check_not_sealed(t)?;
-            l.borrow_mut()[i as usize] = v;
+            l.set(i as usize, v);
             return Ok(());
         }
     }
@@ -832,10 +847,10 @@ pub fn set_at(t: V, i: V, v: V) -> R {
     match &t {
         V::Nil => panic(format!("can't set [{}] of nil", show_in(&i, true))),
         V::List(l) => {
-            let n = l.borrow().len() as i64;
+            let n = l.len() as i64;
             match i {
                 V::Int(idx) if idx >= 0 && idx < n => {
-                    l.borrow_mut()[idx as usize] = v.clone();
+                    l.set(idx as usize, v.clone());
                     Ok(v)
                 }
                 other => panic(format!("position {} is outside the list (it has {} items)", show(&other), n)),
@@ -862,7 +877,7 @@ pub fn len_r(t: &V) -> R {
 pub fn push_r(o: &V, v: V) -> R {
     if let V::List(l) = o {
         check_not_sealed(o)?;
-        l.borrow_mut().push(v);
+        l.push(v);
         return Ok(V::Nil);
     }
     call_method(o.clone(), "push", vec![v])
@@ -909,8 +924,8 @@ pub fn get_slot_i(t: &V, i: usize, f: &str) -> Result<i64, Ctl> {
 #[inline]
 pub fn at_i(t: &V, i: i64) -> Result<i64, Ctl> {
     if let V::List(l) = t {
-        if let Some(V::Int(n)) = l.borrow().get(i as usize).filter(|_| i >= 0) {
-            return Ok(*n);
+        if let Some(V::Int(n)) = l.get(i as usize).filter(|_| i >= 0) {
+            return Ok(n);
         }
     }
     match at_r(t, &V::Int(i))? {
@@ -924,9 +939,9 @@ pub fn at_i(t: &V, i: i64) -> Result<i64, Ctl> {
 #[inline]
 pub fn at_f(t: &V, i: i64) -> Result<f64, Ctl> {
     if let V::List(l) = t {
-        match l.borrow().get(i as usize).filter(|_| i >= 0) {
-            Some(V::Float(x)) => return Ok(*x),
-            Some(V::Int(n)) => return Ok(*n as f64),
+        match l.get(i as usize).filter(|_| i >= 0) {
+            Some(V::Float(x)) => return Ok(x),
+            Some(V::Int(n)) => return Ok(n as f64),
             _ => {}
         }
     }
@@ -963,7 +978,7 @@ pub fn set_slot_r(t: &V, i: usize, f: &str, v: V) -> R {
 pub fn get_field_r(t: &V, f: &str) -> R {
     match t {
         V::Nil => panic(format!("can't read `{}` of nil", f)),
-        V::Rec(r) => Ok(r.borrow().iter().find(|(k, _)| &**k == f).map(|(_, v)| v.clone()).unwrap_or(V::Nil)),
+        V::Rec(r) => Ok(r.borrow().get(f).cloned().unwrap_or(V::Nil)),
         V::Obj(o) => {
             if let Some(v) = o.fields.borrow().iter().find(|(k, _)| same_name(k, f)).map(|(_, v)| v.clone()) {
                 return Ok(v);
@@ -1001,11 +1016,7 @@ pub fn set_field_r(t: &V, f: &str, v: V) -> R {
     check_not_sealed(t)?;
     match t {
         V::Rec(r) => {
-            let mut r = r.borrow_mut();
-            match r.iter_mut().find(|(k, _)| &**k == f) {
-                Some(slot) => slot.1 = v.clone(),
-                None => r.push((Rc::from(f), v.clone())),
-            }
+            r.borrow_mut().put(f, v.clone());
             Ok(v)
         }
         V::Obj(o) => {
@@ -1052,7 +1063,7 @@ pub fn range_ints(a: V, b: V, inclusive: bool) -> Result<std::ops::Range<i64>, C
 pub fn iter(x: V) -> Result<Vec<V>, Ctl> {
     Ok(match &x {
         V::Nil => return panic("can't loop over nil"),
-        V::List(l) | V::Set(l) => l.borrow().clone(),
+        V::List(l) | V::Set(l) => l.to_vec(),
         V::Str(t) => t.chars().map(|c| string(c.to_string())).collect(),
         V::Rec(r) => r.borrow().iter().map(|(k, _)| V::Str(k.clone())).collect(),
         V::Int(n) => (0..*n).map(V::Int).collect(),
@@ -1262,29 +1273,29 @@ fn sort_items(items: &mut Vec<V>, by: Option<&V>) -> Result<(), Ctl> {
 fn list_method(lv: &V, l: &List, name: &str, a: &[V]) -> Option<R> {
     let r = (|| -> R {
         Ok(match name {
-            "length" | "count" => V::Int(l.borrow().len() as i64),
-            "isEmpty" => V::Bool(l.borrow().is_empty()),
+            "length" | "count" => V::Int(l.len() as i64),
+            "isEmpty" => V::Bool(l.is_empty()),
             "push" | "append" => {
                 check_not_sealed(lv)?;
-                l.borrow_mut().extend(a.iter().cloned());
+                a.iter().for_each(|x| l.push(x.clone()));
                 V::Nil
             }
             "pop" => {
                 check_not_sealed(lv)?;
-                l.borrow_mut().pop().unwrap_or(V::Nil)
+                l.pop().unwrap_or(V::Nil)
             }
-            "first" => l.borrow().first().cloned().unwrap_or(V::Nil),
-            "last" => l.borrow().last().cloned().unwrap_or(V::Nil),
+            "first" => l.get(0).unwrap_or(V::Nil),
+            "last" => l.last().unwrap_or(V::Nil),
             "contains" | "includes" => {
                 let x = arg(a, 0);
-                V::Bool(l.borrow().iter().any(|y| eq(&x, y)))
+                V::Bool(l.position(&x).is_some())
             }
             "indexOf" => {
                 let x = arg(a, 0);
-                V::Int(l.borrow().iter().position(|y| eq(&x, y)).map(|i| i as i64).unwrap_or(-1))
+                V::Int(l.position(&x).map(|i| i as i64).unwrap_or(-1))
             }
             "map" => {
-                let items = l.borrow().clone();
+                let items = l.to_vec();
                 let f = arg(a, 0);
                 let mut out = Vec::with_capacity(items.len());
                 for x in items {
@@ -1293,7 +1304,7 @@ fn list_method(lv: &V, l: &List, name: &str, a: &[V]) -> Option<R> {
                 list(out)
             }
             "filter" => {
-                let items = l.borrow().clone();
+                let items = l.to_vec();
                 let f = arg(a, 0);
                 let mut out = Vec::new();
                 for x in items {
@@ -1304,7 +1315,7 @@ fn list_method(lv: &V, l: &List, name: &str, a: &[V]) -> Option<R> {
                 list(out)
             }
             "reduce" => {
-                let items = l.borrow().clone();
+                let items = l.to_vec();
                 let f = arg(a, 0);
                 let mut acc = arg(a, 1);
                 for x in items {
@@ -1313,7 +1324,7 @@ fn list_method(lv: &V, l: &List, name: &str, a: &[V]) -> Option<R> {
                 acc
             }
             "forEach" => {
-                let items = l.borrow().clone();
+                let items = l.to_vec();
                 let f = arg(a, 0);
                 for x in items {
                     call(&f, vec![x])?;
@@ -1321,7 +1332,7 @@ fn list_method(lv: &V, l: &List, name: &str, a: &[V]) -> Option<R> {
                 V::Nil
             }
             "find" => {
-                let items = l.borrow().clone();
+                let items = l.to_vec();
                 let f = arg(a, 0);
                 for x in items {
                     if matches!(call(&f, vec![x.clone()])?, V::Bool(true)) {
@@ -1331,7 +1342,7 @@ fn list_method(lv: &V, l: &List, name: &str, a: &[V]) -> Option<R> {
                 V::Nil
             }
             "any" | "all" => {
-                let items = l.borrow().clone();
+                let items = l.to_vec();
                 let f = arg(a, 0);
                 let want_all = name == "all";
                 for x in items {
@@ -1347,48 +1358,52 @@ fn list_method(lv: &V, l: &List, name: &str, a: &[V]) -> Option<R> {
             }
             "join" => {
                 let sep = if a.is_empty() || a[0].is_nil() { ",".to_string() } else { str_arg(a, 0) };
-                string(l.borrow().iter().map(show).collect::<Vec<_>>().join(&sep))
+                string(l.to_vec().iter().map(show).collect::<Vec<_>>().join(&sep))
             }
-            "reversed" => list(l.borrow().iter().rev().cloned().collect()),
+            "reversed" => {
+                let made = l.slice(0, l.len());
+                made.reverse();
+                V::List(Rc::new(made))
+            },
             "reverse" => {
-                l.borrow_mut().reverse();
+                l.reverse();
                 lv.clone()
             }
             "sorted" => {
-                let mut items = l.borrow().clone();
+                let mut items = l.to_vec();
                 sort_items(&mut items, a.first())?;
                 list(items)
             }
             "sort" => {
-                let mut items = l.borrow().clone();
+                let mut items = l.to_vec();
                 sort_items(&mut items, a.first())?;
-                *l.borrow_mut() = items;
+                l.replace(items);
                 lv.clone()
             }
             "slice" => {
-                let n = l.borrow().len();
+                let n = l.len();
                 let (x, y) = slice_bounds(n, num_arg(a, 0), num_arg(a, 1));
-                list(l.borrow()[x..y].to_vec())
+                V::List(Rc::new(l.slice(x, y)))
             }
             "concat" => {
-                let mut items = l.borrow().clone();
+                let mut items = l.to_vec();
                 for x in a {
                     match x {
-                        V::List(m) => items.extend(m.borrow().iter().cloned()),
+                        V::List(m) => items.extend(m.to_vec()),
                         other => items.push(other.clone()),
                     }
                 }
                 list(items)
             }
             "insert" => {
-                let i = num_arg(a, 0).unwrap_or(0).clamp(0, l.borrow().len() as i64) as usize;
-                l.borrow_mut().insert(i, arg(a, 1));
+                let i = num_arg(a, 0).unwrap_or(0).clamp(0, l.len() as i64) as usize;
+                l.insert(i, arg(a, 1));
                 V::Nil
             }
             "remove" => {
                 at(lv.clone(), arg(a, 0))?;
                 let i = num_arg(a, 0).unwrap_or(0) as usize;
-                l.borrow_mut().remove(i)
+                l.remove(i)
             }
             "toString" => string(show(lv)),
             _ => return Err(Ctl::Brk), // not a list method
@@ -1421,7 +1436,7 @@ pub fn call_method(o: V, name: &str, args: Vec<V>) -> R {
             }
         }
         V::Rec(r) => {
-            let f = r.borrow().iter().find(|(k, _)| &**k == name).map(|(_, v)| v.clone());
+            let f = r.borrow().get(name).cloned();
             if let Some(f @ V::Fun(_)) = f {
                 return call(&f, args);
             }
