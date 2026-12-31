@@ -1046,7 +1046,7 @@ fn build_native_with(file: &PathBuf, output: Option<PathBuf>, env: &str, test: b
 
 /// The wasm-bindgen this runtime is built with: its command-line tool must
 /// be the same version.
-const WASM_BINDGEN: &str = "0.2.129";
+const WASM_BINDGEN: &str = "0.2.131";
 
 /// `--target webgpu`: a game as a web page that draws with WebGPU. The
 /// program and the native game runtime are built for wasm32 (the same
