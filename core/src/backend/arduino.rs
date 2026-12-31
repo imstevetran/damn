@@ -231,7 +231,7 @@ impl Emitter {
                 }
                 Item::Enum(en) => {
                     for v in &en.variants {
-                        self.variants.insert(v.name.clone(), (en.name.clone(), v.fields.iter().map(|f| f.name.clone()).collect()));
+                        add_case(&mut self.variants, &v.name, &en.name, v.fields.iter().map(|f| f.name.clone()).collect());
                     }
                 }
                 Item::Component(c) => return Err(not_yet(&format!("a component (`{}`): a board has no screen", c.name))),
@@ -288,7 +288,7 @@ impl Emitter {
                         ident(&v.name),
                         ps.join(", "),
                         cpp_str(&en.name),
-                        cpp_str(&v.name),
+                        cpp_str(case_tag(&v.name)),
                         names.join(", "),
                         vals.join(", ")
                     ));

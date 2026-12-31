@@ -1,0 +1,15 @@
+/// Summary: What a train may be told to do.
+enum TrainGoal { Whistle, SlowDown(to: Int), Turn }
+
+/// Summary: A train, with its goal.
+class Train {
+    var goal: TrainGoal = SlowDown(60)
+
+    func say() -> String {
+        match this.goal {
+            case Whistle => "the train whistles"
+            case SlowDown(to) => "the train slows to " + to
+            case Turn => "the train turns"
+        }
+    }
+}

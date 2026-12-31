@@ -444,7 +444,7 @@ impl<'a> RustEmitter<'a> {
                             .enumerate()
                             .map(|(i, f)| if f.name.is_empty() { format!("_{}", i) } else { f.name.clone() })
                             .collect();
-                        self.variants.insert(v.name.clone(), (en.name.clone(), fields));
+                        add_case(&mut self.variants, &v.name, &en.name, fields);
                     }
                 }
                 Item::Class(c) => {
@@ -725,7 +725,7 @@ impl<'a> RustEmitter<'a> {
                 ident(&v.name),
                 params.iter().map(|p| format!("{}: V", p)).collect::<Vec<_>>().join(", "),
                 rust_str(&en.name),
-                rust_str(&v.name),
+                rust_str(case_tag(&v.name)),
                 params.join(", "),
                 names.join(", ")
             );
@@ -2457,7 +2457,7 @@ fn __start() -> Result<(), Error> {\n    if !__STARTED.with(|s| s.replace(true))
             let args: Vec<String> = v.fields.iter().map(|f| format!("{}.into_value()", rust_ident(&snake(&f.name)))).collect();
             code.push_str(&format!(
                 "    pub fn {}({}) -> Value {{\n        e_{}({})\n    }}\n",
-                rust_ident(&snake(&v.name)),
+                rust_ident(&snake(case_tag(&v.name))),
                 params.join(", "),
                 ident(&v.name),
                 args.join(", ")

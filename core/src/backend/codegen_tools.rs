@@ -248,7 +248,7 @@ pub fn generate_doc(source: &str, program: &Program) -> String {
                 }
                 out.push_str("| Variant |\n|---------|\n");
                 for v in &e.variants {
-                    writeln!(out, "| `{}` |", v.name).ok();
+                    writeln!(out, "| `{}` |", case_tag(&v.name)).ok();
                 }
                 out.push('\n');
             }

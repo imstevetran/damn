@@ -311,14 +311,16 @@ pub fn desugar_module_calls(program: &mut ast::Program, aliases: &std::collectio
 /// `Control.Throttle(0.5)` and `Control.Brake`, a case named through its enum,
 /// are the case (`Throttle(0.5)`, `Brake`); and so are `lib.Throttle(0.5)` and
 /// `lib.Control.Throttle(0.5)` for an enum of a module imported `as lib`
-/// (gap 46). A case keeps its own name across modules.
+/// (gap 46). A case keeps its own name across modules, unless two enums have
+/// a case of that name (see `ast::case_tag`).
 pub fn desugar_enum_cases(program: &mut ast::Program, aliases: &std::collections::HashSet<String>) {
-    let mut cases: std::collections::HashMap<String, std::collections::HashSet<String>> = std::collections::HashMap::new();
+    // Each enum's cases, as written, with the name each goes by.
+    let mut cases: std::collections::HashMap<String, std::collections::HashMap<String, String>> = std::collections::HashMap::new();
     let mut functions: std::collections::HashSet<String> = std::collections::HashSet::new();
     for item in &program.items {
         match &item.value {
             ast::Item::Enum(e) => {
-                cases.insert(e.name.clone(), e.variants.iter().map(|v| v.name.clone()).collect());
+                cases.insert(e.name.clone(), e.variants.iter().map(|v| (ast::case_tag(&v.name).to_string(), v.name.clone())).collect());
             }
             ast::Item::Function(f) => {
                 functions.insert(f.name.clone());
@@ -338,21 +340,21 @@ pub fn desugar_enum_cases(program: &mut ast::Program, aliases: &std::collections
         aliases.iter().find_map(|a| {
             let case = name.strip_prefix(a.as_str())?.strip_prefix('_')?;
             let prefix = format!("{}_", a);
-            cases.iter().any(|(e, vs)| e.starts_with(&prefix) && vs.contains(case)).then(|| case.to_string())
+            cases.iter().find_map(|(e, vs)| if e.starts_with(&prefix) { vs.get(case).cloned() } else { None })
         })
     };
-    let is_case_of = |enum_name: &str, case: &str| cases.get(enum_name).is_some_and(|vs| vs.contains(case));
+    let case_of = |enum_name: &str, case: &str| cases.get(enum_name).and_then(|vs| vs.get(case)).cloned();
     let mut fix = |e: &mut ast::Expr| {
         let replacement = match e {
             ast::Expr::MethodCall { object, method, args } => match &object.value {
-                ast::Expr::Identifier(en) if is_case_of(en, method) => Some(ast::Expr::Call {
-                    callee: Box::new(ast::Node::new(ast::Expr::Identifier(method.clone()), object.span.clone())),
+                ast::Expr::Identifier(en) => case_of(en, method).map(|case| ast::Expr::Call {
+                    callee: Box::new(ast::Node::new(ast::Expr::Identifier(case), object.span.clone())),
                     args: std::mem::take(args),
                 }),
                 _ => None,
             },
             ast::Expr::MemberAccess { target, field } => match &target.value {
-                ast::Expr::Identifier(en) if is_case_of(en, field) => Some(ast::Expr::Identifier(field.clone())),
+                ast::Expr::Identifier(en) => case_of(en, field).map(ast::Expr::Identifier),
                 _ => None,
             },
             ast::Expr::Call { callee, .. } => {
@@ -370,6 +372,63 @@ pub fn desugar_enum_cases(program: &mut ast::Program, aliases: &std::collections
             *e = r;
         }
     };
+    for item in &mut program.items {
+        walk_item_exprs(&mut item.value, &mut fix);
+    }
+}
+
+/// The names an item gives its own parameters, variables and state, which
+/// hide the program's names of the same spelling in it.
+pub(crate) fn declared_in_item(item: &ast::Item, out: &mut std::collections::HashSet<String>) {
+    // `declared_names` stops at a match's arms and at closures.
+    fn arms(b: &ast::Block, out: &mut std::collections::HashSet<String>) {
+        ast::declared_names(b, out);
+        for st in &b.statements {
+            match &st.value {
+                ast::Stmt::Match(m) => m.value.arms.iter().for_each(|a| arms(&a.body, out)),
+                ast::Stmt::If(i) => {
+                    arms(&i.value.then_block, out);
+                    if let Some(e) = &i.value.else_block {
+                        arms(e, out);
+                    }
+                }
+                ast::Stmt::For(f) => arms(&f.value.body, out),
+                ast::Stmt::While(w) => arms(&w.value.body, out),
+                ast::Stmt::TryCatch(t) => {
+                    arms(&t.value.try_block, out);
+                    arms(&t.value.catch_block, out);
+                }
+                _ => {}
+            }
+        }
+    }
+    let function = |f: &ast::Function, out: &mut std::collections::HashSet<String>| {
+        out.extend(f.params.iter().map(|p| p.name.clone()));
+        arms(&f.body, out);
+    };
+    match item {
+        ast::Item::Function(f) => function(f, out),
+        ast::Item::Class(c) => c.methods.iter().for_each(|m| function(m, out)),
+        ast::Item::Worker(w) => arms(&w.body, out),
+        ast::Item::Component(c) => {
+            out.extend(c.params.iter().map(|p| p.name.clone()));
+            out.extend(c.state_vars.iter().map(|s| s.name.clone()));
+            arms(&c.body, out);
+        }
+        ast::Item::Spec(s) => s.feats.iter().for_each(|f| arms(&f.body, out)),
+        _ => {}
+    }
+    walk_item_exprs(&mut item.clone(), &mut |e: &mut ast::Expr| match e {
+        ast::Expr::Lambda { params, .. } => out.extend(params.iter().map(|p| p.name.clone())),
+        ast::Expr::Block(b) => arms(b, out),
+        ast::Expr::MatchExpression { arms: a, .. } => a.iter().for_each(|a| arms(&a.body, out)),
+        _ => {}
+    });
+}
+
+/// Every expression in an item: its bodies, its fields' and parameters'
+/// defaults, a component's state and views, a spec's features.
+pub(crate) fn walk_item_exprs(item: &mut ast::Item, f: &mut dyn FnMut(&mut ast::Expr)) {
     fn in_view(v: &mut ast::ViewNode, f: &mut dyn FnMut(&mut ast::Expr)) {
         for a in &mut v.args {
             ast::walk_expr_mut(&mut a.value, f);
@@ -396,33 +455,35 @@ pub fn desugar_enum_cases(program: &mut ast::Program, aliases: &std::collections
             }
         }
     }
-    for item in &mut program.items {
-        match &mut item.value {
-            ast::Item::Function(f) => ast::walk_block_exprs_mut(&mut f.body, &mut fix),
-            ast::Item::Class(c) => {
-                for m in &mut c.methods {
-                    ast::walk_block_exprs_mut(&mut m.body, &mut fix);
-                }
+    let in_function = |func: &mut ast::Function, f: &mut dyn FnMut(&mut ast::Expr)| {
+        for p in &mut func.params {
+            if let Some(d) = &mut p.default {
+                ast::walk_expr_mut(d, f);
             }
-            ast::Item::Worker(w) => ast::walk_block_exprs_mut(&mut w.body, &mut fix),
-            ast::Item::Component(c) => {
-                for s in &mut c.state_vars {
-                    if let Some(e) = &mut s.initial_value {
-                        ast::walk_expr_mut(e, &mut fix);
-                    }
-                }
-                ast::walk_block_exprs_mut(&mut c.body, &mut fix);
-                if let Some(v) = &mut c.view {
-                    in_view(v, &mut fix);
-                }
-            }
-            ast::Item::Spec(s) => {
-                for feat in &mut s.feats {
-                    ast::walk_block_exprs_mut(&mut feat.body, &mut fix);
-                }
-            }
-            _ => {}
         }
+        ast::walk_block_exprs_mut(&mut func.body, f);
+    };
+    match item {
+        ast::Item::Function(func) => in_function(func, f),
+        ast::Item::Class(c) => c.methods.iter_mut().for_each(|m| in_function(m, f)),
+        ast::Item::Worker(w) => ast::walk_block_exprs_mut(&mut w.body, f),
+        ast::Item::Component(c) => {
+            for s in &mut c.state_vars {
+                if let Some(e) = &mut s.initial_value {
+                    ast::walk_expr_mut(e, f);
+                }
+            }
+            ast::walk_block_exprs_mut(&mut c.body, f);
+            if let Some(v) = &mut c.view {
+                in_view(v, f);
+            }
+        }
+        ast::Item::Spec(s) => {
+            for feat in &mut s.feats {
+                ast::walk_block_exprs_mut(&mut feat.body, f);
+            }
+        }
+        _ => {}
     }
 }
 

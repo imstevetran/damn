@@ -3818,7 +3818,7 @@ impl TypeChecker {
                 };
                 fields.push(t);
             }
-            names.push(v.name.clone());
+            names.push(case_tag(&v.name).to_string());
             // Variants with fields are constructors: `Circle(2.0)`.
             if !fields.is_empty() && !self.functions.contains_key(&v.name) {
                 self.functions.insert(
@@ -3833,6 +3833,32 @@ impl TypeChecker {
             self.variants.insert(v.name.clone(), (e.name.clone(), fields));
         }
         self.enums.insert(e.name.clone(), names);
+    }
+
+    /// The enum a pattern's case is of, and its fields: the enum of the value
+    /// being matched, where two enums have a case of that name.
+    fn case_in(&self, name: &str, value_ty: &Type) -> Option<(String, Vec<Type>)> {
+        if let Some(found) = self.variants.get(name) {
+            return Some(found.clone());
+        }
+        fn enums(t: Type, me: &TypeChecker, out: &mut Vec<String>) {
+            match me.shallow(&t) {
+                Type::Named(n, _) => out.push(n),
+                Type::Option(i) => enums(*i, me, out),
+                Type::Union(ts) => ts.into_iter().for_each(|t| enums(t, me, out)),
+                _ => {}
+            }
+        }
+        let mut of = Vec::new();
+        enums(value_ty.clone(), self, &mut of);
+        of.iter().find_map(|e| self.variants.get(&case_name(name, e)).cloned())
+    }
+
+    /// The enums that have a case of this name, when more than one does.
+    fn enums_with_case(&self, name: &str) -> Vec<String> {
+        let mut found: Vec<String> = self.variants.iter().filter(|(k, _)| k.as_str() != name && case_tag(k) == name).map(|(_, (e, _))| e.clone()).collect();
+        found.sort();
+        found
     }
 
     /// Check a `match` (or `switch`): bind each arm's pattern variables,
@@ -3856,7 +3882,7 @@ impl TypeChecker {
             match &arm.pattern {
                 Pattern::Wildcard => catch_all = true,
                 Pattern::Binding(name) => {
-                    if let Some((en, fields)) = self.variants.get(name).cloned().filter(|(_, f)| f.is_empty()) {
+                    if let Some((en, fields)) = self.case_in(name, value_ty).filter(|(_, f)| f.is_empty()) {
                         // A unit variant: `case Red`.
                         let _ = fields;
                         enum_name.get_or_insert(en);
@@ -3869,7 +3895,7 @@ impl TypeChecker {
                     }
                 }
                 Pattern::EnumVariant { name, bindings } => {
-                    let field_tys: Vec<Type> = if let Some((en, fields)) = self.variants.get(name).cloned() {
+                    let field_tys: Vec<Type> = if let Some((en, fields)) = self.case_in(name, value_ty) {
                         enum_name.get_or_insert(en.clone());
                         let _ = self.check_type_equality(value_ty, &Type::Named(en, vec![]));
                         fields
@@ -4047,6 +4073,12 @@ impl TypeChecker {
                     return ty.clone();
                 }
                 if !self.is_declared_elsewhere(name) {
+                    let enums = self.enums_with_case(name);
+                    if !enums.is_empty() {
+                        let written: Vec<String> = enums.iter().map(|e| format!("`{}.{}`", self.type_display(&Type::Named(e.clone(), vec![])), name)).collect();
+                        self.errors.push(CompileError::new(format!("`{}` is a case of more than one enum. Say which: {}", name, written.join(" or "))));
+                        return Type::Error;
+                    }
                     let hint = self
                         .closest_name(name)
                         .map(|n| format!(" Did you mean `{}`?", n))

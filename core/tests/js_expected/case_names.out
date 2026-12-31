@@ -1,0 +1,11 @@
+the car slows down, the car slows down
+true
+the car turns 90, the car parks
+the train slows to 60
+the train turns
+the train whistles
+the light turns, the light is off
+SlowDown
+SlowDown(5)
+false
+true

@@ -128,10 +128,10 @@ fn declared(program: &crate::ast::Program) -> Vec<Decl> {
                 add(&i.name, 8, format!("interface {} {{\n    {}\n}}", i.name, methods.join("\n    ")), i.doc_comment.clone());
             }
             Item::Enum(e) => {
-                let cases: Vec<&str> = e.variants.iter().map(|v| v.name.as_str()).collect();
+                let cases: Vec<&str> = e.variants.iter().map(|v| crate::ast::case_tag(&v.name)).collect();
                 add(&e.name, 13, format!("enum {} {{ {} }}", e.name, cases.join(", ")), e.doc_comment.clone());
                 for v in &e.variants {
-                    add(&v.name, 20, format!("{}.{}", e.name, v.name), None);
+                    add(crate::ast::case_tag(&v.name), 20, format!("{}.{}", e.name, crate::ast::case_tag(&v.name)), None);
                 }
             }
             Item::Component(c) => add(&c.name, 7, format!("component {}", c.name), None),

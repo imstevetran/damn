@@ -24,7 +24,10 @@ pub fn filter_stubs(mut prog: ast::Program, aliases: &std::collections::HashSet<
 }
 
 pub fn filter_stubs_raw(mut program: ast::Program, env: &str) -> ast::Program {
-    // `Control.Brake` in a file with no imports too.
+    // `Control.Brake` in a file with no imports too, and two of its enums
+    // with a case of the same name.
+    let all = 0..program.items.len();
+    super::imports::tell_cases_apart(&mut program.items, &[(all, false)]);
     super::desugar::desugar_enum_cases(&mut program, &std::collections::HashSet::new());
     program.items.retain(|item| {
         match &item.value {

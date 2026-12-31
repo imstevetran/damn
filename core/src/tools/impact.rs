@@ -128,7 +128,7 @@ fn decls_of(path: &Path, shown: &str, aliases: &[String]) -> Vec<Decl> {
             }
             Item::Enum(e) => {
                 let mut called = with_aliases(&e.name);
-                called.extend(e.variants.iter().map(|v| v.name.clone()));
+                called.extend(e.variants.iter().map(|v| crate::ast::case_tag(&v.name).to_string()));
                 add(e.name.clone(), "enum", span, format!("{:?}", e), called);
             }
             Item::Interface(i) => add(i.name.clone(), "interface", span, format!("{:?}", i), with_aliases(&i.name)),

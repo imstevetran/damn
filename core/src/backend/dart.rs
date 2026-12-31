@@ -402,7 +402,7 @@ impl<'a> DartEmitter<'a> {
                             .enumerate()
                             .map(|(i, f)| if f.name.is_empty() { format!("_{}", i) } else { f.name.clone() })
                             .collect();
-                        self.variants.insert(v.name.clone(), (en.name.clone(), fields));
+                        add_case(&mut self.variants, &v.name, &en.name, fields);
                         self.top_names.insert(v.name.clone());
                     }
                 }
@@ -685,7 +685,7 @@ impl<'a> DartEmitter<'a> {
                     "const {} = $ely.Variant({}, {}, <dynamic>[], <String>[]);",
                     name,
                     dart_string(&en.name),
-                    dart_string(&v.name)
+                    dart_string(case_tag(&v.name))
                 ));
             } else {
                 let params: Vec<String> = (0..fields.len()).map(|i| format!("a{}", i)).collect();
@@ -694,7 +694,7 @@ impl<'a> DartEmitter<'a> {
                     name,
                     params.iter().map(|p| format!("dynamic {}", p)).collect::<Vec<_>>().join(", "),
                     dart_string(&en.name),
-                    dart_string(&v.name),
+                    dart_string(case_tag(&v.name)),
                     params.join(", "),
                     names.join(", ")
                 ));
@@ -1836,7 +1836,7 @@ impl<'a> DartEmitter<'a> {
         let children = self.view_children(&v.children);
         format!(
             "$ui.view({}, <String, dynamic>{{{}}}, <dynamic>[{}], <Widget>[{}], <String, Function>{{{}}})",
-            dart_string(&v.name),
+            dart_string(case_tag(&v.name)),
             named.join(", "),
             values.join(", "),
             children,

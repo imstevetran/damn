@@ -536,7 +536,7 @@ impl<'a> JsEmitter<'a> {
                             .enumerate()
                             .map(|(i, f)| if f.name.is_empty() { format!("_{}", i) } else { f.name.clone() })
                             .collect();
-                        self.variants.insert(v.name.clone(), (en.name.clone(), fields));
+                        add_case(&mut self.variants, &v.name, &en.name, fields);
                     }
                 }
                 Item::Class(c) => {
@@ -989,7 +989,7 @@ impl<'a> JsEmitter<'a> {
         let children = self.view_children(&v.children);
         format!(
             "__ui.view({}, {{{}}}, [{}], [{}], {{{}}}{})",
-            js_string(&v.name),
+            js_string(case_tag(&v.name)),
             named.join(", "),
             values.join(", "),
             children,
@@ -1039,7 +1039,7 @@ impl<'a> JsEmitter<'a> {
                     "const {} = Object.freeze({{ $enum: {}, $tag: {}, $v: [] }});",
                     name,
                     js_string(&en.name),
-                    js_string(&v.name)
+                    js_string(case_tag(&v.name))
                 ));
             } else {
                 let params: Vec<String> = (0..fields.len()).map(|i| format!("a{}", i)).collect();
@@ -1053,7 +1053,7 @@ impl<'a> JsEmitter<'a> {
                     name,
                     params.join(", "),
                     js_string(&en.name),
-                    js_string(&v.name),
+                    js_string(case_tag(&v.name)),
                     params.join(", "),
                     named.join(", ")
                 ));

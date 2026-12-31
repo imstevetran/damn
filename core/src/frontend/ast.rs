@@ -629,6 +629,29 @@ pub enum TypeExpr {
 
 // ==================== Walking ====================
 
+/// The name a case goes by in the program when another enum has one of the
+/// same name (two modules' `SlowDown`): `SlowDown__of_a_Goal`.
+pub fn case_name(case: &str, enum_name: &str) -> String {
+    format!("{}__of_{}", case, enum_name)
+}
+
+/// A case's name as written, from the one it goes by (see `case_name`).
+pub fn case_tag(name: &str) -> &str {
+    name.split_once("__of_").map_or(name, |(case, _)| case)
+}
+
+/// Adds a case to a backend's table: the enum it's of and its fields' names,
+/// by the name it goes by. A pattern names a case as written (`case SlowDown`),
+/// so one that goes by another name is there as written too, one without
+/// fields first (`case X` is a test for it, not a new variable).
+pub fn add_case(table: &mut std::collections::HashMap<String, (String, Vec<String>)>, name: &str, enum_name: &str, fields: Vec<String>) {
+    let tag = case_tag(name);
+    if tag != name && (fields.is_empty() || !table.contains_key(tag)) {
+        table.insert(tag.to_string(), (enum_name.to_string(), fields.clone()));
+    }
+    table.insert(name.to_string(), (enum_name.to_string(), fields));
+}
+
 /// Call `f` on every expression in a block, children first, including those
 /// inside nested blocks, lambdas and match arms.
 /// A file's top-level `let`/`var` names: they live in its `main` (or, for an

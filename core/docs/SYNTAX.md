@@ -228,6 +228,12 @@ func area(shape: Shape) -> Float {
 }
 ```
 
+A case can be named through its enum (`Shape.Circle(2.0)`, or `shapes.Shape.Circle(2.0)`
+for a file imported `as shapes`). Two enums may have a case of the same name:
+a bare one is the enum's in the same file, and when that leaves two, the
+compiler asks which (`Light.Turn` or `Car.Turn`). In a `match`, the case is
+that of the value's own enum.
+
 ---
 
 ## 6. Classes / Records
