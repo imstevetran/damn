@@ -11,6 +11,7 @@
 - Code on the site's Markdown pages (the guides for Python, JavaScript and Java developers, the recipes) is coloured.
 - `http` natively and on Dart keeps addresses and headers off curl's command line, where a token in one showed in the computer's list of running programs.
 - An `async func` called without `await` runs alongside its caller natively, as it does on the web, and a program on any target finishes such calls before it ends.
+- `damn run game.dnx` runs a game natively when its file opens a game's window and has no component of its own (it went to Flutter), and a program's own function named like a built-in one (`some`, `not`, `unique`) is the one its calls reach.
 - `process.run` keeps to its time limit when the program it ran leaves another one running, and that program sees what `env.set` set.
 - Fixed: a class field whose default makes another class, from another file; flat rings over the ground vanishing in phone 3D; lamps cutting every box into a fine grid on phones (a frame of 415 ms is 5 ms); `game.gpu()` inside a running Flutter game; Flutter games that read controllers start (no white screen); a local in a block or match arm hides a function of its name.
 

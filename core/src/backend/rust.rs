@@ -2196,7 +2196,8 @@ impl<'a> RustEmitter<'a> {
     fn call(&mut self, callee: &Expr, args: &[Node<Expr>]) -> String {
         if let Expr::Identifier(name) = callee {
             if !self.is_local(name) && !self.globals.contains(name) {
-                match name.as_str() {
+                // The program's own function of a built-in one's name is the one called.
+                match if self.fns.contains_key(name) { "" } else { name.as_str() } {
                     "print" => return format!("print({})?", self.vec_of(args)),
                     "not" if args.len() == 1 => return format!("not({})", self.expr(&args[0].value)),
                     "ok" | "Ok" => {

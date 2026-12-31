@@ -1550,7 +1550,8 @@ impl<'a> DartEmitter<'a> {
     fn call(&mut self, callee: &Expr, args: &[Node<Expr>]) -> String {
         if let Expr::Identifier(name) = callee {
             if !self.is_local(name) {
-                match name.as_str() {
+                // The program's own function of a built-in one's name is the one called.
+                match if self.top_names.contains(name) { "" } else { name.as_str() } {
                     "print" => return format!("$ely.print({})", self.arg_list(args)),
                     "__spawn" if matches!(args.first().map(|a| &a.value), Some(Expr::Identifier(_))) => {
                         self.spawns = true;

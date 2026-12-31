@@ -672,11 +672,16 @@ pub fn js_of_source(source: &str, what: Playground) -> error::Result<String> {
 
 /// Does the program call `game.ui` or `game.uiLayout`?
 pub(crate) fn uses_game_ui(program: &ast::Program) -> bool {
+    calls_game(program, &["ui", "uiLayout"])
+}
+
+/// Does the program call one of these functions of the `game` module?
+fn calls_game(program: &ast::Program, names: &[&str]) -> bool {
     let mut program = program.clone();
     let mut found = false;
     let mut look = |e: &mut ast::Expr| {
         if let ast::Expr::MethodCall { object, method, .. } = e {
-            if matches!(&object.value, ast::Expr::Identifier(m) if m == "game") && (method == "ui" || method == "uiLayout") {
+            if matches!(&object.value, ast::Expr::Identifier(m) if m == "game") && names.contains(&method.as_str()) {
                 found = true;
             }
         }
@@ -1865,6 +1870,8 @@ pub fn has_components(file: &PathBuf) -> bool {
     match crate::elyx::parse_file(file, &source) {
         // A game that draws its components (`game.ui`) is a game.
         Ok(p) if uses_game_ui(&p) => false,
+        // So is one that opens a game's window and has no component of its own.
+        Ok(p) if calls_game(&p, &["run"]) && !p.items.iter().any(|i| matches!(i.value, ast::Item::Component(_))) => false,
         Ok(p) => file.extension().map_or(false, |e| crate::driver::source::is_markup_ext(e)) || p.items.iter().any(|i| matches!(i.value, ast::Item::Component(_))),
         Err(_) => file.extension().map_or(false, |e| crate::driver::source::is_markup_ext(e)),
     }
