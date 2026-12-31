@@ -106,6 +106,10 @@ fn example_apps_pass_analyze_and_widget_tests() {
 /// and the plugin asserted there, leaving a white screen (on iOS and Android).
 #[test]
 fn a_game_with_controllers_starts_flutter_first() {
+    if Command::new("flutter").arg("--version").output().is_err() {
+        eprintln!("flutter isn't installed; skipping the controllers test");
+        return;
+    }
     let work = std::env::temp_dir().join(format!("ely-flutter-pads-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).unwrap();

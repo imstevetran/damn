@@ -98,15 +98,23 @@ fn example_apps_work_in_the_browser() {
         std::fs::copy(root.join("tests/web/harness.html"), dir.join("test.html")).unwrap();
         std::fs::copy(root.join(format!("tests/web/{}.test.js", app)), dir.join("app.test.js")).unwrap();
         let port = serve(dir.clone());
-        let profile = work.join(format!("{}-{}-profile", app, release));
-        let out = Command::new("node")
-            .arg(root.join("tests/web/drive.mjs"))
-            .arg(&chrome)
-            .arg(format!("http://127.0.0.1:{}/test.html", port))
-            .arg(&profile)
-            .output()
-            .unwrap();
-        let title = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let drive = |again: &str| {
+            let out = Command::new("node")
+                .arg(root.join("tests/web/drive.mjs"))
+                .arg(&chrome)
+                .arg(format!("http://127.0.0.1:{}/test.html", port))
+                .arg(work.join(format!("{}-{}-profile{}", app, release, again)))
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        let mut title = drive("");
+        // Chrome on a busy machine sometimes opens no page at all: that says
+        // nothing about the app, so it gets one more try.
+        if title == "(no page)" {
+            eprintln!("{}: Chrome opened no page; trying again", app_name);
+            title = drive("-again");
+        }
         (title != "PASS").then(|| format!("{}: {}", app_name, title))
     });
     failures.extend(failed.into_iter().flatten());
