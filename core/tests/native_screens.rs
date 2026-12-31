@@ -415,8 +415,9 @@ let follow = ElysiumFollow(["path": movie, "options": ["body": false]]) { v, las
     print("followed", all.count, "times", times, "sides", sides, "near", off < 12, off)
     DispatchQueue.main.async { live() }
 }
-// (Apple's own finders can wait for ever on a virtual Mac.)
-DispatchQueue.global().asyncAfter(deadline: .now() + 90) { print("out of time after", all.count, "pictures"); exit(2) }
+// (Apple's own finders can wait for ever on a virtual Mac, and exit() for
+// them: _exit doesn't.)
+DispatchQueue.global().asyncAfter(deadline: .now() + 90) { print("out of time after", all.count, "pictures"); fflush(stdout); _exit(2) }
 follow.start()
 RunLoop.main.run()
 "#).unwrap();
@@ -427,15 +428,31 @@ RunLoop.main.run()
         .args(["ElysiumMicrophone.swift", "ElysiumCamera.swift", "ElysiumTracker.swift"].map(|f| host.join(f))).arg(&main).arg("-o").arg(&exe).output().unwrap();
     assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
     let movie = root.join("tests/screens/drawn_person.mp4");
-    let ran = Command::new(&exe).arg(&dir).arg(&movie).env("ELYSIUM_CAMERA", &movie).output().unwrap();
-    let said = String::from_utf8_lossy(&ran.stdout).to_string();
+    // Its words go to files, and it's stopped from here if it doesn't end by
+    // itself: a check on GitHub waited two hours for it.
+    let (out, err) = (dir.join("out.txt"), dir.join("err.txt"));
+    let mut ran = Command::new(&exe).arg(&dir).arg(&movie).env("ELYSIUM_CAMERA", &movie)
+        .stdout(std::fs::File::create(&out).unwrap()).stderr(std::fs::File::create(&err).unwrap()).spawn().unwrap();
+    let started = std::time::Instant::now();
+    let mut stopped = "";
+    while ran.try_wait().unwrap().is_none() {
+        if started.elapsed().as_secs() > 150 {
+            let _ = ran.kill();
+            let _ = ran.wait();
+            stopped = "out of time, and stopped";
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let said = std::fs::read_to_string(&out).unwrap_or_default() + stopped;
+    let complaint = std::fs::read_to_string(&err).unwrap_or_default();
     let _ = std::fs::remove_dir_all(&dir);
     let virtual_mac = Command::new("sysctl").args(["-n", "kern.hv_vmm_present"]).output().is_ok_and(|o| o.stdout.starts_with(b"1"));
     if virtual_mac && said.contains("out of time") {
         eprintln!("this virtual Mac can't find people in pictures: skipped ({})", said.trim());
         return;
     }
-    assert!(said.contains("followed 30 times true sides true near true") && said.contains("pictures 0 sounds 1 lines true"), "{said}{}", String::from_utf8_lossy(&ran.stderr));
+    assert!(said.contains("followed 30 times true sides true near true") && said.contains("pictures 0 sounds 1 lines true"), "{said}{complaint}");
 }
 
 /// What the host says of its own accord reaches the app (apphost.tell).
