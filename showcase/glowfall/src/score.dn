@@ -1,0 +1,252 @@
+/// Summary: Glowfall's score and sound effects, written as notes for the synthesizer. The music is
+/// in D minor at 96 beats a minute, in layers that fit over each other: the calm (pads and glass
+/// bells, eight bars), the drums (with a bass, half a bar to a file so they can come in fast) and
+/// the boss (brass, strings and a great drum, four bars). Every file ends in its own echo, which
+/// rings over the start of the next.
+
+import "./synth.dn" as synth
+
+/// Seconds in a beat, at 96 a minute.
+let beat = 0.625
+
+let chords = [[38, 50, 57, 62, 65], [34, 53, 58, 62, 65], [31, 50, 55, 58, 62], [33, 52, 57, 61, 64]]
+let roots = [38, 34, 31, 33]
+
+/// The tune: for each bar, the beat and the note of each bell.
+let tuneBeats = [[0.0, 1.5, 2.0], [0.0, 1.0, 2.5], [0.0, 1.5, 2.0, 3.0], [0.0, 2.0], [0.0, 0.5, 1.0, 2.0], [0.0, 1.0, 2.0], [0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 2.0, 3.0]]
+let tuneNotes = [[81, 77, 74], [77, 74, 70], [79, 77, 74, 70], [76, 73], [74, 77, 81, 86], [84, 82, 77], [82, 79, 77, 74], [73, 76, 81, 76]]
+
+/// Summary: One bar (0 to 7) of the calm: a pad, a bell tune, and wind.
+func calmBar(bar: Int, rate: Int) -> synth.Track {
+    let t = synth.track(4.2, rate)
+    let chord = chords[bar % 4]
+    for i in 0..chord.length {
+        let amp = if i == 0 { 0.10 } else { 0.075 }
+        synth.saws(t, 0.0, 3.4, synth.hz(chord[i]), amp, 0.8, 1.2, 260.0, 950.0)
+    }
+    for i in 0..tuneBeats[bar].length {
+        synth.bell(t, tuneBeats[bar][i] * beat, synth.hz(tuneNotes[bar][i]), 0.10, 0.55, 1.1)
+    }
+    // A quiet harp under it, on the off beats.
+    for i in 0..4 {
+        synth.bell(t, (i.toFloat() + 0.5) * beat, synth.hz(chord[1 + i % 4] + 12), 0.03, 0.3, 0.4)
+    }
+    synth.noise(t, 0.0, 3.4, 0.05, 1.2, 1.2, 500.0, 900.0, 3 + bar)
+    synth.reverb(t, 0.55)
+    synth.fadeEnd(t, 0.6)
+    synth.gain(t, 1.45)
+    t
+}
+
+/// Summary: Half a bar (0 to 7, four bars) of the danger: big drums, a shaker, and a bass that drives.
+func drumsHalf(half: Int, rate: Int) -> synth.Track {
+    let t = synth.track(2.0, rate)
+    let root = roots[half / 2]
+    let low = if root < 33 { root + 12 } else { root }
+    let hits = if half % 2 == 0 { [0.0, 0.75, 1.5] } else { [0.0, 0.5, 1.25] }
+    for at in hits {
+        synth.drum(t, at * beat, 135.0, 52.0, 0.20, 0.55)
+    }
+    for at in [1.0, 1.75] {
+        synth.drum(t, at * beat, 260.0, 118.0, 0.09, 0.32)
+    }
+    if half == 7 {
+        // The last half bar runs up to the next round.
+        for i in 0..8 {
+            synth.drum(t, i * 0.25 * beat, 240.0 - i * 12.0, 130.0 - i * 6.0, 0.09, 0.12 + i * 0.045)
+        }
+    }
+    for i in 0..8 {
+        let amp = if i % 2 == 0 { 0.10 } else { 0.20 }
+        synth.noise(t, i * 0.25 * beat, 0.07, amp, 0.004, 0.06, 7000.0, 5000.0, 20 + i)
+    }
+    for i in 0..4 {
+        let note = if i == 3 { low + 12 } else { low }
+        synth.saws(t, i * 0.5 * beat, 0.27, synth.hz(note), 0.34, 0.006, 0.18, 120.0, 900.0)
+    }
+    synth.reverb(t, 0.22)
+    synth.fadeEnd(t, 0.4)
+    synth.gain(t, 0.72)
+    t
+}
+
+/// Summary: One bar (0 to 3) of the boss: low brass, racing strings, a high choir and the great drum.
+func bossBar(bar: Int, rate: Int) -> synth.Track {
+    let t = synth.track(3.9, rate)
+    let chord = chords[bar]
+    let root = if roots[bar] < 33 { roots[bar] + 12 } else { roots[bar] }
+    for at in [0, 1, 2] {
+        let start = [0.0, 1.5, 2.0][at] * beat
+        let dur = [0.85, 0.28, 1.25][at]
+        for up in [0, 7, 12] {
+            synth.saws(t, start, dur, synth.hz(root + up), 0.20, 0.05, 0.22, 200.0, 1900.0)
+        }
+        synth.drum(t, start, 95.0, 36.0, 0.42, 0.55)
+    }
+    let run = [0, 2, 1, 3]
+    for i in 0..16 {
+        let note = chord[1 + run[i % 4]] + (if i % 8 > 3 { 24 } else { 12 })
+        let amp = if i % 4 == 0 { 0.15 } else { 0.10 }
+        synth.saws(t, i * 0.25 * beat, 0.15, synth.hz(note), amp, 0.008, 0.09, 900.0, 4200.0)
+    }
+    for i in 2..5 {
+        synth.saws(t, 0.0, 2.9, synth.hz(chord[i] + 12), 0.055, 0.35, 0.6, 700.0, 2300.0)
+    }
+    // A blow on metal, just off the beat.
+    synth.bell(t, 3.0 * beat, 233.0, 0.12, 0.35, 5.0)
+    if bar == 0 {
+        synth.noise(t, 0.0, 1.6, 0.22, 0.004, 1.5, 9000.0, 3000.0, 41)
+    }
+    synth.reverb(t, 0.4)
+    synth.fadeEnd(t, 0.6)
+    synth.gain(t, 0.8)
+    t
+}
+
+/// Summary: The names of the sound effects.
+let effects = ["swing", "heavy", "hit", "slay", "hurt", "dodge", "charge", "drop", "pickup", "pack", "crack", "roar", "victory", "dusk", "dawn", "down"]
+
+/// Summary: A sound effect, by name.
+func effect(name: String, rate: Int) -> synth.Track {
+    let long = {"swing": 0.35, "heavy": 1.1, "hit": 0.5, "slay": 1.3, "hurt": 0.5, "dodge": 0.4, "charge": 1.3, "drop": 1.0, "pickup": 1.3, "pack": 1.6, "crack": 3.2, "roar": 2.8, "victory": 4.5, "dusk": 3.6, "dawn": 3.6, "down": 2.0}
+    let seconds: Float = long[name]
+    let t = synth.track(seconds, rate)
+    var wet = 0.25
+    if name == "swing" {
+        synth.noise(t, 0.0, 0.22, 0.9, 0.05, 0.15, 1200.0, 5200.0, 51)
+    } else if name == "heavy" {
+        synth.noise(t, 0.0, 0.32, 0.8, 0.04, 0.25, 5000.0, 700.0, 52)
+        synth.drum(t, 0.05, 150.0, 38.0, 0.24, 0.9)
+        synth.bell(t, 0.05, 587.0, 0.18, 0.18, 3.0)
+    } else if name == "hit" {
+        synth.drum(t, 0.0, 230.0, 80.0, 0.07, 0.9)
+        synth.noise(t, 0.0, 0.1, 0.7, 0.001, 0.09, 4500.0, 900.0, 53)
+    } else if name == "slay" {
+        // A creature comes apart: a falling breath, and glass.
+        synth.slide(t, 0.0, 0.7, 520.0, 70.0, 0.4, 0.01, 0.5, 0.05)
+        synth.noise(t, 0.0, 0.8, 0.5, 0.02, 0.7, 3500.0, 300.0, 54)
+        synth.bell(t, 0.12, 1174.7, 0.12, 0.2, 1.5)
+        synth.bell(t, 0.2, 1396.9, 0.10, 0.2, 1.5)
+        wet = 0.5
+    } else if name == "hurt" {
+        synth.slide(t, 0.0, 0.25, 240.0, 85.0, 0.7, 0.003, 0.2, 0.1)
+        synth.noise(t, 0.0, 0.12, 0.6, 0.001, 0.1, 2200.0, 500.0, 55)
+    } else if name == "dodge" {
+        synth.noise(t, 0.0, 0.28, 0.9, 0.08, 0.18, 800.0, 3200.0, 56)
+        synth.slide(t, 0.0, 0.2, 320.0, 620.0, 0.12, 0.05, 0.1, 0.0)
+    } else if name == "charge" {
+        synth.slide(t, 0.0, 1.2, 146.8, 587.3, 0.35, 0.25, 0.15, 0.012)
+        synth.slide(t, 0.0, 1.2, 220.0, 880.0, 0.2, 0.4, 0.15, 0.012)
+        synth.noise(t, 0.0, 1.2, 0.2, 0.8, 0.1, 700.0, 6000.0, 57)
+    } else if name == "drop" {
+        synth.bell(t, 0.0, 1174.7, 0.4, 0.16, 1.2)
+        synth.bell(t, 0.09, 880.0, 0.35, 0.2, 1.2)
+        wet = 0.4
+    } else if name == "pickup" {
+        for i in 0..4 {
+            synth.bell(t, i * 0.07, synth.hz([74, 77, 81, 86][i]), 0.35, 0.22, 1.0)
+        }
+        wet = 0.4
+    } else if name == "pack" {
+        // The pack has seen you: two voices howl, a drum answers.
+        synth.slide(t, 0.0, 0.45, 210.0, 420.0, 0.3, 0.1, 0.2, 0.02)
+        synth.slide(t, 0.35, 0.8, 420.0, 300.0, 0.3, 0.1, 0.5, 0.02)
+        synth.slide(t, 0.2, 0.9, 311.0, 235.0, 0.2, 0.2, 0.5, 0.03)
+        synth.drum(t, 0.0, 110.0, 46.0, 0.25, 0.7)
+        wet = 0.7
+    } else if name == "crack" {
+        for i in 0..9 {
+            let at = [0.0, 0.12, 0.31, 0.42, 0.7, 0.86, 1.15, 1.3, 1.62][i]
+            synth.noise(t, at, 0.16, 0.9 - i * 0.05, 0.001, 0.15, 6000.0, 400.0, 60 + i)
+            synth.drum(t, at, 120.0, 34.0, 0.18, 0.5)
+        }
+        synth.noise(t, 0.0, 2.9, 1.2, 0.5, 1.6, 160.0, 90.0, 70)
+        synth.slide(t, 0.0, 2.8, 30.0, 52.0, 0.5, 0.5, 1.2, 0.1)
+        wet = 0.4
+    } else if name == "roar" {
+        for f in [58.0, 87.0, 123.0] {
+            synth.saws(t, 0.0, 2.1, f, 0.5, 0.25, 1.2, 180.0, 1500.0)
+        }
+        synth.slide(t, 0.0, 2.1, 190.0, 62.0, 0.4, 0.2, 1.2, 0.18)
+        synth.noise(t, 0.0, 2.1, 0.7, 0.25, 1.4, 1800.0, 500.0, 71)
+        wet = 0.6
+    } else if name == "victory" {
+        // The boss falls: D minor turns to D major.
+        for i in 0..5 {
+            synth.saws(t, 0.0, 3.4, synth.hz([38, 50, 57, 62, 66][i]), 0.16, 0.12, 2.0, 300.0, 2200.0)
+        }
+        for i in 0..6 {
+            synth.bell(t, 0.1 + i * 0.14, synth.hz([74, 78, 81, 86, 90, 93][i]), 0.22, 0.6, 1.2)
+        }
+        synth.drum(t, 0.0, 95.0, 36.0, 0.5, 0.7)
+        wet = 0.6
+    } else if name == "dusk" {
+        synth.bell(t, 0.0, 146.8, 0.5, 0.9, 2.2)
+        synth.bell(t, 0.9, 174.6, 0.35, 0.8, 2.2)
+        synth.noise(t, 0.0, 3.0, 0.3, 1.2, 1.5, 700.0, 300.0, 72)
+        wet = 0.8
+    } else if name == "dawn" {
+        for i in 0..5 {
+            synth.bell(t, i * 0.3, synth.hz([62, 69, 74, 78, 81][i]), 0.28, 0.6, 0.8)
+        }
+        synth.saws(t, 0.0, 3.0, synth.hz(50), 0.12, 1.2, 1.4, 300.0, 1200.0)
+        synth.saws(t, 0.0, 3.0, synth.hz(66), 0.10, 1.2, 1.4, 300.0, 1200.0)
+        wet = 0.6
+    } else if name == "down" {
+        synth.slide(t, 0.0, 1.3, 293.7, 73.4, 0.4, 0.02, 0.9, 0.02)
+        synth.bell(t, 0.0, 146.8, 0.4, 0.5, 2.5)
+        synth.drum(t, 0.0, 100.0, 40.0, 0.35, 0.7)
+        wet = 0.6
+    }
+    synth.reverb(t, wet)
+    synth.fadeEnd(t, math.min(0.3, seconds * 0.3))
+    synth.level(t, 0.8)
+    t
+}
+
+/// Summary: Every file the game plays, by name (without `.wav`).
+func names() -> [String] {
+    var all: [String] = []
+    for i in 0..8 {
+        all.push("calm" + i)
+    }
+    for i in 0..8 {
+        all.push("drums" + i)
+    }
+    for i in 0..4 {
+        all.push("boss" + i)
+    }
+    all.concat(effects)
+}
+
+/// Summary: The sound with this name: "calm0" to "calm7", "drums0" to "drums7", "boss0" to "boss3", or an effect.
+func sound(name: String, rate: Int) -> synth.Track {
+    for i in 0..8 {
+        if name == "calm" + i {
+            return calmBar(i, rate)
+        }
+        if name == "drums" + i {
+            return drumsHalf(i, rate)
+        }
+        if i < 4 && name == "boss" + i {
+            return bossBar(i, rate)
+        }
+    }
+    effect(name, rate)
+}
+
+spec "the score" {
+    it "has a sound for every name, with room to spare" {
+        for name in names() {
+            let t = sound(name, 4000)
+            let top = synth.peak(t)
+            expect top > 0.05
+            expect top < 1.0
+        }
+    }
+    it "gives every bell of the tune a beat" {
+        for bar in 0..8 {
+            expect tuneBeats[bar].length == tuneNotes[bar].length
+        }
+    }
+}
