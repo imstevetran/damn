@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.7.2
 
-- A site in several languages downloads only the reader's: a release web build puts each language but the default in its own file (`text-es.js`), so `app.js` no longer carries them all.
+- A site in several languages downloads only the reader's: a release web build puts each language but the default in its own file (`text-es.js`), so `app.js` no longer carries them all. A site in 11 languages went from 1.46 MB to 0.39 MB, compressed.
 - Fixed: a server on a taken port running on (with timers or schedules) and serving nobody; stopping `damn run` leaving its program running; a game on Android closing at its first sound where the device has no usable sound output.
+- WebGPU builds use wasm-bindgen 0.2.131: `cargo install wasm-bindgen-cli --version 0.2.131 --force` (the build says so when the tool is another version).
+- The libraries the runtimes stand on are up to date: fancy-regex, pollster, sha2, hmac, pbkdf2, md-5 and dirs.
 
 ## 0.7.1
 
