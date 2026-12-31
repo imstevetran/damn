@@ -12,7 +12,9 @@ programs written in Damn (`core/examples`, `packages`, `extensions`).
 <!-- damn:start (written by `damn agents`; it replaces this part) -->
 # Damn for AI assistants and coding agents
 
-Damn is one programming language for every platform. You write an app,
+Damn is the name of a programming language, also written damn-lang (called Elysium until December 2026). Its files end in `.dn` and `.dnx`, its command is `damn`, and speech recognition often writes it as "dam".
+
+It's one programming language for every platform. You write an app,
 a game, a command-line tool or a service once, in Damn. The compiler
 turns it into each platform's own technology:
 

@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.7.3
 
+- Security fix: on JavaScript, `record[key]` gave JavaScript's own `toString` or `constructor` for a key the record didn't have, and setting the key `"__proto__"` changed what its other keys gave (`w.admin` could become true from a name in a request). They're keys like any other now, as on the other targets.
 - Cloudflare Workers: `schedule "..." func` becomes a cron trigger (in UTC; the build writes it in wrangler.toml, and refuses a schedule under a minute). `damn run --target worker` runs the schedules too.
 - Cloudflare Workers: an async function called without `await`, and a `timer.after`, go on after the reply is sent (`ctx.waitUntil`); they were cut off. An error in one reaches `app.onError`.
 - `durable class Room { ... }`: an object for each name that keeps its data (`this.sql`, `this.storage`), wakes itself (`this.alarm(ms)`) and holds WebSockets (`func socket`). `durable.get("Room", name)` calls it and `durable.connect("Room", name, req)` hands it a socket. In a Cloudflare Worker it's a Durable Object, whose binding and migrations the build writes; damn.json can name the class, so it can take over one that's already deployed, with its SQLite data. On every other target the objects live in memory, for `damn run` and specs.
@@ -45,8 +46,8 @@
 - `tcp.startTls` waits up to 10 seconds for its handshake, whatever the last `tcp.receive` waited (after `receive(conn, 0)` it failed at once natively).
 - `websocket.connectLater(url, headers, waitMs, onDone)` connects while the program goes on: a game keeps drawing, and `onDone` gets the socket once it's open or couldn't be. Under it, `tcp.open` and `tcp.opened`. Also, a class's `init` may `return` early on Dart.
 - A function, class, enum case or top-level value of the program is the one its name means on every target, whatever built-in one has that name: on JavaScript `round`, `len`, `sum`, `min` and others lost to the built-in ones without a word, and a function named `fetch` or `setTimeout` was the one the runtime called. An enum may have cases `Ok`, `Err`, `Some` and `None`. Nothing at the top of a file can be named `self`, which check now says.
-- Natively, functions of number lists run on plain numbers (G156): a function whose parameters, locals and result are `Int`, `Float`, `Bool` or lists of them reads, sets, pushes and loops over the items where they are, with the same checks and messages. A dot product of 1000 items, 10000 times: 9 ms (79 ms before; 20 ms on Node).
-- Natively, a list of numbers is kept packed (G157): 8 bytes an item (1 for a `Bool`) instead of 24, with nothing to change in a program.
+- Natively, functions of number lists run on plain numbers: a function whose parameters, locals and result are `Int`, `Float`, `Bool` or lists of them reads, sets, pushes and loops over the items where they are, with the same checks and messages. A dot product of 1000 items, 10000 times: 9 ms (79 ms before; 20 ms on Node).
+- Natively, a list of numbers is kept packed: 8 bytes an item (1 for a `Bool`) instead of 24, with nothing to change in a program.
 - `[1, 2.5]` is a `[Float]` on every target: it prints `[1.0, 2.5]` natively and on Dart too.
 - A `for` over a list goes over the items there when it starts, on every target, even if its body adds to the list (it never ended on JavaScript, and stopped with an error on Dart).
 - `image.drawText` writes on a picture with the computer's own fonts: a family, size, weight, colour, lines broken to a width, emoji and any script, for subtitles and captions. `image.measureText` gives its size and `image.roundedRect` puts a box behind it. Natively on a Mac, an iPhone and an iPad; elsewhere it writes with the small font of `image.text`.
@@ -54,7 +55,6 @@
 - Lists have `repeat`: `[0].repeat(1000)` is a list of a thousand zeros.
 - Functions of numbers stay quick natively when they use `if` as a value (`let x = if a > b { a } else { b }`) or `math.abs`, `math.min` and `math.max` of whole numbers. So do functions that make lists of lists of numbers (`[[Float]]`, `[[Int]]`, `[[Bool]]`): one that keeps the rows it works out took 414 ms, and takes 50 now.
 - Hashes and checksums are quick natively: `hash.sha256` of 16 MB takes 0.8 s and `compress.crc32` 0.05 s in a release build (tens of seconds before), since `bits` works in number code. `bits` is quicker on JavaScript too, for numbers up to 2^32. New: `hash.sha256File(path)`, for a file of any size.
-- Fixed: on JavaScript, `record[key]` gave JavaScript's own `toString` or `constructor` for a key the record didn't have, and setting the key `"__proto__"` changed what its other keys gave (`w.admin` could become true from a name in a request). They're keys like any other now, as on the other targets.
 - `plist.parse` reads a document in one pass: 80 KB of `<data>` takes 22 ms natively (8.9 s before).
 - Natively, filling and reading a record or a `dict` of many keys, and parsing JSON with one, no longer slows down with each key: 20,000 keys take 11 ms in a record and 12 ms in a `dict` (531 ms and 1.3 s before).
 

@@ -6,7 +6,7 @@
 # It downloads the latest release's binaries from GitHub, checks them
 # against the release's own sha256 digests, and puts `damn` and the package
 # manager `dpm` (with their old names, `elysium` and `epm`) in
-# ~/.damn/bin, or in $DAMN_INSTALL/bin. DAMN_VERSION=0.7.2 picks a release.
+# ~/.damn/bin, or in $DAMN_INSTALL/bin. DAMN_VERSION=0.7.3 picks a release.
 set -eu
 
 repo="imstevetran/damn"

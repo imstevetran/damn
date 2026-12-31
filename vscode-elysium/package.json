@@ -2,7 +2,7 @@
   "name": "elysium-lang",
   "displayName": "Damn Language",
   "description": "Problems marked as you type, syntax highlighting, CLI commands, and snippets for Damn — a human-friendly, AI-compatible programming language",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "publisher": "SteveTran",
   "license": "MIT",
   "icon": "images/icon.png",
