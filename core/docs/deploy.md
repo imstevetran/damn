@@ -140,7 +140,9 @@ Know these before you choose it:
 
 - **Variables don't last.** Cloudflare runs many copies and stops them when it likes. The starter's notes, kept in a `var`, will come and go.
 - **No database connections.** `sql` can't open one from a Worker. Call a database that answers over HTTP, or pick a host below.
-- **No schedules and no WebSockets.** `schedule` runs only while a program is running, and a Worker stops between requests.
+- **Schedules are cron triggers, in UTC.** `schedule "daily at 08:00" func report()` runs at 8:00 UTC, and the build writes the trigger in its `wrangler.toml`. Cloudflare's shortest is a minute, and an interval has to divide an hour or a day evenly; the build refuses the others. To run one while trying the Worker with `npx wrangler dev`: `curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=0+8+*+*+*"`.
+- **Work after the reply** has about 30 seconds. An async function called without `await` finishes in that time, and so does a `timer.after`.
+- **No WebSockets.**
 - **A handler that makes requests is an `async func`.** The build tells you if it isn't.
 
 ## A server on a host that runs Node

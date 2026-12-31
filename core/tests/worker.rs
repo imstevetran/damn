@@ -123,3 +123,55 @@ fn a_screen_capture_is_refused_where_there_is_no_screen() {
     assert!(!ran.status.success());
     assert!(said.contains("`screen.capture` takes a picture of an app's screen") && said.contains("Node"), "{}", said);
 }
+
+/// Builds tests/worker/<name>.dn, runs <name>.mjs beside it, and gives what
+/// it printed and the wrangler.toml.
+fn run_built(name: &str, args: &[String]) -> (String, String) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/worker");
+    let out = dir.join(format!("{}-out", name));
+    let _ = std::fs::remove_dir_all(&out);
+    let built = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "worker"]).arg(dir.join(format!("{}.dn", name))).arg("-o").arg(&out).output().unwrap();
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    let toml = std::fs::read_to_string(out.join("wrangler.toml")).unwrap();
+    std::fs::write(out.join("package.json"), "{\"type\": \"module\"}\n").unwrap();
+    let ran = Command::new("node").arg(dir.join(format!("{}.mjs", name))).args(args).current_dir(&dir).output().expect("run node");
+    let said = String::from_utf8_lossy(&ran.stdout).to_string();
+    let _ = std::fs::remove_dir_all(&out);
+    assert!(ran.status.success(), "{}{}", said, String::from_utf8_lossy(&ran.stderr));
+    (said, toml)
+}
+
+/// What building this program as a Worker says when it's refused.
+fn refused(name: &str, source: &str) -> String {
+    let dir = std::env::temp_dir().join(format!("ely-worker-{}-{}", name, std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("main.dn");
+    std::fs::write(&file, source).unwrap();
+    let built = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "worker"]).arg(&file).arg("-o").arg(dir.join("out")).output().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(!built.status.success(), "it built");
+    String::from_utf8_lossy(&built.stderr).to_string()
+}
+
+#[test]
+fn schedules_are_cron_triggers_and_calls_finish_after_the_reply() {
+    let (said, toml) = run_built("jobs", &[format!("http://127.0.0.1:{}/", far())]);
+    assert_eq!(
+        said,
+        "GET /quick -> quick, 0 to wait for\n\
+         all done\n\
+         GET / -> replied, 1 to wait for\n\
+         after the reply: true\n\
+         a timer after the reply\n\
+         all done\n\
+         tidy\n\
+         */5 -> undefined, 0 to wait for\n\
+         all done\n\
+         report: true\n\
+         8:00 -> undefined, 0 to wait for\n\
+         all done\n"
+    );
+    assert!(toml.contains("[triggers]\ncrons = [\"*/5 * * * *\", \"0 8 * * *\"]"), "{}", toml);
+    let said = refused("often", "schedule \"every 10 seconds\" func job() {\n    print(1)\n}\n\nfunc main() {\n    server.listen(8080, (req) -> { nil })\n}\n");
+    assert!(said.contains("`schedule \"every 10 seconds\" func job`") && said.contains("at most once a minute"), "{}", said);
+}

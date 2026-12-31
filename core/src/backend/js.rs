@@ -120,6 +120,9 @@ pub struct JsEmitter<'a> {
     /// Runtime parts kept though the program doesn't name them (what a
     /// build adds around it: a Worker's `fetch`).
     also_uses: &'static str,
+    /// A Cloudflare Worker: each async function says when it starts and
+    /// ends, so one nothing waits for still finishes after the reply.
+    worker: bool,
     /// Those files: (the component's JavaScript name, its code).
     chunks: Vec<(String, String)>,
     /// Top-level functions only ever run by `spawn`: made `async`, so their
@@ -217,6 +220,7 @@ fn new_emitter(tc: Option<&TypeChecker>) -> JsEmitter<'_> {
         spawned: Default::default(),
         split: false,
         also_uses: "",
+        worker: false,
         chunks: Vec::new(),
         task_only: Default::default(),
         own_fns: Default::default(),
@@ -238,7 +242,8 @@ pub fn emit_program_mapped(program: &Program, tc: Option<&TypeChecker>, mode: Js
 /// mode, keeping the runtime's `workerFetch` that the Worker's export calls.
 pub fn emit_worker_mapped(program: &Program, tc: Option<&TypeChecker>, names: super::sourcemap::Names) -> super::sourcemap::Mapped {
     let mut e = new_emitter(tc);
-    e.also_uses = "__ely.workerFetch";
+    e.also_uses = "__ely.workerFetch __ely.workerScheduled";
+    e.worker = true;
     e.emit(program, JsMode::Run);
     super::sourcemap::finish(&e.out, &e.marks, names)
 }
@@ -1143,6 +1148,10 @@ impl<'a> JsEmitter<'a> {
         for p in &f.params {
             self.declare(&p.name);
         }
+        let tracked = self.worker && self.in_async;
+        if tracked {
+            self.line("const $done = __ely.running(); try {");
+        }
         let propagate = uses_propagate(&f.body);
         if propagate {
             self.line("try {");
@@ -1152,6 +1161,9 @@ impl<'a> JsEmitter<'a> {
         if propagate {
             self.indent -= 1;
             self.line("} catch ($e) { if ($e instanceof __ely.Propagate) return $e.result; throw $e; }");
+        }
+        if tracked {
+            self.line("} finally { $done(); }");
         }
         self.pop_scope();
         self.in_async = saved_async;
@@ -1700,12 +1712,15 @@ impl<'a> JsEmitter<'a> {
                         self.emit_block_stmts(b, true);
                         let inner = std::mem::replace(&mut self.out, saved);
                         self.indent = saved_indent;
+                        let inner = if self.worker && *is_async { format!("const $done = __ely.running(); try {{\n{}}} finally {{ $done(); }}\n", inner) } else { inner };
                         format!("({}({}) => {{\n{}}})", lead, plist, inner)
                     }
                     other => {
                         let v = self.expr(other);
                         // An object literal as the body needs brackets, or it reads as a block.
-                        if v.starts_with('{') {
+                        if self.worker && *is_async {
+                            format!("({}({}) => {{ const $done = __ely.running(); try {{ return {}; }} finally {{ $done(); }} }})", lead, plist, v)
+                        } else if v.starts_with('{') {
                             format!("({}({}) => ({}))", lead, plist, v)
                         } else {
                             format!("({}({}) => {})", lead, plist, v)

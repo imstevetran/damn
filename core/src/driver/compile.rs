@@ -290,10 +290,11 @@ fn build_js_mapped(file: &PathBuf, output: Option<PathBuf>, env: &str, test: boo
 /// `server.listen` gave (`main` runs on the first request); `env.get` reads
 /// the Worker's variables and secrets. `dir` gets worker.js, its source map
 /// and, unless there is one, a wrangler.toml to deploy it with.
-pub fn build_worker(file: &PathBuf, dir: &Path, env: &str) -> error::Result<PathBuf> {
+pub fn build_worker(file: &PathBuf, dir: &Path, env: &str) -> error::Result<(PathBuf, super::worker::Config)> {
     use crate::backend::sourcemap::Names;
     let (program, type_checker) = load_checked(file, env, "js")?;
     let home = file.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    let config = super::worker::Config::of(file, &program)?;
     let mapped = crate::backend::js::emit_worker_mapped(&program, Some(&type_checker), Names::RelativeTo(&home));
     let code = mapped.code;
     // A request that waits for its answer (outside an async func) needs a
@@ -326,7 +327,7 @@ pub fn build_worker(file: &PathBuf, dir: &Path, env: &str) -> error::Result<Path
     let out = dir.join("worker.js");
     let mut js = String::from("// A Cloudflare Worker, made by `damn build --target worker`.\nglobalThis.__elyWorker = true;\n");
     js.push_str(&code);
-    js.push_str("\nexport default { fetch: (request, env) => __ely.workerFetch(request, env) };\n");
+    js.push_str(&config.exports());
     if let Some(map) = mapped.map {
         // The two lines put before the program move its lines down.
         let map = map.replacen("\"mappings\":\"", "\"mappings\":\";;", 1);
@@ -351,7 +352,8 @@ pub fn build_worker(file: &PathBuf, dir: &Path, env: &str) -> error::Result<Path
         );
         write_file(&toml, &text)?;
     }
-    Ok(out)
+    config.write(dir)?;
+    Ok((out, config))
 }
 
 /// `damn run --target worker`: the Worker on this computer, through Node,
@@ -359,9 +361,9 @@ pub fn build_worker(file: &PathBuf, dir: &Path, env: &str) -> error::Result<Path
 /// 8787) goes to its fetch, with this computer's environment as its env.
 pub fn run_worker(file: &PathBuf, env: &str) -> error::Result<()> {
     let dir = std::env::temp_dir().join(format!("ely-worker-{}", std::process::id()));
-    build_worker(file, &dir, env)?;
+    let (_, config) = build_worker(file, &dir, env)?;
     write_file(&dir.join("package.json"), "{\"type\": \"module\"}\n")?;
-    write_file(&dir.join("here.mjs"), WORKER_HERE)?;
+    write_file(&dir.join("here.mjs"), &config.here(WORKER_HERE))?;
     let node = which("node").ok_or_else(|| error::CompileError::new("running a Worker here needs Node (or `npx wrangler dev` in the built folder)".to_string()))?;
     let status = Command::new(node).arg("--enable-source-maps").arg(dir.join("here.mjs")).status().map_err(|e| error::CompileError::new(format!("couldn't start node: {}", e)))?;
     let _ = fs::remove_dir_all(&dir);
@@ -372,8 +374,24 @@ pub fn run_worker(file: &PathBuf, env: &str) -> error::Result<()> {
 }
 
 /// Serves a built Worker from Node (`run_worker`).
-const WORKER_HERE: &str = r#"import worker from "./worker.js";
-import http from "node:http";
+const WORKER_HERE: &str = r#"import http from "node:http";
+// (A Worker's clock is UTC.)
+process.env.TZ = "UTC";
+const { default: worker } = await import("./worker.js");
+const ctx = { waitUntil() {}, passThroughOnException() {} };
+// Its cron triggers, at the start of each minute.
+const crons = CRONS, days = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+const fits = (field, now, least) => field.split(",").some((part) => {
+  const [range, step = 1] = part.split("/");
+  const [a, b = part.includes("/") ? 99 : a] = range === "*" ? [least, 99] : range.split("-").map((x) => (days.includes(x) ? days.indexOf(x) : Number(x)));
+  return now >= a && now <= b && (now - a) % step === 0;
+});
+const minute = () => {
+  const t = new Date(), now = [t.getMinutes(), t.getHours(), t.getDate(), t.getMonth() + 1, t.getDay()];
+  for (const cron of crons) if (cron.split(" ").every((f, i) => fits(f, now[i], i === 2 || i === 3 ? 1 : 0))) worker.scheduled({ cron, scheduledTime: t.getTime() }, env, ctx).catch(() => {});
+  setTimeout(minute, 60000 - (Date.now() % 60000));
+};
+if (crons.length) setTimeout(minute, 60000 - (Date.now() % 60000));
 const port = Number(process.env.PORT || 8787);
 const env = Object.fromEntries(Object.entries(process.env).filter(([, v]) => typeof v === "string"));
 http.createServer(async (req, res) => {
@@ -383,7 +401,7 @@ http.createServer(async (req, res) => {
   const headers = new Headers();
   for (const [k, v] of Object.entries(req.headers)) headers.set(k, Array.isArray(v) ? v.join(", ") : String(v));
   const request = new Request("http://localhost:" + port + req.url, { method: req.method, headers, body: req.method === "GET" || req.method === "HEAD" ? undefined : body });
-  const reply = await worker.fetch(request, env, { waitUntil() {}, passThroughOnException() {} });
+  const reply = await worker.fetch(request, env, ctx);
   res.writeHead(reply.status, Object.fromEntries(reply.headers));
   res.end(Buffer.from(await reply.arrayBuffer()));
 }).listen(port, "127.0.0.1", () => console.log("The Worker is on http://localhost:" + port));

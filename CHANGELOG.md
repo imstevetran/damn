@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Cloudflare Workers: `schedule "..." func` becomes a cron trigger (in UTC; the build writes it in wrangler.toml, and refuses a schedule under a minute). `damn run --target worker` runs the schedules too.
+- Cloudflare Workers: an async function called without `await`, and a `timer.after`, go on after the reply is sent (`ctx.waitUntil`); they were cut off. An error in one reaches `app.onError`.
 - A guide to putting a site or a service online (damnlang.org/deploy.html, and `damn guide deploy`): Cloudflare, GitHub Pages, Netlify, Node hosts, containers and your own Linux server.
 - `server.pass(headers)`: a Cloudflare Worker (`--target worker`) that stands in front of a site lets the site answer, its reply sent on as it comes with these headers added. `http` in a Worker reads the files it was deployed with (`"assets:/about.html"`).
 - The package `@damn/agent-pages`: Markdown for AI agents, for any site. A request with `Accept: text/markdown` gets the page as Markdown, and a missing page a 404 that says where to look. damnlang.org uses it.

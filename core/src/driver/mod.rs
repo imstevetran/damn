@@ -32,6 +32,7 @@ pub use mcp::serve as serve_mcp;
 pub use lsp::serve as serve_lsp;
 pub mod source;
 mod stubs;
+mod worker;
 pub mod stylesheet;
 pub mod npm;
 

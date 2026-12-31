@@ -13,6 +13,37 @@ const __ely = (() => {
   // A Cloudflare Worker (--target worker): its `main`, the handler
   // server.listen gave, and the env of the request being answered.
   let workerMain = null, workerStarted = null, workerServer = null, workerEnv = null;
+  // Its scheduled functions, [schedule, function]: a cron trigger runs them.
+  const workerJobs = [];
+  // The async functions a request has running. Cloudflare drops what's still
+  // going once the reply is sent, unless it's told (ctx.waitUntil), so each
+  // async function says when it starts and ends, to the request it's in.
+  const workerHere = globalThis.__elyWorker ? (() => { const m = nodeRequire("async_hooks"); return m ? new m.AsyncLocalStorage() : null; })() : null;
+  let workerLast = null;
+  function running() {
+    const at = workerHere ? workerHere.getStore() : workerLast;
+    if (!at) return () => {};
+    at.running++;
+    let over = false;
+    return () => {
+      if (over) return;
+      over = true;
+      if (--at.running === 0 && at.idle) { at.idle(); at.idle = null; }
+    };
+  }
+  // Runs `f` for a request (or a trigger): what it leaves running finishes after it.
+  function workerIn(ctx, f) {
+    const at = { running: 0, idle: null };
+    const go = async () => {
+      try { return await f(); } finally {
+        flush();
+        if (at.running > 0 && ctx && ctx.waitUntil) ctx.waitUntil(new Promise((ok) => { at.idle = ok; }).then(flush));
+      }
+    };
+    if (workerHere) return workerHere.run(at, go);
+    workerLast = at;
+    return go();
+  }
 
   // ---------- output ----------
   let pending = "";
@@ -497,6 +528,7 @@ const __ely = (() => {
   // don't keep the program alive once `main` is done. A clock schedule
   // ("daily at 08:00", cron) waits for its next time, then the one after.
   function schedule(spec, fn) {
+    if (globalThis.__elyWorker) { workerJobs.push([spec, fn]); return; }
     const run = () => { try { fn(); } catch (e) { report(e); } };
     if (cronOf(spec) === null) {
       const t = setInterval(run, intervalMs(spec));
@@ -556,6 +588,10 @@ const __ely = (() => {
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
     window.addEventListener("error", (ev) => tellError(ev.error || new Error(ev.message)));
     window.addEventListener("unhandledrejection", (ev) => tellError(ev.reason instanceof Error ? ev.reason : new Error(String(ev.reason))));
+  }
+  // In a Worker, the same: an async function nothing waited for that failed.
+  if (globalThis.__elyWorker && typeof addEventListener === "function") {
+    addEventListener("unhandledrejection", (ev) => { if (ev.preventDefault) ev.preventDefault(); report(ev.reason); flush(); });
   }
   const app = {
     onError: (f) => { errorHandlers.push(f); return null; },
@@ -2669,8 +2705,9 @@ const __ely = (() => {
     after: (ms, f) => {
       const id = timerNext++;
       const wait = Math.max(0, Number(ms) || 0);
-      timerWaiting.set(id, { due: Date.now() + wait, f });
-      timers.set(id, setTimeout(() => { timers.delete(id); timerWaiting.delete(id); timerRun(f); }, wait));
+      const done = running();
+      timerWaiting.set(id, { due: Date.now() + wait, f, done });
+      timers.set(id, setTimeout(() => { timers.delete(id); timerWaiting.delete(id); timerRun(f); done(); }, wait));
       return id;
     },
     // The `after` timers waiting, run now in the order they're due (and the
@@ -2685,6 +2722,7 @@ const __ely = (() => {
         timers.delete(next[0]);
         ran++;
         timerRun(next[1].f);
+        next[1].done();
       }
       return ran;
     },
@@ -2696,6 +2734,7 @@ const __ely = (() => {
     cancel: (id) => {
       const t = timers.get(id);
       if (t !== undefined) { clearTimeout(t); clearInterval(t); timers.delete(id); }
+      if (timerWaiting.has(id)) timerWaiting.get(id).done();
       timerWaiting.delete(id);
       return null;
     },
@@ -3475,7 +3514,8 @@ const __ely = (() => {
     }
     return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
   }
-  async function workerFetch(request, env) {
+  // The program's main, once, before the first request or trigger.
+  function workerStart(env) {
     workerEnv = env || {};
     if (!workerStarted) {
       workerStarted = (async () => {
@@ -3484,7 +3524,23 @@ const __ely = (() => {
         flush();
       })();
     }
-    await workerStarted;
+    return workerStarted;
+  }
+  // A cron trigger: runs the functions whose schedules it stands for
+  // (`crons` has them by cron line, as the build wrote them in wrangler.toml).
+  const workerScheduled = (event, env, ctx, crons) => workerIn(ctx, async () => {
+    await workerStart(env);
+    const specs = crons[event.cron] || [];
+    let failed = null;
+    for (const [spec, fn] of workerJobs) {
+      if (!specs.includes(spec)) continue;
+      try { await fn(); } catch (e) { report(e); failed = failed || e; }
+    }
+    if (failed) throw failed;
+  });
+  const workerFetch = (request, env, ctx) => workerIn(ctx, () => workerAnswer(request, env));
+  async function workerAnswer(request, env) {
+    await workerStart(env);
     const plain = { "content-type": "text/plain; charset=utf-8" };
     if (!workerServer) return new Response("The program didn't call server.listen", { status: 500, headers: plain });
     const url = new URL(request.url);
@@ -6340,7 +6396,7 @@ const __ely = (() => {
     sum: (...xs) => (xs.length === 1 && Array.isArray(xs[0]) ? xs[0] : xs).reduce((a, b) => a + b, 0),
     assert: (c, m) => { if (c !== true) panic("assertion failed" + (m ? ": " + m : "")); return null; },
     console: console_, process: processMod, fs, string, regex, datetime, math, json, js: jsm, set, dict, env, exception, unique, jsobject, jsreflect, auth, screen, storage, share, clipboard, files, filesOfList,
-    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, app, workerFetch, sqlite, timer, pagesocket, pagekey, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
+    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, app, workerFetch, workerScheduled, running, sqlite, timer, pagesocket, pagekey, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
     langchain: notYet("langchain"), langgraph: notYet("langgraph"),
   };
 })();
