@@ -1174,6 +1174,25 @@ impl TypeChecker {
         &self.runtime_checks
     }
 
+    /// `func self()`, a case or a top-level value of that name: every target
+    /// would read `self` as the object a method runs on.
+    fn refuse_self(&mut self, program: &Program) {
+        for item in &program.items {
+            let names: Vec<&String> = match &item.value {
+                Item::Function(f) if crate::ast::is_module_main(&f.name) => {
+                    f.body.statements.iter().filter_map(|s| if let Stmt::Let(l) = &s.value { Some(&l.value.name) } else { None }).collect()
+                }
+                Item::Function(f) => vec![&f.name],
+                Item::Class(c) => vec![&c.name],
+                Item::Enum(e) => e.variants.iter().map(|v| &v.name).chain([&e.name]).collect(),
+                _ => vec![],
+            };
+            if names.iter().any(|n| *n == "self") {
+                self.errors.push(CompileError::with_span("`self` means the object a method runs on, so nothing at the top of a file can have that name. Pick another one", item.span.clone()));
+            }
+        }
+    }
+
     pub fn check_program(&mut self, program: &Program) -> Result<()> {
         // A theme block is a function `theme_light` (or `theme_dark`) giving a record.
         self.theme_roles = program
@@ -1394,6 +1413,7 @@ impl TypeChecker {
                 self.runtime_checks.clear();
             }
         }
+        self.refuse_self(program);
 
         // Each class has what the interfaces it names promise.
         for item in &program.items {

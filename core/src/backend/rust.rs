@@ -1423,7 +1423,7 @@ impl<'a> RustEmitter<'a> {
         match p {
             Pattern::Wildcard => ("true".into(), vec![]),
             Pattern::Binding(name) => {
-                if name == "nil" || name == "none" || name == "None" {
+                if name == "nil" || (matches!(name.as_str(), "none" | "None") && !self.variants.contains_key(name)) {
                     return (format!("{}.is_nil()", m), vec![]);
                 }
                 if let Some((_, fields)) = self.variants.get(name) {
@@ -1444,7 +1444,8 @@ impl<'a> RustEmitter<'a> {
                         .map(|(b, v)| (b.clone(), v))
                         .collect()
                 };
-                match name.as_str() {
+                // (The program's own case of the name first: `enum Reply { Ok(text: String), ... }`.)
+                match if self.variants.contains_key(name) { "" } else { name.as_str() } {
                     "ok" | "Ok" => (format!("is_ok(&{})", m), bind_each(vec![format!("res_value(&{})", m)])),
                     "err" | "Err" => (format!("is_err(&{})", m), bind_each(vec![format!("res_value(&{})", m)])),
                     "some" | "Some" => (format!("!{}.is_nil()", m), bind_each(vec![format!("{}.clone()", m)])),
@@ -2219,7 +2220,7 @@ impl<'a> RustEmitter<'a> {
         if let Expr::Identifier(name) = callee {
             if !self.is_local(name) && !self.globals.contains(name) {
                 // The program's own function of a built-in one's name is the one called.
-                match if self.fns.contains_key(name) { "" } else { name.as_str() } {
+                match if self.fns.contains_key(name) || self.variants.contains_key(name) || self.classes.contains_key(name) { "" } else { name.as_str() } {
                     "print" => return format!("print({})?", self.vec_of(args)),
                     "not" if args.len() == 1 => return format!("not({})", self.expr(&args[0].value)),
                     "ok" | "Ok" => {

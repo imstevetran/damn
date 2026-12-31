@@ -1250,7 +1250,7 @@ impl<'a> DartEmitter<'a> {
         match p {
             Pattern::Wildcard => ("true".into(), vec![]),
             Pattern::Binding(name) => {
-                if name == "nil" || name == "none" || name == "None" {
+                if name == "nil" || (matches!(name.as_str(), "none" | "None") && !self.variants.contains_key(name)) {
                     return (format!("{} == null", m), vec![]);
                 }
                 if let Some((_, fields)) = self.variants.get(name) {
@@ -1271,7 +1271,8 @@ impl<'a> DartEmitter<'a> {
                         .map(|(b, v)| (b.clone(), v))
                         .collect()
                 };
-                match name.as_str() {
+                // (The program's own case of the name first: `enum Reply { Ok(text: String), ... }`.)
+                match if self.variants.contains_key(name) { "" } else { name.as_str() } {
                     "ok" | "Ok" => (format!("$ely.isOk({})", m), bind_each(vec![format!("({} as $ely.Result).value", m)])),
                     "err" | "Err" => (format!("$ely.isErr({})", m), bind_each(vec![format!("({} as $ely.Result).error", m)])),
                     "some" | "Some" => (format!("{} != null", m), bind_each(vec![m.to_string()])),
