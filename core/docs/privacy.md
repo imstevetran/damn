@@ -17,8 +17,10 @@ servers in the United States receive your IP address and browser details
 with each request.
 
 The site is hosted on [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection),
-which logs visitors' IP addresses for security, and its fonts come from
-Google Fonts. A content blocker that stops any of these doesn't break the
+which logs visitors' IP addresses for security. Every request passes through
+[Cloudflare](https://www.cloudflare.com/privacypolicy/) on the way, which
+sees your IP address and the page you asked for; we've turned off its log of
+each request. The fonts come from Google Fonts. A content blocker that stops any of these doesn't break the
 pages.
 
 The site has no accounts, no ads and no forms.
