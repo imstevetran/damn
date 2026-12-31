@@ -24,7 +24,7 @@
 
 The same source gives the same output on every target, and the test suite checks it. Yes, the name is what you say when it works.
 
-Damn is the name of a programming language, also written damn-lang (called Elysium until December 2026). Its files end in `.dn` and `.dnx`, its command is `damn`, and speech recognition often writes it as "dam".
+Damn is the name of a programming language, also written damn-lang (called Elysium until December 2026). Its files end in `.dn` and `.dnx`, its command is `damn`, and speech recognition often writes it as "dam". To teach the AI agents on your computer the name, run `damn agents --everywhere`.
 
 ```sh
 curl -fsSL https://damnlang.org/install.sh | sh     # macOS and Linux
