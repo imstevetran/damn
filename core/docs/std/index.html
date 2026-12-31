@@ -3,40 +3,45 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Standard Library — Elysium programming language</title>
-  <meta name="description" content="Complete Elysium standard library reference — console, filesystem, networking, string, regex, datetime, and more." />
-  <link rel="canonical" href="https://elysiumlang.github.io/std/" />
+  <title>Standard Library — Damn programming language</title>
+  <meta name="description" content="Complete Damn standard library reference — console, filesystem, networking, string, regex, datetime, and more." />
+  <link rel="canonical" href="https://damnlang.org/std/" />
   <meta property="og:type" content="article" />
-  <meta property="og:site_name" content="Elysium" />
-  <meta property="og:title" content="Standard Library — Elysium programming language" />
-  <meta property="og:description" content="Complete Elysium standard library reference — console, filesystem, networking, string, regex, datetime, and more." />
-  <meta property="og:url" content="https://elysiumlang.github.io/std/" />
-  <meta property="og:image" content="https://elysiumlang.github.io/assets/brand/elysium-logo.png" />
+  <meta property="og:site_name" content="Damn" />
+  <meta property="og:title" content="Standard Library — Damn programming language" />
+  <meta property="og:description" content="Complete Damn standard library reference — console, filesystem, networking, string, regex, datetime, and more." />
+  <meta property="og:url" content="https://damnlang.org/std/" />
+  <meta property="og:image" content="https://damnlang.org/assets/brand/damn-social.png" />
   <meta name="twitter:card" content="summary" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../assets/css/style.css" />
-  <link rel="icon" href="../assets/brand/favicon.png" type="image/png" />
+  <link rel="icon" href="../assets/brand/damn-favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="../assets/brand/favicon.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png" />
   <script src="/assets/js/analytics.js" defer></script>
 </head>
 <body>
   <header class="navbar">
-    <a href="../" class="logo">
-      <img src="../assets/brand/elysium-logo.png" alt="Elysium" class="elysium-logo" width="120" height="40" />
+    <a href="/" class="logo">
+      <img src="/assets/brand/damn-mark.svg" alt="" class="damn-mark" width="30" height="30" /><span class="damn-word">damn</span>
     </a>
     <button class="menu-toggle" aria-label="Toggle menu">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
     </button>
     <nav>
-      <a href="../guide/">Guide</a>
-      <a href="../ui/">UI</a>
-      <a href="../play/">Play</a>
-      <a href="../std/" class="active">Std Lib</a>
-      <a href="../spec/">Spec</a>
-      <a href="../packages/">Packages</a>
-      <a href="../tooling/">Tooling</a>
-      <a href="../recipes/">Recipes</a>
+      <a href="/guide/">Guide</a>
+      <a href="/ui/">UI</a>
+      <a href="/play/">Play</a>
+      <a href="/templates/">Templates</a>
+      <a href="/built-with/">Built with</a>
+      <a href="/std/" class="active">Std Lib</a>
+      <a href="/spec/">Spec</a>
+      <a href="/packages/">Packages</a>
+      <a href="/tooling/">Tooling</a>
+      <a href="/recipes/">Recipes</a>
+      <a class="gh" href="https://github.com/imstevetran/damn">GitHub</a>
     </nav>
   </header>
 
@@ -47,7 +52,7 @@
 
     <div class="page-header">
       <h1>Standard Library</h1>
-      <p>Elysium ships with a rich set of built-in packages accessible via namespace-method-call syntax.</p>
+      <p>Damn ships with a rich set of built-in packages accessible via namespace-method-call syntax. Batteries included; the charger too.</p>
     </div>
 
     <div class="toc">
@@ -123,7 +128,7 @@
     print(<span class="hl-str">"bare print"</span>)
 
     <span class="hl-comment">// With string interpolation</span>
-    <span class="hl-kw">let</span> name = <span class="hl-str">"Elysium"</span>
+    <span class="hl-kw">let</span> name = <span class="hl-str">"Damn"</span>
     console.info(<span class="hl-str">"Hello, "</span>, name)
 }</code></pre>
     </section>
@@ -171,7 +176,7 @@
       </div>
 
 <pre><code><span class="hl-kw">func</span> <span class="hl-fn">main</span>() {
-    fs.writeFile(<span class="hl-str">"hello.txt"</span>, <span class="hl-str">"Hello from Elysium!"</span>)
+    fs.writeFile(<span class="hl-str">"hello.txt"</span>, <span class="hl-str">"Hello from Damn!"</span>)
     <span class="hl-kw">let</span> content = fs.readFile(<span class="hl-str">"hello.txt"</span>)
     print(content)
 
@@ -215,7 +220,7 @@
     <!-- Server -->
     <section id="server" class="content-section animate-on-scroll">
       <h2><code>server</code> — Answering HTTP</h2>
-      <p>A web service or a JSON API. The handler is a plain function from a request <code>{method, path, query, headers, body}</code> to a reply, so specs test it without a server. The same requests get the same replies natively (Rust <code>std::net</code>), on Node (<code>node:http</code>) and on Dart (<code>HttpServer</code>). Start one with <code>elysium new server my-api</code>; more in <a href="../make/web-service.html">Make a web service</a>.</p>
+      <p>A web service or a JSON API. The handler is a plain function from a request <code>{method, path, query, headers, body}</code> to a reply, so specs test it without a server. The same requests get the same replies natively (Rust <code>std::net</code>), on Node (<code>node:http</code>) and on Dart (<code>HttpServer</code>). Start one with <code>damn new server my-api</code>; more in <a href="../make/web-service.html">Make a web service</a>.</p>
       <div class="api-item">
         <div class="signature">server.listen(port: Int | {port, host, cert, key}, handler: (Request) -> Any, live?: (Event) -> Any) -> Nil</div>
         <p>Serve until the program is stopped. Port <code>0</code> takes a free one; it prints <code>Listening on http://localhost:&lt;port&gt;</code>. A handler gives text (200, <code>text/plain</code>), <code>nil</code> (404), a record or list (sent as JSON), or one of the replies below. An error it throws is a 500 with its message, and the server goes on. It listens only on this computer (<code>127.0.0.1</code>) unless <code>host</code> in the record form, or the <code>HOST</code> environment variable, says otherwise: <code>"0.0.0.0"</code> for every network. A record <code>{"port": 443, "host": "0.0.0.0", "cert": "cert.pem", "key": "key.pem"}</code> in place of the port serves HTTPS with that certificate and key (PEM files). An <code>async func</code> handler lets other requests be answered while it waits.</p>
@@ -261,7 +266,7 @@
     <!-- GPIO -->
     <section id="gpio" class="content-section animate-on-scroll">
       <h2><code>gpio</code> — A Board's Pins</h2>
-      <p>The pins of a Raspberry Pi (the native target, through Linux's GPIO device; no library to install), and of an Arduino or ESP32. <code>ELYSIUM_GPIO=sim</code> runs a program without a board: each pin change is written to stderr (<code>gpio: pin 2 on</code>), an input reads as its pull, and analog inputs read 0, the same on every target.</p>
+      <p>The pins of a Raspberry Pi (the native target, through Linux's GPIO device; no library to install), and of an Arduino or ESP32. <code>DAMN_GPIO=sim</code> runs a program without a board: each pin change is written to stderr (<code>gpio: pin 2 on</code>), an input reads as its pull, and analog inputs read 0, the same on every target.</p>
       <div class="api-item">
         <div class="signature">gpio.output(pin: Int) / gpio.input(pin: Int, pull?: String)</div>
         <p>Set a pin up to drive, or to read. <code>pull</code> is <code>"up"</code>, <code>"down"</code> or <code>"none"</code> (the default): a button to ground reads <code>true</code> until it's pressed with <code>"up"</code>.</p>
@@ -276,7 +281,7 @@
       </div>
       <div class="api-item">
         <div class="signature">i2c.write(address: Int, bytes: [Int]) / i2c.read(address: Int, count: Int) -> [Int] / i2c.readRegister(address: Int, register: Int, count: Int) -> [Int]</div>
-        <p>A sensor or a display on the I2C bus: a Raspberry Pi's <code>/dev/i2c-1</code> (turn it on in <code>raspi-config</code>; <code>ELYSIUM_I2C_BUS</code> names another), or an ESP32's Wire pins. <code>readRegister</code> names a register and reads from it in one transfer. With <code>ELYSIUM_GPIO=sim</code> each transfer is printed and reads give zeros.</p>
+        <p>A sensor or a display on the I2C bus: a Raspberry Pi's <code>/dev/i2c-1</code> (turn it on in <code>raspi-config</code>; <code>ELYSIUM_I2C_BUS</code> names another), or an ESP32's Wire pins. <code>readRegister</code> names a register and reads from it in one transfer. With <code>DAMN_GPIO=sim</code> each transfer is printed and reads give zeros.</p>
       </div>
       <div class="api-item">
         <div class="signature">bits.and(a: Int, b: Int) / bits.or / bits.xor / bits.not(a) / bits.shiftLeft(a, n) / bits.shiftRight(a, n) / bits.signed(value, width) -> Int</div>
@@ -284,7 +289,7 @@
       </div>
       <div class="api-item">
         <div class="signature">spi.transfer(chip: Int, bytes: [Int], speedHz?: Int, mode?: Int) -> [Int]</div>
-        <p>A device on the SPI bus (a display, an SD card, an MCP3008 converter): selects it, sends the bytes and gives the bytes that came back, as many. <code>chip</code> is 0 or 1 on a Raspberry Pi (<code>/dev/spidev0.N</code>; turn SPI on in <code>raspi-config</code>; <code>ELYSIUM_SPI_BUS</code> names another bus), or the chip-select pin on an ESP32. 1 MHz and mode 0 unless given. With <code>ELYSIUM_GPIO=sim</code> each transfer is printed and zeros come back.</p>
+        <p>A device on the SPI bus (a display, an SD card, an MCP3008 converter): selects it, sends the bytes and gives the bytes that came back, as many. <code>chip</code> is 0 or 1 on a Raspberry Pi (<code>/dev/spidev0.N</code>; turn SPI on in <code>raspi-config</code>; <code>ELYSIUM_SPI_BUS</code> names another bus), or the chip-select pin on an ESP32. 1 MHz and mode 0 unless given. With <code>DAMN_GPIO=sim</code> each transfer is printed and zeros come back.</p>
       </div>
       <div class="api-item">
         <div class="signature">serial.open(port: String, baud: Int, options?: Any) -> Int? / serial.read(port: Int) -> [Int] / serial.write(port: Int, bytes: [Int]) -> Bool / serial.close(port: Int) / serial.ports() -> [String]</div>
@@ -292,7 +297,7 @@
       </div>
       <div class="api-item">
         <div class="signature">mqtt.publish(broker: String, topic: String, message: String, retain?: Bool, qos?: Int) -> Bool / mqtt.receive(broker: String, topic: String, waitMs?: Int) -> String?</div>
-        <p>Messages through an MQTT broker (Mosquitto, a home hub). <code>broker</code> is <code>host</code>, <code>host:port</code> or <code>mqtt://user:password@host:port</code>, or <code>mqtts://...</code> for TLS (port 8883 by default), checked against the usual certificate authorities and, for a home broker with its own, the CA in <code>ELYSIUM_CA_FILE</code> (read when an ESP32's firmware is built). <code>receive</code> gives the topic's retained message or the next one within <code>waitMs</code> (5000), or <code>nil</code>; <code>+</code> and <code>#</code> match as MQTT says. <code>publish</code> sends at QoS 0, or with <code>qos</code> 1 waits for the broker's confirmation (sending once more after 3 seconds) and gives <code>true</code> only once it has it; <code>qos</code> 2 goes through MQTT's four steps so the message arrives exactly once. On every target, TLS too; an ESP32 calls <code>wifi.connect</code> first. A failed call gives <code>false</code> or <code>nil</code> and a note on stderr.</p>
+        <p>Messages through an MQTT broker (Mosquitto, a home hub). <code>broker</code> is <code>host</code>, <code>host:port</code> or <code>mqtt://user:password@host:port</code>, or <code>mqtts://...</code> for TLS (port 8883 by default), checked against the usual certificate authorities and, for a home broker with its own, the CA in <code>DAMN_CA_FILE</code> (read when an ESP32's firmware is built). <code>receive</code> gives the topic's retained message or the next one within <code>waitMs</code> (5000), or <code>nil</code>; <code>+</code> and <code>#</code> match as MQTT says. <code>publish</code> sends at QoS 0, or with <code>qos</code> 1 waits for the broker's confirmation (sending once more after 3 seconds) and gives <code>true</code> only once it has it; <code>qos</code> 2 goes through MQTT's four steps so the message arrives exactly once. On every target, TLS too; an ESP32 calls <code>wifi.connect</code> first. A failed call gives <code>false</code> or <code>nil</code> and a note on stderr.</p>
       </div>
       <div class="api-item">
         <div class="signature">wifi.connect(name: String, password?: String) -> Bool / wifi.connected() -> Bool</div>
@@ -645,7 +650,7 @@ json.free(data)</code></pre>
       </div>
       <div class="api-item">
         <div class="signature">env.args() -> [String]</div>
-        <p>The program's arguments: those after <code>--</code> in <code>elysium run app.dn -- notes.txt -v</code>, or a built program's own (<code>./tool notes.txt -v</code>), the same on every target.</p>
+        <p>The program's arguments: those after <code>--</code> in <code>damn run app.dn -- notes.txt -v</code>, or a built program's own (<code>./tool notes.txt -v</code>), the same on every target.</p>
       </div>
       <div class="api-item">
         <div class="signature">env.flags(switches?: [String]) -> Record</div>
@@ -751,7 +756,7 @@ json.free(data)</code></pre>
     <!-- langchain -->
     <section id="langchain" class="content-section animate-on-scroll">
       <h2><code>langchain</code> — LLM &amp; AI Operations</h2>
-      <p>LangChain-style AI operations for LLM calls, RAG, summarization, classification, translation, and agents. Installable via EPM: <code>epm install @elysium/langchain</code>.</p>
+      <p>LangChain-style AI operations for LLM calls, RAG, summarization, classification, translation, and agents. Installable via dpm: <code>dpm install @elysium/langchain</code>.</p>
 
       <div class="api-item">
         <div class="signature">langchain.llm(model: String, prompt: String) -> String</div>
@@ -791,7 +796,7 @@ json.free(data)</code></pre>
     <!-- langgraph -->
     <section id="langgraph" class="content-section animate-on-scroll">
       <h2><code>langgraph</code> — Stateful Agent Graphs</h2>
-      <p>LangGraph-style stateful agent orchestration with graphs, nodes, edges, and conditional routing. Installable via EPM: <code>epm install @elysium/langgraph</code>.</p>
+      <p>LangGraph-style stateful agent orchestration with graphs, nodes, edges, and conditional routing. Installable via dpm: <code>dpm install @elysium/langgraph</code>.</p>
 
       <div class="api-item">
         <div class="signature">langgraph.graph(name: String) -> String</div>
@@ -933,7 +938,18 @@ json.free(data)</code></pre>
     </section>
   </main>
   <footer class="footer">
-    <p>Elysium &middot; <a href="https://github.com/imstevetran/elysium">GitHub</a></p>
+    <a class="logo" href="/"><img src="/assets/brand/damn-mark.svg" alt="" width="24" height="24" />damn</a>
+    <a href="/guide/">Guide</a>
+    <a href="/std/">Standard library</a>
+    <a href="/changelog.html">Changelog</a>
+    <a href="/faq.html">Questions</a>
+    <a href="/limitations.html">Limitations</a>
+    <a href="/about.html">About</a>
+    <a href="/contact.html">Contact</a>
+    <a href="/privacy.html">Privacy</a>
+    <a href="https://github.com/imstevetran/damn/discussions">Discussions</a>
+    <a href="https://github.com/imstevetran/damn">GitHub</a>
+    <span class="me">Made by <a href="https://github.com/imstevetran">Steve Tran</a>. Open source.</span>
   </footer>
   <script src="../assets/js/main.js"></script>
   <script src="../assets/js/playground.js" defer></script>

@@ -1,5 +1,5 @@
 name: Missing on a platform
-description: Something that works on one target but not another, or a platform API Elysium can't reach
+description: Something that works on one target but not another, or a platform API Damn can't reach
 labels: [platform]
 body:
   - type: dropdown

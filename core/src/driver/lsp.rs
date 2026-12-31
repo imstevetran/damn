@@ -1,4 +1,4 @@
-//! `damn lsp`: a language server, so an editor shows Elysium's problems
+//! `damn lsp`: a language server, so an editor shows Damn's problems
 //! as you type. It speaks the Language Server Protocol over its input and
 //! output (as VS Code, Neovim, Helix, Zed and others do): each open file is
 //! checked as it is in the editor, saved or not, with the files it imports,
@@ -253,7 +253,7 @@ fn hover(qualifier: Option<&str>, word: &str, decls: &[Decl]) -> Value {
     };
     match shown {
         Some((code, doc)) => {
-            let mut text = format!("```elysium\n{}\n```", code);
+            let mut text = format!("```damn\n{}\n```", code);
             if let Some(doc) = doc {
                 text.push_str(&format!("\n\n{}", doc.trim().trim_start_matches("Summary:").trim()));
             }
@@ -377,7 +377,7 @@ impl Server {
             let env = super::resolve_env_alias(path, "local");
             // A bug in the compiler must not stop the server.
             let problems = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| super::diagnose(path, &env)))
-                .unwrap_or_else(|_| vec![CompileError::new("the checker stopped on this file (a bug in Elysium)")]);
+                .unwrap_or_else(|_| vec![CompileError::new("the checker stopped on this file (a bug in Damn)")]);
             for e in problems {
                 let (at_uri, range) = self.place(&e, path, uri);
                 let mut message = e.message.clone();
@@ -428,7 +428,7 @@ impl Server {
         // Why there are no names at all, for the editor's log of the server.
         if let Err(why) = &program {
             if !self.known.contains_key(path) {
-                eprintln!("elysium lsp: {} doesn't parse yet, so it has no names to offer: {}", path.display(), why);
+                eprintln!("damn lsp: {} doesn't parse yet, so it has no names to offer: {}", path.display(), why);
             }
         }
         let program = program.ok();

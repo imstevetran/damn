@@ -1,15 +1,15 @@
-/// Elysium Port JS — JavaScript/TypeScript to Elysium translator.
+/// Damn Port JS — JavaScript/TypeScript to Damn translator.
 ///
 /// Converts `.ts`, `.js`, `.tsx`, `.jsx` files into equivalent `.ely` / `.elyx` source code.
 ///
 /// Uses swc (Speedy Web Compiler) to parse JS/TS/Flow/JSX into an AST, then walks
-/// the AST to produce structurally sound Elysium output. Expression-level patterns
+/// the AST to produce structurally sound Damn output. Expression-level patterns
 /// (e.g. `===`→`==`, `null`→`nil`, `Symbol.for(...)`→`"@@name"`) are handled by
 /// inline conversions applied to source span text.
 ///
 /// Usage:
-///   elysium port-js input.ts         # prints to stdout
-///   elysium port-js input.js -o output.dn
+///   damn port-js input.ts         # prints to stdout
+///   damn port-js input.js -o output.dn
 use crate::error::{CompileError, Result};
 use std::path::Path;
 use std::sync::Arc;
@@ -84,7 +84,7 @@ pub fn port_source(source: &str, lang: &str) -> Result<String> {
 
     let mut out = String::new();
     out.push_str(&format!(
-        "// Ported from {} — Elysium\n// Manual review and adjustment may be needed for advanced patterns.\n\n",
+        "// Ported from {} — Damn\n// Manual review and adjustment may be needed for advanced patterns.\n\n",
         if lang == "typescript" { "TypeScript" } else { "JavaScript" }
     ));
 
@@ -1025,7 +1025,7 @@ fn port_source_raw_text(source: &str, lang: &str) -> String {
 
     let mut out = String::new();
     out.push_str(&format!(
-        "// Ported from {} — Elysium\n// Manual review and adjustment may be needed for advanced patterns.\n\n",
+        "// Ported from {} — Damn\n// Manual review and adjustment may be needed for advanced patterns.\n\n",
         if lang == "typescript" { "TypeScript" } else { "JavaScript" }
     ));
 
@@ -1275,7 +1275,7 @@ fn find_closing_quote_after_eq(s: &str, q: char) -> Option<usize> {
 }
 
 /// Comment out bare module imports like `import "react" as React` or `import "react-dom" as ReactDOM`.
-/// These use Node module resolution which Elysium doesn't support.
+/// These use Node module resolution which Damn doesn't support.
 fn comment_bare_imports(s: &str) -> String {
     let mut out = String::new();
     for line in s.lines() {
@@ -1347,7 +1347,7 @@ fn fix_commented_block_bodies(s: &str) -> String {
 }
 
 /// Convert `module.exports = { key: value, ... }` to `let key = value` declarations.
-/// Since Elysium's JS runtime exports everything by default, `module.exports` is
+/// Since Damn's JS runtime exports everything by default, `module.exports` is
 /// equivalent to plain `let` declarations.
 fn convert_exports_to_lets(s: &str) -> String {
     let lines: Vec<&str> = s.lines().collect();
@@ -1490,7 +1490,7 @@ fn convert_export_prop(s: &str, indent: &str) -> String {
 
     // Shorthand: just a name — skip, it's just re-exporting an existing declaration.
     // The name was already declared as a `let` above, so `let x = x` would be a
-    // duplicate declaration. Elysium JS runtime exports everything by default anyway.
+    // duplicate declaration. Damn JS runtime exports everything by default anyway.
     return String::new();
 }
 fn escape_export_key(s: &str) -> String {
@@ -1499,7 +1499,7 @@ fn escape_export_key(s: &str) -> String {
     let unquoted = s.strip_prefix('"').or_else(|| s.strip_prefix('\'')).and_then(|s| {
         s.strip_suffix('"').or_else(|| s.strip_suffix('\''))
     }).unwrap_or(s);
-    // If it's an Elysium keyword, prefix with underscore
+    // If it's a Damn keyword, prefix with underscore
     if matches!(unquoted, "let" | "var" | "func" | "if" | "else" | "for" | "while"
         | "return" | "import" | "export" | "class" | "type" | "is" | "in"
         | "try" | "catch" | "finally" | "switch" | "case" | "match" | "throw"
@@ -1705,7 +1705,7 @@ fn port_post_process(s: &str) -> String {
             && !stripped.starts_with(": //") && !stripped.contains("=>") && !stripped.contains("->")
             && !stripped.starts_with(": nil") && !stripped.starts_with(": null");
 
-        // Check for `case` keyword (JS switch statement) — valid Elysium syntax
+        // Check for `case` keyword (JS switch statement) — valid Damn syntax
         let _has_case_keyword = stripped.starts_with("case ") && stripped.ends_with(':');
 
         // Check for `Array.isArray` (JS runtime pattern)
@@ -1721,8 +1721,8 @@ fn port_post_process(s: &str) -> String {
 
         // Check for `console.`, `window.`, `process.` runtime patterns.
         // Only match at statement-start to avoid flagging value references like
-        // `let createTask = true && console.createTask` which is a valid Elysium value.
-        // Note: `console.error`, `console.warn`, `console.log` are supported by Elysium JS runtime.
+        // `let createTask = true && console.createTask` which is a valid Damn value.
+        // Note: `console.error`, `console.warn`, `console.log` are supported by Damn JS runtime.
         let stripped_body = stripped.strip_prefix("if (true) ").or(Some(stripped)).unwrap();
         let has_console_window_process = stripped_body.starts_with("window.") || stripped_body.starts_with("process.");
 
@@ -1732,23 +1732,23 @@ fn port_post_process(s: &str) -> String {
         // Check for `interface X {` or `interface X {}` — Flow type interface definition (comment it out)
         let has_interface_block = stripped.starts_with("interface ") && (stripped.contains('{') || stripped.ends_with('}'));
 
-        // Check for `!not(...)` garbled from `!!` — means `!!` was converted but breaks Elysium
+        // Check for `!not(...)` garbled from `!!` — means `!!` was converted but breaks Damn
         // Also check for raw `!!` (before not-operator conversion) to comment it out during line-by-line
         let has_not_garbled = stripped.contains("!not(") || (stripped.contains("!!(") && !in_string(stripped));
 
         // Check for `Error.` runtime patterns — Error.stackTraceLimit, Error.prepareStackTrace, etc.
         // `throw Error(` and `new Error(` don't have a dot, so they won't match here
-        // Error.prepareStackTrace is supported by Elysium's JS runtime extension and should be allowed.
+        // Error.prepareStackTrace is supported by Damn's JS runtime extension and should be allowed.
         let has_error_dot = stripped.contains("Error.") && !stripped.starts_with("import")
             && !stripped.contains("Error.prepareStackTrace");
 
-        // `try {` is valid Elysium syntax — both SWC and text-fallback paths produce correct output.
+        // `try {` is valid Damn syntax — both SWC and text-fallback paths produce correct output.
         // Keeping try blocks active prevents cascade-commenting from fix_depth_sweep when
         // try body is commented but catch/finally remains active with dangling `{`.
         // Disabled: let _has_try_bare = stripped.starts_with("try ") && stripped.ends_with('{');
 
         // Check for `RunInRootFrame.` as JS-only runtime (but allow `.DetermineComponentFrameRoot()`
-        // which is a local call — the object is defined above and this is valid Elysium)
+        // which is a local call — the object is defined above and this is valid Damn)
         let has_js_runtime_post = stripped.starts_with("RunInRootFrame.") && !stripped.starts_with("RunInRootFrame.DetermineComponentFrameRoot");
 
         // Check for `name?,` or `name?)` — Flow optional param that SWC preserves
@@ -1828,15 +1828,15 @@ fn port_post_process(s: &str) -> String {
                 && stripped.contains("> =")
                 && !in_string(stripped));
 
-        // Check for single-quoted strings at line start (Elysium only uses double quotes)
+        // Check for single-quoted strings at line start (Damn only uses double quotes)
         let has_single_quote = stripped.starts_with("'") && !in_string(stripped);
 
         // Check for `): [` — Flow return type array annotation (e.g. `func useTransition(): [`)
         let has_return_type_array = stripped.starts_with("): [") || stripped.starts_with("):[")
             || (stripped.starts_with("func ") && stripped.contains("): ["));
 
-        // Check for `let x` without `=` (uninitialized variable — Elysium requires `=`)
-        // But `let X;` where X is a simple identifier is valid Elysium (initializes to nil).
+        // Check for `let x` without `=` (uninitialized variable — Damn requires `=`)
+        // But `let X;` where X is a simple identifier is valid Damn (initializes to nil).
         // Only flag when the declaration has commas/continuations from garbled Flow types.
         let has_bare_decl = !in_string(stripped) && !stripped.contains('=') && (
             (stripped.starts_with("let ") && !stripped.starts_with("let {")
@@ -1848,11 +1848,11 @@ fn port_post_process(s: &str) -> String {
         );
 
         // Check for `({` bare object literal or `({...})` pattern
-        // Note: `})` standalone is valid Elysium (closes a func body), not an object pattern.
+        // Note: `})` standalone is valid Damn (closes a func body), not an object pattern.
         let has_object_literal_parens = stripped.starts_with("({") || stripped == "({";
 
 
-        // Check for empty object literal `{}` — not valid in Elysium
+        // Check for empty object literal `{}` — not valid in Damn
         let _has_empty_object = stripped.ends_with(" = {}");
 
         // Check for `let x =` with no value — RHS is commented out on next line
@@ -1890,7 +1890,7 @@ fn port_post_process(s: &str) -> String {
         let has_dev_ternary = stripped.contains(" = true ? ") && stripped.contains(" : nil");
 
         // Check for `typeof` operator with runtime string comparison (JS typeof pattern)
-        // In Elysium, `typeof-x` is used instead of `typeof x`.
+        // In Damn, `typeof-x` is used instead of `typeof x`.
         let _has_typeof_js = stripped.contains("typeof ") && !stripped.contains("\"typeof-") && !in_string(stripped)
             && !stripped.starts_with("import");
 
@@ -1904,7 +1904,7 @@ fn port_post_process(s: &str) -> String {
 
         // Check for stray `return (` from inside commented func body
         // Check for standalone `return (...)` with bare parens that don't close on same line (Flow cast residue)
-        // DISABLED: `return (` is a valid multi-line Elysium construct for splitting long
+        // DISABLED: `return (` is a valid multi-line Damn construct for splitting long
         // expressions across lines. The paren continuation loop handles any dangling parens
         // already. Commenting `return (` lines just breaks legitimate multi-line returns.
         let _has_bare_return_paren = false;
@@ -1927,7 +1927,7 @@ fn port_post_process(s: &str) -> String {
 
         // Skip JS-only pattern checks for continuation lines inside multi-line function calls.
         // When paren_depth > 0, argument lines like strings, identifiers with commas, etc.
-        // should pass through normally — they are arguments to a valid Elysium call, not JS constructs.
+        // should pass through normally — they are arguments to a valid Damn call, not JS constructs.
         let skip_patterns = paren_depth > 0
             || stripped.starts_with("if (")
             || stripped.starts_with("while (")
@@ -2078,9 +2078,9 @@ fn port_post_process(s: &str) -> String {
     // also comment the preceding operator line(s) in the chain.
     let result = fix_dangling_operator_chain(&result);
 
-    // ===== CONVERT JS SWITCH/CASE TO ELYSIUM SWITCH =====
+    // ===== CONVERT JS SWITCH/CASE TO DAMN SWITCH =====
     // Run this BEFORE fix_broken_functions so that switch/case is converted to
-    // Elysium syntax before JS-construct detection.
+    // Damn syntax before JS-construct detection.
     let result = fix_js_switch(&result);
 
 // Handle broken function bodies
@@ -2184,7 +2184,7 @@ fn port_post_process(s: &str) -> String {
     let result = fix_orphaned_vars(&result);
 
     // ===== Hoist func declarations out of blocks =====
-    // Elysium does not allow `func` declarations inside `if`, `for`, `while`, etc.
+    // Damn does not allow `func` declarations inside `if`, `for`, `while`, etc.
     // Convert:
     //   if (true) {
     //     func X(...) { ... }
@@ -2201,12 +2201,12 @@ fn port_post_process(s: &str) -> String {
     let result = final_typeof_conversion(&result);
 
     // ===== Convert `delete X.prop` → `X.prop = nil` =====
-    // Elysium has no `delete` keyword. Property deletion is expressed as assignment to nil.
+    // Damn has no `delete` keyword. Property deletion is expressed as assignment to nil.
     let result = convert_delete_to_assign_nil(&result);
 
-    // ===== Final pass: convert any remaining JS switch/case to Elysium switch =====
+    // ===== Final pass: convert any remaining JS switch/case to Damn switch =====
     // Switches nested inside case bodies (from the first pass) may not have been
-    // converted. Run fix_js_switch again — it skips already-converted Elysium switches
+    // converted. Run fix_js_switch again — it skips already-converted Damn switches
     // (those with `then {` in the next 10 lines).
     let result = fix_js_switch(&result);
 
@@ -2568,7 +2568,7 @@ fn fix_dangling_operator_chain(s: &str) -> String {
 }
 
 /// Hoist `func` declarations from inside blocks to before the block.
-/// Elysium does not allow `func` declarations inside `if`, `for`, `while`, etc.
+/// Damn does not allow `func` declarations inside `if`, `for`, `while`, etc.
 /// Detects `func X(...) {` at an indented position, finds the containing block
 /// header (e.g. `if (...) {`), and moves the func declaration + its body before it.
 fn hoist_func_decls(s: &str) -> String {
@@ -2865,7 +2865,7 @@ fn fix_broken_functions(s: &str) -> String {
 
         // For split funcs, also comment the intermediate parameter lines
         // Only if the header is already commented — active split funcs from SWC
-        // path have valid Elysium params that should be left alone.
+        // path have valid Damn params that should be left alone.
         if is_split && header_commented {
             for j in (i + 1)..split_brace_line {
                 let sj = lines[j].trim();
@@ -2922,7 +2922,7 @@ fn fix_broken_functions(s: &str) -> String {
             if sj.is_empty() { continue; }
             if !(sj.starts_with("//") || sj.starts_with("/*") || sj.starts_with("*")) {
                 if sj.contains("function ") && !sj.contains("func ") { has_js_constructs = true; }
-                // jsobject.* is the Elysium JS runtime extension — .prototype access is valid.
+                // jsobject.* is the Damn JS runtime extension — .prototype access is valid.
                 // Also allow simple .prototype reads (fn.prototype, obj.prototype) — these are
                 // property value accesses, not prototype chain manipulation.
                 if sj.contains(".prototype") && !sj.starts_with("jsobject.") && !sj.contains("// jsobject.")
@@ -3156,7 +3156,7 @@ fn fix_depth_sweep(s: &str) -> String {
                     // The real missing `{` will be found on the next iteration.
                     brace_depth = (brace_depth + opens_b - closes_b).max(0);
                     paren_depth = (paren_depth + opens_p - closes_p).max(0);
-                // Protect valid Elysium control flow headers from being wrongfully
+                // Protect valid Damn control flow headers from being wrongfully
                 // commented due to depth imbalance from earlier commented code.
                 // Just clamp depth so the unbalanced `{` opener gets found instead.
                 } else if cs.starts_with("if (")
@@ -3167,7 +3167,7 @@ fn fix_depth_sweep(s: &str) -> String {
                     || cs.starts_with("switch (")
                     || cs.starts_with("try {")
                     // Protect function-call-with-callback patterns like
-                    // `mapChildren(children, () => {` — these are valid Elysium
+                    // `mapChildren(children, () => {` — these are valid Damn
                     // expression statements that open parens and a brace block.
                     || cs.contains("() {")
                     || cs.contains(") -> {")
@@ -3482,7 +3482,7 @@ fn fix_dangling_brace_blocks(s: &str) -> String {
         // Check if this active line has both `}` and `{` (like `} else {`)
         // Must start with `}` to distinguish from one-liner func bodies like `func noop() {}`
         if cs.starts_with('}') && cs.contains('{') {
-            // Skip valid Elysium control flow constructs — these are handled by
+            // Skip valid Damn control flow constructs — these are handled by
             // fix_dangling_catch_else and should NOT be neighbor-dependent.
             // } catch (...), } else {, } else if (...), } finally { are all valid.
             if cs.starts_with("} else ") || cs.starts_with("} catch ") || cs.starts_with("} finally") {
@@ -3698,10 +3698,10 @@ fn final_typeof_conversion(s: &str) -> String {
     }
     out
 }
-/// Convert JS switch/case statements to Elysium switch syntax.
+/// Convert JS switch/case statements to Damn switch syntax.
 /// JS: switch(x) { case y: body; break; default: body; }
-/// Elysium: switch x { case y then { body } else { body } }
-/// Also converts JS try/catch/finally to Elysium syntax.
+/// Damn: switch x { case y then { body } else { body } }
+/// Also converts JS try/catch/finally to Damn syntax.
 fn fix_js_switch(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let lines: Vec<&str> = s.lines().collect();
@@ -3716,7 +3716,7 @@ fn fix_js_switch(s: &str) -> String {
             continue;
         }
         // Detect unconverted JS switch: `switch (expr) {` or `switch expr {`
-        // without Elysium-style `then` in the next 10 lines.
+        // without Damn-style `then` in the next 10 lines.
         let sw_match = trimmed.starts_with("switch ") && (trimmed.contains('(') || trimmed.contains(" {"))
             && !lines.iter().skip(i + 1).take(10).any(|l| l.trim().contains(" then {"));
         if sw_match {
@@ -3886,7 +3886,7 @@ fn split_chained_assignments(s: &str) -> String {
 
 /// Convert inline anonymous func expressions to lambdas
 /// Convert `let X = func (...) { ... }` to `func X(...) { ... }`
-/// Elysium doesn't support anonymous function expressions assigned to variables.
+/// Damn doesn't support anonymous function expressions assigned to variables.
 /// Also converts `someCall(func(...) { ... })` to `someCall((...) -> { ... })`
 /// in expression context (not assignment).
 fn convert_anon_func_to_lambda(s: &str) -> String {
@@ -4060,7 +4060,7 @@ fn convert_not_parens(s: &str) -> String {
 }
 
 /// Convert `delete X.prop` → `X.prop = nil`
-/// Elysium has no `delete` keyword. Property deletion is expressed as assignment to nil.
+/// Damn has no `delete` keyword. Property deletion is expressed as assignment to nil.
 fn convert_delete_to_assign_nil(s: &str) -> String {
     s.lines()
         .map(|line| {
@@ -4116,9 +4116,9 @@ fn convert_inline_array_objects(s: &str) -> String {
     s.to_string() // Placeholder
 }
 
-/// Convert JS object literals to Elysium
-/// Convert destructuring `let {X, Y} = obj` into native Elysium destructuring syntax.
-/// Elysium natively supports `let {X, Y} = obj` which the compiler desugars into
+/// Convert JS object literals to Damn
+/// Convert destructuring `let {X, Y} = obj` into native Damn destructuring syntax.
+/// Damn natively supports `let {X, Y} = obj` which the compiler desugars into
 /// individual `let X = obj.X; let Y = obj.Y` bindings.
 /// Handles both single-line and multi-line forms, including already-commented destructures.
 fn convert_destructuring_lets(s: &str) -> String {
@@ -4194,7 +4194,7 @@ fn convert_destructuring_lets(s: &str) -> String {
     out.join("\n")
 }
 
-/// Try to extract and convert a single-line destructure to native Elysium syntax.
+/// Try to extract and convert a single-line destructure to native Damn syntax.
 fn try_convert_inline_destructure(trimmed: &str, indent: &str) -> Option<String> {
     // Handle commented and active forms
     let is_commented = trimmed.starts_with("//");
@@ -4245,8 +4245,8 @@ fn try_extract_inline_destructure(trimmed: &str) -> Option<(Vec<String>, String)
     None
 }
 
-/// Convert JS non-empty object literals to Elysium.
-/// Convert JS object literals to Elysium _dict() calls.
+/// Convert JS non-empty object literals to Damn.
+/// Convert JS object literals to Damn _dict() calls.
 /// Inline: `let x = {key: val}` → `let x = _dict(key = val)`
 /// Multi-line: `let x = {\n  key: val\n}` → `let x = _dict(key = val)`
 /// Empty: `let x = {}` → `let x = {}` (already handled separately)
@@ -4509,7 +4509,7 @@ fn try_convert_dict_entry(entry: &str) -> Option<String> {
         return Some(format!("{} = {}", entry, entry));
     };
     
-    // Escape key if it's an Elysium keyword
+    // Escape key if it's a Damn keyword
     let escaped_key = escape_keyword(key);
     Some(format!("{} = {}", escaped_key, value))
 }
@@ -4566,7 +4566,7 @@ fn find_js_runtime_pattern(s: &str) -> Option<&'static str> {
     };
 
     // Statements that start with these patterns are JS-only
-    // Elysium supports: try/catch/finally, console.{error,warn,log} in JS runtime
+    // Damn supports: try/catch/finally, console.{error,warn,log} in JS runtime
     // Object. is supported via the jsobject extension and the JS runtime global.
     let start_patterns: &[&str] = &[
         "window.",
@@ -4742,8 +4742,8 @@ fn translate_export_line(rest: &str) -> String {
             }
             return result;
         }
-        // export { a, b } without 'from' — Elysium has no export keyword.
-        // Since Elysium JS runtime exports everything by default, these are no-ops for
+        // export { a, b } without 'from' — Damn has no export keyword.
+        // Since Damn JS runtime exports everything by default, these are no-ops for
         // plain re-exports. Only `export { x as y }` introduces a new alias.
         if let Some(block_content) = body.trim().strip_prefix('{') {
             let block = block_content.trim_end_matches('}').trim();
@@ -5007,7 +5007,7 @@ fn find_func_body_brace(s: &str) -> Option<usize> {
 /// Strip generic type params from function/type declarations.
 /// `func name<A, B>(params)` → `func name(params)`
 /// `type Foo<A> = A => void` → `type Foo = A => void`
-/// NO-OP: Elysium supports generic type params natively.
+/// NO-OP: Damn supports generic type params natively.
 fn strip_generic_type_params(s: &str) -> String {
     s.to_string()
 }
@@ -5109,7 +5109,7 @@ fn strip_param_type_annotations(s: &str) -> String {
 }
 
 /// Strip trailing `?` from Flow optional parameter markers.
-/// Flow uses `name?` for optional params, but Elysium doesn't support this syntax.
+/// Flow uses `name?` for optional params, but Damn doesn't support this syntax.
 /// Strips `?` when followed by `,` or `)` or whitespace (line end).
 /// Skips `?` in ternary expressions (`cond ? a : b`).
 fn strip_optional_param_marker(s: &str) -> String {
@@ -5192,7 +5192,7 @@ fn process_stmt(stmt: &Stmt, out: &mut String, indent: &str, source: &str, start
         Stmt::If(if_stmt) => { emit_if_stmt(if_stmt, out, indent, source, start_offset); }
         Stmt::For(for_stmt) => {
             // JS: for (init; test; update) { body }
-            // Elysium: init; while test { body; update; }
+            // Damn: init; while test { body; update; }
             // Init
             let init_text = match &for_stmt.init {
                 Some(VarDeclOrExpr::VarDecl(vd)) => {
@@ -5293,7 +5293,7 @@ fn process_stmt(stmt: &Stmt, out: &mut String, indent: &str, source: &str, start
         Stmt::While(ws) => { out.push_str(indent); out.push_str(&apply_inline_expr(span_str(source, ws, start_offset))); out.push('\n'); }
         Stmt::DoWhile(dw) => {
             // JS: do { body } while (test)
-            // Elysium: while true { body; if not(test) { break } }
+            // Damn: while true { body; if not(test) { break } }
             let test_text = apply_inline_expr(span_str(source, &dw.test, start_offset));
             match &*dw.body {
                 Stmt::Block(block) => {
@@ -5326,7 +5326,7 @@ fn process_stmt(stmt: &Stmt, out: &mut String, indent: &str, source: &str, start
         }
         Stmt::Try(ts) => {
             // JS: try { body } catch(e) { body } finally { body }
-            // Elysium: try { body } catch e { body } finally { body }
+            // Damn: try { body } catch e { body } finally { body }
             out.push_str(indent);
             out.push_str("try ");
             out.push_str(span_str(source, &ts.block, start_offset));
@@ -5353,7 +5353,7 @@ fn process_stmt(stmt: &Stmt, out: &mut String, indent: &str, source: &str, start
         }
         Stmt::Switch(ss) => {
             // JS: switch(val) { case A: body; break; case B: body; break; default: body; }
-            // Elysium: switch val { case A then { body } case B then { body } else { body } }
+            // Damn: switch val { case A then { body } case B then { body } else { body } }
             let switch_expr = apply_inline_expr(span_str(source, &ss.discriminant, start_offset));
             out.push_str(indent);
             out.push_str("switch ");
@@ -5393,7 +5393,7 @@ fn process_stmt(stmt: &Stmt, out: &mut String, indent: &str, source: &str, start
         Stmt::Throw(ts) => {
             let text = span_str(source, ts, start_offset);
             // Convert `throw new Error(x)` → `throw exception.create(x)`
-            // Elysium now has a `throw` keyword.
+            // Damn now has a `throw` keyword.
             let converted = text
                 .replace("throw new Error(", "throw exception.create(")
                 .replace("throw Error(", "throw exception.create(");
@@ -5402,7 +5402,7 @@ fn process_stmt(stmt: &Stmt, out: &mut String, indent: &str, source: &str, start
             out.push('\n');
         }
         Stmt::Break(_) | Stmt::Continue(_) => {
-            // Elysium now supports break/continue natively
+            // Damn now supports break/continue natively
             let text = span_str(source, stmt, start_offset);
             out.push_str(indent);
             out.push_str(&apply_inline_expr(&text.trim().trim_end_matches(';').to_string()));
@@ -5652,7 +5652,7 @@ fn emit_var_decl(v: &VarDecl, out: &mut String, indent: String, source: &str, st
                     .unwrap_or_default();
 
         out.push_str(&indent);
-        // Uninitialized JS declarations (let x;) become var x = nil in Elysium
+        // Uninitialized JS declarations (let x;) become var x = nil in Damn
         if init_text.is_empty() {
             out.push_str(&format!("var {} = nil", name));
         } else {
@@ -5838,7 +5838,7 @@ fn apply_inline_conversions(s: &str) -> String {
     r = r.replace("function ", "func ");
     r = r.replace("Function ", "func ");
 
-    // Arrow function syntax: `=>` → ` -> ` in Elysium (both block-body and expression-body lambdas).
+    // Arrow function syntax: `=>` → ` -> ` in Damn (both block-body and expression-body lambdas).
     // Order matters: replace `) => {` before ` => {` to avoid partial matches.
     r = r.replace(") => {", ") -> {");
     r = r.replace(" => {", " -> {");
@@ -5886,12 +5886,12 @@ fn apply_inline_conversions(s: &str) -> String {
     }
 
     // Symbol("name") → unique("name") and Symbol() → unique()
-    // Map JS Symbol constructor to Elysium's native unique type
+    // Map JS Symbol constructor to Damn's native unique type
     if r.contains("Symbol(") {
         r = r.replace("Symbol(", "unique(");
     }
 
-    // Map(...) → Dict(...) — Elysium's Dict is the equivalent of JS Map
+    // Map(...) → Dict(...) — Damn's Dict is the equivalent of JS Map
     if r.contains("Map(") {
         let mut buf = String::with_capacity(r.len());
         let chars2: Vec<char> = r.chars().collect();
@@ -5913,7 +5913,7 @@ fn apply_inline_conversions(s: &str) -> String {
         r = buf;
     }
 
-    // typeof X → "typeof-X" — Elysium has no typeof operator, string comparison keeps structure
+    // typeof X → "typeof-X" — Damn has no typeof operator, string comparison keeps structure
     if r.contains("typeof") {
         let mut buf = String::with_capacity(r.len());
         let chars2: Vec<char> = r.chars().collect();
@@ -6521,7 +6521,7 @@ fn generate_review_report(result: &str, file_path: &Path) -> String {
         // Commented export type
         if trimmed.starts_with("// export type") || trimmed.starts_with("// export interface") {
             if i == 0 || !reviews.last().map_or(false, |r| r.contains("type/interface")) {
-                reviews.push(format!("  `// export type/interface` — {}:{}: Flow/TS type definitions have no Elysium runtime equivalent", file_name, i + 1));
+                reviews.push(format!("  `// export type/interface` — {}:{}: Flow/TS type definitions have no Damn runtime equivalent", file_name, i + 1));
             }
             // Skip the type body
             let mut depth = 0;
@@ -6536,7 +6536,7 @@ fn generate_review_report(result: &str, file_path: &Path) -> String {
         }
         // Commented for/while loops
         if trimmed.starts_with("// for ") || trimmed.starts_with("// while ") {
-            reviews.push(format!("  `// {}` — {}:{}: loop was commented (JS for/while needs conversion to Elysium `while`)", trimmed.trim_start_matches("// "), file_name, i + 1));
+            reviews.push(format!("  `// {}` — {}:{}: loop was commented (JS for/while needs conversion to Damn `while`)", trimmed.trim_start_matches("// "), file_name, i + 1));
             // Skip loop body
             let mut depth = 0;
             for j in i + 1..lines.len() {
@@ -6549,12 +6549,12 @@ fn generate_review_report(result: &str, file_path: &Path) -> String {
         }
         // .prototype
         if trimmed.contains(".prototype") && !trimmed.starts_with("//") && !trimmed.starts_with("/*") {
-            reviews.push(format!("  `.prototype` — {}:{}: JS prototype chain has no Elysium equivalent (use `class` instead)", file_name, i + 1));
+            reviews.push(format!("  `.prototype` — {}:{}: JS prototype chain has no Damn equivalent (use `class` instead)", file_name, i + 1));
         }
         // `this.` at statement start
         if trimmed.starts_with("this.") {
             if !reviews.iter().any(|r| r.contains("this.")) {
-                reviews.push(format!("  `this.` — {}:{}: JS `this` usage needs review (Elysium uses `self` in class context)", file_name, i + 1));
+                reviews.push(format!("  `this.` — {}:{}: JS `this` usage needs review (Damn uses `self` in class context)", file_name, i + 1));
             }
         }
         i += 1;
@@ -6997,7 +6997,7 @@ function warnAboutTransitionSubscriptions(prevTransition, currentTransition) {
 }
 "#;
         let r = port_source(js, "javascript").unwrap();
-        // The console.warn header must remain active (Elysium JS runtime supports it)
+        // The console.warn header must remain active (Damn JS runtime supports it)
         assert!(r.contains("console.warn("), "console.warn should be active:\n{}", r);
         // The closing paren should not be commented
         let has_commented_paren = r.lines().any(|l| l.trim() == "// )" || l.trim() == "// ),");

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
-/// The damn.json manifest for an Elysium project.
+/// The damn.json manifest for a Damn project.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Manifest {
     pub name: String,
@@ -77,7 +77,7 @@ pub struct RegistryEntry {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub org: Option<String>,
-    /// GitHub login of the package owner (only owner can `epm grant`).
+    /// GitHub login of the package owner (only owner can `dpm grant`).
     #[serde(default)]
     pub owner: String,
     #[serde(default)]

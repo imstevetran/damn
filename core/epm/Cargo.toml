@@ -1,11 +1,11 @@
 [package]
 name = "epm"
-version = "0.6.0"
+version = "0.7.1"
 edition = "2021"
-description = "Elysium Package Manager - npm-like package management for Elysium"
+description = "Damn Package Manager - npm-like package management for Damn"
 
 [[bin]]
-name = "epm"
+name = "dpm"
 path = "src/main.rs"
 
 [dependencies]

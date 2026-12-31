@@ -1,8 +1,8 @@
-//! The REPL: type in Elysium, and it parses and checks it as you go.
+//! The REPL: type in Damn, and it parses and checks it as you go.
 
 use crate::error::Result;
 
-/// Elysium REPL (Read-Eval-Print-Loop) for interactive exploration.
+/// Damn REPL (Read-Eval-Print-Loop) for interactive exploration.
 pub struct Repl;
 
 impl Repl {
@@ -11,7 +11,7 @@ impl Repl {
     }
 
     pub fn run(&mut self) -> Result<()> {
-        println!("Elysium REPL");
+        println!("Damn REPL");
         println!("Type expressions or statements. Press Ctrl+C to exit.");
         println!("  :help     Show help");
         println!("  :exit     Exit the REPL");

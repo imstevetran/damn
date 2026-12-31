@@ -25,7 +25,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import kotlin.concurrent.thread
 
-/** Sound for Elysium games: `load` keeps a sound's samples under an id,
+/** Sound for Damn games: `load` keeps a sound's samples under an id,
  *  `play` plays it once. The Dart side makes the samples (tones and WAV
  *  files), so every platform plays the same ones. Also `share` {name,
  *  bytes}: the share sheet with that file, and `copyPicture` {bytes}: a PNG
@@ -117,7 +117,7 @@ class ElysiumGamePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activi
             "play" -> {
                 val clip = clips[call.argument<String>("id")]
                 val volume = call.argument<Number>("volume")?.toFloat() ?: 1f
-                if (clip != null && clip.first.isNotEmpty()) thread { play(clip.first, clip.second, volume) }
+                if (clip != null && clip.first.isNotEmpty()) thread { playOrSkip(clip.first, clip.second, volume) }
                 result.success(null)
             }
             "share" -> {
@@ -193,6 +193,17 @@ class ElysiumGamePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activi
         }
     }
 
+    /** A device with no usable sound output (or none free) throws here, on a
+     *  thread of its own, which would end the app: the game goes on without
+     *  the sound. */
+    private fun playOrSkip(samples: FloatArray, rate: Int, volume: Float) {
+        try {
+            play(samples, rate, volume)
+        } catch (e: RuntimeException) {
+            android.util.Log.w("Damn", "a sound couldn't play: ${e.message}")
+        }
+    }
+
     private fun play(samples: FloatArray, rate: Int, volume: Float) {
         val track = AudioTrack.Builder()
             .setAudioAttributes(
@@ -211,11 +222,14 @@ class ElysiumGamePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activi
             .setTransferMode(AudioTrack.MODE_STATIC)
             .setBufferSizeInBytes(samples.size * 4)
             .build()
-        track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-        track.setVolume(volume)
-        track.play()
-        Thread.sleep(samples.size * 1000L / rate + 50)
-        track.release()
+        try {
+            track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+            track.setVolume(volume)
+            track.play()
+            Thread.sleep(samples.size * 1000L / rate + 50)
+        } finally {
+            track.release()
+        }
     }
 }
 

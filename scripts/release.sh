@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ──────────────────────────────────────────────────────────────────────
-# Elysium release helper.
+# Damn release helper.
 # Usage:  ./scripts/release.sh <version>
 # Example: ./scripts/release.sh 0.2.0
 #
@@ -44,6 +44,7 @@ echo "==> Bumping version in npm-package/package.json"
 node -e "
 const p = require('$ROOT_DIR/npm-package/package.json');
 p.version = '$VERSION';
+for (const n of Object.keys(p.optionalDependencies || {})) p.optionalDependencies[n] = '$VERSION';
 require('fs').writeFileSync('$ROOT_DIR/npm-package/package.json', JSON.stringify(p, null, 2) + '\n');
 "
 
@@ -73,5 +74,5 @@ echo ""
 echo "This will:"
 echo "  - Build native binaries for Linux, macOS, and Windows"
 echo "  - Create a GitHub Release with those binaries"
-echo "  - Publish elysium-lang@$VERSION to npm"
+echo "  - Publish damn-lang@$VERSION and elysium-lang@$VERSION to npm"
 echo "  - (Docs site updates via docs-mirror.yml when you push core/docs to main)"

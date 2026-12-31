@@ -1,5 +1,5 @@
 //! Style sheets (`import "styles.css"`, `.scss`, `.sass`, `.less`) become
-//! Elysium's own styling, so a style sheet works on every target and not
+//! Damn's own styling, so a style sheet works on every target and not
 //! only on the web: a class (`.card { padding: 16px }`) is the view props
 //! it stands for (`padding={16}`) on each view that names it
 //! (`<Column class="card">`), a rule for a view's name (`Button { ... }`)
@@ -627,7 +627,7 @@ fn with_alpha(hex: String, a: f64) -> String {
     }
 }
 
-/// A colour as Elysium writes it: `#rrggbb`, `#rrggbb/50` (half see-through),
+/// A colour as Damn writes it: `#rrggbb`, `#rrggbb/50` (half see-through),
 /// a name, or a theme role (`var(--surface)` → `surface`).
 fn color(v: &str) -> Option<Val> {
     let v = v.trim();

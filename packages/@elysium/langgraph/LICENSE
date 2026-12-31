@@ -1,8 +1,8 @@
 MIT License
 
-Copyright (c) 2026 Elysium Team
+Copyright (c) 2026 Damn Team
 
-This package is an Elysium port of LangGraph (https://github.com/langchain-ai/langgraph)
+This package is a Damn port of LangGraph (https://github.com/langchain-ai/langgraph)
 by LangChain Inc. The original project is MIT-licensed.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

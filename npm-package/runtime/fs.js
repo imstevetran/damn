@@ -1,11 +1,11 @@
 /**
- * Elysium File System — unified filesystem access for backend and browser.
+ * Damn File System — unified filesystem access for backend and browser.
  *
  * Backend (compiled binary): uses C stdlib fopen/fread/fwrite/fclose/remove/access/mkdir.
  * Client-side / Node: maps to Node's native `fs` module.
  *
  * Usage:
- *   const fs = require('elysium-lang/runtime/fs');
+ *   const fs = require('damn-lang/runtime/fs');
  *   const content = fs.readFileSync('path/to/file.txt');
  *   fs.writeFileSync('path/to/file.txt', 'hello');
  *   const exists = fs.existsSync('path/to/file.txt');

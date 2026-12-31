@@ -1,5 +1,5 @@
 /**
- * Elysium DateTime — unified date/time between backend and frontend.
+ * Damn DateTime — unified date/time between backend and frontend.
  *
  * Backend (compiled binary): uses C time.h (time, ctime, localtime, mktime).
  * Client-side / Node: wraps native JavaScript Date.
@@ -7,7 +7,7 @@
  * All APIs use unix timestamps (seconds since epoch, i64) as the universal bridge.
  *
  * Usage:
- *   const dt = require('elysium-lang/runtime/datetime');
+ *   const dt = require('damn-lang/runtime/datetime');
  *   let now = dt.now();                    // unix timestamp
  *   let str = dt.fromTimestamp(now);       // "Sat May 29 12:00:00 2026\n"
  *   let year = dt.year(now);               // 2026

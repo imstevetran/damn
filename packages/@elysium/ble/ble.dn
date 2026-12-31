@@ -1,4 +1,4 @@
-/// Summary: Bluetooth Low Energy (BLE) operations, pure Elysium.
+/// Summary: Bluetooth Low Energy (BLE) operations, pure Damn.
 /// Uses transport.post() to delegate to the JS runtime (ble.js).
 /// Survives both UI and backend builds — no compiler-level builtins.
 /// A device that doesn't answer gives "" (text), 0 (numbers) or false.

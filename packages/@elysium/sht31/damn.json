@@ -4,7 +4,7 @@
   "description": "SHT31 sensor (I2C): temperature and humidity, checksums checked",
   "entry": "sht31.dn",
   "license": "MIT",
-  "author": "Elysium Team",
-  "repository": "https://github.com/imstevetran/elysium",
+  "author": "Damn Team",
+  "repository": "https://github.com/imstevetran/damn",
   "dependencies": {}
 }

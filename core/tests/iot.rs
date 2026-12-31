@@ -1,5 +1,5 @@
 //! Boards: `gpio` drives a Raspberry Pi's pins natively and an Arduino's or
-//! ESP32's with `--target arduino`. With ELYSIUM_GPIO=sim a program runs
+//! ESP32's with `--target arduino`. With DAMN_GPIO=sim a program runs
 //! without a board and writes each pin change, the same on every target.
 
 use std::path::Path;
@@ -63,7 +63,7 @@ fn simulated_pins_on_dart() {
     }
 }
 
-/// Without a board or ELYSIUM_GPIO=sim, the program says where pins are.
+/// Without a board or DAMN_GPIO=sim, the program says where pins are.
 #[cfg(unix)]
 #[test]
 fn no_pins_says_where_they_are() {
@@ -78,7 +78,7 @@ fn no_pins_says_where_they_are() {
         .output()
         .unwrap();
     assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("ELYSIUM_GPIO=sim"));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("DAMN_GPIO=sim"));
 }
 
 /// `--target arduino --board host`: the sketch an ESP32 would run, built
@@ -556,7 +556,7 @@ fn short_lived_certs(dir: &Path) -> Option<std::path::PathBuf> {
     std::fs::create_dir_all(dir).ok()?;
     std::fs::write(dir.join("ext.cnf"), "basicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1\n").ok()?;
     let steps: [&[&str]; 3] = [
-        &["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "800", "-subj", "/CN=Elysium short-lived test CA", "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign"],
+        &["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "800", "-subj", "/CN=Damn short-lived test CA", "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign"],
         &["req", "-newkey", "rsa:2048", "-nodes", "-keyout", "broker.key", "-out", "broker.csr", "-subj", "/CN=localhost"],
         &["x509", "-req", "-in", "broker.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-out", "broker.pem", "-days", "800", "-extfile", "ext.cnf"],
     ];
@@ -806,7 +806,7 @@ fn esp32_firmware() {
         .output()
         .unwrap();
     assert!(out.status.success() && light.join("build/light.ino.bin").exists(), "{}", String::from_utf8_lossy(&out.stderr));
-    // With a UART (HardwareSerial), read by the rc module, which is Elysium.
+    // With a UART (HardwareSerial), read by the rc module, which is Damn.
     let radio = dir.with_file_name("radio");
     let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
         .args(["build", "--target", "arduino", "-o"])
@@ -854,7 +854,7 @@ fn esp32_firmware() {
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
 
-/// An Uno R3 can't hold an Elysium program: the build says which boards can.
+/// An Uno R3 can't hold a Damn program: the build says which boards can.
 #[test]
 fn an_uno_r3_says_which_boards_to_use() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));

@@ -5,7 +5,7 @@ export default async (t) => {
   const { history } = globalThis.elysium;
   history.enabled = true;
   t.eq(t.texts(), ["1 left"], "at start");
-  t.eq(boxes(), [["Try Elysium", true], ["Build an app", false]], "rows at start");
+  t.eq(boxes(), [["Try Damn", true], ["Build an app", false]], "rows at start");
 
   // Adding with an empty field does nothing.
   t.click("Add");
@@ -30,7 +30,7 @@ export default async (t) => {
     "App: draft ← TextField", "App: Button onClick", "App: onToggle", "App: onRemove",
   ], "the recorded changes");
   history.back();
-  t.eq(boxes().map((b) => b[0]), ["Try Elysium", "Build an app", "Ship the web"], "one step back");
+  t.eq(boxes().map((b) => b[0]), ["Try Damn", "Build an app", "Ship the web"], "one step back");
   history.goTo(1);
   t.eq(boxes().length, 2, "back to just after typing");
   t.eq(document.querySelector("input").value, "Ship the web", "the typed text is back");

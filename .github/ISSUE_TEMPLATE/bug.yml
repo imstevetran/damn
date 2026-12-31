@@ -6,7 +6,7 @@ body:
     id: code
     attributes:
       label: The code
-      description: The smallest .ely or .elyx that shows it.
+      description: The smallest .dn or .dnx that shows it.
       render: elysium
     validations:
       required: true
@@ -14,7 +14,7 @@ body:
     id: command
     attributes:
       label: The command
-      placeholder: elysium run --target js app.dn
+      placeholder: damn run --target js app.dn
     validations:
       required: true
   - type: textarea

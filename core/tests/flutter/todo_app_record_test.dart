@@ -15,6 +15,6 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Remove').first);
     await tester.pump();
-    expect(find.text('Try Elysium'), findsNothing);
+    expect(find.text('Try Damn'), findsNothing);
   });
 }

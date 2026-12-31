@@ -2,7 +2,7 @@
 /// reads a soil moisture sensor, waters in short doses when the soil is
 /// dry (waiting for the water to soak in before it checks again), never
 /// pours more than a day's limit, and lights an LED when its tank may be
-/// empty. Without a board (`ELYSIUM_GPIO=sim`), every pin change is
+/// empty. Without a board (`DAMN_GPIO=sim`), every pin change is
 /// printed. The rules are plain functions (`moisture`, `shouldWater`),
 /// tested by the specs below.
 

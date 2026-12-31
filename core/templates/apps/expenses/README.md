@@ -1,6 +1,6 @@
 # {Title}
 
-An expense tracker, made with Elysium from the `apps/expenses` template:
+An expense tracker, made with Damn from the `apps/expenses` template:
 note what you spend by category, and see where the month's money went
 against a budget. Amounts are exact decimals, so they add up to the cent.
 Kept between visits. One file, `src/app.dnx`, is an iPhone, Android,
@@ -8,10 +8,10 @@ desktop and web app.
 
 ## Run it
 
-    elysium dev src/app.dnx                          # in the browser, reloading on save
-    elysium run --target swiftui src/app.dnx         # native iOS, in the Simulator
-    elysium build --target flutter src/app.dnx -o build/app   # iOS and Android (Flutter)
-    elysium test src/app.dnx                         # the specs
+    damn dev src/app.dnx                          # in the browser, reloading on save
+    damn run --target swiftui src/app.dnx         # native iOS, in the Simulator
+    damn build --target flutter src/app.dnx -o build/app   # iOS and Android (Flutter)
+    damn test src/app.dnx                         # the specs
 
 ## Make it yours
 

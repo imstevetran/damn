@@ -4,7 +4,7 @@
   "description": "Bluetooth Low Energy operations — scanning, connecting, reading, writing, notifications",
   "entry": "ble.dn",
   "license": "MIT",
-  "author": "Elysium Team",
-  "repository": "https://github.com/imstevetran/elysium",
+  "author": "Damn Team",
+  "repository": "https://github.com/imstevetran/damn",
   "dependencies": {}
 }

@@ -75,7 +75,7 @@ fn check(name: &str, how: &str, run: &std::process::Output, expected: &str, expe
     }
 }
 
-/// Plan item 11: a crash names the Elysium lines it went through, in the
+/// Plan item 11: a crash names the Damn lines it went through, in the
 /// file each function is in (through the source map Node reads).
 #[test]
 fn a_crash_names_the_elysium_lines() {
@@ -154,7 +154,7 @@ fn a_page_has_a_source_map() {
 /// A page built to put online doesn't carry its source: no source map in
 /// the folder or named by the page, and none of the program's comments
 /// or names left in the code. The map (with the source) is kept in
-/// Elysium's cache for reading crash reports.
+/// Damn's cache for reading crash reports.
 #[test]
 fn a_page_does_not_ship_its_source() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -289,6 +289,17 @@ fn a_site_has_a_page_for_each_language() {
         "Hola 1234,5",
     );
     assert_eq!(std::fs::read_to_string(dir.join("out/_redirects")).unwrap(), "/es/*  /lang-es/  200\n/*  /index.html  200\n");
+    // In a build to put online, each language's text is in its own file, which
+    // its page loads before the app; app.js has the default language's only.
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--release", "--target", "web", "app.dnx", "-o", "out"]).current_dir(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    page("out/es/index.html", &[r#"<html lang="es">"#], "Hola 1234,5");
+    let read = |path: &str| std::fs::read_to_string(dir.join(path)).unwrap();
+    assert!(read("out/text-es.js").contains("Hola") && !read("out/app.js").contains("Hola") && read("out/app.js").contains("Hello"));
+    assert!(!dir.join("out/text-en.js").exists());
+    let es = read("out/es/index.html");
+    let (text, app) = (es.find("<script src=\"./text-es.js?v=").unwrap(), es.find("src=\"./app.js").unwrap());
+    assert!(text < app && !read("out/index.html").contains("text-es.js"));
     // Each language's page at /lang-es/ too, for its rule to serve.
     assert!(std::fs::read_to_string(dir.join("out/lang-es/index.html")).unwrap().contains(r#"<html lang="es">"#));
     assert!(dir.join("out/404.html").exists());
@@ -413,4 +424,23 @@ fn specs_pass_on_node_and_dart() {
             assert!(run.status.success() && out.contains("ALL TESTS PASSED"), "{} on {}:\n{}\n{}", name, target, out, String::from_utf8_lossy(&run.stderr));
         }
     }
+}
+
+/// A web page's `func main` sets its variables where it says, once: a page
+/// used to work them out before it ran, ahead of the lines above them.
+#[test]
+fn a_pages_main_sets_its_variables_in_order() {
+    let work = std::env::temp_dir().join(format!("ely-pagemain-{}", std::process::id()));
+    std::fs::create_dir_all(&work).unwrap();
+    let src = work.join("m.dn");
+    std::fs::write(
+        &src,
+        "let xs: [Int] = []\n\nfunc main() {\n    xs.push(7)\n    let first = xs[0]\n    game.run(\"G\", 200, 100, (dt) -> {\n        game.text(\"\" + first, 20.0, 20.0, 20.0, \"red\")\n    })\n}\n",
+    )
+    .unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web"]).arg(&src).arg("-o").arg(work.join("page")).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let app = std::fs::read_to_string(work.join("page/app.js")).unwrap();
+    assert_eq!(app.matches("first = __ely.ati(xs, 0)").count(), 1, "set once, in main");
+    let _ = std::fs::remove_dir_all(&work);
 }

@@ -2,7 +2,7 @@ use crate::ast::*;
 use crate::error::Result;
 use crate::lexer::{Token, TokenStream};
 
-/// Recursive descent parser for Elysium
+/// Recursive descent parser for Damn
 pub struct Parser {
     tokens: Vec<(usize, Token, usize)>,
     pos: usize,
@@ -1655,7 +1655,7 @@ impl Parser {
             self.parse_bench_stmt()
         } else if self.peek_is(&Token::Parallel) {
             self.parse_parallel_block()
-        } else if self.peek_is(&Token::Wait) {
+        } else if self.peek_is(&Token::Wait) && !matches!(self.tok_at(1), Some(Token::Assign | Token::Dot)) {
             self.parse_wait_stmt()
         } else if self.peek_is(&Token::Seal) {
             self.parse_seal_stmt()
@@ -2466,7 +2466,12 @@ impl Parser {
             })
         } else if self.peek_is(&Token::Is) {
             self.advance(); // "is"
-            let type_name = self.expect_identifier()?;
+            let mut type_name = self.expect_identifier()?;
+            // `e is lib.Oops`: a class of a module imported `as lib`.
+            while self.peek_is(&Token::Dot) {
+                self.advance();
+                type_name = format!("{}.{}", type_name, self.expect_identifier()?);
+            }
             let (_, _end) = self.last_span();
             Ok(Expr::Is {
                 value: Box::new(Node::new(left, crate::error::SourceSpan::new(0, 0))),
@@ -2632,6 +2637,10 @@ impl Parser {
 
     fn parse_primary_expr(&mut self) -> Result<Expr> {
         self.state_as_name();
+        // `n >= if big { 2 } else { 9 }`: an `if` as a value on the right.
+        if self.peek_is(&Token::If) {
+            return self.parse_if_then_else();
+        }
         // `build.debug`: true in every build but a `--release` one. A
         // constant, so a release build leaves out `if build.debug { ... }`.
         if matches!(self.tok_at(0), Some(Token::Identifier(n)) if n == "build")
@@ -2871,6 +2880,10 @@ impl Parser {
         if self.pos < self.tokens.len() && self.tokens[self.pos].1 == Token::State {
             self.tokens[self.pos].1 = Token::Identifier("state".to_string());
         }
+        // `wait` begins a statement; where a value or a name goes it's a name.
+        if self.pos < self.tokens.len() && self.tokens[self.pos].1 == Token::Wait {
+            self.tokens[self.pos].1 = Token::Identifier("wait".to_string());
+        }
     }
 
     fn peek_word(&self, word: &str) -> bool {
@@ -2885,7 +2898,7 @@ impl Parser {
     }
 
     /// `2.5 m`, `512 KB`, `1080p`, `5`: a number and the unit after it on
-    /// the same line, if it's one Elysium knows.
+    /// the same line, if it's one Damn knows.
     fn parse_quantity(&mut self) -> Result<crate::frontend::ast::Quantity> {
         let negative = matches!(self.tok_at(0), Some(Token::Minus));
         if negative {
@@ -3548,7 +3561,7 @@ impl Parser {
                     let (from, _, to) = &self.tokens[self.pos];
                     let text = self.source.get(*from..*to).unwrap_or("").to_string();
                     if !text.is_empty() && text.chars().all(|c| c.is_ascii_alphabetic()) {
-                        Err(self.error(&format!("`{}` is one of Elysium's own words, so it can't be a name here; pick another name (`{}_`, or a longer one)", text, text)))
+                        Err(self.error(&format!("`{}` is one of Damn's own words, so it can't be a name here; pick another name (`{}_`, or a longer one)", text, text)))
                     } else {
                         Err(self.error(&format!("expected a name here, got `{}`", text)))
                     }
@@ -3659,7 +3672,7 @@ mod tests {
         let Item::Function(f) = &p.items[0].value else { panic!() };
         assert!(matches!(f.body.statements[3].value, Stmt::Bench(_)));
         let err = Parser::new("func main() { let match = 1 }").parse_program().unwrap_err().message;
-        assert!(err.contains("`match` is one of Elysium's own words, so it can't be a name here"), "{}", err);
+        assert!(err.contains("`match` is one of Damn's own words, so it can't be a name here"), "{}", err);
     }
 
     /// `describe` and `it` start a spec and a test only before a quoted

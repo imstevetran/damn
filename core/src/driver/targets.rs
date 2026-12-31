@@ -45,7 +45,7 @@ pub(crate) fn debug_build() -> bool {
 
 /// How Flutter builds: `--debug`, or with `--release` an obfuscated
 /// release build (class and function names scrambled); the symbols that
-/// turn its crash reports back into names are kept in Elysium's cache, not
+/// turn its crash reports back into names are kept in Damn's cache, not
 /// in the app (`flutter symbolize -i <report> -d <that folder>/app.*.symbols`).
 fn flutter_mode(file: &PathBuf) -> Vec<String> {
     if !super::options::get().release {

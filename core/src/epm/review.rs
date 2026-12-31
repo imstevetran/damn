@@ -299,7 +299,7 @@ fn review_files(opts: &ReviewOptions, r: &mut Review, tarball: &Path, work: &Pat
     // 6. What its code reaches.
     let code: Vec<&PathBuf> = files.iter().filter(|f| f.extension().is_some_and(|x| crate::driver::source::is_code_ext(x))).collect();
     if code.is_empty() {
-        r.problems.push("it has no Elysium code (.ely or .elyx files)".into());
+        r.problems.push("it has no Damn code (.ely or .elyx files)".into());
     }
     let mut reaches = BTreeSet::new();
     let mut escapes = false;

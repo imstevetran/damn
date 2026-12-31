@@ -1,0 +1,430 @@
+/// Summary: Playing together: friends drop in through the Damn server (src/server.dn). Sends what
+/// this player does (their goX/goZ, dodge, charge, strike) and takes the shared world from the
+/// server: everyone, the creatures, the drops, the boss and the time of day.
+///
+/// The server's messages arrive between frames, so what happened (w.events) is there for every
+/// part's next `update`. With no server, or when it goes away, the game goes on alone and tries
+/// again now and then.
+
+import "./shared.dn" as shared
+import "./wire.dn" as wire
+import "./address.dn" as address
+
+/// Summary: Seconds between two words about this player, while they're doing something.
+let pace = 0.05
+
+var url = ""
+var socket: websocket.Socket? = nil
+/// Summary: Which connection is the current one, so that a word from an old one is passed over.
+var turnOf = 0
+var joined = false
+var tryIn = 0.0
+var tries = 0
+var sinceSaid = 0.0
+var lastSaid = ""
+var pushDone = 0
+var wasDodging = false
+
+/// Summary: Where something the server moves really is; the game glides it there.
+class Track {
+    let kind: String
+    let id: Int
+    var x: Float
+    var z: Float
+}
+
+var tracks: [Track] = []
+
+/// Summary: The server to play on, or "" to play alone: ?server= in a page's address, GLOWFALL_SERVER, the page's own server, or the one in address.dn.
+func findServer() -> String {
+    if pagesocket.available() {
+        let asked: Any = js.get(nav.query(), "server")
+        if asked != nil {
+            return js.str(asked)
+        }
+        if address.island != "" {
+            return address.island
+        }
+        let here = nav.returnAddress("/")
+        if here.startsWith("https://") {
+            return "wss://" + hostOf(here) + "/play"
+        }
+        if here.startsWith("http://") {
+            return "ws://" + hostOf(here) + "/play"
+        }
+        return ""
+    }
+    env.get("GLOWFALL_SERVER") ?? address.island
+}
+
+/// Summary: The host and port of a web address.
+func hostOf(page: String) -> String {
+    page.split("/")[2]
+}
+
+/// Summary: This player's name: the one they had last time, or a new one of the island's.
+func findName() -> String {
+    let given = env.get("GLOWFALL_NAME") ?? storage.get("glowfall.name")
+    if given != nil && given != "" {
+        return given
+    }
+    let first = ["Ember", "Moss", "Wren", "Fern", "Ash", "Lark", "Flint", "Sorrel", "Rook", "Hazel", "Tansy", "Vesper"]
+    let last = ["light", "wick", "vale", "tide", "brook", "thorn"]
+    let name = first[math.floor(math.random() * first.length)] + last[math.floor(math.random() * last.length)]
+    storage.set("glowfall.name", name)
+    name
+}
+
+/// Summary: Starts playing online if a server is known, once.
+func setup(w: shared.World) {
+    let p = shared.me(w)
+    if p != nil {
+        p.name = findName()
+    }
+    url = findServer()
+    if url != "" {
+        connect(w)
+    }
+}
+
+/// Summary: Opens a connection and says hello. Its messages go into the world as they come.
+func connect(w: shared.World) {
+    tryIn = 0.0
+    turnOf = turnOf + 1
+    let mine = turnOf
+    let s = websocket.connectWith(url, {}, 1000)
+    if !s.open {
+        later()
+        return
+    }
+    socket = s
+    s.send(hello(w))
+    s.listen((text) -> {
+        if mine == turnOf {
+            hear(w, text)
+        }
+    }, () -> {
+        if mine == turnOf {
+            lost(w)
+        }
+    })
+}
+
+/// Summary: Tries again after a while, longer each time.
+func later() {
+    tries = tries + 1
+    tryIn = math.min(60.0, math.pow(2.0, tries - 1.0))
+}
+
+/// Summary: The hello that asks to join, with where this player is.
+func hello(w: shared.World) -> String {
+    let p = shared.me(w)
+    if p == nil {
+        return json.stringify({"t": "hello"})
+    }
+    json.stringify({"t": "hello", "name": p.name, "x": p.x, "z": p.z, "facing": p.facing})
+}
+
+/// Summary: Does what a message from the server says.
+func hear(w: shared.World, text: String) {
+    let m = wire.read(text)
+    if m == nil {
+        return
+    }
+    let kind = wire.words(m, "t", "")
+    if kind == "welcome" {
+        welcome(w, m)
+    } else if kind == "news" && joined {
+        // Things are where the server says while the news goes in, then glide there.
+        let shown = settle(w)
+        wire.apply(w, m)
+        follow(w, shown)
+    } else if kind == "push" && joined {
+        let p = shared.me(w)
+        if p != nil {
+            let dx = wire.num(m, "x", 0.0)
+            let dz = wire.num(m, "z", 0.0)
+            p.x = p.x + dx
+            p.z = p.z + dz
+            p.goX = p.goX + dx
+            p.goZ = p.goZ + dz
+        }
+        pushDone = wire.whole(m, "n", pushDone)
+        lastSaid = ""
+    } else if kind == "full" {
+        lost(w)
+    }
+}
+
+/// Summary: Joins: this player takes the number the server gave them, and the island is everyone's.
+func welcome(w: shared.World, m: Any) {
+    let before = shared.me(w)
+    let me = shared.Player(wire.whole(m, "id", 1), "", 0.0, 0.0)
+    if before != nil {
+        me.name = before.name
+        me.facing = before.facing
+    }
+    me.x = wire.num(m, "x", 0.0)
+    me.z = wire.num(m, "z", 0.0)
+    me.goX = me.x
+    me.goZ = me.z
+    w.me = me.id
+    w.players = [me]
+    w.creatures = []
+    w.drops = []
+    w.events = []
+    tracks = []
+    wire.apply(w, m)
+    follow(w, [])
+    joined = true
+    tries = 0
+    pushDone = 0
+    lastSaid = ""
+}
+
+/// Summary: The server went away: friends leave the screen, and the game goes on alone.
+func lost(w: shared.World) {
+    turnOf = turnOf + 1
+    let s = socket
+    socket = nil
+    if s != nil && s.open {
+        s.close()
+    }
+    if joined {
+        joined = false
+        settle(w)
+        tracks = []
+        w.players = w.players.filter((p) -> p.id == w.me)
+        // What the game makes now mustn't share a number with what the server made.
+        for c in w.creatures {
+            w.nextId = math.max(w.nextId, c.id + 1)
+        }
+        for d in w.drops {
+            w.nextId = math.max(w.nextId, d.id + 1)
+        }
+    }
+    later()
+}
+
+/// Summary: Puts everything where the server last said it is, and gives where it was shown.
+func settle(w: shared.World) -> [Track] {
+    var shown: [Track] = []
+    for t in tracks {
+        if t.kind == "player" {
+            for p in w.players {
+                if p.id == t.id {
+                    shown.push(Track("player", p.id, p.x, p.z))
+                    p.x = t.x
+                    p.z = t.z
+                }
+            }
+        } else {
+            for c in w.creatures {
+                if c.id == t.id {
+                    shown.push(Track("creature", c.id, c.x, c.z))
+                    c.x = t.x
+                    c.z = t.z
+                }
+            }
+        }
+    }
+    shown
+}
+
+/// Summary: The track for one thing in a list, or nil.
+func trackOf(list: [Track], kind: String, id: Int) -> Track? {
+    for t in list {
+        if t.id == id && t.kind == kind {
+            return t
+        }
+    }
+    nil
+}
+
+/// Summary: Remembers where everything is now, and shows it where it was shown before (unless that's far off).
+func follow(w: shared.World, shown: [Track]) {
+    var next: [Track] = []
+    for p in w.players {
+        if p.id != w.me {
+            next.push(Track("player", p.id, p.x, p.z))
+            let s = trackOf(shown, "player", p.id)
+            if s != nil && math.hypot(s.x - p.x, s.z - p.z) < 5.0 {
+                p.x = s.x
+                p.z = s.z
+            }
+        }
+    }
+    for c in w.creatures {
+        next.push(Track("creature", c.id, c.x, c.z))
+        let s = trackOf(shown, "creature", c.id)
+        if s != nil && math.hypot(s.x - c.x, s.z - c.z) < 5.0 {
+            c.x = s.x
+            c.z = s.z
+        }
+    }
+    tracks = next
+}
+
+/// Summary: Glides everything the server moves towards where it is, by `dt` seconds.
+func glide(w: shared.World, dt: Float) {
+    let k = 1.0 - math.exp(0.0 - 16.0 * dt)
+    for t in tracks {
+        if t.kind == "player" {
+            let p = shared.playerOf(w, t.id)
+            if p != nil {
+                p.x = p.x + (t.x - p.x) * k
+                p.z = p.z + (t.z - p.z) * k
+                // A friend's strike was seen by every update of this frame: once is enough.
+                p.strike = false
+            }
+        }
+    }
+    for d in w.drops {
+        d.age = d.age + dt
+    }
+    w.boss.clock = w.boss.clock + dt
+    for c in w.creatures {
+        let t = trackOf(tracks, "creature", c.id)
+        if t != nil {
+            c.x = c.x + (t.x - c.x) * k
+            c.z = c.z + (t.z - c.z) * k
+        }
+    }
+}
+
+/// Summary: What to tell the server about this player now, or nil: at once when they strike or dodge, else 20 times a second while something changes, and a sign of life each second.
+func say(w: shared.World, dt: Float) -> String? {
+    sinceSaid = sinceSaid + dt
+    let p = shared.me(w)
+    if p == nil {
+        return nil
+    }
+    let dodging = p.dodge > 0.0
+    let now = p.strike || (dodging && !wasDodging)
+    wasDodging = dodging
+    if !now && sinceSaid < pace {
+        return nil
+    }
+    let text = json.stringify({"t": "me", "x": wire.short(p.x), "z": wire.short(p.z), "facing": wire.short(p.facing), "goX": wire.short(p.goX), "goZ": wire.short(p.goZ), "dodge": wire.short(p.dodge), "charge": wire.short(p.charge), "strike": p.strike, "done": pushDone})
+    if !now && text == lastSaid && sinceSaid < 1.0 {
+        return nil
+    }
+    sinceSaid = 0.0
+    lastSaid = text
+    text
+}
+
+/// Summary: Sends and receives, once a frame.
+func update(w: shared.World, dt: Float) {
+    if joined {
+        glide(w, dt)
+        let text = say(w, dt)
+        let s = socket
+        if text != nil && s != nil {
+            s.send(text)
+        }
+    } else if tryIn > 0.0 {
+        tryIn = tryIn - dt
+        if tryIn <= 0.0 {
+            connect(w)
+        }
+    }
+}
+
+/// Summary: Whether the server runs the rules (online), so the game mustn't run them itself.
+func online() -> Bool {
+    joined
+}
+
+spec "online" {
+    it "lets friends drop in and see each other" {
+        // The server's world, and this game's.
+        let there = shared.newWorld()
+        there.players.push(shared.Player(1, "Ada", 1.0, 2.0))
+        let out = wire.sender()
+        out.news(there)
+        let here = shared.newWorld()
+        here.players.push(shared.Player(1, "Bo", 0.0, 0.0))
+        expect hello(here).contains("Bo")
+        hear(here, out.welcome(2, 2.3, 0.0))
+        expect online()
+        expect here.me == 2
+        expect here.players.length == 2
+        expect (shared.me(here) ?? there.players[0]).name == "Bo"
+        expect (shared.me(here) ?? there.players[0]).x == 2.3
+
+        // Ada walks: her game says so, and here she glides after it.
+        there.players[0].x = 2.0
+        hear(here, out.news(there))
+        let ada = shared.playerOf(here, 1) ?? here.players[0]
+        expect ada.name == "Ada"
+        expect ada.x == 1.0
+        for i in 0..60 {
+            glide(here, 0.016)
+        }
+        expect math.abs(ada.x - 2.0) < 0.01
+
+        // She goes home.
+        there.players = []
+        hear(here, out.news(there))
+        expect here.players.length == 1
+        lost(here)
+        expect !online()
+    }
+    it "shares the creatures, drops, boss and time of day" {
+        let there = shared.newWorld()
+        there.creatures.push(shared.Creature(100, "wolf", 5.0, 6.0, 30, 30))
+        there.day = 0.62
+        there.night = 3
+        let out = wire.sender()
+        out.news(there)
+        let here = shared.newWorld()
+        here.players.push(shared.Player(1, "Bo", 0.0, 0.0))
+        here.creatures.push(shared.Creature(7, "mine", 0.0, 0.0, 1, 1))
+        hear(here, out.welcome(1, 0.0, 0.0))
+        expect here.creatures.length == 1
+        expect here.creatures[0].kind == "wolf"
+        expect here.day == 0.62
+        there.drops.push(shared.Drop(101, "frost", 1.0, 1.0))
+        there.boss.phase = "entrance"
+        there.boss.maxHp = 900
+        there.events.push(shared.Event("boss", 0.0, 0.0, 0, 0, ""))
+        hear(here, out.news(there))
+        expect here.drops[0].kind == "frost"
+        expect here.boss.phase == "entrance"
+        expect here.boss.maxHp == 900
+        expect here.events[0].kind == "boss"
+        // The server goes away: the game goes on, and its new things get new numbers.
+        lost(here)
+        expect here.creatures.length == 1
+        expect here.nextId > 101
+    }
+    it "tells the server at once about a strike, and nothing while nothing happens" {
+        let here = shared.newWorld()
+        here.players.push(shared.Player(1, "Bo", 0.0, 0.0))
+        sinceSaid = 0.0
+        lastSaid = ""
+        expect say(here, 0.01) == nil
+        expect say(here, 0.05) != nil
+        expect say(here, 0.06) == nil
+        here.players[0].strike = true
+        here.players[0].charge = 0.7
+        let text = say(here, 0.001) ?? ""
+        expect text.contains("\"strike\":true")
+        expect text.contains("0.7")
+        here.players[0].strike = false
+    }
+    it "does the server's push, and says so" {
+        let here = shared.newWorld()
+        here.players.push(shared.Player(1, "Bo", 0.0, 0.0))
+        hear(here, wire.sender().welcome(1, 0.0, 0.0))
+        hear(here, "{\"t\":\"push\",\"n\":4,\"x\":1.5,\"z\":-1}")
+        expect (shared.me(here) ?? here.players[0]).x == 1.5
+        expect (say(here, 0.1) ?? "").contains("\"done\":4")
+        lost(here)
+        expect tryIn > 0.0
+    }
+    it "finds the server on a page's own address" {
+        expect hostOf("https://glowfall.example.com/play") == "glowfall.example.com"
+    }
+}

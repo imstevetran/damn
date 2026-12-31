@@ -1,7 +1,7 @@
 // RSA keys and certificates, as a device's pairing makes them: a root
 // that signs, a certificate for this computer, and one for another device's
 // public key (a phone sends its own). Natively:
-//   OUT=certs elysium run examples/certificates.dn
+//   OUT=certs damn run examples/certificates.dn
 
 func main() {
     let out = env.get("OUT") ?? "."

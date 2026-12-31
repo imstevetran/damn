@@ -7,7 +7,7 @@ void main() {
   testWidgets('screen.capture gives the app as a PNG', (tester) async {
     // The image module's tables are top-level values, which main sets up.
     elysiumInit();
-    // A small screen: the PNG is decoded in Elysium, in the test's debug build.
+    // A small screen: the PNG is decoded in Damn, in the test's debug build.
     tester.view.physicalSize = const Size(500, 400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

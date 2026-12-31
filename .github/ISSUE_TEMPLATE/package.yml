@@ -1,5 +1,5 @@
 name: A package I need
-description: A library Elysium doesn't have yet, or an npm package `damn add` couldn't port
+description: A library Damn doesn't have yet, or an npm package `damn add` couldn't port
 labels: [package]
 body:
   - type: input

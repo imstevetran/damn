@@ -1,6 +1,6 @@
 # {Title}
 
-A tile-matching puzzle, made with Elysium from the `games/match` template:
+A tile-matching puzzle, made with Damn from the `games/match` template:
 swap two neighbouring tiles to line up three or more of a colour; they
 clear, the tiles above fall, and new ones drop in. Score as much as you can
 in 30 moves. One file, `src/game.dn`, runs as a window on a computer, a
@@ -8,9 +8,9 @@ page in the browser and an app on phones (a tap is a click).
 
 ## Run it
 
-    elysium run src/game.dn             # a window
-    elysium dev src/game.dn             # in the browser, reloading on save
-    elysium test src/game.dn            # the specs: the rules, played without a window
+    damn run src/game.dn             # a window
+    damn dev src/game.dn             # in the browser, reloading on save
+    damn test src/game.dn            # the specs: the rules, played without a window
 
 Click a tile, then a tile beside it, to swap them.
 

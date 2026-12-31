@@ -1,0 +1,8 @@
+{
+  "name": "super-methods",
+  "version": "1.0.0",
+  "description": "A test fixture for damn port: classes whose methods call their parent's (super.m()), a method the parent itself inherited, and a static one.",
+  "main": "index.js",
+  "license": "MIT",
+  "scripts": { "test": "mocha" }
+}

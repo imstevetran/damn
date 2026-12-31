@@ -1,16 +1,16 @@
 # {Title}
 
-A focus timer, made with Elysium from the `apps/timer` template. Work for a
+A focus timer, made with Damn from the `apps/timer` template. Work for a
 stretch, then take a break: it counts down, switches by itself, and keeps how
 many stretches you finished today between visits. It runs on iPhone and
 Android (Flutter, or native SwiftUI and Compose), the web and the desktop.
 
 ## Run it
 
-    elysium dev src/app.dnx                                  # in the browser, reloading on save
-    elysium run --target swiftui src/app.dnx                 # in the iOS Simulator
-    elysium build --target flutter src/app.dnx -o build/app  # a Flutter app (iOS, Android, desktop)
-    elysium test src/app.dnx                                 # the specs
+    damn dev src/app.dnx                                  # in the browser, reloading on save
+    damn run --target swiftui src/app.dnx                 # in the iOS Simulator
+    damn build --target flutter src/app.dnx -o build/app  # a Flutter app (iOS, Android, desktop)
+    damn test src/app.dnx                                 # the specs
 
 ## Make it yours
 

@@ -1,4 +1,4 @@
-/// Summary: A todo app — the first Elysium app on Flutter (iOS and Android).
+/// Summary: A todo app — the first Damn app on Flutter (iOS and Android).
 /// Run it with `damn run --target ios todo_app.dnx` (or `--target android`).
 
 /// One thing to do.
@@ -41,7 +41,7 @@ component TodoRow(item: Todo, onToggle: (Todo) -> Nil, onRemove: (Todo) -> Nil) 
 }
 
 component App {
-    state todos: [Todo] = [Todo("Try Elysium", true), Todo("Build an app", false)]
+    state todos: [Todo] = [Todo("Try Damn", true), Todo("Build an app", false)]
     state draft = ""
 
     render {

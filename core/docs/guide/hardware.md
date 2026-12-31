@@ -39,9 +39,9 @@ func main() {
 
 - A function that `needs` something can be called only inside a `when has` for it, unless `damn.json` promises it.
 - `damn hardware Esp32S3` prints a device's profile.
-- With `ELYSIUM_DEVICE=Esp32S3`, `damn check app.dn` refuses a program the device can't run.
+- With `DAMN_DEVICE=Esp32S3`, `damn check app.dn` refuses a program the device can't run.
 - Boards:
   - A Pi uses its pins through Linux's GPIO device.
   - An ESP32 gets an Arduino sketch: `damn run --target arduino --port /dev/ttyUSB0 blink.dn`.
-  - `ELYSIUM_GPIO=sim elysium run blink.dn` runs without the board and prints the pin changes.
+  - `DAMN_GPIO=sim damn run blink.dn` runs without the board and prints the pin changes.
 - `gpio`, `i2c`, `spi` and `serial` talk to the hardware. There are no bit operators, so use `bits.*`.

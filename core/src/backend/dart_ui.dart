@@ -1,6 +1,6 @@
-// ==== Elysium views for Flutter ====
-// Every Elysium view is `view(name, named values, values, children, events)`.
-// The Elysium checker has already checked each one, so this file only has to
+// ==== Damn views for Flutter ====
+// Every Damn view is `view(name, named values, values, children, events)`.
+// The Damn checker has already checked each one, so this file only has to
 // draw it.
 // ignore_for_file: non_constant_identifier_names
 library;
@@ -119,12 +119,12 @@ void start(dynamic Function() setup, Widget Function()? root) {
     };
   }
   // An error in a handler or a frame: Flutter shows it as always, then
-  // where it was in the Elysium source.
+  // where it was in the Damn source.
   final shown = FlutterError.onError;
   FlutterError.onError = (details) {
     shown?.call(details);
     final at = ely.where(details.stack);
-    if (at.isNotEmpty) debugPrint('In the Elysium source:\n${at.trimRight()}');
+    if (at.isNotEmpty) debugPrint('In the Damn source:\n${at.trimRight()}');
     ely.tellError(details.exception, details.stack);
   };
   // One that no handler and no frame caught (in a Future): app.onError hears
@@ -241,7 +241,7 @@ class _Game {
   String cursorName = 'default', cursorUi = '';
 
   /// Take a screen of w × h points: a game pixel a point, or smaller to be
-  /// at least the smallest size (as elysium-rt's fill_size).
+  /// at least the smallest size (as damn-rt's fill_size).
   void fitTo(double w, double h) {
     var k = 1.0;
     if (minW > 0 && w > 0) k = k < w / minW ? k : w / minW;
@@ -278,28 +278,48 @@ class _Game {
 
   /// What the last frame drew, as text (for tests): `circle 375 380 10 #f5b041`.
   final List<String> drawn = [];
+
+  /// Whether what's drawn is also kept in words (in tests and debug builds).
+  static final bool _telling = () {
+    var on = false;
+    assert(on = true);
+    return on;
+  }();
   /// The last frame's 3D triangles, far to near: for tests.
-  List<List<double>> triangles3d = [];
+  // The last frame's 3D triangles (for tests): worked out only when asked.
+  List<ely.Tri3> _tris3 = [];
+  List<List<double>> get triangles3d => [
+        for (final t in _tris3)
+          [...t.pts, for (var ch = 0; ch < 3; ch++) t.rgba.length >= 12 ? (t.rgba[ch] + t.rgba[4 + ch] + t.rgba[8 + ch]) / 3 : t.rgba[ch]]
+      ];
 
   /// Sounds sent to the elysium_game plugin, by id (decision 28): it
   /// keeps their samples, so each is sent once. The plugin plays them; with
   /// no plugin (a widget test) the game plays on in silence.
   final Map<String, Future<bool>> sounds = {};
+  final Set<String> soundsIn = {};
 
   void _play(String id, Future<(Float32List, int)> Function() make, double volume) {
-    final loaded = sounds[id] ??= () async {
+    _fetch(id, make).then((ok) {
+      if (ok) _sound.invokeMethod<void>('play', {'id': id, 'volume': volume}).catchError((Object _) {});
+    });
+  }
+
+  Future<(Float32List, int)> _clip(String name) async => _wav((await rootBundle.load('assets/$name')).buffer.asUint8List());
+
+  /// A sound, loaded once (by game.preload, or the first time it plays).
+  Future<bool> _fetch(String id, Future<(Float32List, int)> Function() make) {
+    return sounds[id] ??= () async {
       try {
         final (samples, rate) = await make();
         await _sound.invokeMethod<void>('load', {'id': id, 'samples': samples, 'rate': rate});
+        soundsIn.add(id);
         return true;
       } catch (e) {
         if (e is! MissingPluginException) debugPrint("can't play the sound $id: $e");
         return false;
       }
     }();
-    loaded.then((ok) {
-      if (ok) _sound.invokeMethod<void>('play', {'id': id, 'volume': volume}).catchError((Object _) {});
-    });
   }
 
   /// A square wave, faded in and out over 5 ms (the same on every target).
@@ -359,6 +379,10 @@ class _Game {
 
   bool _ready(String name) {
     if (RegExp(r'\.(obj|gltf|glb)$', caseSensitive: false).hasMatch(name)) return three.loadedModel(name, _model);
+    if (RegExp(r'\.(wav|mp3|ogg|m4a|aac|flac)$', caseSensitive: false).hasMatch(name)) {
+      _fetch(name, () => _clip(name));
+      return soundsIn.contains(name);
+    }
     if (!images.containsKey(name)) _load(name);
     return images[name] != null;
   }
@@ -413,11 +437,7 @@ class _Game {
   void flush3() {
     final tris = three.take();
     if (tris.isEmpty) return;
-    // Its corners on the screen, then its red, green and blue (the corners' average), 0 to 1.
-    triangles3d = [
-      for (final t in tris)
-        [...t.pts, for (var ch = 0; ch < 3; ch++) t.rgba.length >= 12 ? (t.rgba[ch] + t.rgba[4 + ch] + t.rgba[8 + ch]) / 3 : t.rgba[ch]]
-    ];
+    _tris3 = tris;
     // Far to near, a run at a time: plain triangles with their colours,
     // and those with a picture through it, darkened by their light; cut to
     // the viewport if there is one.
@@ -436,11 +456,19 @@ class _Game {
       final colors = Int32List(run.length * 3);
       for (var i = 0; i < run.length; i++) {
         final t = run[i];
-        pos.setRange(i * 6, i * 6 + 6, t.pts);
+        final pts = t.pts, rgba = t.rgba;
+        for (var k = 0; k < 6; k++) {
+          pos[i * 6 + k] = pts[k];
+        }
         // One colour for the triangle, or one for each corner (a rounded shape).
         for (var k = 0; k < 3; k++) {
-          final o = t.rgba.length >= 12 ? k * 4 : 0;
-          colors[i * 3 + k] = Color.from(alpha: t.rgba[o + 3], red: t.rgba[o].clamp(0, 1), green: t.rgba[o + 1].clamp(0, 1), blue: t.rgba[o + 2].clamp(0, 1)).toARGB32();
+          final o = rgba.length >= 12 ? k * 4 : 0;
+          if (k > 0 && o == 0) {
+            colors[i * 3 + k] = colors[i * 3];
+            continue;
+          }
+          int byte(double v) => ((v > 0 ? (v < 1 ? v : 1.0) : 0.0) * 255 + 0.5).toInt();
+          colors[i * 3 + k] = byte(rgba[o + 3]) << 24 | byte(rgba[o]) << 16 | byte(rgba[o + 1]) << 8 | byte(rgba[o + 2]);
         }
       }
       if (image == null) {
@@ -611,7 +639,7 @@ class _Game {
     'sound': (a) {
       final name = '${a[0]}';
       final volume = a.length > 1 && a[1] != null ? _n(a[1]) : 1.0;
-      _play(name, () async => _wav((await rootBundle.load('assets/$name')).buffer.asUint8List()), volume);
+      _play(name, () => _clip(name), volume);
       return null;
     },
     'keyDown': (a) => down.contains('${a[0]}'),
@@ -644,6 +672,8 @@ class _Game {
     },
     'mouseX': (a) => mouseX,
     'touches': (a) => touches.length,
+    // Flutter draws the 3D a triangle at a time, on the CPU: no GPU effects.
+    'gpu': (a) => false,
     'touchX': (a) => touches.values.elementAtOrNull((a[0] as num).toInt())?.dx ?? 0.0,
     'touchY': (a) => touches.values.elementAtOrNull((a[0] as num).toInt())?.dy ?? 0.0,
     'mouseY': (a) => mouseY,
@@ -699,7 +729,8 @@ class _Game {
     for (final n in ely.scene3dNames)
       n: (a) {
         final r = three.call(n, a, width, height, _rgba, _model);
-        if (!const ['viewport', 'camera', 'light', 'shadows', 'pose', 'animations'].contains(n)) drawn.add('$n ${a.map((x) => x is num ? _t(x.toDouble()) : '$x').join(' ')}');
+        // (For the tests: a mesh's words are long, so a built app skips them.)
+        if (_telling && !const ['viewport', 'camera', 'project', 'light', 'shadows', 'pose', 'animations'].contains(n)) drawn.add('$n ${a.map((x) => x is num ? _t(x.toDouble()) : '$x').join(' ')}');
         return r;
       },
     ...ely.gameUi,
@@ -787,6 +818,28 @@ class GameView extends StatefulWidget {
   const GameView({super.key, this.onFrame});
   @override
   State<GameView> createState() => _GameViewState();
+}
+
+/// The editing keys while a game menu's TextField has the typing, as
+/// letters of Unicode's private use area (the native game's
+/// game_ui::keys; Shift's own are 0x10 on): arrows, Home, End, Delete,
+/// select all, copy, cut. Alt (Option) or Ctrl with an arrow goes by
+/// words; Cmd with one, on a Mac, to an end.
+String? _editKey(PhysicalKeyboardKey k) {
+  final hw = HardwareKeyboard.instance;
+  final mac = defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.iOS;
+  final sh = hw.isShiftPressed ? 0x10 : 0;
+  final word = hw.isAltPressed || (hw.isControlPressed && !mac), toEnd = hw.isMetaPressed && mac;
+  final cmd = (hw.isControlPressed || hw.isMetaPressed) && !hw.isAltPressed;
+  final code = k == PhysicalKeyboardKey.arrowLeft ? (toEnd ? 0xE002 : word ? 0xE005 : 0xE000) + sh
+      : k == PhysicalKeyboardKey.arrowRight ? (toEnd ? 0xE003 : word ? 0xE006 : 0xE001) + sh
+      : k == PhysicalKeyboardKey.home ? 0xE002 + sh
+      : k == PhysicalKeyboardKey.end ? 0xE003 + sh
+      : k == PhysicalKeyboardKey.delete ? 0xE004
+      : cmd && k == PhysicalKeyboardKey.keyA ? 0xE020
+      : cmd && k == PhysicalKeyboardKey.keyC ? 0xE021
+      : cmd && k == PhysicalKeyboardKey.keyX ? 0xE022 : 0;
+  return code == 0 ? null : String.fromCharCode(code);
 }
 
 /// Pasted text in a TextField: one line (line breaks and tabs become spaces).
@@ -987,7 +1040,10 @@ class _GameViewState extends State<GameView> with SingleTickerProviderStateMixin
       focusNode: _focus,
       autofocus: !_embedded,
       onKeyEvent: (node, e) {
-        if (e is KeyDownEvent || e is KeyRepeatEvent) {
+        final edit = ely.uiTyping && (e is KeyDownEvent || e is KeyRepeatEvent) ? _editKey(e.physicalKey) : null;
+        if (edit != null) {
+          g.typed += edit;
+        } else if (e is KeyDownEvent || e is KeyRepeatEvent) {
           if (e.physicalKey == PhysicalKeyboardKey.backspace) {
             g.typed += '\b';
           } else if (e.physicalKey == PhysicalKeyboardKey.enter || e.physicalKey == PhysicalKeyboardKey.numpadEnter) {
@@ -1863,7 +1919,7 @@ Color? _role(String name) {
   return v is String ? _color(v) : null;
 }
 
-/// Material's theme from an Elysium one: its roles over a scheme from its
+/// Material's theme from a Damn one: its roles over a scheme from its
 /// primary colour.
 ThemeData _themeData(Map<String, dynamic>? t, Brightness b) {
   if (t == null) return ThemeData(colorSchemeSeed: const Color(0xFF3366FF), useMaterial3: true, brightness: b);

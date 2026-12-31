@@ -98,7 +98,7 @@ fn cmd_init(
         }
         None => {
             eprintln!(
-                "Tip: use --org <slug> so the package is publishable as @org/{} (run `epm org create` first).",
+                "Tip: use --org <slug> so the package is publishable as @org/{} (run `dpm org create` first).",
                 pkg_part
             );
             pkg_part
@@ -117,7 +117,7 @@ fn cmd_init(
     // Create a default main.dn if it doesn't exist
     let main_path = cwd.join("main.dn");
     if !main_path.exists() {
-        std::fs::write(&main_path, format!("// Welcome to {package_name}!\n\nfunc main() {{\n    let message = \"Hello, Elysium!\"\n    _ = message\n}}\n", package_name = package_name))
+        std::fs::write(&main_path, format!("// Welcome to {package_name}!\n\nfunc main() {{\n    let message = \"Hello, Damn!\"\n    _ = message\n}}\n", package_name = package_name))
             .map_err(|e| format!("Cannot create main.dn: {}", e))?;
         println!("Created {}", main_path.display());
     }
@@ -326,7 +326,7 @@ fn cmd_org_list() -> Result<(), String> {
     let login = auth::require_github_user()?;
     let orgs = registry::list_orgs(&login)?;
     if orgs.is_empty() {
-        println!("You do not own any orgs yet. Create one: epm org create <name>");
+        println!("You do not own any orgs yet. Create one: dpm org create <name>");
         return Ok(());
     }
     println!("Orgs owned by @{}:", login);
@@ -422,7 +422,7 @@ fn cmd_shake(dry_run: bool) -> Result<(), String> {
     let deps_dir = cwd.join("elysium_modules");
 
     if !deps_dir.exists() {
-        println!("No dependencies installed. Run `epm install` first.");
+        println!("No dependencies installed. Run `dpm install` first.");
         return Ok(());
     }
 
@@ -446,7 +446,7 @@ fn cmd_shake(dry_run: bool) -> Result<(), String> {
     }
 
     if dry_run && report.removed_files > 0 {
-        println!("\nRun `epm shake` (without --dry-run) to actually remove these files.");
+        println!("\nRun `dpm shake` (without --dry-run) to actually remove these files.");
     }
 
     Ok(())

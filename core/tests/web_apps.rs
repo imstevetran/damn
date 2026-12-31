@@ -98,15 +98,23 @@ fn example_apps_work_in_the_browser() {
         std::fs::copy(root.join("tests/web/harness.html"), dir.join("test.html")).unwrap();
         std::fs::copy(root.join(format!("tests/web/{}.test.js", app)), dir.join("app.test.js")).unwrap();
         let port = serve(dir.clone());
-        let profile = work.join(format!("{}-{}-profile", app, release));
-        let out = Command::new("node")
-            .arg(root.join("tests/web/drive.mjs"))
-            .arg(&chrome)
-            .arg(format!("http://127.0.0.1:{}/test.html", port))
-            .arg(&profile)
-            .output()
-            .unwrap();
-        let title = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let drive = |again: &str| {
+            let out = Command::new("node")
+                .arg(root.join("tests/web/drive.mjs"))
+                .arg(&chrome)
+                .arg(format!("http://127.0.0.1:{}/test.html", port))
+                .arg(work.join(format!("{}-{}-profile{}", app, release, again)))
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        let mut title = drive("");
+        // Chrome on a busy machine sometimes opens no page at all: that says
+        // nothing about the app, so it gets one more try.
+        if title == "(no page)" {
+            eprintln!("{}: Chrome opened no page; trying again", app_name);
+            title = drive("-again");
+        }
         (title != "PASS").then(|| format!("{}: {}", app_name, title))
     });
     failures.extend(failed.into_iter().flatten());
@@ -253,6 +261,12 @@ fn a_page_shows_its_first_draw_before_its_code() {
     std::fs::write(&sized, "component App {\n    render {\n        <Text>{\"Width \" + screen.width()}</Text>\n    }\n}\n").unwrap();
     let html = build(&sized, &work.join("sized"));
     assert!(html.contains("<div id=\"app\"></div>") && html.contains("<div id=\"ely-launch\""), "{}", html);
+    // A draw that shows today's date: the visitor's day and time zone, not
+    // the build machine's, so the launch screen too.
+    let dated = work.join("dated.dnx");
+    std::fs::write(&dated, "component App {\n    render {\n        <Text>{\"Today \" + datetime.day(datetime.now())}</Text>\n    }\n}\n").unwrap();
+    let html = build(&dated, &work.join("dated"));
+    assert!(html.contains("<div id=\"app\"></div>") && html.contains("<div id=\"ely-launch\""), "{}", html);
     // A debug build keeps its top-level variables through a reload (from
     // sessionStorage): that's the runtime's, not a read of the app's, so the
     // first draw stays (gap 106).
@@ -260,6 +274,13 @@ fn a_page_shows_its_first_draw_before_its_code() {
     std::fs::write(&kept, "var visits = 0\n\ncomponent App {\n    render {\n        <Text>\"Welcome back\"</Text>\n    }\n}\n").unwrap();
     let html = build(&kept, &work.join("kept"));
     assert!(html.contains("Welcome back") && !html.contains("<div id=\"ely-launch\""), "{}", html);
+    // A first draw past the pipe's 64 KB (a landing page): all of it, not
+    // the launch screen (gap 48).
+    let big = work.join("big.dnx");
+    let rows: String = (0..1200).map(|i| format!("            <Text>\"Row {} of a long page that has to reach the crawlers\"</Text>\n", i)).collect();
+    std::fs::write(&big, format!("component App {{\n    render {{\n        <Column>\n{}        </Column>\n    }}\n}}\n", rows)).unwrap();
+    let html = build(&big, &work.join("big"));
+    assert!(html.contains("Row 1199 of") && !html.contains("<div id=\"ely-launch\""), "the big first draw was cut short");
     // The splash: in the page, and where the app draws it.
     let dir = work.join("page");
     let html = build(&root.join("examples/splash.dnx"), &dir);
@@ -475,7 +496,7 @@ fn remove_soon(dir: &Path) {
 /// React components from an npm package as tags (RFC 0005): the build adds
 /// React to the project's package.json, installs with npm and bundles with
 /// esbuild; tests/npm/rate.test.js checks props, callbacks, React's own
-/// state, the package's style sheet and Elysium views inside, debug and
+/// state, the package's style sheet and Damn views inside, debug and
 /// release. The package is tests/npm/stars, a local one; React and esbuild
 /// come from npm's cache when it has them. `damn add` adds the package
 /// unported, and other targets refuse the import.
@@ -523,4 +544,24 @@ fn react_components_from_npm_draw_in_the_page() {
     let other = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "flutter"]).arg(proj.join("rate.dnx")).arg("-o").arg(work.join("flutter")).output().unwrap();
     assert!(!other.status.success() && String::from_utf8_lossy(&other.stderr).contains("it runs on the web (--target web)"), "{}", String::from_utf8_lossy(&other.stderr));
     remove_soon(&work);
+}
+
+/// damn.json's "storagePrefix": a page's storage keys start with it ("" for
+/// the keys an older site already keeps in localStorage); without it, with
+/// the runtime's own prefix.
+#[test]
+fn storage_prefix_from_damn_json() {
+    let work = std::env::temp_dir().join(format!("ely-prefix-{}", std::process::id()));
+    remove_soon(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(work.join("app.dnx"), "component App {\n    render {\n        <Text>{storage.get(\"mcwh:lang\") ?? \"none\"}</Text>\n    }\n}\n").unwrap();
+    let build = |out: &str| {
+        let dir = work.join(out);
+        let b = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web"]).arg(work.join("app.dnx")).arg("-o").arg(&dir).output().unwrap();
+        assert!(b.status.success(), "{}", String::from_utf8_lossy(&b.stderr));
+        std::fs::read_to_string(dir.join("app.js")).unwrap()
+    };
+    assert!(!build("plain").contains("globalThis.__elyStoragePrefix = \""));
+    std::fs::write(work.join("damn.json"), "{\"name\": \"prefix\", \"version\": \"0.1.0\", \"storagePrefix\": \"\"}\n").unwrap();
+    assert!(build("site").contains("globalThis.__elyStoragePrefix = \"\";"));
 }

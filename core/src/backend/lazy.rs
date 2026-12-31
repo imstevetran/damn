@@ -11,7 +11,7 @@ use std::collections::HashSet;
 pub const LAZY_MIN: usize = 6000;
 
 /// The components that only show inside an `if` in markup, by their
-/// Elysium names, sorted.
+/// Damn names, sorted.
 pub fn conditional_components(program: &Program, root: Option<&str>) -> Vec<String> {
     let comps: HashSet<&str> = program
         .items

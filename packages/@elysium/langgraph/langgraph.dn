@@ -1,6 +1,6 @@
-/// Summary: LangGraph-style stateful graph-based agent orchestration, pure Elysium.
+/// Summary: LangGraph-style stateful graph-based agent orchestration, pure Damn.
 /// Port of LangGraph (https://github.com/langchain-ai/langgraph) by LangChain Inc.
-/// Uses Elysium builtins (dict, json, math, http, env) instead of transport.post() URL hacks.
+/// Uses Damn builtins (dict, json, math, http, env) instead of transport.post() URL hacks.
 /// Graphs live in a registry (a Dict); functions return the graph id, or a
 /// message starting with "error:" when the graph doesn't exist.
 

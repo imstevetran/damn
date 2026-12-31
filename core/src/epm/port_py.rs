@@ -1,9 +1,9 @@
 //! `damn port-py` and porting Python packages: a Python module becomes an
-//! Elysium module, and its pytest tests become `spec` blocks, so the port
+//! Damn module, and its pytest tests become `spec` blocks, so the port
 //! runs (and passes its own tests) on every target with no edits by hand.
 //!
 //! The port works on the parsed program (rustpython-parser), not its text.
-//! Every value is `Any`, as in Python, and where Elysium and Python mean
+//! Every value is `Any`, as in Python, and where Damn and Python mean
 //! different things (truthiness, `+` on lists, `//` and `%`, negative
 //! indexes, slices, dicts with any key, `str()` and `repr()`, classes,
 //! exceptions, `re`) the port calls the `py` module, which gives Python's
@@ -50,7 +50,7 @@ enum Top {
 
 /// The port of one Python module.
 pub struct Module {
-    /// The Elysium module's name (its file is `<name>.ely`).
+    /// The Damn module's name (its file is `<name>.ely`).
     pub name: String,
     /// Its code.
     pub code: String,
@@ -65,7 +65,7 @@ const EXCEPTIONS: &[&str] = &[
     "OSError", "IOError", "FileNotFoundError", "UnicodeError", "UnicodeDecodeError", "UnicodeEncodeError", "NameError", "RecursionError",
 ];
 
-/// Elysium's words and the modules it has without an import, which a
+/// Damn's words and the modules it has without an import, which a
 /// Python name can't be.
 const RESERVED: &[&str] = &[
     "let", "var", "func", "if", "else", "then", "for", "in", "while", "break", "continue", "return", "match", "case", "try", "catch",
@@ -79,11 +79,11 @@ const RESERVED: &[&str] = &[
     "nonlocal", "from", "raise", "except", "elif", "Any", "Int", "Float", "String", "Bool", "Result", "theme", "view", "views", "test",
 ];
 
-/// A Python name as an Elysium name.
+/// A Python name as a Damn name.
 fn escape(n: &str) -> String {
     let mut out: String = n.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect();
     if out.starts_with("__") {
-        // `__x` is kept for Elysium's own: `py__x`.
+        // `__x` is kept for Damn's own: `py__x`.
         out = format!("py{}", out);
     }
     if RESERVED.contains(&out.as_str()) {
@@ -92,7 +92,7 @@ fn escape(n: &str) -> String {
     out
 }
 
-/// A string as an Elysium string literal.
+/// A string as a Damn string literal.
 fn quote(s: &str) -> String {
     let mut out = String::from("\"");
     for c in s.chars() {
@@ -168,7 +168,7 @@ impl<'a> Port<'a> {
     }
 
     fn fail<T, R: Ranged + ?Sized>(&self, r: &R, what: &str) -> Out<T> {
-        Err(CompileError::new(format!("{}:{}: {} doesn't port to Elysium yet", self.file, self.line(r), what)))
+        Err(CompileError::new(format!("{}:{}: {} doesn't port to Damn yet", self.file, self.line(r), what)))
     }
 
     fn fresh(&mut self, base: &str) -> String {
@@ -1708,9 +1708,9 @@ fn signature(port: &mut Port, f: &ast::StmtFunctionDef) -> Out<Vec<Param>> {
     port.params(&f.args)
 }
 
-/// Port one Python module. `name` is the Elysium module's name; `others`
+/// Port one Python module. `name` is the Damn module's name; `others`
 /// are the modules it may import (by their Python dotted name) with their
-/// Elysium names and top-level names.
+/// Damn names and top-level names.
 pub fn port_module(source: &str, file: &str, name: &str, imports: &HashMap<String, (String, HashMap<String, TopInfo>)>, testing: bool) -> Result<(String, HashMap<String, TopInfo>)> {
     let parsed = rustpython_parser::parse(source, rustpython_parser::Mode::Module, file)
         .map_err(|e| CompileError::new(format!("{}: Python that doesn't parse: {}", file, e)))?;
@@ -2048,7 +2048,7 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
     let base = identifier_for(&pkg.name);
     let fail = |m: String| CompileError::new(m);
     std::fs::create_dir_all(out).map_err(|e| fail(format!("couldn't create {}: {}", out.display(), e)))?;
-    // Each module's Elysium name: the package's own is `<base>`, the others `<base>_<module>`.
+    // Each module's Damn name: the package's own is `<base>`, the others `<base>_<module>`.
     let ely_name = |dotted: &str| -> String {
         match dotted.split_once('.') {
             None => base.clone(),

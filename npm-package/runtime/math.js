@@ -1,11 +1,11 @@
 /**
- * Elysium Math — extended math operations.
+ * Damn Math — extended math operations.
  *
  * Backend (compiled binary): uses C math.h when possible, stubs otherwise.
  * Client-side / Node: wraps native Math.* and custom vector operations.
  *
  * Usage:
- *   const math = require('elysium-lang/runtime/math');
+ *   const math = require('damn-lang/runtime/math');
  *   math.sqrt(9);       // "3"
  *   math.pow(2, 3);     // "8"
  *   math.dot("[1,2]", "[3,4]");  // "11"

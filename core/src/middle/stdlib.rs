@@ -327,6 +327,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("dict", "free", "(Dict) -> Nil"),
     // env
     // process: run another program and get what it printed
+    ("process", "exit", "(Int) -> Nil"),
     ("process", "run", "(String, [String], String?=, Num=) -> {code: Int, out: String, err: String}"),
     ("env", "get", "(String) -> String?"),
     ("env", "has", "(String) -> Bool"),
@@ -334,6 +335,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     // the program's arguments (`damn run app.dn -- a b`, or a built program's)
     ("env", "args", "() -> [String]"),
     ("env", "languages", "() -> [String]"),
+    // (for std/locale) a language's messages, from its own file beside a web page
+    ("env", "pageMessages", "(String) -> Any"),
     // the arguments as a record: {"_": [plain ones], "name": "value" or true/false}
     ("env", "flags", "([String]=) -> Any"),
     // exception
@@ -412,6 +415,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("game", "ui", "(String, Num=, Num=, Num=, Num=, Any=) -> Nil"),
     // 3D: a camera and a light, then shapes; 2D drawing goes on top
     ("game", "camera", "(Num, Num, Num, Num, Num, Num, Num=) -> Nil"),
+    ("game", "project", "(Num, Num, Num) -> {x: Float, y: Float, visible: Bool}"),
     ("game", "light", "(Num, Num, Num, Num=, String=) -> Nil"),
     ("game", "addLight", "(Num, Num, Num, Num=, Any=, Any=) -> Nil"),
     ("game", "lamp", "(Num, Num, Num, Num=, Any=, Any=) -> Nil"),
@@ -475,6 +479,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("crypto", "randomBytes", "(Int) -> [Int]"),
     ("crypto", "rsaKeys", "(Int=) -> {private: String, public: String, publicRsa: String}?"),
     ("crypto", "certificate", "(Any) -> String?"),
+    ("crypto", "verify", "(String, [Int], [Int], [Int]) -> Bool"),
     ("tcp", "connect", "(String, Int=) -> Int?"),
     ("tcp", "send", "(Int, [Int]) -> Bool"),
     ("tcp", "receive", "(Int, Int=) -> [Int]?"),
@@ -487,6 +492,20 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("serial", "ports", "() -> [String]"),
     // sqlite: a SQLite database (the sql module's own; use `sql.open`)
     // timer: run a function later (after) or again and again (every), on every target
+    // A page's own WebSocket, for the websocket module in a browser (a page
+    // can't open tcp): available() is false everywhere else.
+    // A page's passkeys (navigator.credentials), for the passkey module:
+    // the options and the answer as JSON text; available() is false
+    // everywhere but a web page.
+    ("pagekey", "available", "() -> Bool"),
+    ("pagekey", "create", "(String, Any) -> Nil"),
+    ("pagekey", "get", "(String, Any) -> Nil"),
+    ("pagesocket", "available", "() -> Bool"),
+    ("pagesocket", "open", "(String, Any) -> Int"),
+    ("pagesocket", "listen", "(Int, Any, Any) -> Nil"),
+    ("pagesocket", "send", "(Int, Any) -> Bool"),
+    ("pagesocket", "state", "(Int) -> String"),
+    ("pagesocket", "close", "(Int) -> Nil"),
     ("timer", "after", "(Int, Any) -> Int"),
     ("timer", "every", "(Int, Any) -> Int"),
     ("timer", "cancel", "(Int) -> Nil"),

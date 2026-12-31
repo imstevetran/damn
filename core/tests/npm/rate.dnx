@@ -1,6 +1,6 @@
 // React components from an npm package, as tags (RFC 0005): props,
 // callbacks that change the component's state, a component inside an
-// object (Parts.Badge), the package's style sheet, and Elysium's own views
+// object (Parts.Badge), the package's style sheet, and Damn's own views
 // inside a React component.
 import "npm:elysium-test-stars" as stars
 import "npm:elysium-test-stars/style.css"

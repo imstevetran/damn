@@ -1,6 +1,6 @@
 # {Title}
 
-A thermostat, made with Elysium from the `iot/thermostat` template: it
+A thermostat, made with Damn from the `iot/thermostat` template: it
 reads a thermistor, switches a heater's relay to keep the room near a set
 temperature (with a gap, so the relay doesn't click on and off), and shows
 how hard it's working on an LED. One file, `src/main.dn`, runs on a
@@ -8,10 +8,10 @@ Raspberry Pi and on an ESP32.
 
 ## Run it
 
-    ELYSIUM_GPIO=sim elysium run src/main.dn               # without a board: pin changes printed
-    elysium run src/main.dn                                # on a Raspberry Pi
-    elysium run --target arduino --port /dev/ttyUSB0 src/main.dn   # on an ESP32: build, upload, show its output
-    elysium test src/main.dn                               # the specs
+    DAMN_GPIO=sim damn run src/main.dn               # without a board: pin changes printed
+    damn run src/main.dn                                # on a Raspberry Pi
+    damn run --target arduino --port /dev/ttyUSB0 src/main.dn   # on an ESP32: build, upload, show its output
+    damn test src/main.dn                               # the specs
 
 ## Wire it
 

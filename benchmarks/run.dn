@@ -1,10 +1,10 @@
-/// Summary: Elysium's benchmarks: builds each program here for native code, Node and Dart, times the build and the run, measures the output, and checks every target printed the same answer.
+/// Summary: Damn's benchmarks: builds each program here for native code, Node and Dart, times the build and the run, measures the output, and checks every target printed the same answer.
 ///
-///     elysium run benchmarks/run.dn                       # a table
-///     elysium run benchmarks/run.dn -- --save now.json     # also the numbers, for later
-///     elysium run benchmarks/run.dn -- --compare main.json # fails when something got clearly slower
+///     damn run benchmarks/run.dn                       # a table
+///     damn run benchmarks/run.dn -- --save now.json     # also the numbers, for later
+///     damn run benchmarks/run.dn -- --compare main.json # fails when something got clearly slower
 ///
-/// ELYSIUM names the compiler to use (default: elysium on the PATH).
+/// DAMN names the compiler to use (default: elysium on the PATH).
 
 let programs = ["fib", "loop", "strings", "sort", "nbody", "json"]
 /// How much slower than the saved run counts as slower: run time by half again (machines vary), size by a tenth. Build time is shown, not judged.
@@ -15,7 +15,7 @@ let noiseMs = 60
 
 /// Summary: The compiler to build with.
 func compiler() -> String {
-    env.get("ELYSIUM") ?? "elysium"
+    env.get("DAMN") ?? "elysium"
 }
 
 /// Summary: The folder the benchmarks are in (this file's).
@@ -40,7 +40,7 @@ func sizeOf(path: String) -> Int {
 
 /// Summary: Build one program for one target; the command that runs it, the milliseconds the build took, and the size of what it wrote.
 func build(name: String, target: String, out: String) -> Result<{run: [String], ms: Int, size: Int}, String> {
-    let source = here() + "/" + name + ".ely"
+    let source = here() + "/" + name + ".dn"
     var args = ["build", "--release"]
     var artifact = out + "/" + name
     if target == "js" {

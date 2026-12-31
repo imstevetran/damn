@@ -1,26 +1,26 @@
-# Elysium
+# Damn
 
 **One programming language for every platform.** Write an app, a game, a
-command-line tool or a web service once in Elysium, and compile it to native
+command-line tool or a web service once in Damn, and compile it to native
 code (through Rust and LLVM), the web (JavaScript, or WebAssembly with
 WebGPU), Flutter, native SwiftUI and Jetpack Compose, or an ESP32. The same
 source gives the same output on every target.
 
-- Website and docs: https://elysiumlang.github.io
-- Try the examples in your browser: https://elysiumlang.github.io/play/
-- Source: https://github.com/imstevetran/elysium
-- For AI assistants: https://elysiumlang.github.io/llms.txt
+- Website and docs: https://damnlang.org
+- Try the examples in your browser: https://damnlang.org/play/
+- Source: https://github.com/imstevetran/damn
+- For AI assistants: https://damnlang.org/llms.txt
 
 ## Quick start
 
 ```bash
-npm install -g elysium-lang
+npm install -g damn-lang
 
-elysium new app my-app        # or: web, game, cli, server, service
-elysium run app.dn           # compile natively and run (on Node without Rust)
-elysium dev app.dnx          # a web app, rebuilt and reloaded on save
-elysium build --target flutter app.dnx -o app/   # iOS, Android and desktop
-elysium test app.dn          # run the file's spec blocks
+damn new app my-app        # or: web, game, cli, server, service
+damn run app.dn           # compile natively and run (on Node without Rust)
+damn dev app.dnx          # a web app, rebuilt and reloaded on save
+damn build --target flutter app.dnx -o app/   # iOS, Android and desktop
+damn test app.dn          # run the file's spec blocks
 ```
 
 A component (`counter.dnx`):
@@ -38,13 +38,13 @@ component Counter {
 }
 ```
 
-When a project needs a library Elysium doesn't have, `damn add <npm package>`
-ports it to Elysium on the spot (when its license allows).
+When a project needs a library Damn doesn't have, `damn add <npm package>`
+ports it to Damn on the spot (when its license allows).
 
 ## Usage as a Library
 
 ```javascript
-const elysium = require('elysium-lang');
+const elysium = require('damn-lang');
 
 // Automatic Reference Counting
 const ref = new elysium.Ref({ x: 42 });
@@ -52,7 +52,7 @@ console.log(ref.borrow()); // { x: 42 }
 
 // Async task scheduler
 const scheduler = new elysium.Scheduler(4);
-scheduler.spawn(() => console.log('Hello from Elysium!'));
+scheduler.spawn(() => console.log('Hello from Damn!'));
 
 // Message channels
 const chan = new elysium.Channel({ capacity: 10 });
@@ -83,7 +83,7 @@ const patches = diff(oldViews, newViews);
 
 ## Runtime API
 
-The runtime provides four modules mirroring the Rust `elysium-rt` crate:
+The runtime provides four modules mirroring the Rust `damn-rt` crate:
 
 - **arc** — Reference counting (`Ref`, `Weak`, `Unowned`)
 - **task** — Async scheduler (`Scheduler`, `Task`)

@@ -7,7 +7,7 @@ privately on GitHub: the repository's **Security** tab, then **Report a
 vulnerability**. Only the maintainers see it. You'll get an answer within
 seven days, and a fix or a plan within thirty.
 
-Useful things to include: the Elysium version (`damn --version`), the
+Useful things to include: the Damn version (`damn --version`), the
 target (native, web, Flutter, SwiftUI, Compose, Arduino), a small program
 that shows the problem, and what an attacker gains.
 
@@ -24,5 +24,5 @@ that shows the problem, and what an attacker gains.
 
 ## Versions that get fixes
 
-Elysium is before 1.0: fixes go into the latest release only. Upgrade with
-`npm install -g elysium-lang@latest`.
+Damn is before 1.0: fixes go into the latest release only. Upgrade with
+`npm install -g damn-lang@latest`.

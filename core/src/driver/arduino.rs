@@ -20,7 +20,7 @@ fn board() -> String {
 fn check_board(fqbn: &str) -> Result<()> {
     if fqbn.starts_with("arduino:avr:") || fqbn.starts_with("arduino:megaavr:") {
         return Err(CompileError::new(format!(
-            "{} (an AVR board like the Uno R3 or Nano) has 2 KB of memory and no C++ standard library, which an Elysium program needs. \
+            "{} (an AVR board like the Uno R3 or Nano) has 2 KB of memory and no C++ standard library, which a Damn program needs. \
              Use an ESP32 board: an ESP32 DevKit (esp32:esp32:esp32), an ESP32-S3 (esp32:esp32:esp32s3), an ESP32-C3 (esp32:esp32:esp32c3) or an Arduino Nano ESP32 (arduino:esp32:nano_nora)",
             fqbn
         )));
@@ -61,13 +61,13 @@ fn arduino_cli(args: &[&str]) -> Result<()> {
     }
 }
 
-/// A board that isn't an ESP32 may build C++ without exceptions, which Elysium's errors need.
+/// A board that isn't an ESP32 may build C++ without exceptions, which Damn's errors need.
 fn hint(e: CompileError, fqbn: &str) -> CompileError {
     if fqbn.starts_with("esp32:") || fqbn.starts_with("arduino:esp32:") {
         return e;
     }
     CompileError::new(format!(
-        "{}. Elysium is tested on ESP32 boards; another board's core must compile C++ with exceptions (look for an \"exceptions\" option: `arduino-cli board details -b {}`)",
+        "{}. Damn is tested on ESP32 boards; another board's core must compile C++ with exceptions (look for an \"exceptions\" option: `arduino-cli board details -b {}`)",
         e.message, fqbn
     ))
 }
@@ -107,7 +107,7 @@ pub fn build_host(file: &PathBuf, env: &str) -> Result<PathBuf> {
         .map_err(|e| CompileError::new(format!("couldn't start the C++ compiler `{}` (set CXX to another): {}", compiler, e)))?;
     if !out.status.success() {
         return Err(CompileError::new(format!(
-            "the sketch didn't compile on this computer (a bug in Elysium's Arduino target):\n{}",
+            "the sketch didn't compile on this computer (a bug in Damn's Arduino target):\n{}",
             String::from_utf8_lossy(&out.stderr)
         )));
     }

@@ -1,17 +1,17 @@
 # Porting a JavaScript or Python package: `damn port`
 
-`damn port <package folder>` ports a JavaScript package to Elysium
+`damn port <package folder>` ports a JavaScript package to Damn
 exactly, with its tests, so the result runs and passes the package's own
-tests with no edits by hand, on every target.
+tests with no edits by hand, on every target. Somebody else wrote it; now it's yours, in Damn.
 
 ```
-elysium port node_modules/ms -o ms_ely
-elysium test ms_ely/ms_test.dn              # native
-elysium test --target js ms_ely/ms_test.dn
-elysium test --target dart ms_ely/ms_test.dn
+damn port node_modules/ms -o ms_ely
+damn test ms_ely/ms_test.dn              # native
+damn test --target js ms_ely/ms_test.dn
+damn test --target dart ms_ely/ms_test.dn
 ```
 
-It writes `<name>.ely`, the library, and `<name>_test.dn`, its tests.
+It writes `<name>.dn`, the library, and `<name>_test.dn`, its tests.
 The library's export is a function with the package's name (`ms.ms("2h")`).
 Each file the library requires (`require('./lib/charset')`) becomes a
 module of its own, `<name>_libCharset.dn`, imported where it's used.
@@ -20,8 +20,8 @@ Files that require each other in a circle (a `Range` and its
 
 A package it depends on (`require('content-type')`) is found as Node
 finds it, in a `node_modules` folder beside the file or further up, and
-is ported too: its main file becomes `<dependency>.ely` (`contentType.dn`),
-its other files `<dependency>_<path>.ely`. `damn add`
+is ported too: its main file becomes `<dependency>.dn` (`contentType.dn`),
+its other files `<dependency>_<path>.dn`. `damn add`
 fetches the package's npm `dependencies` into its `node_modules` first
 (three levels down at most, each one's license checked like the
 package's and kept beside the port), so `damn add strip-ansi` ports
@@ -31,7 +31,7 @@ package's and kept beside the port), so `damn add strip-ansi` ports
 
 A test file that imports another file of the package (`import cx from
 '../dedupe.js'`, `require('classnames/bind')`) tests that file: it's
-ported too, as `<name>_<file>.ely`, and those tests use it. When it can't
+ported too, as `<name>_<file>.dn`, and those tests use it. When it can't
 be ported, its tests are left out, and the port says why.
 
 A package tested with tap has its tests in every file under `test/`
@@ -53,15 +53,19 @@ without it. Destructuring (`const { a = 0, b: c } = o`,
 `f(a, ...list)` into a function's `...rest`, `Math.trunc` or `Math[name]`
 as a value, `delete o[k]`, `o[key](a)` and `Symbol.for(name)` port too.
 
-Classes port with their fields, getters and static members, and a class
+Classes port with their fields, getters, setters (`r.f = v` and `r.f += 1`
+call them), `#private` fields and methods, and static members, and a class
 can extend another of the package, in its file or another
 (`class EraParser extends _Parser.Parser`). `super(a)` in a constructor
 calls the parent's, and its fields are set after it, as JavaScript does. A
 method an object's class doesn't have is its parent's, `this.m()` in a
 parent runs the subclass's `m`, a method read as a value
 (`const check = s.check`) keeps its object, and `x instanceof Parent` is
-true for a subclass's objects. Not yet: `super.m()`, and static members
-passed down to a subclass.
+true for a subclass's objects. `super.m(a)` in a method calls the parent's
+`m` on the same object (one the parent has from its own parent too), and
+in a static method the parent's static `m`. A subclass has its parent's
+statics too (`Metre.parse`, where only `Unit` has `parse`), unless it has
+its own.
 
 Code written before classes ports too: a constructor that is a function
 (`function Parser(config) { this.parse = function (input) {...} }`), its
@@ -111,7 +115,7 @@ JavaScript's meaning:
 
 - Every value is `Any`, as in JavaScript. Functions are `-> Any`, and a
   function that can throw (or calls one that can) is `throws`.
-- Where Elysium and JavaScript differ, the port calls the `js` module, which
+- Where Damn and JavaScript differ, the port calls the `js` module, which
   gives JavaScript's meaning on every target: `+` on text and numbers
   (`js.add`), `/` (`js.div`), truthiness in conditions and `||` / `&&`
   (`js.truthy`), `typeof`, `String(x)` and numbers written as JavaScript
@@ -120,7 +124,7 @@ JavaScript's meaning:
 - A missing argument is `nil`, as in JavaScript (`ms("1m")` is
   `ms.ms("1m", nil)`).
 - A parameter the function changes becomes a copy (`options_` and
-  `var options`), because Elysium's parameters can't be changed.
+  `var options`), because Damn's parameters can't be changed.
 - Cases of a `switch` that share a body each get a copy of it.
 - Property reads are record reads: `options.long` is `options["long"]`;
   a computed key (`list[i]`, `o[key]`) is `js.get` / `js.set`, which read
@@ -148,7 +152,7 @@ writing code that is quietly wrong.
 mocha's `describe` / `it` become `spec` / `feat` (a nested `describe` is
 its own `spec`, named by both). expect.js assertions become `expect`:
 
-| expect.js | Elysium |
+| expect.js | Damn |
 | --- | --- |
 | `expect(a).to.be(b)`, `.to.equal(b)`, `.to.eql(b)` | `expect a == b` |
 | `expect(a).to.not.be(b)` | `expect a != b` |
@@ -206,7 +210,7 @@ Ported and passing their own tests on every target:
 `for` loops port to `while` (a `continue` runs the update first), and
 `match.index` after `re.exec(text)` to `js.search`.
 
-`null` and `undefined` (decision 32): Elysium has one `nil`, JavaScript
+`null` and `undefined` (decision 32): Damn has one `nil`, JavaScript
 two. `undefined` (and a missing key) ports as `nil`; `null` as
 `js.nullValue()`, the record `{"__js": "null"}`, which `js.str` writes
 `null`, `js.number` reads as 0 and `js.truthy` finds false. `x == null`
@@ -216,7 +220,7 @@ A module of named exports only (`exports.parse = parse`) ports as a module
 of those functions (`mediaTyper.parse(x)`). A function used with `new`
 is a constructor even with no prototype methods.
 
-`try { } catch (err) { } finally { }` ports to Elysium's own; what the
+`try { } catch (err) { } finally { }` ports to Damn's own; what the
 `try` throws is caught, so a function whose `catch` handles everything
 isn't `throws` (a `catch` that throws again is). `err.message` there is
 the exception's message.
@@ -254,14 +258,15 @@ Tagged templates don't port yet.
 
 ES modules port as the CommonJS they mean: `import x from './y.js'`,
 `import { a, b as c } from './y.js'` (and `const { a } = require('./y')`),
-`export function`, `export const`, `export { a }` and `export default`.
+`export function`, `export const`, `export { a }` and `export default`,
+and an index that passes on another module's names: `export * from './x.js'`
+(all of them but its default) and `export { a as b } from './x.js'`. A
+test may pick a package's values by name too (`import { PI } from '../index.js'`).
 A package with only an `exports` entry (no `main`) is found through it.
 Functions held in variables (`const f = function () {}`, and arrows at a
 module's top, `const f = (a) => a + 1`) port as functions.
 
-Not yet: `export * from` and `export { a } from` written as ES modules
-(passing on another module's names; the CommonJS that TypeScript writes
-for them ports), and changes inside an `else if` or `for` test.
+Not yet: changes inside an `else if` or `for` test.
 
 ## Python packages
 
@@ -273,8 +278,8 @@ from PyPI (the sdist, which has its tests), checks its license the same
 way (PyPI's license expression, its classifiers, or its license text), and
 ports it into `elysium_modules/`. `damn port-py file.py` ports one file.
 
-Each Python module becomes an Elysium module: the package's own is
-`<name>.ely`, and `<name>/util.py` is `<name>_util.dn`, imported where
+Each Python module becomes a Damn module: the package's own is
+`<name>.dn`, and `<name>/util.py` is `<name>_util.dn`, imported where
 the Python imports it (`from .util import words`). The tests (`tests/test_*.py`,
 written for pytest) become `spec` blocks with a `feat` for each test
 function, or each method of a `Test` class; `assert` is `expect`,

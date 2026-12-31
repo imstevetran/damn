@@ -123,9 +123,16 @@ func set(tag: String) {
 // path cart → items through nested records.
 private func find(lang: String, key: String) -> Any {
     let all: Any = catalogs()["messages"]
-    let book: Any = all[lang]
+    var book: Any = all[lang]
     if !(book is Record) {
-        return nil
+        // A web page's build keeps each language but the default in a file of its own.
+        if !languages().contains(lang) {
+            return nil
+        }
+        book = env.pageMessages(lang)
+        if !(book is Record) {
+            return nil
+        }
     }
     let flat: Any = book[key]
     if flat is String {

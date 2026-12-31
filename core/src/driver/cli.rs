@@ -10,9 +10,9 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Commands {
-    /// Build an Elysium source file
+    /// Build a Damn source file
     Build {
-        /// Path to the .ely or .elyx source file
+        /// Path to the .dn or .dnx source file
         file: PathBuf,
         /// Output file path (default: a.out)
         #[arg(short, long)]
@@ -42,9 +42,9 @@ pub enum Commands {
         #[arg(long)]
         base: Option<String>,
     },
-    /// Run an Elysium source file (compile and execute)
+    /// Run a Damn source file (compile and execute)
     Run {
-        /// Path to the .ely or .elyx source file
+        /// Path to the .dn or .dnx source file
         file: PathBuf,
         /// Target environment for stub resolution (default: local)
         #[arg(long, default_value = "local")]
@@ -66,7 +66,7 @@ pub enum Commands {
         #[arg(last = true)]
         args: Vec<String>,
     },
-    /// Get a library into the project, now: from the Elysium registry, or by porting the npm package of that name when its license allows (then shared for review unless --private)
+    /// Get a library into the project, now: from the Damn registry, or by porting the npm package of that name when its license allows (then shared for review unless --private)
     Add {
         /// The package: `name` or `name@version` (an npm name works), `pypi:name` for a Python package, or a package folder
         package: String,
@@ -77,9 +77,9 @@ pub enum Commands {
         #[arg(long)]
         force: bool,
     },
-    /// Send a package that `damn add` ported to the Elysium registry for review (a pull request with only that package)
+    /// Send a package that `damn add` ported to the Damn registry for review (a pull request with only that package)
     Share {
-        /// The package's name in elysium_modules/
+        /// The package's name in damn_modules/
         name: String,
     },
     /// Start a project: app, web, game, cli, server or service (`damn new game my-game`), or one from the template gallery (`damn new games platformer my-game`; `damn new --list` shows them)
@@ -97,16 +97,19 @@ pub enum Commands {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// Tell AI coding agents to write Elysium here: AGENTS.md (the guide), an Elysium skill (Cursor, Claude Code, Codex), and each agent's own file (Claude Code, Gemini, Copilot, Cursor, Windsurf, Cline, Kiro, Amazon Q, Continue, Junie, Aider), keeping what's already in them
+    /// Tell AI coding agents to write Damn here: AGENTS.md (the guide), a Damn skill (Cursor, Claude Code, Codex), and each agent's own file (Claude Code, Gemini, Copilot, Cursor, Windsurf, Cline, Kiro, Amazon Q, Continue, Junie, Aider), keeping what's already in them
     Agents {
         /// The project folder (default: here)
         dir: Option<PathBuf>,
+        /// Write every agent tool's file (Cursor, Windsurf, Kiro...), not only the ones the project has
+        #[arg(long)]
+        all: bool,
     },
-    /// Empty Elysium's build cache, to free disk space (the next build of each program takes longer, as the cache fills again)
+    /// Empty Damn's build cache, to free disk space (the next build of each program takes longer, as the cache fills again)
     Clean,
     /// Build, serve and rebuild on every save; the page reloads itself
     Dev {
-        /// Path to the .ely or .elyx source file
+        /// Path to the .dn or .dnx source file
         file: PathBuf,
         /// Target environment for stub resolution (default: local)
         #[arg(long, default_value = "local")]
@@ -124,7 +127,7 @@ pub enum Commands {
     Diagram {
         /// flow, calls, modules, data or infra
         kind: String,
-        /// The program's entry file (.ely or .elyx)
+        /// The program's entry file (.dn or .dnx)
         file: PathBuf,
         /// For `flow`: the function (`grade`, or `Room.area` for a method); main by default
         #[arg(long)]
@@ -155,11 +158,11 @@ pub enum Commands {
         markdown: bool,
     },
     /// Serve the Language Server Protocol on stdin and stdout, so an
-    /// editor marks Elysium's problems as you type
+    /// editor marks Damn's problems as you type
     Lsp,
     /// Serve the Model Context Protocol on stdin and stdout, so a coding
-    /// agent can check, run, test and build Elysium, add packages and look
-    /// things up (`claude mcp add elysium -- elysium mcp`)
+    /// agent can check, run, test and build Damn, add packages and look
+    /// things up (`claude mcp add damn -- damn mcp`)
     Mcp {
         /// The project folder (default: the current folder)
         #[arg(long)]
@@ -179,7 +182,7 @@ pub enum Commands {
         #[arg(long, default_value = "short")]
         format: String,
     },
-    /// Elysium in a few kilobytes: with no topic, the language on one
+    /// Damn in a few kilobytes: with no topic, the language on one
     /// screen, the mistakes models make most and the topics; with a topic
     /// (sql, components, game, ...), its short guide and its functions;
     /// with any other word, what the reference says about it
@@ -190,12 +193,12 @@ pub enum Commands {
         #[arg(long)]
         list: bool,
     },
-    /// Type-check without compiling: files or folders (every .ely and
-    /// .elyx in them), each problem with its place and a fix where there is
+    /// Type-check without compiling: files or folders (every .dn and
+    /// .dnx in them), each problem with its place and a fix where there is
     /// one. `--format short` gives one line per problem and `--format json`
     /// a record, for a coding agent to read
     Check {
-        /// The .ely or .elyx files, or folders of them
+        /// The .dn or .dnx files, or folders of them
         #[arg(required = true)]
         paths: Vec<PathBuf>,
         /// Target environment for stub resolution (default: local)
@@ -205,7 +208,7 @@ pub enum Commands {
         #[arg(long, default_value = "human")]
         format: String,
     },
-    /// Lay out Elysium files the one way (indentation and blank lines;
+    /// Lay out Damn files the one way (indentation and blank lines;
     /// only whitespace changes). Files or folders; the current folder by default
     Fmt {
         paths: Vec<PathBuf>,
@@ -213,9 +216,9 @@ pub enum Commands {
         #[arg(long)]
         check: bool,
     },
-    /// Highlight an Elysium source file with syntax coloring
+    /// Highlight a Damn source file with syntax coloring
     Highlight {
-        /// Path to the .ely or .elyx source file
+        /// Path to the .dn or .dnx source file
         file: PathBuf,
         /// Output format (ansi, html)
         #[arg(long, default_value = "ansi")]
@@ -224,9 +227,9 @@ pub enum Commands {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Lint an Elysium source file
+    /// Lint a Damn source file
     Lint {
-        /// Path to the .ely or .elyx source file
+        /// Path to the .dn or .dnx source file
         file: PathBuf,
         /// Output format (text, json)
         #[arg(long, default_value = "text")]
@@ -240,7 +243,7 @@ pub enum Commands {
     Repl,
     /// Generate Markdown documentation from a source file
     Doc {
-        /// Path to the .ely source file
+        /// Path to the .dn source file
         file: PathBuf,
         /// Output file (default: stdout)
         #[arg(short, long)]
@@ -248,7 +251,7 @@ pub enum Commands {
     },
     /// Generate a dependency graph (DOT or JSON) from a source file
     DepGraph {
-        /// Path to the .ely source file
+        /// Path to the .dn source file
         file: PathBuf,
         /// Output format (dot, json)
         #[arg(long, default_value = "dot")]
@@ -259,7 +262,7 @@ pub enum Commands {
     },
     /// Generate test stubs from a source file
     GenTest {
-        /// Path to the .ely source file
+        /// Path to the .dn source file
         file: PathBuf,
         /// Output file (default: stdout)
         #[arg(short, long)]
@@ -267,7 +270,7 @@ pub enum Commands {
     },
     /// Run spec-driven tests (transform spec/feat/expect into runtime assertions)
     Test {
-        /// A .ely or .elyx file, or a folder of them (default: the folder of the project's entry, or src/)
+        /// A .dn or .dnx file, or a folder of them (default: the folder of the project's entry, or src/)
         path: Option<PathBuf>,
         /// Run tests without executing (just type-check and show spec structure)
         #[arg(long)]
@@ -298,9 +301,9 @@ pub enum Commands {
         #[arg(long)]
         force: bool,
     },
-    /// Migrate Elysium source files — automatically update syntax to the latest dialect
+    /// Migrate Damn source files — automatically update syntax to the latest dialect
     Migrate {
-        /// Path to a .ely source file or directory (default: recursive scan)
+        /// Path to a .dn source file or directory (default: recursive scan)
         file: Option<PathBuf>,
         /// Skip files that are already up-to-date
         #[arg(long)]
@@ -313,7 +316,7 @@ pub enum Commands {
         force: bool,
     },
     /// Port a JavaScript package (a folder with package.json) or a Python
-    /// package (pyproject.toml, setup.py or setup.cfg) to Elysium exactly,
+    /// package (pyproject.toml, setup.py or setup.cfg) to Damn exactly,
     /// with its tests: the result runs with no edits by hand.
     Port {
         /// The package's folder
@@ -322,8 +325,8 @@ pub enum Commands {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Port a TypeScript or JavaScript file to Elysium (.ely).
-    /// .jsx / .tsx files are automatically written as .elyx.
+    /// Port a TypeScript or JavaScript file to Damn (.dn).
+    /// .jsx / .tsx files are automatically written as .dnx.
     PortJs {
         /// Path to the .ts or .js source file
         file: PathBuf,
@@ -334,7 +337,7 @@ pub enum Commands {
         #[arg(long)]
         lang: Option<String>,
     },
-    /// Port a Python file to Elysium (.ely). A `test_*.py` file's tests
+    /// Port a Python file to Damn (.dn). A `test_*.py` file's tests
     /// (pytest) become `spec` blocks.
     PortPy {
         /// Path to the .py source file
@@ -360,12 +363,12 @@ pub enum Commands {
         #[arg(long)]
         repository: Option<String>,
     },
-    /// Install package dependencies from the EPM registry
+    /// Install package dependencies from the dpm registry
     Install {
         /// Package name to install (omit to install all dependencies from damn.json)
         package: Option<String>,
     },
-    /// Publish a package to the EPM registry
+    /// Publish a package to the dpm registry
     Publish {
         /// Path to the package directory (default: current directory)
         path: Option<PathBuf>,
@@ -373,6 +376,53 @@ pub enum Commands {
     /// The registry's own tools: its automated reviewer and its merge driver
     #[command(subcommand)]
     Registry(RegistryCommand),
+    /// When Damn itself is wrong: keep a small program that shows it and file
+    /// the issue (new), work around it with `// damn-bug: <id>` comments,
+    /// see when a Damn update fixes it (check), or fix it in Damn (contribute)
+    #[command(subcommand)]
+    Bug(BugCommand),
+}
+
+#[derive(Subcommand)]
+pub enum BugCommand {
+    /// Keep a small program that shows the bug, with what it should print, in
+    /// damn-bugs/<id>/, and write the issue to file (the user files it)
+    New {
+        /// The program (.dn or .dnx), as small as still shows the bug
+        file: PathBuf,
+        /// What it should print (\n between lines)
+        #[arg(long)]
+        expect: Option<String>,
+        /// A file with what it should print
+        #[arg(long)]
+        expect_file: Option<PathBuf>,
+        /// The issue's title (default: the file's name)
+        #[arg(long)]
+        title: Option<String>,
+        /// Where it goes wrong: js, native or dart
+        #[arg(long, default_value = "js")]
+        target: String,
+    },
+    /// Record the issue a kept bug was filed as
+    Link {
+        /// The bug's id (its folder in damn-bugs/)
+        id: String,
+        /// The issue's address
+        url: String,
+    },
+    /// The kept bugs and the places marked `damn-bug: <id>` that work around them
+    List,
+    /// Run each kept program on the Damn installed now: fixed ones, and the
+    /// workarounds to take out
+    Check {
+        /// Only this bug
+        id: Option<String>,
+    },
+    /// How to fix a kept bug in Damn itself, with its program as the test
+    Contribute {
+        /// The bug's id
+        id: String,
+    },
 }
 
 #[derive(Subcommand)]

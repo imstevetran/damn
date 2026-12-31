@@ -4,7 +4,7 @@
   "description": "ADS1115 16-bit analog-to-digital converter (I2C): four inputs in volts, on a Raspberry Pi or an ESP32",
   "entry": "ads1115.dn",
   "license": "MIT",
-  "author": "Elysium Team",
-  "repository": "https://github.com/imstevetran/elysium",
+  "author": "Damn Team",
+  "repository": "https://github.com/imstevetran/damn",
   "dependencies": {}
 }

@@ -5,13 +5,26 @@
 # Usage: scripts/site-extras.sh <site folder>   (the copy that gets published)
 set -euo pipefail
 SITE="${1:?the site folder}"
-BASE="https://elysiumlang.github.io"
+BASE="https://damnlang.org"
 TODAY="$(date -u +%Y-%m-%d)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+# The changelog as a page of the site (changelog.html), from CHANGELOG.md.
+if [[ -f "$ROOT/CHANGELOG.md" ]]; then
+  {
+    echo '---'
+    echo 'title: "Damn: what changed"'
+    echo 'description: "Every release of Damn, newest first: what it added, what it fixed, and how to upgrade."'
+    echo '---'
+    echo
+    cat "$ROOT/CHANGELOG.md"
+  } > "$SITE/changelog.md"
+fi
 
 {
   echo '<?xml version="1.0" encoding="UTF-8"?>'
   echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-  (cd "$SITE" && find . \( -name '*.html' -o -name '*.md' -o -name 'llms*.txt' \) -not -name '404.html' -not -path './play/*/*/*' -not -path './play/*/source.html' -not -path './templates/demo/*' -not -path './_layouts/*' | sort) |
+  (cd "$SITE" && find . \( -name '*.html' -o -name '*.md' -o -name 'llms*.txt' \) -not -name '404.html' -not -name 'questions.html' -not -path './play/*/*/*' -not -path './play/*/source.html' -not -path './templates/demo/*' -not -path './_layouts/*' | sort) |
     while read -r f; do
       f="${f#./}"
       case "$f" in
@@ -36,7 +49,7 @@ TODAY="$(date -u +%Y-%m-%d)"
 } > "$SITE/sitemap.xml"
 
 {
-  echo "# Elysium: the full guide for AI assistants"
+  echo "# Damn: the full guide for AI assistants"
   echo
   echo "Made from $BASE on $TODAY. Start with the first part; the language reference and the UI guide follow."
   for doc in ai.md build.md faq.md make/game.md make/mobile-app.md make/web-app.md make/desktop-and-cli.md make/web-service.md make/boards.md make/devices.md SYNTAX.md UI.md PORT.md; do

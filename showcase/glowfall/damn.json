@@ -1,0 +1,6 @@
+{
+  "entry": "src/game.dnx",
+  "kind": "game",
+  "name": "glowfall",
+  "version": "0.1.0"
+}

@@ -1,15 +1,15 @@
-# Contributing to Elysium
+# Contributing to Damn
 
-Thanks for helping. Elysium is one language for every platform, and it gets
+Thanks for helping. Damn is one language for every platform, and it gets
 there one report, port and fix at a time. You don't need to know compilers
 to help: trying it and saying what broke is the most useful thing there is.
 
 ## Ways to help
 
-- **Report** what broke or what's missing: [an issue](https://github.com/imstevetran/elysium/issues/new/choose). Paste the `.ely` file (or the smallest part that shows it), the command and what it printed.
-- **Port a package**: `damn add <npm package>` ports it and opens a pull request to the [registry](https://github.com/imstevetran/epm-registry). Your own library: `damn publish packages/my-lib`.
-- **Write an example** in `core/examples` (`.ely`, or `.elyx` for UI). Examples are tests: each must print the same thing on every target.
-- **Fix or build** something: a [good first issue](https://github.com/imstevetran/elysium/labels/good%20first%20issue) names the files and the test. Say on the issue that you're taking it.
+- **Report** what broke or what's missing: [an issue](https://github.com/imstevetran/damn/issues/new/choose). Paste the `.dn` file (or the smallest part that shows it), the command and what it printed.
+- **Port a package**: `damn add <npm package>` ports it and opens a pull request to the [registry](https://github.com/imstevetran/dpm-registry). Your own library: `damn publish packages/my-lib`.
+- **Write an example** in `core/examples` (`.dn`, or `.dnx` for UI). Examples are tests: each must print the same thing on every target.
+- **Fix or build** something: a [good first issue](https://github.com/imstevetran/damn/labels/good%20first%20issue) names the files and the test. Say on the issue that you're taking it.
 - **Docs**: the website is `core/docs`; `core/docs/ai.md` is the guide for coding agents (its code blocks are type-checked by the tests).
 
 The [roadmap](ROADMAP.md) lists the steps ahead, in order. Questions and ideas are welcome on [Discord](https://discord.gg/b2jmJ65ep5).
@@ -23,8 +23,8 @@ arduino-cli are only needed for their targets' tests; those tests skip
 themselves when the tool isn't installed.
 
 ```sh
-git clone https://github.com/imstevetran/elysium && cd elysium/core
-cargo build -p elysium                     # the compiler: target/debug/elysium
+git clone https://github.com/imstevetran/damn && cd elysium/core
+cargo build -p damn                     # the compiler: target/debug/elysium
 ../target/debug/elysium run examples/hello.dn
 cargo test --test js_backend              # one suite
 cargo test                                 # everything (about 27 minutes)
@@ -40,10 +40,10 @@ The porter's tests skip a package that already passed with the same `damn` binar
 
 | Folder | What's in it |
 | --- | --- |
-| `core/src/frontend` | Lexer and parser (`.ely`), and `.elyx` markup |
+| `core/src/frontend` | Lexer and parser (`.dn`), and `.dnx` markup |
 | `core/src/middle` | Type checker, ownership checks, the standard library's signatures (`stdlib.rs`) |
 | `core/src/backend` | One file or folder per target: `rust.rs` (native), `js.rs`, `dart.rs`, `swiftui`, `compose`, `arduino.rs`, and their runtimes (`js_runtime.js`, `dart_runtime.dart`, `arduino_runtime.h`) |
-| `core/elysium-rt` | The native runtime (games, UI, servers) |
+| `core/damn-rt` | The native runtime (games, UI, servers) |
 | `core/src/driver` | The `damn` command: build, run, dev, lsp, fmt |
 | `core/src/epm` | Packages: `add`, `port`, `share`, `publish` |
 | `core/tests` | Suites; `js_expected`, `dart_expected`, `native_expected` hold what each example prints |
@@ -53,17 +53,39 @@ The porter's tests skip a package that already passed with the same `damn` binar
 and the function in each runtime, with an example whose output is checked on
 every target. **The rule for the whole repository**: the compiler and
 runtimes are Rust (and the JS/Dart runtimes they ship); programs, examples
-and packages are Elysium. If Elysium can't express something, improve the
+and packages are Damn. If Damn can't express something, improve the
 compiler rather than writing the program in another language.
+
+## Show your project
+
+Built something with Damn? Add it to [Built with Damn](https://damnlang.org/built-with/) with a pull request that adds one entry to `core/docs/data/showcase.json` (on GitHub, the pencil on that file makes the fork and the pull request for you):
+
+```json
+{
+  "name": "Your project",
+  "url": "https://example.com",
+  "image": "https://example.com/card.png",
+  "kind": "Web app",
+  "description": "One or two sentences on what it does, for someone who has never heard of it.",
+  "built": ["Which parts are Damn, e.g. the whole app, or its server"],
+  "author": "your-github-name",
+  "source": "https://github.com/you/your-project"
+}
+```
+
+- `name`, `url`, `kind`, `description` (300 characters at most) and `author` are needed; `image` (about 1200×630), `built` (up to 4 short lines) and `source` are welcome.
+- `kind` is one of: Web app, Website, Mobile app, Desktop app, Game, Command-line tool, Service, Library, Board.
+- Plain text only, https links only. `damn run scripts/check-showcase.dn` checks an entry the way the pull request's check does.
+- A maintainer tries it and merges. We decline projects that aren't built with Damn, aren't reachable, or that we wouldn't want our name next to. `featured` is set by maintainers.
 
 ## Pull requests
 
 - One change per pull request, with a test that fails without it.
-- `cargo test` passes, and `damn fmt --check` for any `.ely`/`.elyx` you touched.
+- `cargo test` passes, and `damn fmt --check` for any `.dn`/`.dnx` you touched.
 - Error messages and docs say what to do in plain words.
 - By sending a pull request you agree it's released under the [MIT license](LICENSE).
 
-# Coding conventions (Elysium code)
+# Coding conventions (Damn code)
 
 
 ### Naming
@@ -117,7 +139,7 @@ compiler rather than writing the program in another language.
 Builtin packages (like `ble`, `langchain`, `regex`, `zigbee`) follow a **7-layer pattern**:
 
 ### Layer 1: JS Runtime (`npm-package/runtime/<name>.js`)
-Implement all functions in JavaScript. Each function receives raw string/Int arguments and returns strings (JSON-encoded where needed for Elysium's type system). Export all functions via `module.exports`.
+Implement all functions in JavaScript. Each function receives raw string/Int arguments and returns strings (JSON-encoded where needed for Damn's type system). Export all functions via `module.exports`.
 
 Use environment variables for configuration (e.g. `OPENAI_API_KEY`, `OPENAI_BASE_URL`). Fall back to mock output when required config is missing.
 
@@ -160,21 +182,21 @@ In the `MirLowerer::lower_stmt`, add handling for `__<name>_` prefixed calls in 
 ```bash
 cargo check           # Compiles clean
 cargo test            # All tests pass
-cargo run -- check examples/<name>.ely  # Type-check passes
+cargo run -- check examples/<name>.dn  # Type-check passes
 node -e "const e = require('./npm-package/runtime/index'); console.log(typeof e.<name>)"  # JS module loads
 ```
 
-## Adding a Package to EPM
+## Adding a Package to the registry (dpm)
 
-EPM is a **separate binary** (`core/epm`). Publishing uses **GitHub sign-in** via the GitHub CLI (`gh`); EPM does not store tokens.
+dpm is a **separate binary** (`core/epm`). Publishing uses **GitHub sign-in** via the GitHub CLI (`gh`); dpm does not store tokens.
 
-1. Sign in: `epm login` (runs `gh auth login` if needed)
-2. Create an org scope you own: `epm org create myorg`
-3. Scaffold a scoped package: `epm init --org myorg my-lib` → name `@myorg/my-lib`
-4. Write library code in `.ely` files
-5. Publish: `epm publish` (only `@org/name` packages; ACL enforced in registry metadata)
-6. Grant a collaborator (owner only): `epm grant other-github-user`
-7. Consume: `epm install @myorg/my-lib`
+1. Sign in: `dpm login` (runs `gh auth login` if needed)
+2. Create an org scope you own: `dpm org create myorg`
+3. Scaffold a scoped package: `dpm init --org myorg my-lib` → name `@myorg/my-lib`
+4. Write library code in `.dn` files
+5. Publish: `dpm publish` (only `@org/name` packages; ACL enforced in registry metadata)
+6. Grant a collaborator (owner only): `dpm grant other-github-user`
+7. Consume: `dpm install @myorg/my-lib`
 
 Registry index (`registry.json`) includes `orgs` (owner GitHub login) and per-package `owner` + `collaborators`.
 
@@ -190,4 +212,4 @@ Registry index (`registry.json`) includes `orgs` (owner GitHub login) and per-pa
    - Builds native binaries for Linux x64, macOS ARM64, Windows x64
    - Creates a GitHub Release with binaries attached
    - Publishes to npm via Trusted Publishing (OIDC)
-   - Docs mirror to `elysiumlang.github.io` is handled by `docs-mirror.yml` on `main` (not on release tags)
+   - Docs mirror to `damnlang.org` is handled by `docs-mirror.yml` on `main` (not on release tags)

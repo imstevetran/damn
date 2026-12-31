@@ -1,6 +1,6 @@
-/// Summary: LangChain-style AI operations, pure Elysium.
+/// Summary: LangChain-style AI operations, pure Damn.
 /// Port of LangChain (https://github.com/langchain-ai/langchain) by LangChain Inc.
-/// Uses Elysium builtins (dict, json, math, http, env) instead of transport.post() URL hacks.
+/// Uses Damn builtins (dict, json, math, http, env) instead of transport.post() URL hacks.
 /// Supports both OpenAI and local/Ollama models via OPENAI_BASE_URL env var.
 /// Text results are Strings; similarity is a Float; tools live in a Dict.
 ///
@@ -243,7 +243,7 @@ spec "LangChain" {
         expect result != ""
     }
     feat "embed returns String" {
-        let result = embed("Elysium programming language")
+        let result = embed("Damn programming language")
         expect result != ""
     }
     feat "template returns String" {
@@ -251,7 +251,7 @@ spec "LangChain" {
         expect result != ""
     }
     feat "rag returns String" {
-        let result = rag("What is Elysium?", "Elysium is a programming language.")
+        let result = rag("What is Damn?", "Damn is a programming language.")
         expect result != ""
     }
     feat "summarize returns String" {

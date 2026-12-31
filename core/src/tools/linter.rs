@@ -1,4 +1,4 @@
-// Linter for Elysium
+// Linter for Damn
 // Provides rule-based static analysis with helpful suggestions.
 
 use crate::ast::*;

@@ -1,8 +1,8 @@
-# How Elysium is run
+# How Damn is run
 
 ## Who decides
 
-Elysium has one lead maintainer, Steve Tran, who has the final say on the
+Damn has one lead maintainer, Steve Tran, who has the final say on the
 language and what goes into a release. Maintainers review and merge pull
 requests in the areas they know. Anyone who has had several good pull
 requests merged in one area can be asked to become a maintainer of it.
@@ -25,13 +25,13 @@ What every change must keep true:
    in `core/tests/js_expected`, checked on JavaScript, native code and Dart.
 2. **What the docs and the README say works.** A claim comes with an
    example or a test that shows it.
-3. **Programs are written in Elysium.** The compiler and runtimes are Rust
+3. **Programs are written in Damn.** The compiler and runtimes are Rust
    (and the JavaScript and Dart runtimes they ship); everything else is
-   Elysium ([AGENTS.md](AGENTS.md)).
+   Damn ([AGENTS.md](AGENTS.md)).
 
 ## Versions and stability
 
-Elysium follows semantic versioning. Before 1.0, a minor release (0.5.0)
+Damn follows semantic versioning. Before 1.0, a minor release (0.5.0)
 may change the language; each such change is listed in
 [CHANGELOG.md](CHANGELOG.md) with what to write instead. A patch release
 (0.4.1) only fixes. From 1.0 on, a program that builds keeps building

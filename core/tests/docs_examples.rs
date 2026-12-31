@@ -1,7 +1,7 @@
 //! Every code block on the website that the playground runs
 //! (assets/js/playground.js) compiles: what a reader runs works. A block
 //! that isn't meant to run (a sketch of syntax, a wrong-way example) says
-//! so with `<pre class="no-run">`, or ```` ```damn no-run ```` in Markdown. The rules for which blocks are Elysium follow playground.js.
+//! so with `<pre class="no-run">`, or ```` ```damn no-run ```` in Markdown. The rules for which blocks are Damn follow playground.js.
 
 use std::path::{Path, PathBuf};
 
@@ -86,7 +86,7 @@ fn is_markup(text: &str) -> bool {
     c.next() == Some('<') && c.next().is_some_and(|c| c.is_ascii_uppercase()) && !t.contains("component ")
 }
 
-/// Is the block Elysium (as playground.js decides)?
+/// Is the block Damn (as playground.js decides)?
 fn is_elysium(code: &str, lang: &Option<String>) -> bool {
     if let Some(l) = lang {
         return matches!(l.as_str(), "damn" | "dn" | "dnx" | "elysium" | "ely" | "elyx");
@@ -116,8 +116,8 @@ fn wrap(code: &str) -> String {
     }
 }
 
-fn kind_of(code: &str) -> elysium::driver::Playground {
-    use elysium::driver::Playground;
+fn kind_of(code: &str) -> damn::driver::Playground {
+    use damn::driver::Playground;
     let has = |w: &str| code.contains(w);
     if is_markup(code) || code.lines().any(|l| l.trim_start().starts_with("component ")) || has("game.run(") {
         Playground::Page
@@ -144,7 +144,7 @@ fn every_runnable_example_on_the_website_compiles() {
                 continue;
             }
             count += 1;
-            if let Err(e) = elysium::driver::js_of_source(&wrap(&code), kind_of(&code)) {
+            if let Err(e) = damn::driver::js_of_source(&wrap(&code), kind_of(&code)) {
                 failed.push(format!("{}:{}: {}", f.strip_prefix(&docs).unwrap().display(), line, e.message.lines().next().unwrap_or("")));
             }
         }
@@ -153,12 +153,12 @@ fn every_runnable_example_on_the_website_compiles() {
     assert!(failed.is_empty(), "{} of {} examples on the website don't compile:\n{}", failed.len(), count, failed.join("\n"));
 }
 
-/// What the playground compiles runs, standard modules written in Elysium
+/// What the playground compiles runs, standard modules written in Damn
 /// included (their calls are linked as in a file, not left as `input.bind`).
 #[test]
 fn a_playground_program_runs() {
     let source = "func main() {\n    let a: Int? = nil\n    let b: Int? = 2\n    print(a ?? b)\n    input.bind(\"jump\", [\"Space\"])\n    print(input.bindings())\n}\n";
-    let js = elysium::driver::js_of_source(source, elysium::driver::Playground::Program).expect("compiles");
+    let js = damn::driver::js_of_source(source, damn::driver::Playground::Program).expect("compiles");
     let dir = std::env::temp_dir().join(format!("ely_playground_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("main.js");

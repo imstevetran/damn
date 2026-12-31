@@ -4,7 +4,7 @@
   "description": "CRSF (ExpressLRS, TBS Crossfire) RC receiver frames: 16 channels from -1 to 1 and the link's quality",
   "entry": "crsf.dn",
   "license": "MIT",
-  "author": "Elysium Team",
-  "repository": "https://github.com/imstevetran/elysium",
+  "author": "Damn Team",
+  "repository": "https://github.com/imstevetran/damn",
   "dependencies": {}
 }

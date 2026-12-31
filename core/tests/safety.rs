@@ -10,7 +10,7 @@ fn check(path: &Path) -> (bool, String) {
         .arg("check")
         .arg(path)
         .output()
-        .expect("run elysium check");
+        .expect("run damn check");
     let text = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),

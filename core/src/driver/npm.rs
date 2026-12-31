@@ -105,7 +105,7 @@ pub fn refuse(program: &ast::Program, target: &str) -> error::Result<()> {
     }
     if let Some((path, _)) = imports(program).into_iter().next() {
         return Err(CompileError::new(format!(
-            "`{}` is an npm package used as it is (a React component library): it runs on the web (--target web); for the other targets, show an Elysium view with `expect`/`actual`",
+            "`{}` is an npm package used as it is (a React component library): it runs on the web (--target web); for the other targets, show a Damn view with `expect`/`actual`",
             package_of(&path)
         )));
     }

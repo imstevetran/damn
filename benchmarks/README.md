@@ -2,15 +2,15 @@
 
 Six small programs, each built for native code, Node and Dart with
 `--release`, timed, and checked to print the same answer everywhere.
-The runner is written in Elysium.
+The runner is written in Damn.
 
 ```sh
-elysium run benchmarks/run.dn                          # the table
-elysium run benchmarks/run.dn -- --save now.json        # and the numbers
-elysium run benchmarks/run.dn -- --compare before.json  # fails when a program runs clearly slower or got bigger
+damn run benchmarks/run.dn                          # the table
+damn run benchmarks/run.dn -- --save now.json        # and the numbers
+damn run benchmarks/run.dn -- --compare before.json  # fails when a program runs clearly slower or got bigger
 ```
 
-`ELYSIUM=path/to/elysium` picks the compiler. CI runs it on every pull
+`DAMN=path/to/elysium` picks the compiler. CI runs it on every pull
 request against main's numbers (`benchmarks` job in `.github/workflows/ci.yml`).
 
 | Program | What it stresses |
@@ -24,9 +24,9 @@ request against main's numbers (`benchmarks` job in `.github/workflows/ci.yml`).
 
 ## Results
 
-Apple M3 Pro, 18 GB, macOS 26.6; Node 26.12, Dart 3.14; Elysium at
+Apple M3 Pro, 18 GB, macOS 26.6; Node 26.12, Dart 3.14; Damn at
 `main` of 24 December 2026. Run time is the fastest of three runs, including the program's
-start. Build time is with Elysium's build cache warm (the first native
+start. Build time is with Damn's build cache warm (the first native
 build of a program on a machine also compiles the runtime, about a
 minute).
 

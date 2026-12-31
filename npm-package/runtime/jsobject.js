@@ -1,14 +1,14 @@
 /**
- * jsobject.js — JavaScript Object.* compatibility runtime for Elysium.
+ * jsobject.js — JavaScript Object.* compatibility runtime for Damn.
  *
  * This module implements the JS Object.* API methods as portable
- * Elysium runtime functions. Each function is called via the
+ * Damn runtime functions. Each function is called via the
  * desugar pipeline: jsobject.method(...) → __jsobject_method(...)
  *
  * The jsobject namespace explicitly marks this as a JS compatibility
- * bridge, not Elysium-native API.
+ * bridge, not Damn-native API.
  *
- * Methods that have native Elysium equivalents are thin wrappers;
+ * Methods that have native Damn equivalents are thin wrappers;
  * methods unique to JS metaprogramming scenarios go through here.
  */
 
@@ -18,19 +18,19 @@
 function jsobject_keys(obj) {
   if (typeof obj !== 'object' || obj === null) return '[]';
   const keys = Object.keys(obj);
-  // Return as serialized array string recognized by Elysium
+  // Return as serialized array string recognized by Damn
   return JSON.stringify(keys);
 }
 
 /**
  * Object.assign(target, ...sources) — copies properties.
- * Elysium users should prefer native spread {...a, ...b} syntax.
+ * Damn users should prefer native spread {...a, ...b} syntax.
  */
 function jsobject_assign(target) {
   if (typeof target !== 'object' || target === null) return '{}';
   const sources = Array.prototype.slice.call(arguments, 1);
   const result = Object.assign(target, ...sources);
-  // For Elysium interop, return the target reference as string
+  // For Damn interop, return the target reference as string
   return String(result);
 }
 
@@ -95,7 +95,7 @@ function jsobject_getOwnPropertyNames(obj) {
 }
 
 /**
- * Object.freeze(obj) — Elysium has `seal` keyword for this.
+ * Object.freeze(obj) — Damn has `seal` keyword for this.
  * This is a fallback for code that explicitly calls Object.freeze().
  */
 function jsobject_freeze(obj) {
@@ -106,7 +106,7 @@ function jsobject_freeze(obj) {
 
 /**
  * Object.is(val1, val2) — SameValueZero equality.
- * Elysium's == handles this. Fallback for explicit Object.is() calls.
+ * Damn's == handles this. Fallback for explicit Object.is() calls.
  */
 function jsobject_is(v1, v2) {
   return Object.is(v1, v2) ? 'true' : 'false';

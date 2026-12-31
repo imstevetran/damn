@@ -1,11 +1,11 @@
 /**
- * Elysium Regex — compiled regex pattern matching for Elysium.
+ * Damn Regex — compiled regex pattern matching for Damn.
  *
  * Backend (compiled binary): emits a stub — regex is JS-runtime-only.
  * Client-side / Node: wraps native JavaScript RegExp.
  *
  * Usage:
- *   const regex = require('elysium-lang/runtime/regex');
+ *   const regex = require('damn-lang/runtime/regex');
  *   regex.test('\\d+', 'abc123');   // true
  *   regex.match('\\d+', 'abc123');  // "123"
  *   regex.replace('foo', 'hello foo world', 'bar');  // "hello bar world"

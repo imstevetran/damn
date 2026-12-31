@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Damn"><title>Damn</title>
+<rect width="64" height="64" fill="#0a0a0a"/>
+<g transform="rotate(-8 32 32)">
+<path fill="#ff2d6f" d="M33 9h10v40H33v-2.9A12.6 12.6 0 1 1 33 24z M26 28.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/>
+<rect x="47" y="9" width="7" height="28" fill="#fff"/><rect x="47" y="42" width="7" height="7" fill="#fff"/>
+</g>
+</svg>

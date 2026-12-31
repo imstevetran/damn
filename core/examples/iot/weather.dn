@@ -1,9 +1,9 @@
 // A weather station from ready-made drivers: a BME280 (temperature,
 // pressure, humidity) and a BH1750 (light) on I2C, and a rain sensor on an
-// MCP3008's channel 0 over SPI. The drivers are Elysium packages in
+// MCP3008's channel 0 over SPI. The drivers are Damn packages in
 // packages/@elysium. The same file runs on a Raspberry Pi and an ESP32 (on
 // an ESP32 the MCP3008's chip select is pin 5).
-//   ELYSIUM_GPIO=sim elysium run examples/iot/weather.dn
+//   DAMN_GPIO=sim damn run examples/iot/weather.dn
 
 import "#/@elysium/bme280" as bme280
 import "#/@elysium/bh1750" as bh1750

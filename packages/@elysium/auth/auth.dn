@@ -1,5 +1,5 @@
 /// Summary: Auth module — JWT, Password Hashing, Sessions, RBAC, OAuth2, Passkey, API Keys, Multi-tenant.
-/// Pure Elysium implementation using string.*, json.*, env.*, dict.* builtins.
+/// Pure Damn implementation using string.*, json.*, env.*, dict.* builtins.
 /// No C code, no register statement.
 ///
 /// Usage:
@@ -256,7 +256,7 @@ func oauth2Refresh(refreshToken: String, clientId: String) -> String? {
 func passkeyRegister(userId: String, userName: String) -> String {
     json.stringify(json.buildObject(
         "challenge", _genId("challenge_"),
-        "rp", json.buildObject("name", "Elysium"),
+        "rp", json.buildObject("name", "Damn"),
         "user", json.buildObject("id", userId, "name", userName),
         "pubKeyCredParams", [json.buildObject("type", "public-key", "alg", -7)],
         "timeout", 60000

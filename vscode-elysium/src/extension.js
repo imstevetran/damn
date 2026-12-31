@@ -1,8 +1,8 @@
 /**
- * Elysium Language — VS Code Extension
+ * Damn Language — VS Code Extension
  *
  * Provides CLI commands (run, build, check, test, init, install, publish, update),
- * syntax highlighting, and problems marked as you type (from `elysium lsp`).
+ * syntax highlighting, and problems marked as you type (from `damn lsp`).
  */
 const vscode = require('vscode');
 const path = require('path');
@@ -10,15 +10,23 @@ const cp = require('child_process');
 const fs = require('fs');
 
 /**
- * Find the elysium binary. Checks, in order:
- *  1. Local node_modules/.bin/elysium
+ * Find the damn binary (or elysium, its old name). Checks, in order:
+ *  1. Local node_modules/.bin/damn
  *  2. Global npm prefix
  *  3. PATH
- *  4. Cargo-built binary at core/target/release/elysium
+ *  4. Cargo-built binary at core/target/release/damn
  *  5. Cargo-built debug binary
  */
 function findBinary() {
-  const binName = process.platform === 'win32' ? 'elysium.exe' : 'elysium';
+  // damn first; elysium is its old name, for an older install.
+  for (const name of ['damn', 'elysium']) {
+    const found = findNamed(process.platform === 'win32' ? `${name}.exe` : name);
+    if (found) return found;
+  }
+  return 'damn'; // fallback to PATH
+}
+
+function findNamed(binName) {
 
   // 1. Local node_modules
   const local = path.join(vscode.workspace.rootPath || '', 'node_modules', '.bin', binName);
@@ -43,16 +51,16 @@ function findBinary() {
   const debug = path.join(__dirname, '..', '..', 'core', 'target', 'debug', binName);
   if (fs.existsSync(debug)) return debug;
 
-  return 'elysium'; // fallback to PATH
+  return null;
 }
 
 /**
- * Run the elysium CLI binary with given args.
+ * Run the damn CLI binary with given args.
  * Shows output in a VS Code terminal.
  */
-function runElysium(args) {
+function runDamn(args) {
   const terminal = vscode.window.createTerminal({
-    name: `Elysium ${args[0] || ''}`,
+    name: `Damn ${args[0] || ''}`,
     cwd: vscode.workspace.rootPath,
   });
   terminal.show();
@@ -85,59 +93,59 @@ function activate(context) {
   // Register commands
   const commands = [
     {
-      id: 'elysium.run',
-      label: 'Elysium: Run',
+      id: 'damn.run',
+      label: 'Damn: Run',
       args: () => {
         const file = getActiveFile();
-        if (file) runElysium(['run', file]);
+        if (file) runDamn(['run', file]);
       },
     },
     {
-      id: 'elysium.build',
-      label: 'Elysium: Build',
+      id: 'damn.build',
+      label: 'Damn: Build',
       args: () => {
         const file = getActiveFile();
-        if (file) runElysium(['build', file]);
+        if (file) runDamn(['build', file]);
       },
     },
     {
-      id: 'elysium.check',
-      label: 'Elysium: Check',
+      id: 'damn.check',
+      label: 'Damn: Check',
       args: () => {
         const file = getActiveFile();
-        if (file) runElysium(['check', file]);
+        if (file) runDamn(['check', file]);
       },
     },
     {
-      id: 'elysium.test',
-      label: 'Elysium: Test',
-      args: () => runElysium(['test']),
+      id: 'damn.test',
+      label: 'Damn: Test',
+      args: () => runDamn(['test']),
     },
     {
-      id: 'elysium.init',
-      label: 'Elysium: Init Package',
+      id: 'damn.init',
+      label: 'Damn: Init Package',
       args: async () => {
         const name = await promptInput('Package name (e.g. my-package)');
-        if (name) runElysium(['init', name]);
+        if (name) runDamn(['init', name]);
       },
     },
     {
-      id: 'elysium.install',
-      label: 'Elysium: Install Package',
+      id: 'damn.install',
+      label: 'Damn: Install Package',
       args: async () => {
         const pkg = await promptInput('Package name (e.g. langchain)');
-        if (pkg) runElysium(['install', pkg]);
+        if (pkg) runDamn(['install', pkg]);
       },
     },
     {
-      id: 'elysium.publish',
-      label: 'Elysium: Publish Package',
-      args: () => runElysium(['publish']),
+      id: 'damn.publish',
+      label: 'Damn: Publish Package',
+      args: () => runDamn(['publish']),
     },
     {
-      id: 'elysium.update',
-      label: 'Elysium: Update Packages',
-      args: () => runElysium(['update']),
+      id: 'damn.update',
+      label: 'Damn: Update Packages',
+      args: () => runDamn(['update']),
     },
   ];
 
@@ -147,11 +155,13 @@ function activate(context) {
   }
 
   // Problems as you type, from the language server.
-  if (vscode.workspace.getConfiguration('elysium').get('languageServer', true)) {
+  // damn.languageServer (elysium.languageServer is its old name, still read).
+  const old = vscode.workspace.getConfiguration('elysium').get('languageServer', true);
+  if (vscode.workspace.getConfiguration('damn').get('languageServer', old)) {
     context.subscriptions.push(require('./lsp-client').start(findBinary(), context));
   }
 
-  console.log('Elysium extension activated');
+  console.log('Damn extension activated');
 }
 
 function deactivate() {}

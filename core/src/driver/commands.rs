@@ -28,7 +28,7 @@ pub fn default_test_dir() -> PathBuf {
         return PathBuf::from("src");
     }
     if PathBuf::from("core/examples").is_dir() && !PathBuf::from("damn.json").exists() {
-        return PathBuf::from("core/examples/"); // the Elysium repository's own
+        return PathBuf::from("core/examples/"); // the Damn repository's own
     }
     PathBuf::from(".")
 }
@@ -306,7 +306,7 @@ pub fn port_js_file(file: &PathBuf, output: &Option<PathBuf>, lang: &Option<Stri
     port_js::port_js_file(file.as_path(), output.as_ref().map(|p| p.as_path()), lang)
 }
 
-/// `damn fmt`: format the Elysium files in `paths` (files or folders;
+/// `damn fmt`: format the Damn files in `paths` (files or folders;
 /// the current folder when none), or with `check` only say which aren't.
 pub fn format_paths(paths: &[PathBuf], check: bool) -> error::Result<()> {
     let roots = if paths.is_empty() { vec![PathBuf::from(".")] } else { paths.to_vec() };

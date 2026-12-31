@@ -18,7 +18,7 @@ export default async (t) => {
   await until("the style sheet", () => border() === "rgb(255, 0, 0)").catch(() => {});
   t.eq(border(), "rgb(255, 0, 0)", "the package's style sheet is in the page");
   t.eq(document.querySelector(".stars-badge").textContent, "Badge 0", "a component inside an object: <stars.Parts.Badge>");
-  t.eq(document.querySelector(".stars-inside .ely-text").textContent, "Inside: 0", "Elysium's own views inside a React component");
+  t.eq(document.querySelector(".stars-inside .ely-text").textContent, "Inside: 0", "Damn's own views inside a React component");
   // React's own state, then a callback that changes the app's.
   button("Opened 0").click();
   await until("React's state", () => button("Opened 1"));

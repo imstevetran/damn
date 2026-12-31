@@ -1,6 +1,6 @@
 /**
- * Async task scheduler for Elysium.
- * Mirrors elysium-rt/src/task.rs.
+ * Async task scheduler for Damn.
+ * Mirrors damn-rt/src/task.rs.
  *
  * Task       — Represents an async computation.
  * Scheduler  — Work-stealing thread pool (simulated with a task queue).

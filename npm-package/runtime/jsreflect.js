@@ -1,12 +1,12 @@
 /**
- * jsreflect.js — JavaScript Reflect API compatibility for Elysium.
+ * jsreflect.js — JavaScript Reflect API compatibility for Damn.
  *
- * Elysium-idiomatic reflection API: reflect.typeOf, reflect.properties,
+ * Damn-idiomatic reflection API: reflect.typeOf, reflect.properties,
  * reflect.methods, reflect.call, reflect.create, etc.
  *
  * This is NOT a 1:1 copy of JS Reflect — it's a smaller, AI-first
  * introspection API. JS-only patterns like Reflect.get/Set/deleteProperty
- * are NOT implemented — Elysium uses native property access instead.
+ * are NOT implemented — Damn uses native property access instead.
  *
  * Desugaring: reflect.xxx(...) → __jsreflect_xxx(...)
  */

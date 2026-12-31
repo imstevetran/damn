@@ -1,0 +1,105 @@
+/// Summary: Glowfall's touch controls: turns one finger (or the mouse) into a tap, a swipe or a
+/// hold. It knows nothing of the game, so its specs run without a screen.
+
+/// Summary: How long a finger rests, in seconds, before it's charging a strike and not tapping.
+let holdAfter = 0.22
+
+/// Summary: How long a full charge takes, in seconds, from there.
+let fullCharge = 0.9
+
+/// Summary: What a finger is doing. `feel` it every frame; `kind` says what has just happened ("tap", "swipe", "strike"), or "charge" while it holds, or "".
+class Touch {
+    var kind: String = ""
+    var x: Float = 0.0
+    var y: Float = 0.0
+    // Where a swipe or an aimed strike points on the screen, as a direction 1 long (0, 0 for none).
+    var dirX: Float = 0.0
+    var dirY: Float = 0.0
+    var charge: Float = 0.0
+    var held: Float = 0.0
+    var wasDown: Bool = false
+    var spent: Bool = false
+    var startX: Float = 0.0
+    var startY: Float = 0.0
+
+    /// Summary: One frame: whether the finger is down, where (in game pixels), the seconds since the last frame, and how far a swipe goes in pixels.
+    func feel(down: Bool, atX: Float, atY: Float, dt: Float, swipe: Float) {
+        kind = ""
+        if down {
+            if !wasDown {
+                startX = atX
+                startY = atY
+                held = 0.0
+                charge = 0.0
+                spent = false
+            } else {
+                held = held + dt
+            }
+            x = atX
+            y = atY
+            let dx = atX - startX
+            let dy = atY - startY
+            let far = math.sqrt(dx * dx + dy * dy)
+            dirX = if far > swipe * 0.5 { dx / far } else { 0.0 }
+            dirY = if far > swipe * 0.5 { dy / far } else { 0.0 }
+            if !spent && far >= swipe && charge == 0.0 {
+                kind = "swipe"
+                spent = true
+            } else if !spent && held >= holdAfter && (charge > 0.0 || far < swipe * 0.5) {
+                kind = "charge"
+                charge = chargeOf(held)
+            }
+        } else if wasDown && !spent {
+            // A finger lifts where it last was: the screen may no longer say.
+            kind = if charge > 0.0 { "strike" } else { "tap" }
+        } else {
+            charge = 0.0
+        }
+        wasDown = down
+    }
+}
+
+/// Summary: How charged a strike is (0 to 1) after a hold of so many seconds.
+func chargeOf(held: Float) -> Float {
+    math.max(0.01, math.min(1.0, (held - holdAfter) / fullCharge))
+}
+
+spec "one finger" {
+    it "taps when it lifts quickly" {
+        let t = Touch()
+        t.feel(true, 100.0, 100.0, 0.016, 30.0)
+        t.feel(true, 102.0, 101.0, 0.05, 30.0)
+        expect t.kind == ""
+        t.feel(false, 0.0, 0.0, 0.016, 30.0)
+        expect t.kind == "tap"
+        expect t.x == 102.0
+        t.feel(false, 0.0, 0.0, 0.016, 30.0)
+        expect t.kind == ""
+    }
+    it "swipes once, the way it went" {
+        let t = Touch()
+        t.feel(true, 100.0, 100.0, 0.016, 30.0)
+        t.feel(true, 140.0, 100.0, 0.05, 30.0)
+        expect t.kind == "swipe"
+        expect t.dirX == 1.0
+        t.feel(true, 190.0, 100.0, 0.05, 30.0)
+        expect t.kind == ""
+        t.feel(false, 190.0, 100.0, 0.05, 30.0)
+        expect t.kind == ""
+    }
+    it "charges while it holds, and strikes when it lifts" {
+        let t = Touch()
+        t.feel(true, 100.0, 100.0, 0.016, 30.0)
+        t.feel(true, 100.0, 100.0, 0.5, 30.0)
+        expect t.kind == "charge"
+        let early = t.charge
+        t.feel(true, 100.0, 180.0, 1.0, 30.0)
+        expect t.kind == "charge"
+        expect t.charge > early
+        expect t.charge == 1.0
+        expect t.dirY == 1.0
+        t.feel(false, 100.0, 180.0, 0.016, 30.0)
+        expect t.kind == "strike"
+        expect t.charge == 1.0
+    }
+}

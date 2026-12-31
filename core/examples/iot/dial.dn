@@ -2,7 +2,7 @@
 // gives it eight. This reads a dial (a potentiometer) on channel 0 and
 // sets a lamp's brightness band from it. The same file runs on an ESP32,
 // where the chip select is a pin (5) instead of the Pi's CE0 (0).
-//   ELYSIUM_GPIO=sim elysium run examples/iot/dial.dn
+//   DAMN_GPIO=sim damn run examples/iot/dial.dn
 
 /// Summary: The bytes that ask an MCP3008 for one channel (0 to 7), single-ended.
 func request(channel: Int) -> [Int] {

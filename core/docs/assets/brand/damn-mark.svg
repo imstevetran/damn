@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Damn">
+<title>Damn</title>
+<style>
+.stamp{transform-origin:32px 32px;animation:stamp .5s cubic-bezier(.2,1.6,.4,1) both}
+.bang{transform-origin:50px 40px;animation:bang .35s .4s cubic-bezier(.2,1.8,.4,1) both}
+@keyframes stamp{from{transform:scale(1.6) rotate(10deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes bang{from{transform:translateY(-14px) scaleY(1.4);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.stamp,.bang{animation:none}}
+</style>
+<rect width="64" height="64" fill="#0a0a0a"/>
+<g transform="rotate(-8 32 32)">
+<g class="stamp"><path fill="#ff2d6f" d="M33 9h10v40H33v-2.9A12.6 12.6 0 1 1 33 24z M26 28.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></g>
+<g class="bang"><rect x="47" y="9" width="7" height="28" fill="#fff"/><rect x="47" y="42" width="7" height="7" fill="#fff"/></g>
+</g>
+</svg>

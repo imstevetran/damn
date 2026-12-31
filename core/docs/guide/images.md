@@ -6,7 +6,7 @@ modules: image, screen.capture, screen.captureDisplay
 
 # Pictures
 
-The `image` module is written in Elysium and needs no import. It gives the
+The `image` module is written in Damn and needs no import. It gives the
 same pixels on every target.
 
 - `image.decode(bytes)` reads a PNG or a JPEG, and turns a photo upright.

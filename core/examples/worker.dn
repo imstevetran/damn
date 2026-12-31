@@ -1,4 +1,4 @@
-/// Summary: Demonstrate portable worker API in Elysium
+/// Summary: Demonstrate portable worker API in Damn
 /// Parameters: None
 /// Returns: String result from worker operations
 
@@ -12,7 +12,7 @@ func main() -> String {
     print("Is running: " + running)
 
     // Fire-and-forget message (non-blocking)
-    let postResult = worker.post(workerId, "Hello from Elysium")
+    let postResult = worker.post(workerId, "Hello from Damn")
     print("Posted: " + postResult)
 
     // Read next message from queue (non-blocking)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mirror core/docs to the elysiumlang.github.io repository (local fallback).
+# Mirror core/docs to the damnlang.org repository (local fallback).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

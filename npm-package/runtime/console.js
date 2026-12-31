@@ -1,11 +1,11 @@
 /**
- * Elysium Console — unified logging for backend and browser.
+ * Damn Console — unified logging for backend and browser.
  *
  * Backend (compiled binary): uses printf with [LEVEL] prefixes.
  * Client-side / Node: maps to native console.* API.
  *
  * Usage:
- *   const console = require('elysium-lang/runtime/console');
+ *   const console = require('damn-lang/runtime/console');
  *   console.debug('message');  // console.debug in browser, [DEBUG] prefix in compiled
  *   console.info('msg');       // console.info
  *   console.warn('msg');       // console.warn

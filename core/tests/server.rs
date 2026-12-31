@@ -216,6 +216,199 @@ fn websockets_on_dart() {
     }
 }
 
+/// Damn's own WebSocket client (`websocket`, written in Damn over `tcp`)
+/// in the chat room: the handshake, text out and back, a long frame, the
+/// close handshake, and a function for each message. Over TLS (wss://)
+/// the server's certificate is checked: refused until its authority is
+/// trusted (DAMN_CA_FILE), natively and on Node.
+fn websocket_client(target: &str, secure: bool) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let tls = root.join("tests/tls");
+    let envs: Vec<(&str, String)> = if secure {
+        vec![("CERT", tls.join("mqtt-broker.pem").to_string_lossy().to_string()), ("KEY", tls.join("mqtt-broker-key.pem").to_string_lossy().to_string())]
+    } else {
+        vec![]
+    };
+    let (mut child, port) = start_with("js", "examples/server/chat.dn", &envs);
+    let result = std::panic::catch_unwind(|| {
+        let url = format!("{}://localhost:{}/room", if secure { "wss" } else { "ws" }, port);
+        let run = |trust: bool| {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_elysium"));
+            cmd.args(["run", "--target", target]).arg(root.join("examples/websocket_client.dn")).arg("--").arg(&url);
+            if trust {
+                cmd.env("DAMN_CA_FILE", tls.join("mqtt-ca.pem"));
+            }
+            let out = cmd.output().unwrap();
+            (out.status.code(), String::from_utf8_lossy(&out.stdout).to_string())
+        };
+        if secure {
+            let (code, text) = run(false);
+            assert_eq!(code, Some(1), "{}", text);
+            assert!(text.contains("couldn't connect: the TLS handshake with localhost failed"), "{}", text);
+        }
+        let (code, text) = run(secure);
+        assert_eq!(code, Some(0), "{}", text);
+        let n = 1;
+        let expected = format!(
+            "welcome, you are #{a}\n#{a} joined (1 here)\n#{a}: hello from Damn\n1 here\nlong message back: 303 characters\nquiet: true\nclosed: true, code 1000\nbad address: a WebSocket address starts with ws:// or wss://, not http://localhost/room\nheard 1: we...\nheard 2: #{b}...\nheard 3: #{b}...\nlistener closed after 3 messages\n",
+            a = n,
+            b = n + 1
+        );
+        assert_eq!(text, expected);
+    });
+    stop(&mut child);
+    if let Err(e) = result {
+        std::panic::resume_unwind(e);
+    }
+}
+
+#[test]
+fn a_websocket_client_on_node() {
+    if have("node") {
+        websocket_client("js", false);
+        websocket_client("js", true);
+    }
+}
+
+#[test]
+fn a_websocket_client_natively() {
+    if have("cargo") && have("node") {
+        websocket_client("native", false);
+        websocket_client("native", true);
+    }
+}
+
+#[test]
+fn a_websocket_client_on_dart() {
+    if have("dart") && have("node") {
+        websocket_client("dart", false);
+    }
+}
+
+/// In a web page, `websocket` goes over the browser's own WebSocket:
+/// examples/live_room.dnx joins the chat room in headless Chrome, gets the
+/// room's messages through listen, sends one, and leaves. Skipped without
+/// Chrome or Node.
+#[test]
+fn a_websocket_client_in_a_page() {
+    let Some(chrome) = chrome() else { return };
+    if !have("node") {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let work = std::env::temp_dir().join(format!("damn-live-room-{}", std::process::id()));
+    let dir = work.join("page");
+    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web"]).arg(root.join("examples/live_room.dnx")).arg("-o").arg(&dir).output().unwrap();
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let (mut child, port) = start_example("js", "examples/server/chat.dn");
+    let result = std::panic::catch_unwind(|| {
+        std::fs::copy(root.join("tests/web/harness.html"), dir.join("test.html")).unwrap();
+        std::fs::write(
+            dir.join("app.test.js"),
+            format!(
+                "export const address = \"/test.html#/?port={}\";\n\
+                 const wait = async (f, what) => {{ for (let i = 0; i < 100; i++) {{ if (f()) return; await new Promise((r) => setTimeout(r, 50)); }} throw new Error(what + \": \" + JSON.stringify(texts())); }};\n\
+                 const texts = () => [...document.querySelectorAll(\"p\")].map((p) => p.textContent);\n\
+                 export default async (t) => {{\n\
+                   await wait(() => texts().includes(\"#1 joined (1 here)\"), \"the welcome and the join\");\n\
+                   t.eq(texts().slice(0, 2), [\"welcome, you are #1\", \"#1 joined (1 here)\"], \"what the room said first\");\n\
+                   t.click(\"Say hello\");\n\
+                   await wait(() => texts().includes(\"#1: hello from the page\"), \"the page's own message, back from the room\");\n\
+                   t.click(\"Leave\");\n\
+                   await wait(() => texts().includes(\"(the room closed)\"), \"the close\");\n\
+                 }};\n",
+                port
+            ),
+        )
+        .unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let page_port = listener.local_addr().unwrap().port();
+        let served = dir.clone();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut line = String::new();
+                if BufReader::new(&stream).read_line(&mut line).is_err() {
+                    continue;
+                }
+                let path = line.split_whitespace().nth(1).unwrap_or("/").split('?').next().unwrap_or("").trim_start_matches('/').to_string();
+                let (status, body) = match std::fs::read(served.join(&path)) {
+                    Ok(b) => ("200 OK", b),
+                    Err(_) => ("404 Not Found", Vec::new()),
+                };
+                let kind = if path.ends_with(".html") { "text/html" } else if path.ends_with(".js") { "text/javascript" } else { "application/octet-stream" };
+                let _ = write!(stream, "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", status, kind, body.len());
+                let _ = stream.write_all(&body);
+            }
+        });
+        let out = Command::new("node")
+            .arg(root.join("tests/web/drive.mjs"))
+            .arg(&chrome)
+            .arg(format!("http://127.0.0.1:{}/test.html", page_port))
+            .arg(work.join("profile"))
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "PASS");
+    });
+    stop(&mut child);
+    let _ = std::fs::remove_dir_all(&work);
+    if let Err(e) = result {
+        std::panic::resume_unwind(e);
+    }
+}
+
+/// Chrome, where the machine has it.
+fn chrome() -> Option<std::path::PathBuf> {
+    let mac = std::path::PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+    if mac.exists() {
+        return Some(mac);
+    }
+    ["google-chrome", "chromium", "chromium-browser"].iter().map(std::path::PathBuf::from).find(|p| Command::new(p).arg("--version").output().map_or(false, |o| o.status.success()))
+}
+
+/// Passkeys end to end: examples/server/passkeys in headless Chrome with a
+/// virtual authenticator. The page makes a passkey, the server checks it
+/// (its CBOR, its COSE key, the challenge, origin and site), and the
+/// passkey then signs in twice (the signature checked with crypto.verify,
+/// and its counter going on). Skipped without Chrome or Node.
+fn passkeys(target: &str) {
+    let Some(chrome) = chrome() else { return };
+    if !have("node") {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let profile = std::env::temp_dir().join(format!("damn-passkeys-{}-{}", target, std::process::id()));
+    let (mut child, port) = start_example(target, "examples/server/passkeys/server.dn");
+    let result = std::panic::catch_unwind(|| {
+        let out = Command::new("node")
+            .arg(root.join("tests/web/drive.mjs"))
+            .arg(&chrome)
+            .arg(format!("http://localhost:{}/", port))
+            .arg(&profile)
+            .env("DRIVE_AUTHENTICATOR", "1")
+            .env("DRIVE_SCRIPT", root.join("tests/web/passkeys.drive.js"))
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "PASS");
+    });
+    stop(&mut child);
+    let _ = std::fs::remove_dir_all(&profile);
+    if let Err(e) = result {
+        std::panic::resume_unwind(e);
+    }
+}
+
+#[test]
+fn passkeys_with_a_server_on_node() {
+    passkeys("js");
+}
+
+#[test]
+fn passkeys_with_a_native_server() {
+    if have("cargo") {
+        passkeys("native");
+    }
+}
+
 /// The headers of a reply, lowercased ("allow: GET, POST").
 fn head_of(port: u16, method: &str, path: &str) -> String {
     let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -510,11 +703,16 @@ fn async_handlers_on_dart() {
     }
 }
 
+/// Whether this curl speaks HTTP/2 (its features list HTTP2).
+fn curl_has_http2() -> bool {
+    Command::new("curl").arg("--version").output().map(|o| String::from_utf8_lossy(&o.stdout).contains("HTTP2")).unwrap_or(false)
+}
+
 /// HTTPS with no proxy: the server is given a certificate and key, and curl
 /// (trusting that certificate) gets the page. A client that connects and
 /// never starts the handshake holds up no one, and one speaking plain HTTP
 /// to the HTTPS port is turned away while the server goes on.
-fn secure(target: &str) {
+fn secure(target: &str, h2: bool) {
     let tls = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tls");
     let cert = tls.join("cert.pem").to_string_lossy().to_string();
     let key = tls.join("key.pem").to_string_lossy().to_string();
@@ -530,6 +728,21 @@ fn secure(target: &str) {
             String::from_utf8_lossy(&out.stdout).to_string()
         };
         assert_eq!(get("/"), "Hello over HTTPS");
+        // A client that offers HTTP/2 (as every browser does) gets it where
+        // the target speaks it, and one that asks for HTTP/1.1 still gets that.
+        if h2 && curl_has_http2() {
+            let version = |flag: &str| {
+                let out = Command::new("curl")
+                    .args(["-sS", "--max-time", "20", "--cacert", &cert, flag, "-w", "\n%{http_version}"])
+                    .arg(format!("https://localhost:{}/", port))
+                    .output()
+                    .unwrap();
+                assert!(out.status.success(), "curl {} failed: {}", flag, String::from_utf8_lossy(&out.stderr));
+                String::from_utf8_lossy(&out.stdout).to_string()
+            };
+            assert_eq!(version("--http2"), "Hello over HTTPS\n2");
+            assert_eq!(version("--http1.1"), "Hello over HTTPS\n1.1");
+        }
         let _silent = TcpStream::connect(("127.0.0.1", port)).unwrap();
         let mut plain = TcpStream::connect(("127.0.0.1", port)).unwrap();
         plain.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
@@ -550,21 +763,21 @@ fn secure(target: &str) {
 #[test]
 fn https_on_node() {
     if have("node") && have("curl") {
-        secure("js");
+        secure("js", true);
     }
 }
 
 #[test]
 fn https_natively() {
     if have("cargo") && have("curl") {
-        secure("native");
+        secure("native", false);
     }
 }
 
 #[test]
 fn https_on_dart() {
     if have("dart") && have("curl") {
-        secure("dart");
+        secure("dart", false);
     }
 }
 
@@ -673,4 +886,41 @@ fn files_on_dart() {
         return;
     }
     files("dart");
+}
+
+/// Stopping `damn run` stops the server it runs (left behind, it would hold
+/// its port), and a server on a taken port ends the program, timers or not.
+#[cfg(unix)]
+#[test]
+fn a_stopped_or_failed_server_ends() {
+    for target in ["js", "native", "dart"] {
+        if (target == "js" && !have("node")) || (target == "dart" && !have("dart")) {
+            continue;
+        }
+        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = taken.local_addr().unwrap().port();
+        let dir = std::env::temp_dir().join(format!("damn-taken-{}-{}", target, std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("taken.dn");
+        std::fs::write(&src, format!("func main() {{\n    timer.every(50, () -> {{}})\n    server.listen({}, (req) -> nil)\n}}\n", port)).unwrap();
+        let (tell, told) = std::sync::mpsc::channel();
+        let file = src.clone();
+        std::thread::spawn(move || {
+            let _ = tell.send(Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", target]).arg(&file).output().unwrap());
+        });
+        let out = told.recv_timeout(Duration::from_secs(120)).unwrap_or_else(|_| panic!("{}: still running on a taken port", target));
+        let err = String::from_utf8_lossy(&out.stderr).to_string();
+        assert!(out.status.code() == Some(1) && err.contains("can't listen on port"), "{}: {} {}", target, out.status, err);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // Only `damn run` itself is told to stop.
+        let (mut child, port) = start(target);
+        let _ = Command::new("kill").args(["-TERM", &child.id().to_string()]).status();
+        let ended = (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(100));
+            TcpStream::connect(("127.0.0.1", port)).is_err()
+        });
+        stop(&mut child);
+        assert!(ended, "{}: the server went on after `damn run` was stopped", target);
+    }
 }

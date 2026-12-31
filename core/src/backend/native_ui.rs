@@ -2,7 +2,7 @@
 //! class the native backend already knows how to build. Its props and
 //! state are fields; `render` runs the component's body and gives its view
 //! tree as plain values, with each event as a closure, for
-//! `elysium_rt::screen` to keep, show to the host and call back.
+//! `damn_rt::screen` to keep, show to the host and call back.
 
 use crate::ast::*;
 use crate::error::SourceSpan;

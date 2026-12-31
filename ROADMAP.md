@@ -1,6 +1,6 @@
 # Roadmap
 
-Elysium's goal: **one high-level language for every platform** (web,
+Damn's goal: **one high-level language for every platform** (web,
 phones, desktop, games, servers and boards), compiled to each platform's
 own technology, with the same output everywhere. The frameworks and
 languages under it (Rust, JavaScript, Dart, Swift, Kotlin, C++) become the
@@ -10,8 +10,8 @@ The targets are all there and tested. What's between here and "a team
 picks it for real work" is daily use, libraries and depth. The steps below
 come in order; each is done when its tests pass on Linux, macOS and Windows
 and its docs say so. Progress lives in the
-[Roadmap issue](https://github.com/imstevetran/elysium/issues/2)
-and the [milestones](https://github.com/imstevetran/elysium/milestones).
+[Roadmap issue](https://github.com/imstevetran/damn/issues/2)
+and the [milestones](https://github.com/imstevetran/damn/milestones).
 
 | # | Step | What it means |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ and the [milestones](https://github.com/imstevetran/elysium/milestones).
 - Eleven targets from one source: native (Rust and LLVM), JavaScript and the
   DOM, WebAssembly with WebGPU, Flutter, SwiftUI, Jetpack Compose, an Xcode
   project, Arduino (ESP32), and Raspberry Pi pins.
-- Apps (`.elyx` components), games (2D and simple 3D), command-line tools,
+- Apps (`.dnx` components), games (2D and simple 3D), command-line tools,
   web services and background services (`damn new app|web|game|cli|server|service`).
 - `damn add <npm package>` ports a library on the spot, with its tests.
 - Coding agents: `AGENTS.md` in every project, and an MCP server
@@ -44,6 +44,6 @@ and the [milestones](https://github.com/imstevetran/elysium/milestones).
 ## How to help
 
 Pick a step and say so on its issue, port a package (`damn add` opens the
-pull request for you), or try Elysium and report what was missing. See
+pull request for you), or try Damn and report what was missing. See
 [CONTRIBUTING.md](CONTRIBUTING.md), and come say hello on
 [Discord](https://discord.gg/b2jmJ65ep5).

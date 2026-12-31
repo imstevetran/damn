@@ -1,0 +1,5 @@
+/// Summary: Where a phone or desktop build finds the island online: put your server's address here
+/// before building ("wss://glowfall.example.com/play"). Empty, the game plays alone, unless
+/// GLOWFALL_SERVER names a server. A page served by src/server.dn finds its own.
+
+let island = ""

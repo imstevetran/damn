@@ -641,7 +641,7 @@ pub enum Playground {
 }
 
 /// The source of one file as JavaScript, with no files read or written: the
-/// compiler in a browser (the website's playground, `elysium-web`). Imports
+/// compiler in a browser (the website's playground, `damn-web`). Imports
 /// of other files aren't there to follow; the standard library is.
 pub fn js_of_source(source: &str, what: Playground) -> error::Result<String> {
     let page = what == Playground::Page;
@@ -672,11 +672,16 @@ pub fn js_of_source(source: &str, what: Playground) -> error::Result<String> {
 
 /// Does the program call `game.ui` or `game.uiLayout`?
 pub(crate) fn uses_game_ui(program: &ast::Program) -> bool {
+    calls_game(program, &["ui", "uiLayout"])
+}
+
+/// Does the program call one of these functions of the `game` module?
+fn calls_game(program: &ast::Program, names: &[&str]) -> bool {
     let mut program = program.clone();
     let mut found = false;
     let mut look = |e: &mut ast::Expr| {
         if let ast::Expr::MethodCall { object, method, .. } = e {
-            if matches!(&object.value, ast::Expr::Identifier(m) if m == "game") && (method == "ui" || method == "uiLayout") {
+            if matches!(&object.value, ast::Expr::Identifier(m) if m == "game") && names.contains(&method.as_str()) {
                 found = true;
             }
         }
@@ -777,7 +782,7 @@ pub(crate) fn native_target() -> PathBuf {
         .clone()
 }
 
-/// Where Elysium keeps what it builds and downloads to go faster next time.
+/// Where Damn keeps what it builds and downloads to go faster next time.
 pub fn elysium_cache() -> PathBuf {
     dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("elysium")
 }
@@ -847,7 +852,7 @@ fn note_use_and_trim(stdout: &[u8]) {
 
 /// How many other compilers' runtime folders (`rt-<hash>`, 40 to 60 MB each)
 /// are kept besides this one's: the ones used last, for switching back to
-/// another version of Elysium without building its runtime again.
+/// another version of Damn without building its runtime again.
 const OTHER_RUNTIMES_KEPT: usize = 2;
 
 /// This compiler's runtime folder is marked as used now (its `.used` file),
@@ -967,7 +972,7 @@ fn write_if_changed(path: &std::path::Path, text: &str) -> error::Result<()> {
     write_file(path, text)
 }
 
-/// Build a native program: Elysium → Rust → `cargo build` (offline).
+/// Build a native program: Damn → Rust → `cargo build` (offline).
 /// Returns the path of the built program.
 pub fn build_native(file: &PathBuf, output: Option<PathBuf>, env: &str, test: bool) -> error::Result<PathBuf> {
     build_native_with(file, output, env, test, !test, None)
@@ -1071,13 +1076,13 @@ fn build_view_gpu(file: &Path, dir: &Path) -> Result<(), String> {
     let tool = wasm_bindgen_tool()?;
     let name = "ely_view_webgpu";
     let app = native_cache().join("apps").join(name);
-    let rt = native_cache().join("elysium-rt");
+    let rt = native_cache().join("damn-rt");
     write_runtime(&rt).map_err(|e| e.message)?;
     let manifest = format!(
-        "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\nelysium-rt = {{ path = \"../../elysium-rt\", features = [\"webgpu\"] }}\nwasm-bindgen = \"={WASM_BINDGEN}\"\n\n[profile.dev]\nopt-level = 1\n\n[profile.dev.package.\"*\"]\ndebug = false\nopt-level = 2\n\n[profile.release]\nopt-level = \"s\"\nlto = true\ncodegen-units = 1\ndebug = false\nstrip = true\n\n[workspace]\n"
+        "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\ndamn-rt = {{ path = \"../../damn-rt\", features = [\"webgpu\"] }}\nwasm-bindgen = \"={WASM_BINDGEN}\"\n\n[profile.dev]\nopt-level = 1\n\n[profile.dev.package.\"*\"]\ndebug = false\nopt-level = 2\n\n[profile.release]\nopt-level = \"s\"\nlto = true\ncodegen-units = 1\ndebug = false\nstrip = true\n\n[workspace]\n"
     );
     // Only the runtime's exports: the page's own code stays JavaScript.
-    let code = "pub use elysium_rt;\n";
+    let code = "pub use damn_rt;\n";
     write_if_changed(&app.join("Cargo.toml"), &manifest).map_err(|e| e.message)?;
     write_if_changed(&app.join("src/lib.rs"), code).map_err(|e| e.message)?;
     let release = super::options::get().release;
@@ -1136,14 +1141,14 @@ pub fn build_webgpu(file: &PathBuf, dir: &Path, env: &str) -> error::Result<Path
     }
     let name = format!("ely_{}_webgpu", cache_name(file));
     let app = native_cache().join("apps").join(&name);
-    let rt = native_cache().join("elysium-rt");
+    let rt = native_cache().join("damn-rt");
     write_runtime(&rt)?;
     // The page starts the program once its assets are in (`ely_start`).
     let code = format!(
         "{code}\n#[wasm_bindgen::prelude::wasm_bindgen]\npub fn ely_start() {{\n    main()\n}}\n"
     );
     let manifest = format!(
-        "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\nelysium-rt = {{ path = \"../../elysium-rt\", features = [\"webgpu\"] }}\nwasm-bindgen = \"={WASM_BINDGEN}\"\n\n[profile.dev]\nopt-level = 1\n\n[profile.dev.package.\"*\"]\ndebug = false\nopt-level = 2\n\n[profile.release]\nopt-level = \"s\"\nlto = true\ncodegen-units = 1\ndebug = false\nstrip = true\n\n[workspace]\n"
+        "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\ndamn-rt = {{ path = \"../../damn-rt\", features = [\"webgpu\"] }}\nwasm-bindgen = \"={WASM_BINDGEN}\"\n\n[profile.dev]\nopt-level = 1\n\n[profile.dev.package.\"*\"]\ndebug = false\nopt-level = 2\n\n[profile.release]\nopt-level = \"s\"\nlto = true\ncodegen-units = 1\ndebug = false\nstrip = true\n\n[workspace]\n"
     );
     write_if_changed(&app.join("Cargo.toml"), &manifest)?;
     write_if_changed(&app.join("src/lib.rs"), &code)?;
@@ -1378,9 +1383,16 @@ fn asset_versions(file: &Path) -> Vec<(String, String)> {
     out
 }
 
+/// A program's `assets` folder: beside its file, else at the top of its
+/// project (where `damn new game` makes it).
 pub(crate) fn assets_of(file: &Path) -> Option<PathBuf> {
-    let dir = file.parent().unwrap_or(Path::new(".")).join("assets");
-    dir.is_dir().then_some(dir)
+    let here = file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let dir = here.join("assets");
+    if dir.is_dir() {
+        return Some(dir);
+    }
+    let top = super::imports::find_project_root(&fs::canonicalize(here).ok()?)?.join("assets");
+    top.is_dir().then_some(top)
 }
 
 /// Copy a program's `assets` folder into `into/assets`, and return the
@@ -1432,12 +1444,12 @@ fn write_runtime(dir: &std::path::Path) -> error::Result<()> {
     Ok(())
 }
 
-/// A generated crate in `dir`, using the runtime at `../elysium-rt`.
+/// A generated crate in `dir`, using the runtime at `../damn-rt`.
 pub(crate) fn write_crate(dir: &std::path::Path, name: &str, code: &str, kind: CrateKind) -> error::Result<()> {
     let parent = dir.parent().expect("a crate folder has a parent");
-    let rt = if parent.ends_with("apps") { parent.parent().unwrap().join("elysium-rt") } else { parent.join("elysium-rt") };
+    let rt = if parent.ends_with("apps") { parent.parent().unwrap().join("damn-rt") } else { parent.join("damn-rt") };
     write_runtime(&rt)?;
-    let rel = if parent.ends_with("apps") { "../../elysium-rt" } else { "../elysium-rt" };
+    let rel = if parent.ends_with("apps") { "../../damn-rt" } else { "../damn-rt" };
     let (lib, main) = match kind {
         CrateKind::Bin => ("", "src/main.rs"),
         CrateKind::Lib => ("[lib]\ncrate-type = [\"cdylib\", \"staticlib\"]\n\n", "src/lib.rs"),
@@ -1453,7 +1465,7 @@ pub(crate) fn write_crate(dir: &std::path::Path, name: &str, code: &str, kind: C
         wanted.push("\"tls\"");
     }
     // RSA keys and certificates build rsa and rcgen; random bytes need neither.
-    if code.contains("call_mod(\"crypto\", \"rsaKeys\"") || code.contains("call_mod(\"crypto\", \"certificate\"") {
+    if code.contains("call_mod(\"crypto\", \"rsaKeys\"") || code.contains("call_mod(\"crypto\", \"certificate\"") || code.contains("call_mod(\"crypto\", \"verify\"") {
         wanted.push("\"crypto\"");
     }
     if code.contains("call_mod(\"sqlite\"") {
@@ -1472,7 +1484,7 @@ pub(crate) fn write_crate(dir: &std::path::Path, name: &str, code: &str, kind: C
     let opt = if matches!(kind, CrateKind::Lib) { "\"s\"" } else { "3" };
     // Libraries are built without debug info: smaller and faster to build.
     let manifest = format!(
-        "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n{lib}[dependencies]\nelysium-rt = {{ path = \"{rel}\"{features} }}\n{android}\n[profile.dev]\nopt-level = 1\n\n[profile.dev.package.\"*\"]\ndebug = false\n\n[profile.release]\nopt-level = {opt}\nlto = true\ncodegen-units = 1\ndebug = false\nstrip = true\n\n[workspace]\n"
+        "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n{lib}[dependencies]\ndamn-rt = {{ path = \"{rel}\"{features} }}\n{android}\n[profile.dev]\nopt-level = 1\n\n[profile.dev.package.\"*\"]\ndebug = false\n\n[profile.release]\nopt-level = {opt}\nlto = true\ncodegen-units = 1\ndebug = false\nstrip = true\n\n[workspace]\n"
     );
     write_if_changed(&dir.join("Cargo.toml"), &manifest)?;
     write_if_changed(&dir.join(main), code)
@@ -1775,6 +1787,39 @@ fn sweep_old_runs(prefix: &str) {
     }
 }
 
+/// Run a program to its end. When `damn run` is told to stop (SIGTERM, or
+/// its terminal closing), the program is told too: a server left behind
+/// would hold its port.
+fn run_to_end(cmd: &mut Command) -> std::io::Result<std::process::ExitStatus> {
+    #[cfg(unix)]
+    {
+        use std::sync::atomic::{AtomicI32, Ordering};
+        static CHILD: AtomicI32 = AtomicI32::new(0);
+        extern "C" fn pass_on(signal: libc::c_int) {
+            let pid = CHILD.load(Ordering::SeqCst);
+            if pid > 0 {
+                // SAFETY: kill may be called from a signal handler.
+                unsafe { libc::kill(pid, signal) };
+            }
+        }
+        let mut child = cmd.spawn()?;
+        CHILD.store(child.id() as i32, Ordering::SeqCst);
+        for signal in [libc::SIGTERM, libc::SIGHUP] {
+            // SAFETY: the handler only reads an atomic and calls kill.
+            unsafe { libc::signal(signal, pass_on as extern "C" fn(libc::c_int) as libc::sighandler_t) };
+        }
+        let status = child.wait();
+        CHILD.store(0, Ordering::SeqCst);
+        for signal in [libc::SIGTERM, libc::SIGHUP] {
+            // SAFETY: back to what a signal does by itself.
+            unsafe { libc::signal(signal, libc::SIG_DFL) };
+        }
+        status
+    }
+    #[cfg(not(unix))]
+    cmd.status()
+}
+
 pub fn run_native_status(file: &PathBuf, env: &str, test: bool) -> error::Result<i32> {
     sweep_old_runs("elysium-native-");
     let dest = std::env::temp_dir().join(format!("elysium-native-{}", std::process::id()));
@@ -1784,9 +1829,7 @@ pub fn run_native_status(file: &PathBuf, env: &str, test: bool) -> error::Result
         cmd.env("ELYSIUM_ASSETS", assets);
     }
     cmd.env("ELYSIUM_APP", app_name(file));
-    let status = cmd
-        .status()
-        .map_err(|e| error::CompileError::new(format!("couldn't run {}: {}", exe.display(), e)))?;
+    let status = run_to_end(&mut cmd).map_err(|e| error::CompileError::new(format!("couldn't run {}: {}", exe.display(), e)))?;
     let _ = fs::remove_file(&exe);
     Ok(status.code().unwrap_or(1))
 }
@@ -1818,11 +1861,7 @@ pub fn run_dart_status(file: &PathBuf, env: &str, test: bool) -> error::Result<i
     sweep_old_runs("elysium-dart-");
     let dir = std::env::temp_dir().join(format!("elysium-dart-{}", std::process::id()));
     let main = build_dart(file, &dir, env, test)?;
-    let status = Command::new("dart")
-        .args(["run", "--offline"])
-        .arg(&main)
-        .env("ELYSIUM_APP", app_name(file))
-        .status()
+    let status = run_to_end(Command::new("dart").args(["run", "--offline"]).arg(&main).env("ELYSIUM_APP", app_name(file)))
         .map_err(|e| error::CompileError::new(format!("couldn't start dart (is the Dart or Flutter SDK installed?): {}", e)))?;
     let _ = fs::remove_dir_all(&dir);
     Ok(status.code().unwrap_or(1))
@@ -1865,6 +1904,8 @@ pub fn has_components(file: &PathBuf) -> bool {
     match crate::elyx::parse_file(file, &source) {
         // A game that draws its components (`game.ui`) is a game.
         Ok(p) if uses_game_ui(&p) => false,
+        // So is one that opens a game's window and has no component of its own.
+        Ok(p) if calls_game(&p, &["run"]) && !p.items.iter().any(|i| matches!(i.value, ast::Item::Component(_))) => false,
         Ok(p) => file.extension().map_or(false, |e| crate::driver::source::is_markup_ext(e)) || p.items.iter().any(|i| matches!(i.value, ast::Item::Component(_))),
         Err(_) => file.extension().map_or(false, |e| crate::driver::source::is_markup_ext(e)),
     }
@@ -1885,6 +1926,15 @@ pub fn flutter_platform(dir: &Path, platform: &str) -> error::Result<()> {
         return Err(error::CompileError::new(format!("`flutter create --platforms {}` failed", platform)));
     }
     let _ = fs::remove_dir_all(dir.join("test"));
+    // A Mac app runs in a sandbox: it goes online only if it says so.
+    for name in ["DebugProfile", "Release"] {
+        let path = dir.join(format!("macos/Runner/{}.entitlements", name));
+        if let Ok(text) = fs::read_to_string(&path) {
+            if !text.contains("com.apple.security.network.client") {
+                write_file(&path, &text.replacen("<dict>\n", "<dict>\n\t<key>com.apple.security.network.client</key>\n\t<true/>\n", 1))?;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -1995,6 +2045,18 @@ pub fn build_flutter(file: &PathBuf, dir: &std::path::Path, env: &str) -> error:
             }
         }
     }
+    // Android lets a release build online only if its manifest says so.
+    let online = std::iter::once(&code)
+        .chain(flutter.libraries.iter().map(|(_, c)| c))
+        .any(|c| ["http", "pagesocket", "tcp"].iter().any(|m| c.contains(&format!("$ely.call(\"{}\"", m))));
+    let manifest_path = dir.join("android/app/src/main/AndroidManifest.xml");
+    if online {
+        if let Ok(manifest) = fs::read_to_string(&manifest_path) {
+            if !manifest.contains("android.permission.INTERNET") {
+                write_file(&manifest_path, &manifest.replacen("    <application", "    <uses-permission android:name=\"android.permission.INTERNET\" />\n    <application", 1))?;
+            }
+        }
+    }
     // Storage (decision 33) keeps its texts in shared_preferences: the app
     // gets the plugin, and reads what's kept before it starts.
     if code.contains("$ely.call(\"storage\"") {
@@ -2035,7 +2097,7 @@ pub fn build_flutter(file: &PathBuf, dir: &std::path::Path, env: &str) -> error:
 
 /// `elysium_game/`: a Flutter plugin with the platform code games need
 /// (sound). It starts from `flutter create --template=plugin`, so its build
-/// files match the installed Flutter, and gets Elysium's code in place of
+/// files match the installed Flutter, and gets Damn's code in place of
 /// the template's.
 fn flutter_game_plugin(dir: &Path) -> error::Result<()> {
     let plugin = dir.join("elysium_game");
@@ -2141,7 +2203,7 @@ fn flutter_core(
 fn flutter_hook(modules: &[String], cargo: &str) -> String {
     let list = modules.iter().map(|m| format!("'{}'", m)).collect::<Vec<_>>().join(", ");
     format!(
-        r#"// Generated by Elysium: builds the app's core modules (the Rust crates in
+        r#"// Generated by Damn: builds the app's core modules (the Rust crates in
 // elysium_core/) for the platform Flutter is building for.
 import 'dart:io';
 
@@ -2262,7 +2324,10 @@ fn domain_lock(domains: &[String]) -> String {
 
 pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> error::Result<PathBuf> {
     use crate::backend::js;
-    let (program, type_checker) = load_checked(file, env, "web")?;
+    let (mut program, type_checker) = load_checked(file, env, "web")?;
+    // Each language but the default in a file of its own (a dev page, only
+    // served here, keeps them all in app.js).
+    let texts = if time_travel { Vec::new() } else { split_languages(&mut program) };
     let shows = program.items.iter().any(|i| match &i.value {
         ast::Item::Component(_) => true,
         ast::Item::Function(f) => f.name == "main",
@@ -2300,7 +2365,7 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     let home = file.parent().map(|p| p.to_path_buf()).unwrap_or_default();
     let names = crate::backend::sourcemap::Names::RelativeTo(&home);
     // A page to put online doesn't carry its source: its source maps hold
-    // the .ely files themselves, so they're kept in Elysium's cache for
+    // the .ely files themselves, so they're kept in Damn's cache for
     // reading crash reports, unless `--source-maps` asks for them in the
     // page. (A development build is only served here: it keeps them.)
     let _ = fs::create_dir_all(dir);
@@ -2323,7 +2388,8 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     if let Ok(entries) = fs::read_dir(dir) {
         for e in entries.flatten() {
             let n = e.file_name().to_string_lossy().to_string();
-            if n.starts_with("lazy-") && (n.ends_with(".js") || n.ends_with(".js.map")) {
+            let old_text = || fs::read_to_string(e.path()).is_ok_and(|t| t.starts_with(TEXT_FILE));
+            if n.starts_with("lazy-") && (n.ends_with(".js") || n.ends_with(".js.map")) || n.starts_with("text-") && n.ends_with(".js") && old_text() {
                 let _ = fs::remove_file(e.path());
             }
         }
@@ -2398,6 +2464,17 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
             Ok(()) => code = format!("globalThis.__elyGpu=\"gpu/view.js\";\n{}", code),
             Err(why) => eprintln!("note: the <Game> view draws on a 2D canvas: {}", why),
         }
+    }
+    // The languages' files, named with their content's hash for the page and
+    // for `locale.set`.
+    let mut text_files: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    for (lang, text) in &texts {
+        let name = format!("text-{}.js", lang);
+        write_file(&dir.join(&name), text)?;
+        text_files.insert(lang.clone(), format!("./{}?v={}", name, content_hash(text.as_bytes())));
+    }
+    if !text_files.is_empty() {
+        code = format!("globalThis.__elyTextFiles={};\n{}", serde_json::to_string(&text_files).unwrap_or_default(), code);
     }
     let app_version = content_hash(code.as_bytes());
     write_file(&dir.join("app.js"), &code)?;
@@ -2574,7 +2651,7 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
             None => String::new(),
         };
         let html = format!(
-            "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{}{}\n<title>{}</title>{}\n<style>{}</style>{}{}\n</head>\n<body>\n{}\n{}\n{}<script type=\"module\" src=\"./app.js?v={}\"></script>\n<script type=\"module\">{}</script>\n</body>\n</html>\n",
+            "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{}{}\n<title>{}</title>{}\n<style>{}</style>{}{}\n</head>\n<body>\n{}\n{}\n{}{}<script type=\"module\" src=\"./app.js?v={}\"></script>\n<script type=\"module\">{}</script>\n</body>\n</html>\n",
             escape_html(lang),
             // A language's folder finds the site's files at its root.
             if paths { format!("\n<base href=\"{}\">\n<meta name=\"ely-paths\" content=\"{}\">", base, base) } else if folder.is_some() { "\n<base href=\"../\">".to_string() } else { String::new() },
@@ -2587,6 +2664,8 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
             launch,
             app_div,
             npm_script,
+            // This page's language, before the app asks for its text.
+            text_files.get(lang).map(|f| format!("<script src=\"{}\"></script>\n", f)).unwrap_or_default(),
             app_version,
             // After app.js (modules run in order): the app has drawn, so the launch screen fades out.
             "const l=document.getElementById(\"ely-launch\");if(l){l.style.opacity=\"0\";setTimeout(()=>l.remove(),260)}"
@@ -2631,6 +2710,42 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     Ok(index)
 }
 
+/// How a language's file (`text-es.js`) starts.
+const TEXT_FILE: &str = "(globalThis.__elyText||(globalThis.__elyText={}))[";
+
+/// Takes every language but the default out of the program's messages (the
+/// string std/locale reads them from), and gives each one's file: a visitor
+/// then loads the text of one language, not of them all.
+fn split_languages(program: &mut ast::Program) -> Vec<(String, String)> {
+    let mut files: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    for item in &mut program.items {
+        let ast::Item::Function(f) = &mut item.value else { continue };
+        ast::walk_block_exprs_mut(&mut f.body, &mut |e| {
+            let ast::Expr::Literal(l) = e else { return };
+            let ast::Literal::String(s) = &mut l.value else { return };
+            if !s.starts_with("{\"default\":") {
+                return;
+            }
+            let Ok(mut all) = serde_json::from_str::<serde_json::Value>(s) else { return };
+            let default = all["default"].as_str().unwrap_or_default().to_string();
+            let listed: Vec<String> = all["languages"].as_array().map(|l| l.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+            let Some(books) = all["messages"].as_object_mut() else { return };
+            let named = |l: &str| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+            for lang in books.keys().cloned().collect::<Vec<_>>() {
+                // (One damn.json doesn't list can't be chosen: it's left out.)
+                if lang == default || !named(&lang) && listed.contains(&lang) {
+                    continue;
+                }
+                if let (Some(book), true) = (books.remove(&lang), listed.contains(&lang)) {
+                    files.insert(lang.clone(), format!("{}{}]={};\n", TEXT_FILE, serde_json::json!(lang), book));
+                }
+            }
+            *s = all.to_string();
+        });
+    }
+    files.into_iter().collect()
+}
+
 /// A page's first draw, as `prerender.js` takes it on Node.
 struct FirstDraw {
     html: String,
@@ -2642,8 +2757,9 @@ struct FirstDraw {
 
 /// Runs the built app.js once on Node, against a stand-in for the page, and
 /// gives its first draw: nil without Node, when it fails, or when that draw
-/// read what differs between visitors (the window's size, saved storage).
-/// A draw that read the window's size gives its markup still, for crawlers.
+/// read what differs between visitors (the window's size, saved storage,
+/// today's date or the time zone). A draw that read the window's size or
+/// the clock gives its markup still, for crawlers.
 fn first_draw(app_js: &Path, lang: Option<&str>) -> (Option<FirstDraw>, Option<String>) {
     if std::env::var_os("ELYSIUM_NO_PRERENDER").is_some() {
         return (None, None);
@@ -2659,7 +2775,7 @@ fn first_draw(app_js: &Path, lang: Option<&str>) -> (Option<FirstDraw>, Option<S
     // The screen the app settles on (after a splash), when it's another:
     // what crawlers that don't run the page's code read.
     let settled = v["settled"].as_str().map(String::from).filter(|s| !s.trim().is_empty());
-    if v["reads"]["screen"] == true {
+    if v["reads"]["screen"] == true || v["reads"]["clock"] == true {
         return (None, Some(settled.unwrap_or(html)));
     }
     let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
@@ -2970,11 +3086,7 @@ pub fn run_js_status(file: &PathBuf, env: &str, test: bool) -> error::Result<i32
         }
     }
     // Errors then name the .ely lines (through the source map).
-    let status = Command::new("node")
-        .arg("--enable-source-maps")
-        .arg(&out)
-        .env("ELYSIUM_APP", app_name(file))
-        .status()
+    let status = run_to_end(Command::new("node").arg("--enable-source-maps").arg(&out).env("ELYSIUM_APP", app_name(file)))
         .map_err(|e| error::CompileError::new(format!("couldn't start node (is Node.js installed?): {}", e)))?;
     let _ = fs::remove_file(&out);
     Ok(status.code().unwrap_or(1))
@@ -3032,8 +3144,8 @@ mod node_tests {
 
 /// `--target rust`: the program as a Cargo crate in `dir` that Rust code
 /// depends on or runs. `src/lib.rs` is the program with a typed public
-/// function for each public Elysium function; `src/main.rs`, when there's a
-/// `main`, runs it; `elysium-rt/` is the runtime it needs, beside it, so the
+/// function for each public Damn function; `src/main.rs`, when there's a
+/// `main`, runs it; `damn-rt/` is the runtime it needs, beside it, so the
 /// crate builds on its own (`cargo build`, `cargo run`). Returns the crate's
 /// package name.
 pub fn build_rust(file: &PathBuf, dir: &Path, env: &str) -> error::Result<String> {
@@ -3049,7 +3161,7 @@ pub fn build_rust(file: &PathBuf, dir: &Path, env: &str) -> error::Result<String
     }
     // The runtime as its own crate beside the program's; its warnings are
     // the compiler's business, not the crate user's.
-    let rt = dir.join("elysium-rt");
+    let rt = dir.join("damn-rt");
     write_runtime(&rt)?;
     let lib = rt.join("src/lib.rs");
     if let Ok(text) = fs::read_to_string(&lib) {
@@ -3065,7 +3177,7 @@ pub fn build_rust(file: &PathBuf, dir: &Path, env: &str) -> error::Result<String
         wanted.push("\"tls\"");
     }
     // RSA keys and certificates build rsa and rcgen; random bytes need neither.
-    if code.contains("call_mod(\"crypto\", \"rsaKeys\"") || code.contains("call_mod(\"crypto\", \"certificate\"") {
+    if code.contains("call_mod(\"crypto\", \"rsaKeys\"") || code.contains("call_mod(\"crypto\", \"certificate\"") || code.contains("call_mod(\"crypto\", \"verify\"") {
         wanted.push("\"crypto\"");
     }
     if code.contains("call_mod(\"sqlite\"") {
@@ -3074,7 +3186,7 @@ pub fn build_rust(file: &PathBuf, dir: &Path, env: &str) -> error::Result<String
     let features = if wanted.is_empty() { String::new() } else { format!(", features = [{}]", wanted.join(", ")) };
     let bin = if has_main { format!("\n[[bin]]\nname = \"{name}\"\npath = \"src/main.rs\"\n") } else { String::new() };
     let manifest = format!(
-        "# Written by `damn build --target rust` from {source}: change the\n# Elysium source and build again rather than editing this crate.\n[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\npath = \"src/lib.rs\"\n{bin}\n[dependencies]\nelysium-rt = {{ path = \"elysium-rt\"{features} }}\n\n[profile.release]\nopt-level = 3\nlto = true\ncodegen-units = 1\n\n[workspace]\n",
+        "# Written by `damn build --target rust` from {source}: change the\n# Damn source and build again rather than editing this crate.\n[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\npath = \"src/lib.rs\"\n{bin}\n[dependencies]\ndamn-rt = {{ path = \"damn-rt\"{features} }}\n\n[profile.release]\nopt-level = 3\nlto = true\ncodegen-units = 1\n\n[workspace]\n",
         source = file.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
     );
     write_if_changed(&dir.join("Cargo.toml"), &manifest)?;
@@ -3101,9 +3213,7 @@ pub fn run_rust(file: &PathBuf, env: &str) -> error::Result<()> {
     let release = super::options::get().release;
     cargo_build(&dir, None, release, &[])?;
     let exe = native_target().join(if release { "release" } else { "debug" }).join(format!("{}{}", name, std::env::consts::EXE_SUFFIX));
-    let status = Command::new(&exe)
-        .status()
-        .map_err(|e| error::CompileError::new(format!("couldn't run {}: {}", exe.display(), e)))?;
+    let status = run_to_end(&mut Command::new(&exe)).map_err(|e| error::CompileError::new(format!("couldn't run {}: {}", exe.display(), e)))?;
     std::process::exit(status.code().unwrap_or(1));
 }
 

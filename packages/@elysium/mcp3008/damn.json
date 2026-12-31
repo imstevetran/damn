@@ -4,7 +4,7 @@
   "description": "MCP3008 converter (SPI): eight analog inputs for a Raspberry Pi",
   "entry": "mcp3008.dn",
   "license": "MIT",
-  "author": "Elysium Team",
-  "repository": "https://github.com/imstevetran/elysium",
+  "author": "Damn Team",
+  "repository": "https://github.com/imstevetran/damn",
   "dependencies": {}
 }

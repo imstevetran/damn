@@ -1,15 +1,15 @@
 # {Title}
 
-A platformer, made with Elysium from the `games/platformer` template: run
+A platformer, made with Damn from the `games/platformer` template: run
 and jump across a level, collect the coins, reach the flag. One file,
 `src/game.dn`, runs as a window on a computer, a page in the browser and
 an app on phones.
 
 ## Run it
 
-    elysium run src/game.dn             # a window
-    elysium dev src/game.dn             # in the browser, reloading on save
-    elysium test src/game.dn            # the specs: the rules, played without a window
+    damn run src/game.dn             # a window
+    damn dev src/game.dn             # in the browser, reloading on save
+    damn test src/game.dn            # the specs: the rules, played without a window
 
 Arrows or A/D run, Space, W or Up jumps; a controller's stick and A work too.
 

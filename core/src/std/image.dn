@@ -1,4 +1,4 @@
-/// Summary: Pictures on every target, in Elysium: read PNG and JPEG files (photos turned upright), change them (crop, resize, rotate, blur, draw lines, boxes and text) and save them as PNG or JPEG.
+/// Summary: Pictures on every target, in Damn: read PNG and JPEG files (photos turned upright), change them (crop, resize, rotate, blur, draw lines, boxes and text) and save them as PNG or JPEG.
 
 /// Summary: A picture of width by height pixels, each red, green, blue and alpha from 0 to 255, row by row from the top left.
 class Image {

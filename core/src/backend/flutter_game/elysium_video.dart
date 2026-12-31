@@ -1,6 +1,6 @@
 // Videos for game.video (decision 30): the platform's own player (AVPlayer
 // on iOS and macOS, ExoPlayer on Android) through the video_player plugin.
-// Elysium adds this file, and the plugin, only to apps that play videos.
+// Damn adds this file, and the plugin, only to apps that play videos.
 import 'package:flutter/widgets.dart';
 import 'package:video_player/video_player.dart';
 import 'elysium_ui.dart' as ui;

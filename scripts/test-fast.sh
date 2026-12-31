@@ -9,6 +9,7 @@
 #   scripts/test-fast.sh              # everything
 #   scripts/test-fast.sh -j 4         # at most 4 programs at once
 #   scripts/test-fast.sh porter       # only programs whose name has "porter"
+#   scripts/test-fast.sh -x flutter   # all but those whose name has "flutter"
 #
 # Each program's output goes to target/test-fast/<name>.log. It ends with each
 # program's result and time, and exits non-zero if any failed. The times are
@@ -21,11 +22,13 @@ set -uo pipefail
 
 jobs=""
 filter=""
+skip=""
 while [ $# -gt 0 ]; do
     case "$1" in
         -j) jobs="$2"; shift 2 ;;
+        -x) skip="$2"; shift 2 ;;
         -j*) jobs="${1#-j}"; shift ;;
-        -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) filter="$1"; shift ;;
     esac
 done
@@ -58,6 +61,10 @@ times="$logs/times"
 touch "$times"
 : > "$list"
 while IFS=$'\t' read -r name exe manifest; do
+    if [ -n "$skip" ] && [[ "$name" == *"$skip"* ]]; then
+        echo "Not run: $name"
+        continue
+    fi
     case "$name" in *"$filter"*) ;; *) continue ;; esac
     t=$(awk -F'\t' -v n="$name" '$1 == n { print $2 }' "$times" | tail -1)
     printf '%s\t%s\t%s\t%s\n' "${t:-9999}" "$name" "$exe" "$(dirname "$manifest")" >> "$list"

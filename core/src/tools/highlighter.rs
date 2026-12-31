@@ -1,4 +1,4 @@
-// Syntax highlighter for Elysium
+// Syntax highlighter for Damn
 // Uses the existing lexer tokens and separately extracts comments/whitespace.
 
 use crate::lexer::{Token, TokenStream};

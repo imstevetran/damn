@@ -4,5 +4,5 @@ contact_links:
     url: https://discord.gg/b2jmJ65ep5
     about: Ask on Discord, or show it in its showcase channel.
   - name: A change to the language
-    url: https://github.com/imstevetran/elysium/tree/main/rfcs
+    url: https://github.com/imstevetran/damn/tree/main/rfcs
     about: Bigger changes start as an RFC, sent as a pull request that adds a file to rfcs/.

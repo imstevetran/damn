@@ -1,4 +1,4 @@
-// Elysium unique — unique identifiers (equivalent to JS Symbol).
+// Damn unique — unique identifiers (equivalent to JS Symbol).
 // Use unique() and unique("key") to create guaranteed-unique tokens.
 // Backed by C runtime for compiled builds.
 

@@ -36,7 +36,7 @@ pub struct Kind {
     pub builtin: bool,
 }
 
-/// The kinds Elysium's own standard library drives.
+/// The kinds Damn's own standard library drives.
 fn builtin_kinds() -> Vec<(&'static str, Vec<(&'static str, Option<&'static str>)>)> {
     vec![
         ("cpu", vec![("cores", None), ("clock", Some("frequency"))]),
@@ -481,7 +481,7 @@ fn parse_test(field: &str, text: &str, what: &str) -> Result<SpecTest> {
     } else if units::unit(unit).is_some() {
         Some(unit.to_string())
     } else {
-        return Err(CompileError::new(format!("damn.json: {} has a unit Elysium doesn't know: `{}`", what, unit)));
+        return Err(CompileError::new(format!("damn.json: {} has a unit Damn doesn't know: `{}`", what, unit)));
     };
     Ok(SpecTest { field: field.to_string(), op, value: Quantity { value, unit }, span: SourceSpan::new(0, 0) })
 }

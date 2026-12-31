@@ -1,15 +1,15 @@
 Backtick JSON: {"key": "value", "nested": [1, 2, 3]}
 Multi-line: {
-  "name": "Elysium",
+  "name": "Damn",
   "version": 1,
   "features": ["backtick", "json", "builtins"]
 }
 Hello, world
 Person: {"name": "Alice", "age": "30"}
 Response: {"status": "ok", "data": {"id": "123", "type": "user"}}
-Dict name: Elysium
+Dict name: Damn
 City: Tokyo
 sqrt(2) = 1.4142135623730951, sum = 15.0
 ELYSIUM_DEMO_GREETING: (not set)
-Trimmed + Uppercase: 'ELYSIUM LANG' length: 12
+Trimmed + Uppercase: 'DAMN LANG' length: 9
 Items: ["a", "b", "c"]

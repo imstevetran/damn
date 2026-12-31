@@ -1,0 +1,90 @@
+/// Summary: Glowfall's light through the day: dusk to night to dawn, as colours and directions.
+/// The time of day goes from 0 (dawn) through 0.5 (dusk) to 1 (the next dawn).
+
+/// Summary: How long the light half (dawn to dusk) and the dark half (dusk to dawn) take, in seconds.
+let lightSeconds = 80.0
+let darkSeconds = 150.0
+
+// A time, then the sky (r, g, b), the light (r, g, b), how much reaches the shade, where the
+// light comes from (x, y, z), and how dark it is (0 to 1: how much the island's own glow shows).
+let hours = [
+    [0.0, 206.0, 118.0, 122.0, 255.0, 178.0, 140.0, 0.44, -0.7, 0.55, -0.9, 0.45],
+    [0.1, 150.0, 128.0, 160.0, 255.0, 214.0, 180.0, 0.48, -0.5, 0.8, -0.5, 0.1],
+    [0.32, 168.0, 126.0, 144.0, 255.0, 206.0, 160.0, 0.48, 0.3, 0.8, -0.5, 0.1],
+    [0.44, 226.0, 112.0, 74.0, 255.0, 150.0, 92.0, 0.42, 0.55, 0.55, -0.9, 0.4],
+    [0.52, 128.0, 52.0, 112.0, 236.0, 118.0, 128.0, 0.40, 0.6, 0.5, -0.9, 0.7],
+    [0.62, 17.0, 19.0, 46.0, 120.0, 146.0, 255.0, 0.30, -0.3, 0.8, -0.5, 1.0],
+    [0.9, 17.0, 19.0, 46.0, 120.0, 146.0, 255.0, 0.30, -0.4, 0.8, -0.5, 1.0],
+    [0.96, 84.0, 52.0, 96.0, 176.0, 128.0, 200.0, 0.36, -0.7, 0.55, -0.9, 0.8],
+    [1.0, 206.0, 118.0, 122.0, 255.0, 178.0, 140.0, 0.44, -0.7, 0.55, -0.9, 0.45],
+]
+
+/// Summary: The light at a time of day: a row of `hours`, mixed from the two around it.
+func at(day: Float) -> [Float] {
+    var i = 0
+    while i < hours.length - 2 && day >= hours[i + 1][0] {
+        i = i + 1
+    }
+    let a = hours[i]
+    let b = hours[i + 1]
+    let k = math.max(0.0, math.min(1.0, (day - a[0]) / (b[0] - a[0])))
+    let mixed: [Float] = []
+    for j in 0..a.length {
+        mixed.push(a[j] + (b[j] - a[j]) * k)
+    }
+    mixed
+}
+
+/// Summary: What part of the day it is: "day", "dusk", "night" or "dawn".
+func phase(day: Float) -> String {
+    if day < 0.08 || day >= 0.94 {
+        "dawn"
+    } else if day < 0.42 {
+        "day"
+    } else if day < 0.58 {
+        "dusk"
+    } else {
+        "night"
+    }
+}
+
+/// Summary: The time of day after `dt` more seconds (past 1 means the next day has begun).
+func later(day: Float, dt: Float) -> Float {
+    day + dt * 0.5 / (if day < 0.5 { lightSeconds } else { darkSeconds })
+}
+
+let digits = "0123456789abcdef"
+
+/// Summary: One part of a colour (0 to 255) as two letters.
+func hexOf(v: Float) -> String {
+    let n = math.max(0, math.min(255, math.round(v)))
+    let high = math.floor(n / 16)
+    digits.substring(high, high + 1) + digits.substring(n - high * 16, n - high * 16 + 1)
+}
+
+/// Summary: A colour from its red, green and blue (0 to 255), times `k`.
+func colour(r: Float, g: Float, b: Float, k: Float) -> String {
+    "#" + hexOf(r * k) + hexOf(g * k) + hexOf(b * k)
+}
+
+spec "daylight" {
+    it "is dark at night and light by day" {
+        expect at(0.75)[11] == 1.0
+        expect at(0.25)[11] < 0.2
+        expect at(0.75)[1] < at(0.44)[1]
+    }
+    it "joins the end of the night to the dawn" {
+        expect at(1.0)[1] == at(0.0)[1]
+        expect at(1.0)[8] == at(0.0)[8]
+    }
+    it "names the parts of the day" {
+        expect phase(0.3) == "day"
+        expect phase(0.5) == "dusk"
+        expect phase(0.75) == "night"
+        expect phase(0.97) == "dawn"
+        expect phase(0.02) == "dawn"
+    }
+    it "writes colours" {
+        expect colour(255.0, 16.0, 0.0, 1.0) == "#ff1000"
+    }
+}

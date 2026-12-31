@@ -1,6 +1,6 @@
-// .elyx parser — TSX-like files for Elysium
+// .elyx parser — TSX-like files for Damn
 //
-// An .elyx file is an Elysium program (imports, classes, functions, specs,
+// An .elyx file is a Damn program (imports, classes, functions, specs,
 // any number of components) whose components draw with markup in a
 // `render { }` block. One looks like:
 //
@@ -72,7 +72,7 @@ pub enum ElyxAttrValue {
 
 /// Parse an .elyx file.
 /// A source file as a program: `.elyx` files through [`parse_program`],
-/// others through the Elysium parser.
+/// others through the Damn parser.
 pub fn parse_file(path: &std::path::Path, source: &str) -> Result<Program> {
     crate::error::sources::parsing(path, source, || {
         if path.extension().map_or(false, |e| crate::driver::source::is_markup_ext(e)) {
@@ -87,7 +87,7 @@ pub fn parse_file(path: &std::path::Path, source: &str) -> Result<Program> {
 /// markup turned into its view.
 pub fn parse_program(source: &str) -> Result<Program> {
     // Blank out each render block (keeping every offset, so errors point
-    // at the right place), parse the rest as Elysium, then give each
+    // at the right place), parse the rest as Damn, then give each
     // component the view its markup describes.
     let mut code = source.to_string();
     let mut blocks = Vec::new();
@@ -192,7 +192,7 @@ pub fn parse_elyx(source: &str) -> Result<ElyxFile> {
     // First, look for the render { ... } block and split the source
     let (elysium_part, xml_part_start, xml_part_end) = split_render_block(source)?;
 
-    // Parse the Elysium part (component with body but no render block)
+    // Parse the Damn part (component with body but no render block)
     let mut ely_parser = Parser::new(&elysium_part);
     let program = ely_parser.parse_program()?;
 
@@ -473,7 +473,7 @@ fn handler_param(src: &str) -> (Option<String>, &str) {
     (None, src)
 }
 
-/// Split source into Elysium part (before render) and XML part (inside render block braces).
+/// Split source into Damn part (before render) and XML part (inside render block braces).
 fn split_render_block(source: &str) -> Result<(String, Option<usize>, Option<usize>)> {
     // Look for "render {" in the source
     let render_pos = match source.find("render {") {
@@ -509,7 +509,7 @@ fn split_render_block(source: &str) -> Result<(String, Option<usize>, Option<usi
         None => return Err(CompileError::new("Unmatched `{` in render block.")),
     };
 
-    // Elysium part: everything before `render` + `nil` + everything after render block
+    // Damn part: everything before `render` + `nil` + everything after render block
     let before_render = source[..render_pos].trim_end();
     let after_render = source[cb+1..].trim_end();
     let ely_part = format!("{}\n  nil\n{}\n", before_render, after_render);
@@ -689,7 +689,7 @@ impl<'a> XmlParser<'a> {
 
     fn parse_expr_interpolation(&mut self) -> Result<ElyxNode> {
         self.expect_char('{')?;
-        // Parse an Elysium expression until matching '}'
+        // Parse a Damn expression until matching '}'
         let expr_start = self.pos;
         let mut depth = 1u32;
         while self.pos < self.source.len() && depth > 0 {
@@ -707,7 +707,7 @@ impl<'a> XmlParser<'a> {
         let span_offset = self.offset + expr_start;
         self.pos += 1; // consume '}'
 
-        // Parse the expression using the Elysium parser
+        // Parse the expression using the Damn parser
         let expr = shifted(span_offset, || Parser::new(&expr_source).parse_expr()).map_err(|e| {
             CompileError::new(&format!("In render block expression: {}", e.message))
         })?;
@@ -878,7 +878,7 @@ impl<'a> XmlParser<'a> {
     }
 }
 
-/// Desugar an ElyxNode tree into Elysium expression AST nodes.
+/// Desugar an ElyxNode tree into Damn expression AST nodes.
 /// Converts e.g. `<Column><Text>"hello"</Text></Column>` into
 /// `Column { children: [Text { content: "hello" }] }`.
 pub fn desugar_render_block(block: &ElyxRenderBlock) -> Result<Expr> {

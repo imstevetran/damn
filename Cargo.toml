@@ -1,8 +1,8 @@
 [workspace]
 members = [
     "core",
-    "core/elysium-rt",
+    "core/damn-rt",
     "core/epm",
-    "core/elysium-web",
+    "core/damn-web",
 ]
 resolver = "2"

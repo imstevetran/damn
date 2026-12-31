@@ -1,0 +1,29 @@
+// A function of the program's own may share a built-in one's name: calls
+// go to the program's.
+
+/// Summary: Half of a number.
+func some(n: Int) -> Float {
+    n * 0.5
+}
+
+/// Summary: The opposite of a number.
+func not(n: Int) -> Int {
+    0 - n
+}
+
+/// Summary: The list without its repeats.
+func unique(xs: [Int]) -> [Int] {
+    var out: [Int] = []
+    for x in xs {
+        if !out.contains(x) {
+            out.push(x)
+        }
+    }
+    out
+}
+
+func main() {
+    print(some(3))
+    print(not(4))
+    print(unique([1, 2, 2, 3, 1]))
+}

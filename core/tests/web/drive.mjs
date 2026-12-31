@@ -45,7 +45,25 @@ try {
     ws.send(JSON.stringify({ id, method, params }));
     setTimeout(() => no(new Error("Chrome didn't answer " + method)), Math.max(0, deadline - Date.now()) + 1000);
   });
+  // DRIVE_AUTHENTICATOR=1: a virtual passkey authenticator (a platform
+  // one that sees the user), so a page can make and use passkeys.
+  if (process.env.DRIVE_AUTHENTICATOR) {
+    await send("WebAuthn.enable", {});
+    await send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  }
   await send("Page.navigate", { url });
+  // DRIVE_SCRIPT=file: a test run in the page once it has loaded (a page
+  // served by the program itself, with no harness beside it); it sets the
+  // title to PASS or FAIL: what went wrong.
+  if (process.env.DRIVE_SCRIPT) {
+    const script = readFileSync(process.env.DRIVE_SCRIPT, "utf8");
+    while (Date.now() < deadline) {
+      const r = await send("Runtime.evaluate", { expression: "document.readyState" });
+      if (r && r.result && r.result.value === "complete") break;
+      await sleep(100);
+    }
+    await send("Runtime.evaluate", { expression: `(async () => { try { ${script}\n document.title = "PASS"; } catch (e) { document.title = "FAIL: " + e.message; } })()` });
+  }
   while (Date.now() < deadline) {
     const r = await send("Runtime.evaluate", { expression: "document.readyState === 'complete' ? document.title : 'running'" });
     const title = r && r.result && r.result.value;

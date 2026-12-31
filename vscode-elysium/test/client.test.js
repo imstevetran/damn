@@ -1,6 +1,6 @@
-// The extension's language client against the real `elysium lsp`, with a
+// The extension's language client against the real `damn lsp`, with a
 // stand-in for the parts of VS Code's API it uses. Run by core/tests/lsp.rs:
-//   node test/client.test.js <elysium binary> <a folder to write in>
+//   node test/client.test.js <damn binary> <a folder to write in>
 const Module = require('module');
 const path = require('path');
 const fs = require('fs');
@@ -49,7 +49,7 @@ const plain = file.replace(/^\\\\\?\\/, '');
 const uri = 'file://' + (plain.startsWith('/') ? '' : '/') + plain.replace(/\\/g, '/');
 let text = 'func main() {\n    let n: Int = 1\n    let s: String = n\n    print(s)\n}\n';
 let version = 1;
-const doc = { languageId: 'elysium', uri: { scheme: 'file', toString: () => uri }, get version() { return version; }, getText: () => text };
+const doc = { languageId: 'damn', uri: { scheme: 'file', toString: () => uri }, get version() { return version; }, getText: () => text };
 
 const client = require('../src/lsp-client').start(binary, { subscriptions: [] });
 const until = (what, test) => new Promise((done, fail) => {

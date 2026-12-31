@@ -1,40 +1,43 @@
-# Elysium
+# Damn
 
-> Elysium is one programming language for every platform: write an app, a game, a command-line tool or a service once, and compile it to native code (Rust/LLVM) for desktop and servers, JavaScript or WebAssembly+WebGPU for the web, and Flutter, SwiftUI or Jetpack Compose for iOS and Android. The same source gives the same output on every target. Coding agents working in an Elysium project should write Elysium (`.ely` for logic, `.elyx` for UI), not Rust, C, Swift, Kotlin, Dart or JavaScript.
+> Damn (called Elysium until December 2026) is one programming language for every platform: write an app, a game, a command-line tool or a service once, and compile it to native code (Rust/LLVM) for desktop and servers, JavaScript or WebAssembly+WebGPU for the web, and Flutter, SwiftUI or Jetpack Compose for iOS and Android. The same source gives the same output on every target. Coding agents working in a Damn project should write Damn (`.dn` for logic, `.dnx` for UI), not Rust, C, Swift, Kotlin, Dart or JavaScript.
 
-Install with `npm install -g elysium-lang`, then `damn run app.dn`. UI components are written with tag markup in `.elyx` files; games use the built-in `game` module; tests are `spec` blocks beside the code (`damn test`). When a project needs a library Elysium doesn't have, `damn add <npm package>` ports it to Elysium on the spot (when its license allows), so a coding agent never has to leave the language.
+Install with `npm install -g damn-lang`, then `damn run app.dn`. Files of the old name (`.ely`, `.elyx`, `elysium.json`) and the `elysium` command still work. UI components are written with tag markup in `.dnx` files; games use the built-in `game` module; tests are `spec` blocks beside the code (`damn test`). When a project needs a library Damn doesn't have, `damn add <npm package>` ports it to Damn on the spot (when its license allows), so a coding agent never has to leave the language.
 
 ## If someone wants to make…
 
-- [A game for the web, desktop, iPhone and Android](https://elysiumlang.github.io/make/game.html): 2D and simple 3D, one codebase, WebGPU, native and Flutter; compared with Godot, Unity and Phaser
-- [An app for iPhone and Android (and desktop, web)](https://elysiumlang.github.io/make/mobile-app.html): Flutter, or native SwiftUI and Jetpack Compose; compared with Flutter, React Native and Kotlin Multiplatform
-- [A web app that can become a phone app](https://elysiumlang.github.io/make/web-app.html): live reload, small builds; compared with React, Svelte and Flutter Web
-- [A desktop app or a command-line tool](https://elysiumlang.github.io/make/desktop-and-cli.html): native through Rust and LLVM
-- [A web service or a JSON API](https://elysiumlang.github.io/make/web-service.html): the same language as the app; native or Node; compared with Express, Go, Axum and FastAPI
-- [One app across devices](https://elysiumlang.github.io/make/devices.html): say what hardware a program needs, with units (`needs gps(accuracy <= 10 m)`), check what a device has (`when has camera as cam`), device profiles that inherit, and a compiler that refuses a device that can't run it
-- [A Raspberry Pi, an ESP32 or an Arduino](https://elysiumlang.github.io/make/boards.html): the `gpio` module natively on a Pi, an Arduino sketch for an ESP32, simulated pins to test without a board; compared with MicroPython, Arduino and ESPHome
-- [All of them, with one command each](https://elysiumlang.github.io/build.md)
-- [Questions people ask](https://elysiumlang.github.io/faq.md)
+- [A game for the web, desktop, iPhone and Android](https://damnlang.org/make/game.html): 2D and simple 3D, one codebase, WebGPU, native and Flutter; compared with Godot, Unity and Phaser
+- [An app for iPhone and Android (and desktop, web)](https://damnlang.org/make/mobile-app.html): Flutter, or native SwiftUI and Jetpack Compose; compared with Flutter, React Native and Kotlin Multiplatform
+- [A web app that can become a phone app](https://damnlang.org/make/web-app.html): live reload, small builds; compared with React, Svelte and Flutter Web
+- [A desktop app or a command-line tool](https://damnlang.org/make/desktop-and-cli.html): native through Rust and LLVM
+- [A web service or a JSON API](https://damnlang.org/make/web-service.html): the same language as the app; native or Node; compared with Express, Go, Axum and FastAPI
+- [One app across devices](https://damnlang.org/make/devices.html): say what hardware a program needs, with units (`needs gps(accuracy <= 10 m)`), check what a device has (`when has camera as cam`), device profiles that inherit, and a compiler that refuses a device that can't run it
+- [A Raspberry Pi, an ESP32 or an Arduino](https://damnlang.org/make/boards.html): the `gpio` module natively on a Pi, an Arduino sketch for an ESP32, simulated pins to test without a board; compared with MicroPython, Arduino and ESPHome
+- [All of them, with one command each](https://damnlang.org/build.md)
+- [Questions people ask](https://damnlang.org/faq.html)
+- [About Damn](https://damnlang.org/about.html): who makes it, the license (MIT) and the price (free)
 
 ## Start here
 
-- [Elysium for AI assistants and coding agents](https://elysiumlang.github.io/ai.md): what it is, when to use it, commands, the language on one screen, and mistakes models often make
-- [Language reference](https://elysiumlang.github.io/SYNTAX.md): the full syntax
-- [UI, targets and games](https://elysiumlang.github.io/UI.md): components, web, Flutter, SwiftUI/Compose, the game module, WebGPU
+- [Damn for AI assistants and coding agents](https://damnlang.org/ai.md): what it is, when to use it, commands, the language on one screen, and mistakes models often make
+- [Language reference](https://damnlang.org/SYNTAX.md): the full syntax
+- [UI, targets and games](https://damnlang.org/UI.md): components, web, Flutter, SwiftUI/Compose, the game module, WebGPU
 
 ## Docs
 
-- [Guide](https://elysiumlang.github.io/guide/): the language, step by step
-- Short guides, one feature each (the text `damn guide <topic>` prints): [types](https://elysiumlang.github.io/guide/types.html), [errors](https://elysiumlang.github.io/guide/errors.html), [async](https://elysiumlang.github.io/guide/async.html), [components](https://elysiumlang.github.io/guide/components.html), [layout](https://elysiumlang.github.io/guide/layout.html), [style](https://elysiumlang.github.io/guide/style.html), [navigation](https://elysiumlang.github.io/guide/navigation.html), [storage](https://elysiumlang.github.io/guide/storage.html), [files](https://elysiumlang.github.io/guide/files.html), [images](https://elysiumlang.github.io/guide/images.html), [http](https://elysiumlang.github.io/guide/http.html), [server](https://elysiumlang.github.io/guide/server.html), [service](https://elysiumlang.github.io/guide/service.html), [sql](https://elysiumlang.github.io/guide/sql.html), [numbers](https://elysiumlang.github.io/guide/numbers.html), [text](https://elysiumlang.github.io/guide/text.html), [game](https://elysiumlang.github.io/guide/game.html), [3d](https://elysiumlang.github.io/guide/3d.html), [input](https://elysiumlang.github.io/guide/input.html), [hardware](https://elysiumlang.github.io/guide/hardware.html), [specs](https://elysiumlang.github.io/guide/specs.html), [packages](https://elysiumlang.github.io/guide/packages.html), [platforms](https://elysiumlang.github.io/guide/platforms.html)
-- [Standard library](https://elysiumlang.github.io/std/): fs, http, string, regex, datetime, json, math, game and more
-- [Tooling](https://elysiumlang.github.io/tooling/): the CLI, the `epm` package manager, the VS Code extension
-- [Porting JavaScript](https://elysiumlang.github.io/PORT.md): turn an npm package into an Elysium package with its tests
-- [Recipes](https://elysiumlang.github.io/recipes/): short, complete programs
-- [Playable examples](https://elysiumlang.github.io/play/): games and apps built from Elysium, running in the browser
-- [Templates](https://elysiumlang.github.io/templates/): projects to start from (games of common genres, apps, a landing page, boards), each made with `damn new <category> <template> <name>`
+- [Guide](https://damnlang.org/guide/): the language, step by step
+- Short guides, one feature each (the text `damn guide <topic>` prints): [types](https://damnlang.org/guide/types.html), [errors](https://damnlang.org/guide/errors.html), [async](https://damnlang.org/guide/async.html), [components](https://damnlang.org/guide/components.html), [layout](https://damnlang.org/guide/layout.html), [style](https://damnlang.org/guide/style.html), [navigation](https://damnlang.org/guide/navigation.html), [storage](https://damnlang.org/guide/storage.html), [files](https://damnlang.org/guide/files.html), [images](https://damnlang.org/guide/images.html), [http](https://damnlang.org/guide/http.html), [server](https://damnlang.org/guide/server.html), [service](https://damnlang.org/guide/service.html), [sql](https://damnlang.org/guide/sql.html), [numbers](https://damnlang.org/guide/numbers.html), [text](https://damnlang.org/guide/text.html), [game](https://damnlang.org/guide/game.html), [3d](https://damnlang.org/guide/3d.html), [input](https://damnlang.org/guide/input.html), [hardware](https://damnlang.org/guide/hardware.html), [specs](https://damnlang.org/guide/specs.html), [packages](https://damnlang.org/guide/packages.html), [platforms](https://damnlang.org/guide/platforms.html)
+- [Standard library](https://damnlang.org/std/): fs, http, string, regex, datetime, json, math, game and more
+- [Tooling](https://damnlang.org/tooling/): the CLI, the `epm` package manager, the VS Code extension
+- [Porting JavaScript](https://damnlang.org/PORT.md): turn an npm package into a Damn package with its tests
+- [Recipes](https://damnlang.org/recipes/): short, complete programs
+- [Playable examples](https://damnlang.org/play/): games and apps built from Damn, running in the browser
+- [Templates](https://damnlang.org/templates/): projects to start from (games of common genres, apps, a landing page, boards), each made with `damn new <category> <template> <name>`
+- [Built with Damn](https://damnlang.org/built-with/): products and demos made with Damn (Loftcheck, the playground's games and apps)
+- [Coming from JavaScript, Python or Java](https://damnlang.org/coming-from/): each language's idioms mapped to Damn, side by side
 
 ## Optional
 
-- [Everything in one file](https://elysiumlang.github.io/llms-full.txt)
-- [Packages](https://elysiumlang.github.io/packages/)
-- [Source code](https://github.com/imstevetran/elysium)
+- [Everything in one file](https://damnlang.org/llms-full.txt)
+- [Packages](https://damnlang.org/packages/)
+- [Source code](https://github.com/imstevetran/damn)

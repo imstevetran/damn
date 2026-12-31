@@ -3,13 +3,13 @@
 // standard library. The compiler writes a sketch that includes this file.
 //
 // Values, printing, numbers and errors follow the native runtime
-// (core/elysium-rt/src/value.rs) so a program prints the same thing on a
+// (core/damn-rt/src/value.rs) so a program prints the same thing on a
 // board as on a computer. `print` goes to Serial; `gpio` is the board's
 // digitalWrite and friends; `wait` is delay().
 //
 // Built with ELYSIUM_HOST defined, the same sketch runs on a computer (the
 // tests do this): the pins are simulated and written to stderr as the
-// other targets write them with ELYSIUM_GPIO=sim.
+// other targets write them with DAMN_GPIO=sim.
 #pragma once
 
 #include <algorithm>
@@ -1830,7 +1830,7 @@ inline V http(const std::string& name, std::vector<V> a) {
     panic("http." + name + " isn't available");
 }
 
-// ---------- mqtt (the same protocol as elysium-rt/src/mqtt.rs) ----------
+// ---------- mqtt (the same protocol as damn-rt/src/mqtt.rs) ----------
 
 #ifdef ELYSIUM_HOST
 }  // namespace ely

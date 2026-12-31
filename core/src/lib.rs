@@ -1,8 +1,8 @@
-//! Elysium compiler library.
+//! Damn compiler library.
 //!
 //! ```
 //! // Verify the crate compiles and can be used
-//! use elysium::frontend::ast::Program;
+//! use damn::frontend::ast::Program;
 //! let p = Program { items: vec![] };
 //! assert!(p.items.is_empty());
 //! ```
@@ -17,7 +17,7 @@ pub mod epm;
 pub mod ui;
 pub mod tools;
 
-// Stable `crate::ast` paths for the compiler pipeline and EPM helpers.
+// Stable `crate::ast` paths for the compiler pipeline and dpm helpers.
 pub use frontend::{ast, lexer, parser};
 pub use middle::{ownership, type_checker};
 pub use backend::codegen_tools;

@@ -36,7 +36,7 @@ const LIVE_SCRIPT: &str = r#"<script>
   let first = true;
   // The program's top-level variables live through the reload (see keep in the runtime).
   events.addEventListener("build", (e) => { if (first) { first = false; return; } try { globalThis.__elysiumKeep?.(); } catch {} location.reload(); });
-  events.addEventListener("error", (e) => { if (e.data) show("Elysium: the last change doesn't build\n\n" + JSON.parse(e.data)); });
+  events.addEventListener("error", (e) => { if (e.data) show("Damn: the last change doesn't build\n\n" + JSON.parse(e.data)); });
   events.addEventListener("fixed", () => show(""));
 })();
 </script>

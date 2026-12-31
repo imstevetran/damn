@@ -1,6 +1,6 @@
 // A thermometer with a screen: an SHT31 sensor and a 128x64 SSD1306 OLED,
 // both on the I2C bus (SDA and SCL; on an ESP32, pins 21 and 22).
-// Without a board, ELYSIUM_GPIO=sim prints what goes over the bus; the
+// Without a board, DAMN_GPIO=sim prints what goes over the bus; the
 // picture is printed too, so you can see what the screen would show.
 
 import "#/@elysium/ssd1306" as oled

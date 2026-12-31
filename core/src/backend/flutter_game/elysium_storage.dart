@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'elysium_rt.dart' as ely;
 
-const _prefix = 'elysium:';
+const _prefix = 'damn:';
 
 Future<void> useAppStorage() async {
   WidgetsFlutterBinding.ensureInitialized();

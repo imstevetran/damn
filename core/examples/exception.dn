@@ -1,6 +1,6 @@
 // exception: built-in error type with message and stack trace.
 //
-// Elysium has `throw` keyword for raising exceptions and
+// Damn has `throw` keyword for raising exceptions and
 // `try { } catch { } finally { }` blocks for handling them.
 //
 // API:

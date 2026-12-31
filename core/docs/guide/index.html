@@ -3,40 +3,45 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Language Guide — Elysium programming language</title>
-  <meta name="description" content="Complete Elysium syntax reference covering variables, functions, types, control flow, error handling, memory model, and concurrency." />
-  <link rel="canonical" href="https://elysiumlang.github.io/guide/" />
+  <title>Language Guide — Damn programming language</title>
+  <meta name="description" content="Complete Damn syntax reference covering variables, functions, types, control flow, error handling, memory model, and concurrency." />
+  <link rel="canonical" href="https://damnlang.org/guide/" />
   <meta property="og:type" content="article" />
-  <meta property="og:site_name" content="Elysium" />
-  <meta property="og:title" content="Language Guide — Elysium programming language" />
-  <meta property="og:description" content="Complete Elysium syntax reference covering variables, functions, types, control flow, error handling, memory model, and concurrency." />
-  <meta property="og:url" content="https://elysiumlang.github.io/guide/" />
-  <meta property="og:image" content="https://elysiumlang.github.io/assets/brand/elysium-logo.png" />
+  <meta property="og:site_name" content="Damn" />
+  <meta property="og:title" content="Language Guide — Damn programming language" />
+  <meta property="og:description" content="Complete Damn syntax reference covering variables, functions, types, control flow, error handling, memory model, and concurrency." />
+  <meta property="og:url" content="https://damnlang.org/guide/" />
+  <meta property="og:image" content="https://damnlang.org/assets/brand/damn-social.png" />
   <meta name="twitter:card" content="summary" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../assets/css/style.css" />
-  <link rel="icon" href="../assets/brand/favicon.png" type="image/png" />
+  <link rel="icon" href="../assets/brand/damn-favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="../assets/brand/favicon.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png" />
   <script src="/assets/js/analytics.js" defer></script>
 </head>
 <body>
   <header class="navbar">
-    <a href="../" class="logo">
-      <img src="../assets/brand/elysium-logo.png" alt="Elysium" class="elysium-logo" width="120" height="40" />
+    <a href="/" class="logo">
+      <img src="/assets/brand/damn-mark.svg" alt="" class="damn-mark" width="30" height="30" /><span class="damn-word">damn</span>
     </a>
     <button class="menu-toggle" aria-label="Toggle menu">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
     </button>
     <nav>
-      <a href="../guide/" class="active">Guide</a>
-      <a href="../ui/">UI</a>
-      <a href="../play/">Play</a>
-      <a href="../std/">Std Lib</a>
-      <a href="../spec/">Spec</a>
-      <a href="../packages/">Packages</a>
-      <a href="../tooling/">Tooling</a>
-      <a href="../recipes/">Recipes</a>
+      <a href="/guide/" class="active">Guide</a>
+      <a href="/ui/">UI</a>
+      <a href="/play/">Play</a>
+      <a href="/templates/">Templates</a>
+      <a href="/built-with/">Built with</a>
+      <a href="/std/">Std Lib</a>
+      <a href="/spec/">Spec</a>
+      <a href="/packages/">Packages</a>
+      <a href="/tooling/">Tooling</a>
+      <a href="/recipes/">Recipes</a>
+      <a class="gh" href="https://github.com/imstevetran/damn">GitHub</a>
     </nav>
   </header>
 
@@ -47,12 +52,12 @@
 
     <div class="page-header">
       <h1>Language Guide</h1>
-      <p>Complete reference for the Elysium programming language.</p>
+      <p>Complete reference for the Damn programming language. Fewer pages than you'd fear.</p>
     </div>
 
     <div class="toc">
       <div class="toc-title">Short guides, one feature each</div>
-      <p>The same text <code>elysium guide &lt;topic&gt;</code> prints, for a coding agent or a quick read.</p>
+      <p>The same text <code>damn guide &lt;topic&gt;</code> prints, for a coding agent or a quick read.</p>
       <ul class="toc-list">
         <li><a href="types.html">Types, records, classes and enums</a></li>
         <li><a href="errors.html">Errors</a></li>
@@ -135,7 +140,7 @@ count = count + <span class="hl-num">1</span>
       <p>Backtick-delimited strings support multi-line content and double quotes without escaping. Perfect for JSON, HTML, or any text with embedded <code>"</code> characters.</p>
 <pre><code><span class="hl-comment">// Multi-line with embedded quotes</span>
 <span class="hl-kw">let</span> json = <span class="hl-str">`{
-    "name": "Elysium",
+    "name": "Damn",
     "version": "2.0"
 }`</span>
 
@@ -436,7 +441,7 @@ count = count + <span class="hl-num">1</span>
     <!-- Memory Model -->
     <section id="memory" class="content-section animate-on-scroll">
       <h2>8. Memory Model</h2>
-      <p>Elysium uses <strong>Automatic Reference Counting (ARC)</strong> — no garbage collector pauses, deterministic deallocation.</p>
+      <p>Damn uses <strong>Automatic Reference Counting (ARC)</strong> — no garbage collector pauses, deterministic deallocation.</p>
       <ul>
         <li><strong>ARC</strong> — Automatic Reference Counting (like Swift / Val)</li>
         <li><strong>weak</strong> — Weak reference (does not increase retain count, auto-nilled)</li>
@@ -620,7 +625,7 @@ count = count + <span class="hl-num">1</span>
     <span class="hl-str">"name"</span>: <span class="hl-str">"my-project"</span>,
     <span class="hl-str">"extensions"</span>: [<span class="hl-str">"extensions/json"</span>]
 }</code></pre>
-        <p>Each extension directory contains an <code>.ely</code> file with an <code>extension</code> statement that declares the new keywords and their runtime implementations:</p>
+        <p>Each extension directory contains an <code>.dn</code> file with an <code>extension</code> statement that declares the new keywords and their runtime implementations:</p>
 <pre><code><span class="hl-comment">// extensions/json/json.dn</span>
 <span class="hl-kw">extension</span> <span class="hl-str">"json"</span> {
     <span class="hl-ident">keywords</span>: [
@@ -637,7 +642,7 @@ count = count + <span class="hl-num">1</span>
     <!-- Packages -->
     <section id="packages" class="content-section animate-on-scroll">
         <h2>14. Packages</h2>
-        <p>Packages are reusable modules written entirely in Elysium. They live in the <code>packages/</code> directory as self-contained folders with their own <code>damn.json</code> manifest.</p>
+        <p>Packages are reusable modules written entirely in Damn. They live in the <code>packages/</code> directory as self-contained folders with their own <code>damn.json</code> manifest.</p>
 
         <h3>Package Directory Structure</h3>
 <pre><code>packages/@elysium/auth/
@@ -649,11 +654,11 @@ count = count + <span class="hl-num">1</span>
 <pre><code>{
     "name": "auth",
     "version": "0.1.0",
-    "description": "Authentication library for Elysium",
+    "description": "Authentication library for Damn",
     "entry": "auth.dn",
     "license": "MIT",
-    "author": "Elysium Team",
-    "repository": "https://github.com/imstevetran/elysium",
+    "author": "Damn Team",
+    "repository": "https://github.com/imstevetran/damn",
     "dependencies": {}
 }</code></pre>
 
@@ -670,24 +675,24 @@ count = count + <span class="hl-num">1</span>
         <p>Creates a new package directory under <code>packages/</code> with a manifest and MIT license:</p>
 <pre><code><span class="hl-kw">elysium init</span> my-pkg <span class="hl-op">--</span>description <span class="hl-str">"A useful library"</span> <span class="hl-op">--</span>author <span class="hl-str">"Me"</span></code></pre>
 
-        <h4><code>elysium install</code> — Install Dependencies</h4>
-        <p>Downloads packages from the EPM registry into <code>elysium_modules/</code> and generates <code>elysium.lock</code>:</p>
-<pre><code><span class="hl-kw">elysium install</span>           <span class="hl-comment"># install all deps from damn.json</span>
-<span class="hl-kw">elysium install</span> auth      <span class="hl-comment"># install a specific package</span>
-<span class="hl-kw">elysium install</span> auth@0.2.0  <span class="hl-comment"># install a specific version</span></code></pre>
+        <h4><code>damn install</code> — Install Dependencies</h4>
+        <p>Downloads packages from the dpm registry into <code>elysium_modules/</code> and generates <code>elysium.lock</code>:</p>
+<pre><code><span class="hl-kw">damn install</span>           <span class="hl-comment"># install all deps from damn.json</span>
+<span class="hl-kw">damn install</span> auth      <span class="hl-comment"># install a specific package</span>
+<span class="hl-kw">damn install</span> auth@0.2.0  <span class="hl-comment"># install a specific version</span></code></pre>
 
-        <h4><code>elysium publish</code> — Publish a Package</h4>
-        <p>Validates the package manifest and prepares it for publishing to the EPM registry:</p>
-<pre><code><span class="hl-kw">elysium publish</span>                  <span class="hl-comment"># publish current directory's package</span>
-<span class="hl-kw">elysium publish</span> ./packages/auth   <span class="hl-comment"># publish a specific package</span></code></pre>
+        <h4><code>damn publish</code> — Publish a Package</h4>
+        <p>Validates the package manifest and prepares it for publishing to the dpm registry:</p>
+<pre><code><span class="hl-kw">damn publish</span>                  <span class="hl-comment"># publish current directory's package</span>
+<span class="hl-kw">damn publish</span> ./packages/auth   <span class="hl-comment"># publish a specific package</span></code></pre>
 
         <h4><code>elysium update</code> — Check for Dependency Updates</h4>
-        <p>Queries the EPM registry for newer versions of declared dependencies (use <code>--apply</code> to write updates to <code>damn.json</code>):</p>
+        <p>Queries the dpm registry for newer versions of declared dependencies (use <code>--apply</code> to write updates to <code>damn.json</code>):</p>
 <pre><code><span class="hl-kw">elysium update</span>                    <span class="hl-comment"># check all deps</span>
 <span class="hl-kw">elysium update</span> auth <span class="hl-op">--</span>apply       <span class="hl-comment"># check and update auth</span></code></pre>
 
         <h3>Lockfile</h3>
-        <p>The <code>elysium.lock</code> file is generated automatically by <code>elysium install</code> and records exact versions of installed packages:</p>
+        <p>The <code>elysium.lock</code> file is generated automatically by <code>damn install</code> and records exact versions of installed packages:</p>
 <pre><code>{
     "version": 1,
     "packages": {
@@ -699,7 +704,7 @@ count = count + <span class="hl-num">1</span>
     <!-- Quick Reference -->
     <section class="content-section animate-on-scroll">
       <h2>Full Example: Discount Calculator</h2>
-      <p>This example showcases many Elysium features in one function: <code>if … then</code>, <code>bc</code> annotations, <code>only</code> guards, <code>…</code> spread, and enforced doc comments.</p>
+      <p>This example showcases many Damn features in one function: <code>if … then</code>, <code>bc</code> annotations, <code>only</code> guards, <code>…</code> spread, and enforced doc comments.</p>
 <div class="code-header"><span>discount.dn</span></div>
 <pre><code><span class="hl-comment">/// Summary: Calculate discount for a customer.</span>
 <span class="hl-kw">func</span> <span class="hl-fn">discount</span>(age: <span class="hl-type">Int</span>, purchases: [<span class="hl-type">Float</span>]) <span class="hl-op">-&gt;</span> <span class="hl-type">Float</span> <span class="hl-kw">bc</span> <span class="hl-str">"Discount policy v3.2"</span> {
@@ -743,8 +748,8 @@ count = count + <span class="hl-num">1</span>
         <tr><td>Seal object</td><td><code>seal expr</code></td></tr>
         <tr><td>Exception type</td><td><code>exception.create(message)</code>, <code>exception.message(ex)</code>, <code>exception.stackTrace(ex)</code></td></tr>
         <tr><td>Unsafe block</td><td><code>unsafe { }</code></td></tr>
-        <tr><td>Component (.ely)</td><td><code>component Name { state x = v; View { } }</code></td></tr>
-        <tr><td>Component (.elyx)</td><td><code>component Name { state x = v; render { &lt;View&gt; … &lt;/View&gt; } }</code></td></tr>
+        <tr><td>Component (.dn)</td><td><code>component Name { state x = v; View { } }</code></td></tr>
+        <tr><td>Component (.dnx)</td><td><code>component Name { state x = v; render { &lt;View&gt; … &lt;/View&gt; } }</code></td></tr>
         <tr><td>Doc comment</td><td><code>/// Summary: ...</code></td></tr>
         <tr><td>Type alias</td><td><code>typealias Name = ExistingType</code></td></tr>
         <tr><td>Generic</td><td><code>func name&lt;T&gt;(x: T) -> T</code></td></tr>
@@ -761,7 +766,18 @@ count = count + <span class="hl-num">1</span>
   </main>
 
   <footer class="footer">
-    <p>Elysium &middot; <a href="https://github.com/imstevetran/elysium">GitHub</a></p>
+    <a class="logo" href="/"><img src="/assets/brand/damn-mark.svg" alt="" width="24" height="24" />damn</a>
+    <a href="/guide/">Guide</a>
+    <a href="/std/">Standard library</a>
+    <a href="/changelog.html">Changelog</a>
+    <a href="/faq.html">Questions</a>
+    <a href="/limitations.html">Limitations</a>
+    <a href="/about.html">About</a>
+    <a href="/contact.html">Contact</a>
+    <a href="/privacy.html">Privacy</a>
+    <a href="https://github.com/imstevetran/damn/discussions">Discussions</a>
+    <a href="https://github.com/imstevetran/damn">GitHub</a>
+    <span class="me">Made by <a href="https://github.com/imstevetran">Steve Tran</a>. Open source.</span>
   </footer>
 
   <script src="../assets/js/main.js"></script>

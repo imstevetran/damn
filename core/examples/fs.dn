@@ -3,7 +3,7 @@
 
 func main() {
     // Write a file
-    fs.writeFile("test_output.txt", "Hello from Elysium fs!")
+    fs.writeFile("test_output.txt", "Hello from Damn fs!")
 
     // Check if it exists
     fs.exists("test_output.txt")

@@ -1,0 +1,8 @@
+{
+  "name": "rest-methods",
+  "version": "1.0.0",
+  "description": "A test fixture for damn port: a class whose constructor and methods take ...rest, called with spreads.",
+  "main": "index.js",
+  "license": "MIT",
+  "scripts": { "test": "mocha" }
+}

@@ -1,8 +1,8 @@
-# Where each part of Elysium runs
+# Where each part of Damn runs
 
 <!-- Written by `damn compat --markdown`; a test keeps it current. -->
 
-One source runs on every platform, and the standard modules work on each as far as the platform allows. ✅ works, 🟡 works with a limit (below), — isn't there. `damn compat app.dn` says which platforms a program runs on, and which call stops it on the others; `damn compat <package folder>` does the same for a package. The modules written in Elysium itself (`input`, `ease`, `image`, `py`, `big`, `compress`, `memcache`, `sql`, `hash`, `postgres`, `form`, `url`, `plist`, `rc`, `multipart`, `upload`, `locale`) are compiled with the program, so they run wherever it does.
+One source runs on every platform, and the standard modules work on each as far as the platform allows. ✅ works, 🟡 works with a limit (below), — isn't there. `damn compat app.dn` says which platforms a program runs on, and which call stops it on the others; `damn compat <package folder>` does the same for a package. The modules written in Damn itself (`input`, `ease`, `image`, `py`, `big`, `compress`, `memcache`, `sql`, `hash`, `postgres`, `form`, `url`, `plist`, `rc`, `multipart`, `upload`, `locale`, `cli`, `websocket`, `passkey`) are compiled with the program, so they run wherever it does.
 
 | Module | Web page | WebGPU page | Node | Desktop | Raspberry Pi | iOS app | Android app | Flutter | ESP32 |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
@@ -232,8 +232,8 @@ The platforms are built with:
 **`gpio`**: A board's pins.
 - — Web page: no pins
 - — WebGPU page: no pins
-- 🟡 Node: simulated, with ELYSIUM_GPIO=sim
-- 🟡 Desktop: simulated, with ELYSIUM_GPIO=sim
+- 🟡 Node: simulated, with DAMN_GPIO=sim
+- 🟡 Desktop: simulated, with DAMN_GPIO=sim
 - ✅ Raspberry Pi: Linux's GPIO device
 - — iOS app: no pins
 - — Android app: no pins
@@ -242,8 +242,8 @@ The platforms are built with:
 **`i2c`**: I2C sensors and screens.
 - — Web page: no bus
 - — WebGPU page: no bus
-- 🟡 Node: simulated, with ELYSIUM_GPIO=sim
-- 🟡 Desktop: simulated, with ELYSIUM_GPIO=sim
+- 🟡 Node: simulated, with DAMN_GPIO=sim
+- 🟡 Desktop: simulated, with DAMN_GPIO=sim
 - ✅ Raspberry Pi: Linux's I2C device
 - — iOS app: no bus
 - — Android app: no bus
@@ -252,8 +252,8 @@ The platforms are built with:
 **`spi`**: SPI devices.
 - — Web page: no bus
 - — WebGPU page: no bus
-- 🟡 Node: simulated, with ELYSIUM_GPIO=sim
-- 🟡 Desktop: simulated, with ELYSIUM_GPIO=sim
+- 🟡 Node: simulated, with DAMN_GPIO=sim
+- 🟡 Desktop: simulated, with DAMN_GPIO=sim
 - ✅ Raspberry Pi: Linux's SPI device
 - — iOS app: no bus
 - — Android app: no bus

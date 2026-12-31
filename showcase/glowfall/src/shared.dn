@@ -1,0 +1,133 @@
+/// Summary: What every part of Glowfall shares: the players, the shadow creatures, the boss, the
+/// things that happen (events), and the world that holds them. Add fields at the end of a class
+/// when your part needs one; don't rename or remove any.
+
+/// Summary: A player: where they stand and which way they face, and their health.
+class Player {
+    let id: Int
+    var name: String
+    var x: Float
+    var z: Float
+    var facing: Float = 0.0
+    var hp: Int = 100
+    var maxHp: Int = 100
+    // What the player is doing, set from the controls (tap, swipe, hold) and sent to the server.
+    var goX: Float = 0.0
+    var goZ: Float = 0.0
+    var dodge: Float = 0.0
+    var charge: Float = 0.0
+    var strike: Bool = false
+    // What their drops do to how they fight: kinds such as "ember" or "frost".
+    var mods: [String] = []
+}
+
+/// Summary: A shadow creature: its kind, where it is, its health, and what it's doing ("idle", "chase", "strike"...).
+class Creature {
+    let id: Int
+    var kind: String
+    var x: Float
+    var z: Float
+    var hp: Int
+    var maxHp: Int
+    var state: String = "idle"
+    // Which way it faces (forward is sin, cos), its pack, and the time left in its state.
+    var facing: Float = 0.0
+    var pack: Int = 0
+    var timer: Float = 0.0
+    var attackIn: Float = 0.0
+    // Where its attack is aimed, and whether it has landed.
+    var aimX: Float = 0.0
+    var aimZ: Float = 0.0
+    var landed: Bool = false
+    // How a hit still pushes it, and what the drops did to it (seconds left).
+    var pushX: Float = 0.0
+    var pushZ: Float = 0.0
+    var slow: Float = 0.0
+    var burn: Float = 0.0
+    var burnBy: Int = 0
+    var burnTick: Float = 0.0
+    var cut: Float = 0.0
+}
+
+/// Summary: Something a creature dropped, lying on the ground until a player picks it up.
+class Drop {
+    let id: Int
+    let kind: String
+    let x: Float
+    let z: Float
+    var age: Float = 0.0
+}
+
+/// Summary: The boss: whether it's here, where, its health, and the part of the fight it's in ("away", "entrance", "fight", "fallen").
+class Boss {
+    var phase: String = "away"
+    var x: Float = 0.0
+    var z: Float = 0.0
+    var hp: Int = 0
+    var maxHp: Int = 0
+    var night: Int = -1
+    // Seconds in this phase, which way it faces, and its attack ("", "slam" or "wave") with how far along it is (0 to 1) and where it lands.
+    var clock: Float = 0.0
+    var facing: Float = 0.0
+    var attack: String = ""
+    var wind: Float = 0.0
+    var aimX: Float = 0.0
+    var aimZ: Float = 0.0
+    // How many players are striking it together now, and the ids of everyone who has hurt it.
+    var bond: Int = 0
+    var fighters: [Int] = []
+}
+
+/// Summary: Something that happened this frame, for the effects, the sound and the network: a kind ("strike", "hit", "fall", "boss"...), where, how much, who.
+class Event {
+    let kind: String
+    let x: Float
+    let z: Float
+    let amount: Int
+    let who: Int
+    let text: String
+}
+
+/// Summary: The whole world: everyone in it, the boss, this frame's events, and the time.
+class World {
+    var boss: Boss
+    var players: [Player] = []
+    var creatures: [Creature] = []
+    var drops: [Drop] = []
+    var events: [Event] = []
+    var time: Float = 0.0
+    // The time of day, 0 to 1 (0 dawn, 0.5 dusk), and which night it is.
+    var day: Float = 0.3
+    var night: Int = 0
+    var me: Int = 1
+    var nextId: Int = 100
+}
+
+/// Summary: A new, empty world.
+func newWorld() -> World {
+    World(Boss())
+}
+
+/// Summary: The player with this id, or nil.
+func playerOf(w: World, id: Int) -> Player? {
+    for p in w.players {
+        if p.id == id {
+            return p
+        }
+    }
+    nil
+}
+
+/// Summary: This game's own player, or nil before joining.
+func me(w: World) -> Player? {
+    playerOf(w, w.me)
+}
+
+spec "the shared world" {
+    it "finds a player by id" {
+        let w = newWorld()
+        w.players.push(Player(1, "Ada", 0.0, 0.0))
+        expect me(w) != nil
+        expect playerOf(w, 7) == nil
+    }
+}

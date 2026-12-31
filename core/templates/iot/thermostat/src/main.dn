@@ -2,7 +2,7 @@
 /// a thermistor on an analog pin, switches a heater's relay to keep the
 /// room near a set temperature (with a gap, so the relay doesn't click on
 /// and off), and shows how hard it's working on an LED. Without a board
-/// (`ELYSIUM_GPIO=sim`), every pin change is printed. The rules are plain
+/// (`DAMN_GPIO=sim`), every pin change is printed. The rules are plain
 /// functions (`celsius`, `decide`), tested by the specs below.
 
 // The wiring: a 10 kΩ NTC thermistor and a 10 kΩ resistor as a divider on

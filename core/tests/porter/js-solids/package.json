@@ -1,0 +1,8 @@
+{
+  "name": "js-solids",
+  "version": "1.0.0",
+  "description": "A sloppy-mode library in the shape of csg.js and qrcode-generator: a global set without var, classes kept on it with prototype object literals, statics on a function, a switch on constants, Math.PI and Array(n): a fixture for the porter's tests.",
+  "main": "solids.js",
+  "license": "MIT",
+  "scripts": { "test": "tap" }
+}

@@ -1,0 +1,17 @@
+// `wait` begins a statement, and is a name too: a field's, a variable's.
+
+class Turn {
+    var wait: Int = 0
+    let name: String = "Ann"
+}
+
+async func main() {
+    let t = Turn()
+    t.wait = t.wait + 2
+    print(t.name + " waits " + t.wait)
+    var wait = 5
+    wait = wait * 2
+    print(wait)
+    wait 1
+    print("done")
+}

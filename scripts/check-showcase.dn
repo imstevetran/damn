@@ -1,0 +1,128 @@
+/// Summary: Checks core/docs/data/showcase.json, the projects on damnlang.org/built-with/.
+/// Each project needs a name, an https url, a kind, a description of at most
+/// 300 characters and a GitHub author; image, source and built are optional.
+/// With --online it also checks that each url and image answers.
+/// Run: damn run scripts/check-showcase.dn [-- --online]
+
+let path = "core/docs/data/showcase.json"
+let kinds = ["Web app", "Website", "Mobile app", "Desktop app", "Game", "Command-line tool", "Service", "Library", "Board"]
+let fields = ["name", "url", "image", "kind", "description", "built", "author", "source", "featured"]
+
+/// Summary: Say what's wrong and stop with a failing exit code.
+func fail(msg: String) {
+    print(path + ": " + msg)
+    process.exit(1)
+}
+
+/// Summary: The keys of a project, read from its JSON text (a key is a name in quotes after "{" or ",").
+func keysOf(p: Any) -> [String] {
+    var rest = json.stringify(p)
+    var keys: [String] = []
+    var found = regex.match("[{,]\"[A-Za-z_]+\":", rest)
+    while found != nil {
+        let k = found ?? ""
+        keys.push(k.slice(2, k.length - 2))
+        rest = rest.slice(rest.indexOf(k) + k.length)
+        found = regex.match("[{,]\"[A-Za-z_]+\":", rest)
+    }
+    keys
+}
+
+/// Summary: A text field of a project, or "" when it's missing or not text.
+func text(p: Any, key: String) -> String {
+    let v = json.get(p, key)
+    if js.typeof(v) == "string" { v } else { "" }
+}
+
+/// Summary: Whether a project has a field.
+func has(p: Any, key: String) -> Bool {
+    keysOf(p).contains(key)
+}
+
+/// Summary: The problems with one project, or "" when it's fine.
+func check(p: Any, i: Int, names: [String]) -> String {
+    let where = "project " + (i + 1) + " (" + (if text(p, "name") == "" { "?" } else { text(p, "name") }) + ")"
+    for k in keysOf(p) {
+        if !fields.contains(k) {
+            return where + ": unknown field \"" + k + "\"; the fields are " + fields.join(", ")
+        }
+    }
+    for k in ["name", "url", "kind", "description", "author"] {
+        if text(p, k).trim() == "" {
+            return where + ": needs \"" + k + "\""
+        }
+    }
+    if names.contains(text(p, "name").toLower()) {
+        return where + ": is listed twice"
+    }
+    for k in ["url", "image", "source"] {
+        if has(p, k) && !regex.test("^https://[^\\s\"'<>]+$", text(p, k)) {
+            return where + ": \"" + k + "\" must be an https:// address"
+        }
+    }
+    if !kinds.contains(text(p, "kind")) {
+        return where + ": \"kind\" is one of " + kinds.join(", ")
+    }
+    let d = text(p, "description")
+    if d.length > 300 {
+        return where + ": \"description\" is " + d.length + " characters; keep it to 300"
+    }
+    let built: [Any] = if has(p, "built") { json.get(p, "built") } else { [] }
+    if built.length > 4 {
+        return where + ": \"built\" is up to 4 short lines (120 characters each)"
+    }
+    var plain = d + text(p, "name")
+    for b in built {
+        if js.typeof(b) != "string" || ("" + b).length > 120 {
+            return where + ": \"built\" is up to 4 short lines (120 characters each)"
+        }
+        plain = plain + b
+    }
+    if regex.test("[<>]", plain) {
+        return where + ": no HTML, please: plain text only"
+    }
+    if !regex.test("^[A-Za-z0-9-]{1,39}$", text(p, "author")) {
+        return where + ": \"author\" is a GitHub user name"
+    }
+    if has(p, "featured") && json.stringify(json.get(p, "featured")) != "true" {
+        return where + ": \"featured\" is true or left out (maintainers set it)"
+    }
+    ""
+}
+
+func main() {
+    let source = fs.readFile(path)
+    if source == nil {
+        fail("can't read it (run this from the repository's top folder)")
+    }
+    let data = json.parse(source ?? "{}")
+    let projects: [Any] = json.get(data, "projects") ?? []
+    if projects.length == 0 {
+        fail("needs a list \"projects\"")
+    }
+    var names: [String] = []
+    for i in 0..projects.length {
+        let problem = check(projects[i], i, names)
+        if problem != "" {
+            fail(problem)
+        }
+        names.push(text(projects[i], "name").toLower())
+    }
+    if env.args().contains("--online") {
+        for p in projects {
+            for k in ["url", "image", "source"] {
+                if has(p, k) {
+                    let r = http.fetch("GET", text(p, k), nil, {"User-Agent": "damn-showcase-check"})
+                    if r == nil {
+                        fail(text(p, "name") + ": " + text(p, k) + " didn't answer")
+                    }
+                    let status = (r ?? {"status": 0, "headers": nil, "body": "", "bytes": []}).status
+                    if status >= 400 {
+                        fail(text(p, "name") + ": " + text(p, k) + " answered " + status)
+                    }
+                }
+            }
+        }
+    }
+    print("" + projects.length + " project(s), all fine")
+}

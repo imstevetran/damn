@@ -24,6 +24,8 @@ pub fn filter_stubs(mut prog: ast::Program, aliases: &std::collections::HashSet<
 }
 
 pub fn filter_stubs_raw(mut program: ast::Program, env: &str) -> ast::Program {
+    // `Control.Brake` in a file with no imports too.
+    super::desugar::desugar_enum_cases(&mut program, &std::collections::HashSet::new());
     program.items.retain(|item| {
         match &item.value {
             ast::Item::Function(f) => {

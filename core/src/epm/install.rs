@@ -9,7 +9,7 @@ use crate::manifest::{self, Manifest};
 use crate::update;
 
 /// Run `damn install`.
-/// Resolves dependencies from the project's damn.json, queries the EPM registry,
+/// Resolves dependencies from the project's damn.json, queries the dpm registry,
 /// downloads packages into elysium_modules/, and generates ellysium.lock.
 pub fn cmd_install(pkg_opt: Option<&str>) -> error::Result<()> {
     let cwd = std::env::current_dir()
@@ -30,7 +30,7 @@ pub fn cmd_install(pkg_opt: Option<&str>) -> error::Result<()> {
         return Ok(());
     }
 
-    // Load or sync the EPM registry
+    // Load or sync the dpm registry
     let registry = update::load_registry()?;
 
     let mods_dir = crate::epm::manifest::modules_dir(&root);
@@ -49,7 +49,7 @@ pub fn cmd_install(pkg_opt: Option<&str>) -> error::Result<()> {
                     vec![(name.to_string(), format!("^{}", version_str))]
                 } else {
                     return Err(error::CompileError::new(format!(
-                        "Package '{}' not found in dependencies. Use 'elysium install pkg@version' to add it.",
+                        "Package '{}' not found in dependencies. Use 'damn install pkg@version' to add it.",
                         pkg
                     )));
                 }
@@ -65,7 +65,7 @@ pub fn cmd_install(pkg_opt: Option<&str>) -> error::Result<()> {
         // Look up the package in the registry
         let entry = registry.packages.get(pkg_name).ok_or_else(|| {
             error::CompileError::new(format!(
-                "Package `{}` not found in EPM registry",
+                "Package `{}` not found in dpm registry",
                 pkg_name
             ))
         })?;
@@ -150,13 +150,13 @@ fn parse_constraint(s: &str) -> VersionReq {
 /// TODO: Replace with real HTTP download + tar extraction when the registry
 ///       server is ready.
 fn download_package(_name: &str, _version: &str, _target_dir: &Path) -> error::Result<()> {
-    // For now, this is a placeholder — the EPM registry is git-based.
+    // For now, this is a placeholder — the dpm registry is git-based.
     // In a future iteration, this will:
     //   1. Query the registry API at the version's tarball URL
     //   2. Download the .tar.gz
     //   3. Extract into target_dir
     // For development, users should manually place packages into elysium_modules/.
-    eprintln!("  Note: download from EPM registry not yet implemented.");
+    eprintln!("  Note: download from dpm registry not yet implemented.");
     eprintln!("  Place the package manually into {}", _target_dir.display());
     Ok(())
 }

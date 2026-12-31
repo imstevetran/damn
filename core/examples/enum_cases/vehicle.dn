@@ -1,0 +1,31 @@
+// A module with an enum, and a function it uses as a value.
+
+enum Control { Throttle(amount: Float), Brake }
+
+/// Summary: Doubles a number.
+func twice(x: Int) -> Int { x * 2 }
+
+/// Summary: twice, called through a value that names it.
+func viaValue(x: Int) -> Int {
+    let f = twice
+    f(x)
+}
+
+/// Summary: What a control does.
+func describe(c: Control) -> String {
+    match c {
+        case Throttle(a) => "throttle " + a
+        case Brake => "brake"
+    }
+}
+
+/// Summary: A control the vehicle can't take.
+class Refused {
+    var why: String
+    init(why: String) { this.why = why }
+}
+
+/// Summary: Refuses every control.
+func refuse() throws {
+    throw Refused("no fuel")
+}

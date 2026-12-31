@@ -1,15 +1,15 @@
 # {Title}
 
-A landing page for a product, made with Elysium from the `web/landing`
+A landing page for a product, made with Damn from the `web/landing`
 template: a header, a headline with a call to action, features, prices,
 questions and answers, and a sign-up form that checks the email. It fits a
 phone, a tablet and a desktop, and has a dark mode.
 
 ## Run it
 
-    elysium dev src/app.dnx                                  # serves it, reloading on save
-    elysium build --target web --release src/app.dnx -o build/site   # the page to ship
-    elysium test src/app.dnx                                 # the specs
+    damn dev src/app.dnx                                  # serves it, reloading on save
+    damn build --target web --release src/app.dnx -o build/site   # the page to ship
+    damn test src/app.dnx                                 # the specs
 
 ## Make it yours
 

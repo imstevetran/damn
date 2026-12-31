@@ -1,4 +1,4 @@
-// Elysium's Jetpack Compose host (decision 33). The app's components run
+// Damn's Jetpack Compose host (decision 33). The app's components run
 // in its native core (Rust, loaded as libelysium_app.so); this draws what
 // they show with Compose's own widgets and sends what the user does back.
 // The same file serves every app.

@@ -2,7 +2,7 @@
 // raw DEFLATE, with their checksums. Bytes are [Int], each 0 to 255.
 
 func main() {
-    let text = "Elysium compresses the same on every target. " + string.repeat("To be, or not to be: that is the question. ", 20)
+    let text = "Damn compresses the same on every target. " + string.repeat("To be, or not to be: that is the question. ", 20)
     let bytes = string.toBytes(text)
     let packed = compress.gzip(bytes)
     print(bytes.length + " bytes, gzipped " + packed.length)

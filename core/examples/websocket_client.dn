@@ -1,0 +1,51 @@
+// A WebSocket client: it joins the chat room of examples/server/chat.dn,
+// says something, and reads what the room says back.
+//   damn run examples/server/chat.dn          (in one terminal)
+//   damn run examples/websocket_client.dn -- ws://localhost:8080/room
+
+var heard = 0
+
+func main() {
+    let args = env.args()
+    let url = if args.length > 0 { args[0] } else { "ws://localhost:8080/room" }
+    let ws = websocket.connect(url)
+    if !ws.open {
+        print("couldn't connect: " + (ws.problem ?? ""))
+        process.exit(1)
+    }
+    print(ws.receive(5000) ?? "(nothing)")
+    print(ws.receive(5000) ?? "(nothing)")
+    ws.send("hello from Damn")
+    print(ws.receive(5000) ?? "(nothing)")
+    ws.send("/who")
+    print(ws.receive(5000) ?? "(nothing)")
+    // A long message, in a frame with a 16-bit length.
+    var long = ""
+    while long.length < 300 {
+        long = long + "la "
+    }
+    ws.send(long)
+    let echoed = ws.receive(5000) ?? ""
+    print("long message back: " + echoed.length + " characters")
+    // Nothing more to read: nil after the wait.
+    print("quiet: " + (ws.receive(200) == nil))
+    ws.close()
+    print("closed: " + !ws.open + ", code " + ws.closeCode)
+    // Or a function for each message, while the program goes on: it stops
+    // listening when the socket closes.
+    let other = websocket.connect(url)
+    other.listen((text) -> {
+        heard = heard + 1
+        print("heard " + heard + ": " + text.substring(0, 2) + "...")
+        if heard == 1 {
+            other.send("over the listener")
+        }
+        if text.contains("over the listener") {
+            other.close()
+        }
+        }, () -> {
+            print("listener closed after " + heard + " messages")
+    })
+    let bad = websocket.connect("http://localhost/room")
+    print("bad address: " + (bad.problem ?? ""))
+}

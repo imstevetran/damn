@@ -1,5 +1,5 @@
-// Elysium Builtins Demo
-// Demonstrates all new Elysium builtins and language features:
+// Damn Builtins Demo
+// Demonstrates all new Damn builtins and language features:
 //   - Multi-line / backtick strings
 //   - Inline JSON object literals
 //   - dict, json, math, env, http operations
@@ -17,7 +17,7 @@ func main() {
 
     // Multi-line backtick strings
     let multiLine = `{
-  "name": "Elysium",
+  "name": "Damn",
   "version": 1,
   "features": ["backtick", "json", "builtins"]
 }`
@@ -28,7 +28,7 @@ func main() {
     print(greeting)
 
     // ========== 2. Inline JSON / Object Literals ==========
-    // Elysium now supports inline JSON object literal syntax:
+    // Damn now supports inline JSON object literal syntax:
     // { "key": value, ... }
     // These are desugared into json.buildObject() calls.
 
@@ -41,7 +41,7 @@ func main() {
 
     // ========== 3. Dict Operations ==========
     let handle = dict.create()
-    dict.set(handle, "name", "Elysium")
+    dict.set(handle, "name", "Damn")
     dict.set(handle, "version", "1.0")
 
     let name = dict.get(handle, "name")
@@ -69,7 +69,7 @@ func main() {
     let body = `{"query": "hello"}`
 
     // ========== 8. String Operations ==========
-    let text = "  Elysium Lang  "
+    let text = "  Damn Lang  "
     let trimmedText = string.trim(text)
     let upperText = string.toUpper(trimmedText)
     let length = string.length(upperText)

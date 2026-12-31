@@ -1,4 +1,4 @@
-//! Phase 8 (decision 23): the native backend (Elysium → Rust → cargo) runs
+//! Phase 8 (decision 23): the native backend (Damn → Rust → cargo) runs
 //! every example with the same output and exit code as the JavaScript
 //! backend. It uses `tests/js_expected/<name>.out`, unless
 //! `tests/native_expected/<name>.out` exists (for examples whose output
@@ -93,7 +93,7 @@ fn specs_pass_natively() {
                 if e.exists() { e } else { e.with_extension("dnx") }
             })
             .output()
-            .expect("run elysium test");
+            .expect("run damn test");
         let out = String::from_utf8_lossy(&run.stdout);
         assert!(run.status.success() && out.contains("ALL TESTS PASSED"), "{}:\n{}\n{}", name, out, String::from_utf8_lossy(&run.stderr));
     }
@@ -1081,4 +1081,113 @@ fn reads_and_writes_a_serial_port() {
     assert!(text.contains("sent true"), "{}", text);
     assert!(text.contains("frames 1, channel 1 0.5, channel 2 -0.25"), "{}", text);
     assert!(text.contains("after close 0"), "{}", text);
+}
+
+/// `process.run`: what env.set set reaches the program it runs, and its time
+/// limit holds even when that program started another that keeps its output
+/// open (on every target that runs programs).
+#[cfg(unix)]
+#[test]
+fn process_run_passes_env_and_keeps_to_its_limit() {
+    if !have_cargo() {
+        return;
+    }
+    let work = std::env::temp_dir().join(format!("ely-procrun-{}", std::process::id()));
+    std::fs::create_dir_all(&work).unwrap();
+    let file = work.join("main.dn");
+    std::fs::write(
+        &file,
+        "func main() {\n    env.set(\"GREETING\", \"hello from env.set\")\n    let r = process.run(\"/bin/sh\", [\"-c\", \"echo $GREETING\"], nil, 10)\n    print(r.out.trim())\n    let began = datetime.nowMs()\n    let slow = process.run(\"/bin/sh\", [\"-c\", \"echo started; (sleep 30) & sleep 30\"], nil, 2)\n    print(slow.out.trim() + \", stopped in time: \" + (datetime.nowMs() - began < 8000))\n}\n",
+    )
+    .unwrap();
+    let dart = Command::new("dart").arg("--version").output().is_ok_and(|o| o.status.success());
+    let targets: &[&str] = if dart { &["native", "js", "dart"] } else { &["native", "js"] };
+    for target in targets {
+        let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", target]).arg(&file).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(text.trim(), "hello from env.set\nstarted, stopped in time: true", "{}: {}", target, String::from_utf8_lossy(&out.stderr));
+    }
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+/// `http` runs curl, whose command line anyone on the computer can list: a
+/// token in a header or the address isn't on it, and still arrives as it is.
+#[cfg(unix)]
+#[test]
+fn http_keeps_tokens_off_the_command_line() {
+    use std::io::{Read, Write};
+    use std::os::unix::fs::PermissionsExt;
+    if !have_cargo() {
+        return;
+    }
+    let work = std::env::temp_dir().join(format!("ely-httpargs-{}", std::process::id()));
+    std::fs::create_dir_all(work.join("bin")).unwrap();
+    // A curl that notes its arguments, then runs the real one.
+    let real = Command::new("/bin/sh").args(["-c", "command -v curl"]).output().unwrap();
+    let real = String::from_utf8_lossy(&real.stdout).trim().to_string();
+    let seen = work.join("seen.txt");
+    let fake = work.join("bin/curl");
+    std::fs::write(&fake, format!("#!/bin/sh\necho \"$@\" >> '{}'\nexec '{}' \"$@\"\n", seen.display(), real)).unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // A server that replies with the request it got.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for s in listener.incoming() {
+            let Ok(mut s) = s else { continue };
+            let mut got = Vec::new();
+            let mut buf = [0u8; 4096];
+            loop {
+                let n = s.read(&mut buf).unwrap_or(0);
+                got.extend_from_slice(&buf[..n]);
+                let text = String::from_utf8_lossy(&got).to_string();
+                let whole = text.split_once("\r\n\r\n").is_some_and(|(head, body)| {
+                    let len = head.lines().find_map(|l| l.to_lowercase().strip_prefix("content-length: ").map(|n| n.parse::<usize>().unwrap_or(0)));
+                    body.len() >= len.unwrap_or(0)
+                });
+                if n == 0 || whole {
+                    break;
+                }
+            }
+            let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", got.len());
+            let _ = s.write_all(&got);
+        }
+    });
+    let file = work.join("main.dn");
+    let saved = work.join("saved.txt");
+    std::fs::write(
+        &file,
+        format!(
+            r#"func show(reply: String) {{
+    let ok = reply.contains("key=SECRET1") && reply.contains("x-token: SECRET2 \"quoted\" back\\slash")
+    print("" + ok + " " + reply.endsWith("a \"body\"\nof two lines"))
+}}
+
+func main() {{
+    let url = "http://127.0.0.1:{port}/a?key=SECRET1"
+    let headers = {{"x-token": "SECRET2 \"quoted\" back\\slash"}}
+    show(http.get(url, headers) ?? "")
+    show(http.post(url, "a \"body\"\nof two lines", headers) ?? "")
+    http.download(url, "{}", {{"headers": headers}})
+    show(fs.readFile("{}") ?? "")
+}}
+"#,
+            saved.display(),
+            saved.display()
+        ),
+    )
+    .unwrap();
+    let path = format!("{}:{}", work.join("bin").display(), std::env::var("PATH").unwrap_or_default());
+    let dart = Command::new("dart").arg("--version").output().is_ok_and(|o| o.status.success());
+    let targets: &[&str] = if dart { &["native", "dart"] } else { &["native"] };
+    for target in targets {
+        let _ = std::fs::remove_file(&seen);
+        let _ = std::fs::remove_file(&saved);
+        let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", target]).arg(&file).env("PATH", &path).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "true false\ntrue true\ntrue false", "{}: {}", target, String::from_utf8_lossy(&out.stderr));
+        let args = std::fs::read_to_string(&seen).unwrap();
+        assert_eq!(args.lines().count(), 3, "{}: {}", target, args);
+        assert!(!args.contains("SECRET"), "{}: {}", target, args);
+    }
+    let _ = std::fs::remove_dir_all(&work);
 }

@@ -1,10 +1,10 @@
 {
   "mcpServers": {
-    "elysium": {
+    "damn": {
       "args": [
         "mcp"
       ],
-      "command": "elysium"
+      "command": "damn"
     }
   }
 }
