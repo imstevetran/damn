@@ -45,3 +45,9 @@ if n >= if big { 2 } else { 9 } {   // expected expression
 ```
 
 Workaround: a `let` before it.
+
+## 5. `damn run game.dnx` opens a Flutter app, even with `--target native`
+
+The brief's `DAMN_GAME_CAPTURE=shot.bmp DAMN_GAME_FRAMES=90 damn run src/game.dnx` never writes the picture: a `.dnx` file goes to `flutter run -d macos`, though `damn run --help` calls the default target native, and the file holds no component, only `game.run`.
+
+Workaround: copy the file to one ending in `.dn` (`cp src/game.dnx src/cap.dn`), run that, and delete it.
