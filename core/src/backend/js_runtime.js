@@ -213,7 +213,15 @@ const __ely = (() => {
     }
     if (t instanceof Map) return t.has(i) ? t.get(i) : null;
     const v = t[i];
+    // (Only a record's own keys, as in `member`.)
+    if ((typeof v === "function" || i === "__proto__") && Object.getPrototypeOf(t) === Object.prototype && !Object.prototype.hasOwnProperty.call(t, i)) return null;
     return v === undefined ? null : v;
+  }
+  // One record's keys put into another, `__proto__` as a key like the others.
+  function putKeys(to, from) {
+    if (!Object.prototype.hasOwnProperty.call(from, "__proto__")) return Object.assign(to, from);
+    for (const k of Object.keys(from)) setAt(to, k, from[k]);
+    return to;
   }
   // A list's item where the checker knows it's a list: small enough for
   // the engine to inline, and the full checks (and their messages) only
@@ -234,7 +242,10 @@ const __ely = (() => {
     if (Array.isArray(t)) {
       if (!Number.isInteger(i) || i < 0 || i >= t.length) panic("position " + i + " is outside the list (it has " + t.length + " items)");
     }
-    if (t instanceof Map) t.set(i, v); else t[i] = v;
+    if (t instanceof Map) t.set(i, v);
+    // (`t.__proto__ = v` would change what every other key gives.)
+    else if (i === "__proto__") Object.defineProperty(t, i, { value: v, writable: true, enumerable: true, configurable: true });
+    else t[i] = v;
     return v;
   }
   function member(t, f) {
@@ -1812,7 +1823,7 @@ const __ely = (() => {
     assign: (target, sources) => {
       for (const s of sources) {
         if (s === null || s === undefined || isJsNull(s) || typeof s !== "object") continue;
-        for (const k of Object.keys(s)) if (k !== "__class") target[k] = s[k];
+        for (const k of Object.keys(s)) if (k !== "__class") { if (k === "__proto__") setAt(target, k, s[k]); else target[k] = s[k]; }
       }
       return target;
     },
@@ -1886,7 +1897,7 @@ const __ely = (() => {
       for (const p of parts) {
         if (p === null || p === undefined || isJsNull(p)) continue;
         if (typeof p === "string") { [...p].forEach((c, i) => { out[i] = c; }); continue; }
-        if (typeof p === "object") Object.assign(out, p);
+        if (typeof p === "object") putKeys(out, p);
       }
       return out;
     },

@@ -49,7 +49,8 @@
 - Natively, a list of numbers is kept packed (G157): 8 bytes an item (1 for a `Bool`) instead of 24, with nothing to change in a program.
 - `[1, 2.5]` is a `[Float]` on every target: it prints `[1.0, 2.5]` natively and on Dart too.
 - A `for` over a list goes over the items there when it starts, on every target, even if its body adds to the list (it never ended on JavaScript, and stopped with an error on Dart).
-- Hashes and checksums are quick natively: `hash.sha256` of 16 MB takes 0.8 s and `compress.crc32` 0.05 s in a release build (56 s and 20 s before), since `bits` works in number code. `bits` is quicker on JavaScript too, for numbers up to 2^32. New: `hash.sha256File(path)`, for a file of any size.
+- Hashes and checksums are quick natively: `hash.sha256` of 16 MB takes 0.8 s and `compress.crc32` 0.05 s in a release build (tens of seconds before), since `bits` works in number code. `bits` is quicker on JavaScript too, for numbers up to 2^32. New: `hash.sha256File(path)`, for a file of any size.
+- Fixed: on JavaScript, `record[key]` gave JavaScript's own `toString` or `constructor` for a key the record didn't have, and setting the key `"__proto__"` changed what its other keys gave (`w.admin` could become true from a name in a request). They're keys like any other now, as on the other targets.
 - `plist.parse` reads a document in one pass: 80 KB of `<data>` takes 22 ms natively (8.9 s before).
 - Natively, filling and reading a record or a `dict` of many keys, and parsing JSON with one, no longer slows down with each key: 20,000 keys take 11 ms in a record and 12 ms in a `dict` (531 ms and 1.3 s before).
 

@@ -11,7 +11,7 @@ modules: json.parse, json.stringify, regex, string.toBytes, string.fromBytes, da
 - `json.parse(text)` gives records and lists, and `json.stringify(value)` writes them.
 - `regex.test`, `regex.match`, `regex.matchAll`, `regex.replace` and `regex.split` take the pattern first, then the text: `regex.replace("[0-9]+", text, "#")`.
 - `string.toBytes(text)` gives UTF-8 bytes, and `string.fromBytes(bytes)` turns them back into text.
-- `datetime.nowMs()` is the time in milliseconds, and `datetime.format(ms, "YYYY-MM-DD")` writes a date.
+- `datetime.nowMs()` is the time in milliseconds, and `datetime.format(datetime.now(), "%Y-%m-%d")` writes a date (from seconds, which `datetime.now()` gives).
 
 ```elysium
 func main() {

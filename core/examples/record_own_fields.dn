@@ -10,4 +10,15 @@ func main() {
     let q: Any = json.parse("{\"constructor\": \"x\", \"valueOf\": 2}")
     print(q.constructor)
     print(q.valueOf)
+    // The same by a key from anywhere, as a name in a request is.
+    for k in ["toString", "constructor", "__proto__", "name"] {
+        print(k + " " + (r[k] ?? "nil"))
+    }
+    var w: Any = {}
+    w["__proto__"] = {"admin": true}
+    print(w.admin == nil)
+    print(json.stringify(w))
+    let m = js.merge([json.parse("{\"__proto__\": {\"admin\": true}}"), {"b": 1}])
+    print(m.admin == nil)
+    print(js.keys(m).length)
 }

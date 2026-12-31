@@ -4,3 +4,11 @@ true
 Ann
 x
 2
+toString nil
+constructor nil
+__proto__ nil
+name Ann
+true
+{"__proto__":{"admin":true}}
+true
+2
