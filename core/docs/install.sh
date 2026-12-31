@@ -126,4 +126,3 @@ if [ "$os" = "Linux" ] && ! ldconfig -p 2>/dev/null | grep -q libasound.so.2; th
 fi
 say ""
 say "Start a project: damn new app my-app"
-say "Let the AI agents on this computer know the language: damn agents --everywhere"
