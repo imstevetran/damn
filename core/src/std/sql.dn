@@ -41,6 +41,7 @@ class Database {
 
     /// Summary: Run `work` in a transaction: what it changed is kept when it gives true, and undone when it gives false.
     func transaction(work: () -> Bool) -> Bool {
+        if kind == "durable" { return atomically(handle, work) }
         if !exec("BEGIN") { return false }
         if work() {
             exec("COMMIT")
@@ -50,6 +51,17 @@ class Database {
             problem = why
             false
         }
+    }
+
+    /// Summary: Run several statements, all or none (one transaction): each is SQL, or a list of SQL and its values (`["INSERT INTO t (a) VALUES (?)", [1]]`). Whether it worked.
+    func batch(steps: [Any]) -> Bool {
+        transaction(() -> {
+            for step in steps {
+                let done = if step is String { exec(step) } else { run(step[0], step[1]) != nil }
+                if !done { return false }
+            }
+            true
+        })
     }
 
     /// Summary: Why the last call failed ("" when it worked).
@@ -107,6 +119,17 @@ class Database {
     func close() {
         if kind == "postgres" { remote[0].close() } else { sqlite.close(handle) }
     }
+}
+
+/// Summary: (in a durable object, whose transactions Cloudflare runs) Run `work`, and undo what it changed when it gives false.
+expect func atomically(handle: Int, work: () -> Bool) -> Bool
+
+actual(worker) func atomically(handle: Int, work: () -> Bool) -> Bool {
+    server._atomic(handle, work)
+}
+
+actual(native, js, dart, flutter, arduino) func atomically(handle: Int, work: () -> Bool) -> Bool {
+    false
 }
 
 /// Summary: Why the last `open` failed ("" when it worked).

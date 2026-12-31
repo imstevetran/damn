@@ -160,6 +160,11 @@ pub struct BrowserTarget {
     /// written (its single-page fallback serves the other paths).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
+    /// The page works with no network after its first visit: a release
+    /// build writes a service worker (`sw.js`) that keeps its files. `false`, for
+    /// a site that had one: a `sw.js` that takes it away from its visitors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offline: Option<bool>,
 }
 
 /// A web page's `<head>` beyond its title (elysium.json `ui.browser.head`).
@@ -212,6 +217,7 @@ impl Default for BrowserTarget {
             head: None,
             public: None,
             host: None,
+            offline: None,
         }
     }
 }

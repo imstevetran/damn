@@ -84,6 +84,8 @@ pub struct DartEmitter<'a> {
     /// there). Their bodies call the module's native code through
     /// `core_<module>.dart`.
     core: HashMap<String, (String, String)>,
+    /// The `async` methods of `durable` classes.
+    durable_waits: HashSet<(String, String)>,
     /// Whether the program uses `spawn` (decision 29).
     spawns: bool,
     /// Put components that may not show at first in deferred libraries.
@@ -117,6 +119,7 @@ pub fn emit_program_with_core(program: &Program, tc: Option<&TypeChecker>, mode:
         top_names: HashSet::new(),
         rest_fns: HashMap::new(),
         in_async: false,
+        durable_waits: HashSet::new(),
         tmp: 0,
         module_lets: HashSet::new(),
         globals: HashSet::new(),
@@ -171,6 +174,7 @@ pub fn emit_flutter(program: &Program, tc: Option<&TypeChecker>, core: HashMap<S
         top_names: HashSet::new(),
         rest_fns: HashMap::new(),
         in_async: false,
+        durable_waits: HashSet::new(),
         tmp: 0,
         module_lets: HashSet::new(),
         globals: HashSet::new(),
@@ -408,6 +412,9 @@ impl<'a> DartEmitter<'a> {
                 }
                 Item::Class(c) => {
                     self.classes.insert(c.name.clone(), c.fields.iter().map(|f| f.name.clone()).collect());
+                    if c.durable.is_some() {
+                        self.durable_waits.extend(c.methods.iter().filter(|m| m.is_async).map(|m| (c.name.clone(), m.name.clone())));
+                    }
                     self.top_names.insert(c.name.clone());
                 }
                 Item::Function(f) => {
@@ -1373,7 +1380,11 @@ impl<'a> DartEmitter<'a> {
                 if self.class_of(&object.value).is_some() && !Self::has_spread(args) {
                     let o = self.expr(&object.value);
                     let a = self.call_args(None, args);
-                    return format!("{}.{}({})", o, member_name(method), a);
+                    let call = format!("{}.{}({})", o, member_name(method), a);
+                    // A durable object's method that waits is waited for by itself.
+                    let own = matches!(&object.value, Expr::Identifier(n) if n == "this" || n == "self");
+                    let waits = matches!(self.type_of(&object.value), Type::Named(n, _) if self.durable_waits.contains(&(n.clone(), method.clone())));
+                    return if self.in_async && !own && waits { format!("$ely.resumed(await {})", call) } else { call };
                 }
                 let o = self.expr(&object.value);
                 let a = self.arg_list(args);

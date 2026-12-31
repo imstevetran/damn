@@ -300,6 +300,11 @@ final class Screen: ObservableObject {
         report()
     }
 
+    /// The app went to the background, or came back (screen.hidden()).
+    func background(_ away: Bool) {
+        take(ely_ui_event(0, "$hidden", away ? "true" : "false"))
+    }
+
     func hinged(_ state: String?, _ angle: Double, _ folds: [CGRect]) {
         hinge = state.map { ($0, angle) }
         hinges = folds
@@ -2180,7 +2185,8 @@ struct Hinge: ViewModifier {
     }
 }
 
-/// The on-screen keyboard's height, as it comes up and goes (iOS).
+/// The on-screen keyboard's height, as it comes up and goes, and the app
+/// going to the background and back (iOS).
 struct Keyboard: ViewModifier {
     let screen: Screen
 
@@ -2194,6 +2200,8 @@ struct Keyboard: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                 screen.keyboardFrame(UIScreen.main.bounds.height, screenHeight: UIScreen.main.bounds.height)
             }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in screen.background(true) }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in screen.background(false) }
         #else
         content
         #endif

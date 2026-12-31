@@ -1987,6 +1987,16 @@ final Map<String, Map<String, Fn>> modules = {
     },
   },
   'storage': {
+    // storage.session: kept while the program runs.
+    '_sessionGet': (a) => _session['${a[0]}'],
+    '_sessionSet': (a) {
+      _session['${a[0]}'] = show(a[1]);
+      return null;
+    },
+    '_sessionRemove': (a) {
+      _session.remove('${a[0]}');
+      return null;
+    },
     'get': (a) => _store['${a[0]}'],
     'set': (a) {
       final k = '${a[0]}', v = show(a[1]);
@@ -2165,6 +2175,21 @@ final Map<String, Map<String, Fn>> modules = {
     'keyboardHeight': (a) => (screenShape()['keyboard'] as num?)?.toDouble() ?? 0.0,
     // A Flutter app is an installed app.
     'installed': (a) => true,
+    'hidden': (a) => _hiddenSim ?? screenHidden(),
+    'onShow': (a) {
+      dynamic each() => (a[0] as Function)();
+      _onShows.add(each);
+      return () {
+        _onShows.remove(each);
+        return null;
+      };
+    },
+    'simulateHidden': (a) {
+      final was = _hiddenSim == true;
+      _hiddenSim = a[0] == true;
+      if (was && _hiddenSim == false) screenShown();
+      return null;
+    },
     // More windows (RFC 0004) aren't in Flutter yet: it goes to the path in
     // this one, as where one window shows.
     'openWindow': (a) {
@@ -4140,6 +4165,16 @@ bool _uiGrows(_UiView v) => v.name == 'Spacer' && _uiNum(v.a['size']) == null;
 /// The window's size in logical pixels: (0, 0) without one (a program on
 /// the command line). The Flutter app sets it.
 (double, double) Function() screenSize = () => (0.0, 0.0);
+/// Whether the app is in the background (a Flutter app sets it), and what
+/// runs when it's shown again (screen.onShow).
+bool Function() screenHidden = () => false;
+bool? _hiddenSim;
+final List<dynamic Function()> _onShows = [];
+void screenShown() {
+  for (final f in [..._onShows]) {
+    _timerRun(f);
+  }
+}
 
 /// The rest of the window's shape, as the Flutter app reads it: `safe`
 /// ({top, bottom, left, right}), `keyboard` (its height) and `fold`
@@ -4903,6 +4938,8 @@ String? _setting(String name) {
   }
   return env[name];
 }
+
+final Map<String, String> _session = {};
 
 String _storageFolder() {
   final env = io.Platform.environment;
@@ -6126,6 +6163,8 @@ int _status(dynamic v) => v is num ? v.toInt() : 200;
 (int, Map<String, String>, List<int>) _serverToReply(dynamic v) {
   if (v == null) return (404, {'content-type': _plain}, cv.utf8.encode('Not found'));
   if (v is String) return (200, {'content-type': _plain}, cv.utf8.encode(v));
+  // (durable.connect's reply, to a request that isn't a WebSocket's.)
+  if (v is Map && v['__connect'] is Function) return (426, {'content-type': _plain}, cv.utf8.encode('This address is a WebSocket'));
   // A reply record (from server.text, html, json, response or file) has
   // exactly a whole-number status, headers and a body; any other record,
   // such as {"status": "ok"}, is data, sent as JSON.
@@ -6185,6 +6224,22 @@ void _socketEvent(Function? live, String kind, int id, String path, String text)
   }
 }
 
+// A request to upgrade, granted: the socket stays open and tells `live`.
+Future<void> _openSocket(io.HttpRequest req, Function live) async {
+  final path = _serverDecode(req.uri.path);
+  final ws = await io.WebSocketTransformer.upgrade(req);
+  final id = _nextSocket++;
+  _sockets[id] = (ws, path);
+  _socketEvent(live, 'open', id, path, '');
+  ws.listen(
+    (m) => _socketEvent(live, 'message', id, path, m is String ? m : cv.utf8.decode(m as List<int>, allowMalformed: true)),
+    onDone: () {
+      if (_sockets.remove(id) != null) _socketEvent(live, 'close', id, path, '');
+    },
+    onError: (_) {},
+  );
+}
+
 Future<void> _serverListen(dynamic port, Function handler, [Function? live]) async {
   // In place of the port, {port, cert, key} serves HTTPS. Only this
   // computer reaches it, unless "host" (or the HOST variable) opens it up:
@@ -6224,18 +6279,7 @@ Future<void> _serverListen(dynamic port, Function handler, [Function? live]) asy
   io.stdout.writeln('Listening on ${tls != null ? 'https' : 'http'}://localhost:${srv.port}');
   await for (final req in srv) {
     if (live != null && io.WebSocketTransformer.isUpgradeRequest(req)) {
-      final path = _serverDecode(req.uri.path);
-      final ws = await io.WebSocketTransformer.upgrade(req);
-      final id = _nextSocket++;
-      _sockets[id] = (ws, path);
-      _socketEvent(live, 'open', id, path, '');
-      ws.listen(
-        (m) => _socketEvent(live, 'message', id, path, m is String ? m : cv.utf8.decode(m as List<int>, allowMalformed: true)),
-        onDone: () {
-          if (_sockets.remove(id) != null) _socketEvent(live, 'close', id, path, '');
-        },
-        onError: (_) {},
-      );
+      await _openSocket(req, live);
       continue;
     }
     // Each request on its own, so one that waits holds up no other.
@@ -6317,11 +6361,14 @@ Future<void> _serveOne(io.HttpRequest req, Function handler, [int maxBody = 64 <
     return;
   }
   final bytes = <int>[];
-  await for (final chunk in req) {
-    bytes.addAll(chunk);
-    if (bytes.length > maxBody) {
-      await tooLarge();
-      return;
+  final upgrade = io.WebSocketTransformer.isUpgradeRequest(req);
+  if (!upgrade) {
+    await for (final chunk in req) {
+      bytes.addAll(chunk);
+      if (bytes.length > maxBody) {
+        await tooLarge();
+        return;
+      }
     }
   }
   final raw = req.uri.query;
@@ -6349,6 +6396,8 @@ Future<void> _serveOne(io.HttpRequest req, Function handler, [int maxBody = 64 <
     _serverRawPath = req.uri.path;
     var got = handler(record);
     if (got is Future) got = await got;
+    // durable.connect: the socket is the durable object's.
+    if (upgrade && got is Map && got['__connect'] is Function) return await _openSocket(req, got['__connect'] as Function);
     out = _serverToReply(got);
   } catch (e) {
     final msg = messageOf(e);

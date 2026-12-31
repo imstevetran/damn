@@ -25,6 +25,7 @@ pub fn check_file(file: &PathBuf, env: &str) -> error::Result<()> {
         let program = filter_stubs_raw(program, env);
         (source, program)
     };
+    super::worker::lower(&mut program, file, None)?;
     super::platform::select_platform(&mut program, None)?;
     desugar_destructuring(&mut program);
     desugar_implicit_self(&mut program);
@@ -85,6 +86,7 @@ pub fn diagnose(file: &PathBuf, env: &str) -> Vec<error::CompileError> {
             let source = read_source(file)?;
             filter_stubs_raw(crate::elyx::parse_file(file, &source)?, env)
         };
+        super::worker::lower(&mut program, file, None)?;
         super::platform::select_platform(&mut program, None)?;
         desugar_destructuring(&mut program);
         desugar_implicit_self(&mut program);
@@ -290,15 +292,16 @@ fn build_js_mapped(file: &PathBuf, output: Option<PathBuf>, env: &str, test: boo
 /// `server.listen` gave (`main` runs on the first request); `env.get` reads
 /// the Worker's variables and secrets. `dir` gets worker.js, its source map
 /// and, unless there is one, a wrangler.toml to deploy it with.
-pub fn build_worker(file: &PathBuf, dir: &Path, env: &str) -> error::Result<PathBuf> {
+pub fn build_worker(file: &PathBuf, dir: &Path, env: &str) -> error::Result<(PathBuf, super::worker::Config)> {
     use crate::backend::sourcemap::Names;
-    let (program, type_checker) = load_checked(file, env, "js")?;
+    let (program, type_checker) = load_checked(file, env, "worker")?;
     let home = file.parent().map(|p| p.to_path_buf()).unwrap_or_default();
-    let mapped = crate::backend::js::emit_worker_mapped(&program, Some(&type_checker), Names::RelativeTo(&home));
+    let config = super::worker::Config::of(file, &program)?;
+    let (mapped, asks) = crate::backend::js::emit_worker_mapped(&program, Some(&type_checker), Names::RelativeTo(&home));
     let code = mapped.code;
     // A request that waits for its answer (outside an async func) needs a
     // thread to wait on, which a Worker doesn't have.
-    let mut waits: Vec<String> = Vec::new();
+    let mut waits: Vec<String> = asks;
     let mut func = String::from("the top level");
     for line in code.lines() {
         let t = line.trim_start();
@@ -326,7 +329,7 @@ pub fn build_worker(file: &PathBuf, dir: &Path, env: &str) -> error::Result<Path
     let out = dir.join("worker.js");
     let mut js = String::from("// A Cloudflare Worker, made by `damn build --target worker`.\nglobalThis.__elyWorker = true;\n");
     js.push_str(&code);
-    js.push_str("\nexport default { fetch: (request, env) => __ely.workerFetch(request, env) };\n");
+    js.push_str(&config.exports());
     if let Some(map) = mapped.map {
         // The two lines put before the program move its lines down.
         let map = map.replacen("\"mappings\":\"", "\"mappings\":\";;", 1);
@@ -351,7 +354,8 @@ pub fn build_worker(file: &PathBuf, dir: &Path, env: &str) -> error::Result<Path
         );
         write_file(&toml, &text)?;
     }
-    Ok(out)
+    config.write(dir)?;
+    Ok((out, config))
 }
 
 /// `damn run --target worker`: the Worker on this computer, through Node,
@@ -359,9 +363,13 @@ pub fn build_worker(file: &PathBuf, dir: &Path, env: &str) -> error::Result<Path
 /// 8787) goes to its fetch, with this computer's environment as its env.
 pub fn run_worker(file: &PathBuf, env: &str) -> error::Result<()> {
     let dir = std::env::temp_dir().join(format!("ely-worker-{}", std::process::id()));
-    build_worker(file, &dir, env)?;
+    let (_, config) = build_worker(file, &dir, env)?;
+    if config.has_durable() {
+        let _ = fs::remove_dir_all(&dir);
+        return Err(error::CompileError::new("a Worker with a durable class runs here with `npx wrangler dev`, in the folder `damn build --target worker` writes. (`damn run --target js` runs the program itself, its objects kept in memory)"));
+    }
     write_file(&dir.join("package.json"), "{\"type\": \"module\"}\n")?;
-    write_file(&dir.join("here.mjs"), WORKER_HERE)?;
+    write_file(&dir.join("here.mjs"), &config.here(WORKER_HERE))?;
     let node = which("node").ok_or_else(|| error::CompileError::new("running a Worker here needs Node (or `npx wrangler dev` in the built folder)".to_string()))?;
     let status = Command::new(node).arg("--enable-source-maps").arg(dir.join("here.mjs")).status().map_err(|e| error::CompileError::new(format!("couldn't start node: {}", e)))?;
     let _ = fs::remove_dir_all(&dir);
@@ -372,10 +380,39 @@ pub fn run_worker(file: &PathBuf, env: &str) -> error::Result<()> {
 }
 
 /// Serves a built Worker from Node (`run_worker`).
-const WORKER_HERE: &str = r#"import worker from "./worker.js";
-import http from "node:http";
+const WORKER_HERE: &str = r#"import http from "node:http";
+import fs from "node:fs";
+// (A Worker's clock is UTC.)
+process.env.TZ = "UTC";
+const { default: worker } = await import("./worker.js");
+const ctx = { waitUntil() {}, passThroughOnException() {} };
+// Its cron triggers, at the start of each minute.
+const crons = CRONS, days = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+const fits = (field, now, least) => field.split(",").some((part) => {
+  const [range, step = 1] = part.split("/");
+  const [a, b = part.includes("/") ? 99 : a] = range === "*" ? [least, 99] : range.split("-").map((x) => (days.includes(x) ? days.indexOf(x) : Number(x)));
+  return now >= a && now <= b && (now - a) % step === 0;
+});
+const minute = () => {
+  const t = new Date(), now = [t.getMinutes(), t.getHours(), t.getDate(), t.getMonth() + 1, t.getDay()];
+  for (const cron of crons) if (cron.split(" ").every((f, i) => fits(f, now[i], i === 2 || i === 3 ? 1 : 0))) worker.scheduled({ cron, scheduledTime: t.getTime() }, env, ctx).catch(() => {});
+  setTimeout(minute, 60000 - (Date.now() % 60000));
+};
+if (crons.length) setTimeout(minute, 60000 - (Date.now() % 60000));
 const port = Number(process.env.PORT || 8787);
 const env = Object.fromEntries(Object.entries(process.env).filter(([, v]) => typeof v === "string"));
+// The files it's deployed with (damn.json's "assets"): Cloudflare serves
+// them itself, and the Worker answers what isn't one.
+const assets = ASSETS_FOLDER, types = { html: "text/html", css: "text/css", js: "text/javascript", json: "application/json", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", webp: "image/webp", txt: "text/plain", md: "text/markdown", ico: "image/x-icon", wasm: "application/wasm" };
+const file = (request) => {
+  const p = decodeURIComponent(new URL(request.url).pathname);
+  if (/^GET|HEAD$/.test(request.method) && !p.split("/").includes("..")) for (const at of [p, p + "/index.html", p + ".html"]) {
+    const path = assets + "/" + at;
+    if (fs.existsSync(path) && fs.statSync(path).isFile()) return new Response(fs.readFileSync(path), { headers: { "content-type": types[at.split(".").pop()] || "application/octet-stream" } });
+  }
+  return new Response("Not found", { status: 404 });
+};
+if (assets) env.ASSETS = { fetch: async (request) => file(request) };
 http.createServer(async (req, res) => {
   const chunks = [];
   for await (const c of req) chunks.push(c);
@@ -383,7 +420,8 @@ http.createServer(async (req, res) => {
   const headers = new Headers();
   for (const [k, v] of Object.entries(req.headers)) headers.set(k, Array.isArray(v) ? v.join(", ") : String(v));
   const request = new Request("http://localhost:" + port + req.url, { method: req.method, headers, body: req.method === "GET" || req.method === "HEAD" ? undefined : body });
-  const reply = await worker.fetch(request, env, { waitUntil() {}, passThroughOnException() {} });
+  const own = assets && !WORKER_FIRST ? file(request) : null;
+  const reply = own && own.status === 200 ? own : await worker.fetch(request, env, ctx);
   res.writeHead(reply.status, Object.fromEntries(reply.headers));
   res.end(Buffer.from(await reply.arrayBuffer()));
 }).listen(port, "127.0.0.1", () => console.log("The Worker is on http://localhost:" + port));
@@ -400,7 +438,10 @@ pub fn load_checked(file: &PathBuf, env: &str, target: &str) -> error::Result<(a
         let program = crate::elyx::parse_file(file, &source)?;
         filter_stubs_raw(program, env)
     };
+    super::worker::lower(&mut program, file, Some(target))?;
     super::platform::select_platform(&mut program, Some(target))?;
+    // (A Worker is a program in JavaScript in everything else.)
+    let target = if target == "worker" { "js" } else { target };
     refuse_screen_capture(&mut program, target)?;
     super::npm::refuse(&program, target)?;
     // ("native": the host decides, in `screen_code`. "js" runs the specs.)
@@ -738,6 +779,7 @@ pub fn js_of_source(source: &str, what: Playground) -> error::Result<String> {
     let program = crate::elyx::parse_file(&file, source)?;
     let (program, aliases) = super::imports::with_std_modules(&file, source, program)?;
     let mut program = filter_stubs(program, &aliases, "local");
+    super::worker::lower(&mut program, &file, Some(if page { "web" } else { "js" }))?;
     super::platform::select_platform(&mut program, Some(if page { "web" } else { "js" }))?;
     desugar_destructuring(&mut program);
     desugar_implicit_self(&mut program);
@@ -2639,8 +2681,16 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     let languages: Vec<String> = project.as_ref().map(|(_, m)| m.languages.clone()).unwrap_or_default();
     let several = languages.len() > 1;
     let messages: serde_json::Value = if several { serde_json::from_str(&super::imports::messages_json(file)?).unwrap_or_default() } else { serde_json::Value::Null };
+    // ui.browser.offline: a service worker that keeps the page's files.
+    // (A dev page is only served here, and always new.)
+    let offline = project.as_ref().and_then(|(_, m)| m.ui.browser.offline).filter(|_| !time_travel);
+    let mut web_app = false;
     if let Some((root, m)) = &project {
         if let Some(public) = &m.ui.browser.public {
+            web_app = root.join(public).join("manifest.webmanifest").is_file();
+            if m.ui.browser.offline.is_some() && root.join(public).join("sw.js").exists() {
+                return Err(error::CompileError::new("damn.json: ui.browser.offline has the build write sw.js, and ui.browser.public has one of its own: keep one of them"));
+            }
             copy_public(&root.join(public), dir)?;
         }
     }
@@ -2766,7 +2816,7 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
             None => String::new(),
         };
         let html = format!(
-            "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{}{}\n<title>{}</title>{}\n<style>{}</style>{}{}\n</head>\n<body>\n{}\n{}\n{}{}<script type=\"module\" src=\"./app.js?v={}\"></script>\n<script type=\"module\">{}</script>\n</body>\n</html>\n",
+            "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{}{}\n<title>{}</title>{}\n<style>{}</style>{}{}\n</head>\n<body>\n{}\n{}\n{}{}<script type=\"module\" src=\"./app.js?v={}\"></script>\n<script type=\"module\">{}</script>{}\n</body>\n</html>\n",
             escape_html(lang),
             // A language's folder finds the site's files at its root.
             if paths { format!("\n<base href=\"{}\">\n<meta name=\"ely-paths\" content=\"{}\">", base, base) } else if folder.is_some() { "\n<base href=\"../\">".to_string() } else { String::new() },
@@ -2775,7 +2825,8 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
             seo,
             launch_style,
             head_extra,
-            npm_head,
+            // The app's name and icons, for installing it, from the public folder.
+            if web_app { format!("{}\n<link rel=\"manifest\" href=\"./manifest.webmanifest\">", npm_head) } else { npm_head.clone() },
             launch,
             app_div,
             npm_script,
@@ -2783,7 +2834,9 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
             text_files.get(lang).map(|f| format!("<script src=\"{}\"></script>\n", f)).unwrap_or_default(),
             app_version,
             // After app.js (modules run in order): the app has drawn, so the launch screen fades out.
-            "const l=document.getElementById(\"ely-launch\");if(l){l.style.opacity=\"0\";setTimeout(()=>l.remove(),260)}"
+            "const l=document.getElementById(\"ely-launch\");if(l){l.style.opacity=\"0\";setTimeout(()=>l.remove(),260)}",
+            // Once the page has loaded; an app left open looks for a new version when it's shown again.
+            if offline == Some(true) { "\n<script>if(navigator.serviceWorker)addEventListener(\"load\",()=>navigator.serviceWorker.register(\"./sw.js\").then((r)=>document.addEventListener(\"visibilitychange\",()=>{if(!document.hidden)r.update().catch(()=>{})})).catch(()=>{}))</script>" } else { "" }
         );
         let page = page_dir.join("index.html");
         write_file(&page, &html)?;
@@ -2822,7 +2875,62 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
             }
         }
     }
+    let own_pages: Vec<String> = pages.iter().map(|(_, f)| f.as_ref().map(|f| format!("{}/", f)).unwrap_or_default()).collect();
+    write_offline(dir, offline, paths, &format!("app.js?v={}", app_version), &own_pages, &asset_versions(file))?;
     Ok(index)
+}
+
+/// `sw.js`, the page's service worker (ui.browser.offline): it keeps the
+/// files the build wrote, under this version. With `false`, one that removes
+/// itself and what it kept.
+fn write_offline(dir: &Path, offline: Option<bool>, paths: bool, app: &str, pages: &[String], assets: &[(String, String)]) -> error::Result<()> {
+    const HEAD: &str = "// The page's service worker";
+    let sw = dir.join("sw.js");
+    match offline {
+        None => {
+            if fs::read_to_string(&sw).is_ok_and(|t| t.starts_with(HEAD)) {
+                let _ = fs::remove_file(&sw);
+            }
+            return Ok(());
+        }
+        Some(false) => {
+            return write_file(&sw, &format!("{HEAD} is gone (damn.json: ui.browser.offline is false): this one takes the\n// last one and what it kept away from the browsers that have it.\nself.addEventListener(\"install\", () => self.skipWaiting());\nself.addEventListener(\"activate\", (e) => e.waitUntil((async () => {{\n  const mine = \"damn-offline:\" + new URL(\"./\", self.location).href + \":\";\n  for (const name of await caches.keys()) if (name.startsWith(mine)) await caches.delete(name);\n  await self.registration.unregister();\n}})()));\n"));
+        }
+        Some(true) => {}
+    }
+    // What only hosts, search engines and developers read stays out, and
+    // videos, which are streamed.
+    let skip = |f: &str| {
+        let top = !f.contains('/');
+        let ends = |xs: &[&str]| xs.iter().any(|x| f.to_lowercase().ends_with(x));
+        ends(&[".map", ".mp4", ".webm", ".mov", ".m4v"]) || f.starts_with("lang-") && f.ends_with("/index.html") || top && (f.starts_with('_') || ["404.html", "sw.js", "CNAME", "licenses.txt", "robots.txt", "llms.txt", "llms-full.txt"].contains(&f) || f.starts_with("sitemap"))
+    };
+    let mut files = Vec::new();
+    list_files(dir, "", &mut files);
+    let mut whole = String::new();
+    let mut list = Vec::new();
+    for f in files.iter().filter(|f| !skip(f)) {
+        let bytes = fs::read(dir.join(f)).map_err(|e| error::CompileError::new(format!("couldn't read {}: {}", f, e)))?;
+        let hash = content_hash(&bytes);
+        whole.push_str(&format!("{} {}\n", f, hash));
+        // The address the page asks for it at. (`#` and `%` in a name are
+        // written as an address has them.)
+        let name = f.strip_suffix("index.html").filter(|d| d.is_empty() || d.ends_with('/')).unwrap_or(f);
+        let address = name.replace('%', "%25").replace('#', "%23").replace('?', "%3F");
+        let script = !f.contains('/') && f.ends_with(".js") && (f == "app.js" || f == "npm.js" || f.starts_with("lazy-") || f.starts_with("text-"));
+        let versioned = script || f == "npm.css" || assets.iter().any(|(a, _)| a == f);
+        list.push(serde_json::json!([
+            if versioned { format!("{}?v={}", address, &hash) } else { address },
+            if script { hash } else { String::new() }
+        ]));
+    }
+    let code = include_str!("../backend/offline.js")
+        .replace("__FILES__", &serde_json::Value::from(list).to_string())
+        .replace("__PAGES__", &serde_json::json!(pages).to_string())
+        .replace("__APP__", app)
+        .replace("__VERSION__", &content_hash(whole.as_bytes()))
+        .replace("__PATHS__", if paths { "true" } else { "false" });
+    write_file(&sw, &code)
 }
 
 /// How a language's file (`text-es.js`) starts.

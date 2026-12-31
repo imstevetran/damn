@@ -45,6 +45,11 @@ impl Parser {
                 items.push(self.parse_interface_def()?);
                 continue;
             }
+            // `durable class Room { ... }`: a word too.
+            if self.peek_durable() {
+                items.push(self.parse_durable_class()?);
+                continue;
+            }
             // `hardware gps { ... }` and `profile Board: Chip { ... }`: words too.
             if self.peek_decl("hardware") {
                 items.extend(self.parse_hardware_def()?);
@@ -178,6 +183,8 @@ impl Parser {
             self.parse_class_def()
         } else if self.peek_interface() {
             self.parse_interface_def()
+        } else if self.peek_durable() {
+            self.parse_durable_class()
         } else if self.peek_is(&Token::Enum) {
             self.parse_enum_def()
         } else if self.peek_is(&Token::Component) {
@@ -769,6 +776,7 @@ impl Parser {
                 methods,
                 doc_comment: None,
                 implements,
+                durable: None,
             }),
             crate::error::SourceSpan::new(start, end - start),
         ))
@@ -945,7 +953,22 @@ impl Parser {
                 break;
             }
         }
-        // Parse optional `init` (constructor) or `async func` or plain `func`
+        // `async func fetchAll()`: a method that can wait.
+        if self.peek_is(&Token::Async) {
+            self.advance();
+            if !self.peek_is(&Token::Func) {
+                return Err(self.error("`async` goes before `func`"));
+            }
+            let mut method = self.parse_func_def(is_private, is_lazy, None)?;
+            if let Item::Function(f) = &mut method.value {
+                if f.name == "init" {
+                    return Err(self.error("an object is ready once its `init` has run, so `init` can't be async"));
+                }
+                f.is_async = true;
+            }
+            return Ok(method);
+        }
+        // Parse optional `init` (constructor) or plain `func`
         if self.peek_is(&Token::Init) {
             // `init` is sugar for a constructor method named after the class
             // but we just keep it as "init" for now — the class context provides the name
@@ -3362,6 +3385,20 @@ impl Parser {
             }
         }
         name
+    }
+
+    /// `durable class Name` starts a durable class.
+    fn peek_durable(&self) -> bool {
+        matches!(self.tok_at(0), Some(Token::Identifier(n)) if n == "durable") && matches!(self.tok_at(1), Some(Token::Class))
+    }
+
+    fn parse_durable_class(&mut self) -> Result<Node<Item>> {
+        self.advance(); // "durable"
+        let mut class = self.parse_class_def()?;
+        if let Item::Class(c) = &mut class.value {
+            c.durable = Some(c.name.clone());
+        }
+        Ok(class)
     }
 
     /// `interface Name {` starts an interface.

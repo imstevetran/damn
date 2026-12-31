@@ -1,0 +1,34 @@
+/// Summary: How often someone may do something: `ratelimit.check("LOGIN", email)` is false once a key has used up its limit. The limits are damn.json's `"worker": {"ratelimits": {"LOGIN": {"limit": 5, "period": 60}}}`. In a Cloudflare Worker it asks Cloudflare's rate limiter; elsewhere the program counts by itself.
+
+/// Summary: The project's limits, by name.
+private let limits: Any = json.parse("__DAMN_RATELIMITS__")
+
+/// Summary: For each limit, the period its counts are for, and the counts by key.
+private let counts: Dict = dict.create()
+
+/// Summary: Count one more for `key` under a limit of damn.json, and say whether it's still within it.
+expect func check(name: String, key: String) -> Bool
+
+actual(worker) func check(name: String, key: String) -> Bool {
+    server._ratelimit(name, key, js.get(limits, name))
+}
+
+actual(native, js, dart, flutter) func check(name: String, key: String) -> Bool {
+    let rule = js.get(limits, name)
+    if rule == nil {
+        // (A name written in the call is checked when the program is built.)
+        console.error("damn.json's \"ratelimits\" has no " + name + ": nothing is limited")
+        return true
+    }
+    let period: Int = rule.period
+    let most: Int = rule.limit
+    let now = datetime.nowMs() / (period * 1000)
+    if !dict.has(counts, name) || dict.get(counts, name).at != now {
+        // A new period: every key starts again.
+        dict.set(counts, name, {"at": now, "keys": dict.create()})
+    }
+    let keys: Dict = dict.get(counts, name).keys
+    let used: Int = if dict.has(keys, key) { dict.get(keys, key) } else { 0 }
+    dict.set(keys, key, used + 1)
+    used < most
+}

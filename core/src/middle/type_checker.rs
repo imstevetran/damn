@@ -271,6 +271,8 @@ struct ClassInfo {
     interface: bool,
     /// The interfaces a class says it meets.
     implements: Vec<String>,
+    /// A `durable class`.
+    durable: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -1300,7 +1302,7 @@ impl TypeChecker {
                         methods.insert(method.name.clone(), (key, method.is_private, method.is_getter));
                     }
                     let init = init.unwrap_or_else(|| fields.iter().map(|f| f.1.clone()).collect());
-                    self.class_infos.insert(c.name.clone(), ClassInfo { fields, methods, init, optional, interface: false, implements: c.implements.clone() });
+                    self.class_infos.insert(c.name.clone(), ClassInfo { fields, methods, init, optional, interface: false, implements: c.implements.clone(), durable: c.durable.is_some() });
                     self.types.insert(c.name.clone(), Type::Named(c.name.clone(), vec![]));
                 }
                 Item::Interface(i) => {
@@ -1314,7 +1316,7 @@ impl TypeChecker {
                         }
                         methods.insert(method.name.clone(), (key, false, false));
                     }
-                    self.class_infos.insert(i.name.clone(), ClassInfo { fields: vec![], methods, init: vec![], optional: 0, interface: true, implements: vec![] });
+                    self.class_infos.insert(i.name.clone(), ClassInfo { fields: vec![], methods, init: vec![], optional: 0, interface: true, implements: vec![], durable: false });
                     self.types.insert(i.name.clone(), Type::Named(i.name.clone(), vec![]));
                 }
                 Item::TypeAlias(ta) => {
@@ -2447,7 +2449,7 @@ impl TypeChecker {
             Stmt::Expr(boxed) => {
                 self.expr_want = want;
                 // `save()` on its own line: it runs, and nothing waits for it.
-                if !want && matches!(boxed.value, Expr::Call { .. }) {
+                if !want && matches!(boxed.value, Expr::Call { .. } | Expr::MethodCall { .. }) {
                     self.call_may_run_on = true;
                 }
                 let t = self.check_expr(&boxed.value);
@@ -2902,6 +2904,21 @@ impl TypeChecker {
             names.join(", ")
         )));
         Type::Error
+    }
+
+    /// A method that waits (`async func`) gives its value once it's ready, as
+    /// an async function does. A durable object's is waited for by itself in
+    /// an `async func`, as every call to one is.
+    fn check_awaited(&mut self, class: &str, method: &str, may_run_on: bool) {
+        let info = &self.class_infos[class];
+        let Some((key, ..)) = info.methods.get(method) else { return };
+        let Some(sig) = self.functions.get(key).filter(|s| s.is_async) else { return };
+        let gives = !matches!(self.shallow(&sig.return_type), Type::Nil | Type::Unknown | Type::Error);
+        if may_run_on || !gives || (info.durable && self.in_async && !self.inside_class(class)) {
+            return;
+        }
+        let wait = if info.durable { "call it in an `async func`".to_string() } else { format!("write `await x.{method}(...)` (in an `async func`)") };
+        self.errors.push(CompileError::new(format!("`{class}.{method}` is an `async func`, so what it gives is used only once it's ready: {wait}. A call on a line of its own runs it without waiting")));
     }
 
     fn check_class_method(&mut self, class: &str, method: &str, args: &[Node<Expr>]) -> Type {
@@ -4324,6 +4341,7 @@ impl TypeChecker {
                 }
             }
             Expr::MethodCall { object, method, args } => {
+                let may_run_on = std::mem::take(&mut self.call_may_run_on);
                 if let Expr::Identifier(m) = &object.value {
                     if self.is_module_name(m) {
                         return self.check_std_call(m, method, args);
@@ -4398,6 +4416,7 @@ impl TypeChecker {
                 }
                 if let Type::Named(c, _) = self.shallow(&obj_ty) {
                     if self.class_infos.contains_key(&c) {
+                        self.check_awaited(&c, method, may_run_on);
                         return self.check_class_method(&c, method, args);
                     }
                 }
@@ -4585,7 +4604,7 @@ impl TypeChecker {
                         "`await` used outside of async function".to_string(),
                     ));
                 }
-                if matches!(inner.value, Expr::Call { .. }) {
+                if matches!(inner.value, Expr::Call { .. } | Expr::MethodCall { .. }) {
                     self.call_may_run_on = true;
                 }
                 let ty = self.check_expr(&inner.value);

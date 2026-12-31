@@ -1,0 +1,169 @@
+/// Summary: Objects that live in one place and keep their data: `durable class Room { ... }`, reached with `durable.get("Room", name)`. In a Cloudflare Worker each is a Durable Object; elsewhere they live in the program's memory, for specs and `damn run`.
+
+/// Summary: A WebSocket someone opened to a durable object: `ws.send(text)`, `ws.close()`, and what to remember about it (`ws.keep(value)`, `ws.kept()`), which stays while the object sleeps.
+class Socket {
+    /// Summary: Its number, one per open socket of the object.
+    let id: Int
+    /// Summary: The address it was opened at, and that address's `?a=b` as a record.
+    let path: String
+    let query: Any
+    var held: Any
+
+    /// Summary: Send it a text; whether it's still open.
+    func send(text: String) -> Bool {
+        server.send(id, text)
+    }
+
+    /// Summary: Close it.
+    func close() {
+        server.close(id)
+    }
+
+    /// Summary: Remember something about it: plain data, about 16 KB at most.
+    func keep(value: Any) {
+        held = copied(value)
+    }
+
+    /// Summary: What `keep` last kept, or nil.
+    func kept() -> Any {
+        copied(held)
+    }
+}
+
+/// Summary: What a durable object keeps between runs, by key: plain data (text, numbers, lists, records).
+class Storage {
+    let values: Dict
+
+    /// Summary: The value kept under a key, or nil.
+    func get(key: String) -> Any {
+        if dict.has(values, key) { json.parse(dict.get(values, key)) } else { nil }
+    }
+
+    /// Summary: Keep a value under a key.
+    func set(key: String, value: Any) {
+        dict.set(values, key, json.stringify(value))
+    }
+
+    /// Summary: Drop a key; whether it had a value.
+    func delete(key: String) -> Bool {
+        dict.delete(values, key)
+    }
+
+    /// Summary: The keys that start with a text (`""`: all), in order, each as `{"key": ..., "value": ...}`.
+    func list(prefix: String) -> [Any] {
+        var names: [String] = []
+        for k in dict.keys(values) {
+            let name: String = k
+            if string.startsWith(name, prefix) { names.push(name) }
+        }
+        names.sort().map((k) -> {"key": k, "value": get(k)})
+    }
+}
+
+/// Summary: What `this.storage`, `this.sql`, `this.alarm(ms)` and `this.sockets()` are in a durable class.
+class State {
+    let storage: Storage
+    var databases: [sql.Database]
+    var onAlarm: Any
+    var onSocket: Any
+    var timerId: Int
+    var open: [Socket]
+
+    /// Summary: Its SQLite database, opened when it's first used.
+    func sql() -> sql.Database {
+        if databases.length == 0 {
+            let db = sql.open(":memory:")
+            if db != nil { databases.push(db) }
+        }
+        databases[0]
+    }
+
+    /// Summary: Run the object's `alarm` this many milliseconds from now, in place of the time set before (nil: not at all).
+    func alarm(ms: Int?) {
+        if timerId != 0 { timer.cancel(timerId) }
+        timerId = 0
+        if ms != nil {
+            timerId = timer.after(ms ?? 0, () -> {
+                timerId = 0
+                let ring = onAlarm
+                if ring != nil { ring() }
+            })
+        }
+    }
+
+    /// Summary: The sockets open to the object.
+    func sockets() -> [Socket] {
+        open.map((s) -> s)
+    }
+
+    /// Summary: A socket opened, said something or closed.
+    func heard(event: Any, query: Any) {
+        let id: Int = event.id
+        if event.kind == "open" {
+            open.push(Socket(id, event.path, query, nil))
+        }
+        let from = open.filter((s) -> s.id == id)
+        if event.kind == "close" {
+            open = open.filter((s) -> s.id != id)
+        }
+        let tell = onSocket
+        if from.length > 0 && tell != nil {
+            tell(from[0], event.kind, event.text)
+        }
+    }
+}
+
+func copied(value: Any) -> Any {
+    if value == nil { nil } else { json.parse(json.stringify(value)) }
+}
+
+/// Summary: The objects made so far, by class and name.
+private let objects: Dict = dict.create()
+
+/// Summary: The state of the object being made.
+private var making: [State] = []
+
+func found(kind: String, name: String) -> Any {
+    let key = kind + "/" + name
+    if dict.has(objects, key) { dict.get(objects, key) } else { nil }
+}
+
+func starting() -> State {
+    let state = State(Storage(dict.create()), [], nil, nil, 0, [])
+    making.push(state)
+    state
+}
+
+func started(kind: String, name: String, object: Any) {
+    making.pop()
+    dict.set(objects, kind + "/" + name, object)
+}
+
+/// Summary: (for the compiler) The state of the object whose `init` runs.
+expect func current() -> State
+
+actual(native, js, dart, flutter) func current() -> State {
+    making[making.length - 1]
+}
+
+actual(worker) func current() -> State {
+    server._durableState((handle) -> sql.Database("", "durable", handle, [], ""))
+}
+
+/// Summary: (for the compiler) `durable.connect`, once the object is found.
+expect func join(object: Any, state: Any, req: Any) -> Any
+
+actual(native, js, dart, flutter) func join(object: Any, state: Any, req: Any) -> Any {
+    let its: State = state
+    let query = req.query
+    {"__connect": (event) -> { its.heard(event, query) }}
+}
+
+actual(worker) func join(object: Any, state: Any, req: Any) -> Any {
+    server._durableJoin(object, req)
+}
+
+/// Summary: (for the compiler) An object in a Worker, wherever Cloudflare has it.
+func remote(kind: String, name: String) -> Any {
+    server._durable(kind, name)
+}

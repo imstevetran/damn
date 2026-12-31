@@ -1,0 +1,32 @@
+// Schedules, and work that goes on after the reply (tests/worker.rs).
+
+async func fetched() -> Bool {
+    http.fetch("GET", env.get("FAR") ?? "", nil, nil) != nil
+}
+
+async func note(what: String) {
+    let there = await fetched()
+    print(what + ": " + there)
+}
+
+schedule "every 5 minutes" func tidy() {
+    print("tidy")
+}
+
+schedule "daily at 08:00" async func report() {
+    await note("report")
+}
+
+/// Summary: The reply to one request.
+async func handle(req: Any) -> Any {
+    if req.path == "/quick" {
+        return "quick"
+    }
+    note("after the reply")
+    timer.after(1500, () -> { print("a timer after the reply") })
+    "replied"
+}
+
+func main() {
+    server.listen(8080, handle)
+}

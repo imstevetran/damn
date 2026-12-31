@@ -302,6 +302,11 @@ class Screen {
         take(Core.event(0, "\$size", json))
     }
 
+    /** The app went to the background, or came back (screen.hidden()). */
+    fun background(away: Boolean) {
+        if (tree != null) take(Core.event(0, "\$hidden", away.toString()))
+    }
+
     /** `value` is JSON: `null`, `true`, `"text"`, `0.5`. */
     fun send(node: Node, event: String, value: String = "null") {
         if (event in node.events) take(Core.event(node.id, event, value))
@@ -1304,6 +1309,16 @@ fun TimeBar(at: Int, of: Int, label: String, screen: Screen) {
 var appActivity: MainActivity? = null
 
 class MainActivity : ComponentActivity() {
+    override fun onStop() {
+        super.onStop()
+        currentScreen?.background(true)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        currentScreen?.background(false)
+    }
+
     /** The files.pick waiting for the picker or the camera, and the photo's address. */
     private var picking: Int? = null
     private var photo: android.net.Uri? = null

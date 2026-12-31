@@ -36,5 +36,6 @@ func main() {
 }
 ```
 
+- On Cloudflare (`--target worker`) each schedule is a cron trigger the build writes in `wrangler.toml`. Its times are UTC, a minute is the shortest, and an interval has to divide an hour or a day evenly.
 - Work that keeps the processor busy goes in the background with `spawn work(a, b)`. It gives a `Task`: `task.done()` says whether it has finished, and `task.result()` gives what it returned.
 - `damn new service my-job` starts a project.

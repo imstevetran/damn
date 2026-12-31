@@ -150,6 +150,9 @@ pub struct Class {
     pub doc_comment: Option<String>,
     /// The interfaces it says it meets: `class Square: Shape, Named`.
     pub implements: Vec<String>,
+    /// `durable class Room`: the name it's written with (an import `as`
+    /// something changes `name`).
+    pub durable: Option<String>,
 }
 
 /// An interface: the methods (names, parameters, results) a class that

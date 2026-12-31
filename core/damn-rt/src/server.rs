@@ -173,6 +173,8 @@ pub fn to_reply(v: &V) -> (i64, Vec<(String, String)>, Vec<u8>) {
     match v {
         V::Nil => (404, vec![("content-type".into(), "text/plain; charset=utf-8".into())], b"Not found".to_vec()),
         V::Str(t) => (200, vec![("content-type".into(), "text/plain; charset=utf-8".into())], t.as_bytes().to_vec()),
+        // (durable.connect's reply, to a request that isn't a WebSocket's.)
+        V::Rec(_) if !matches!(field(v, "__connect"), V::Nil) => (426, vec![("content-type".into(), "text/plain; charset=utf-8".into())], b"This address is a WebSocket".to_vec()),
         // A reply record (from server.text, html, json, response or file) has
         // exactly a whole-number status, headers and a body; any other record,
         // such as {"status": "ok"}, is data, sent as JSON.
@@ -456,6 +458,8 @@ struct Socket {
     /// A message in parts (continuation frames) so far.
     parts: Vec<u8>,
     closed: bool,
+    /// What it tells: `server.listen`'s `live`, or a durable object's.
+    live: V,
 }
 
 thread_local! {
@@ -613,9 +617,29 @@ fn live_event(live: &V, kind: &str, id: i64, path: &str, text: &str) -> R {
     }
 }
 
+/// A request to upgrade, granted: the socket stays open and tells `live`.
+fn open_socket(mut stream: Conn, key: &str, path: String, live: V) -> Result<(), Ctl> {
+    let head = format!(
+        "HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-accept: {}\r\n\r\n",
+        accept_key(key)
+    );
+    let _ = stream.set_nonblocking(false);
+    if stream.write_all(head.as_bytes()).is_err() {
+        return Ok(());
+    }
+    let _ = stream.set_nonblocking(true);
+    let id = NEXT_ID.with(|n| {
+        let id = n.get();
+        n.set(id + 1);
+        id
+    });
+    SOCKETS.with(|ss| ss.borrow_mut().push(Socket { id, path: path.clone(), stream, pending: Vec::new(), parts: Vec::new(), closed: false, live: live.clone() }));
+    live_event(&live, "open", id, &path, "").map(|_| ())
+}
+
 /// Read what the open sockets have sent; run `live` for each message.
-fn serve_sockets(live: &V) -> Result<bool, Ctl> {
-    let mut events: Vec<(&'static str, i64, String, String)> = Vec::new();
+fn serve_sockets() -> Result<bool, Ctl> {
+    let mut events: Vec<(V, &'static str, i64, String, String)> = Vec::new();
     let mut busy = false;
     SOCKETS.with(|ss| {
         let mut ss = ss.borrow_mut();
@@ -645,7 +669,7 @@ fn serve_sockets(live: &V) -> Result<bool, Ctl> {
                         sk.parts.extend_from_slice(&payload);
                         if fin {
                             let text = String::from_utf8_lossy(&std::mem::take(&mut sk.parts)).into_owned();
-                            events.push(("message", sk.id, sk.path.clone(), text));
+                            events.push((sk.live.clone(), "message", sk.id, sk.path.clone(), text));
                         }
                     }
                     8 => {
@@ -660,12 +684,12 @@ fn serve_sockets(live: &V) -> Result<bool, Ctl> {
             }
         }
         for sk in ss.iter().filter(|s| s.closed) {
-            events.push(("close", sk.id, sk.path.clone(), String::new()));
+            events.push((sk.live.clone(), "close", sk.id, sk.path.clone(), String::new()));
         }
         ss.retain(|s| !s.closed);
     });
-    for (kind, id, path, text) in events {
-        live_event(live, kind, id, &path, &text)?;
+    for (live, kind, id, path, text) in events {
+        live_event(&live, kind, id, &path, &text)?;
     }
     Ok(busy)
 }
@@ -677,6 +701,8 @@ struct Ask {
     method: String,
     range: String,
     if_range: String,
+    /// It asks to be a WebSocket: its key, and its path.
+    socket: Option<(String, String)>,
 }
 
 impl Ask {
@@ -686,7 +712,8 @@ impl Ask {
             V::Nil => String::new(),
             v => text_of(&v),
         };
-        Ask { method: text_of(&field(req, "method")), range: h("range"), if_range: h("if-range") }
+        let socket = h("upgrade").eq_ignore_ascii_case("websocket").then(|| (h("sec-websocket-key"), text_of(&field(req, "path"))));
+        Ask { method: text_of(&field(req, "method")), range: h("range"), if_range: h("if-range"), socket }
     }
 }
 
@@ -775,7 +802,14 @@ pub fn http_date(secs: u64) -> String {
 }
 
 /// Write what a handler gave (or the 500 for its error) to its client.
-fn answer(stream: &mut Conn, ask: &Ask, out: R) -> Result<(), Ctl> {
+fn answer(mut stream: Conn, ask: &Ask, out: R) -> Result<(), Ctl> {
+    // `durable.connect`: the socket is the durable object's.
+    if let (Ok(v), Some((key, path))) = (&out, &ask.socket) {
+        let live = field(v, "__connect");
+        if !matches!(live, V::Nil) {
+            return open_socket(stream, key, path.clone(), live);
+        }
+    }
     let method = ask.method.as_str();
     let out = match out {
         Ok(v) => to_reply(&v),
@@ -793,7 +827,7 @@ fn answer(stream: &mut Conn, ask: &Ask, out: R) -> Result<(), Ctl> {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(30)));
     let out = if method == "GET" { ranged(&ask.range, &ask.if_range, out) } else { out };
-    write_reply(stream, method, out);
+    write_reply(&mut stream, method, out);
     Ok(())
 }
 
@@ -864,7 +898,7 @@ fn listen(a: &[V]) -> R {
     let mut pending: Vec<Pending> = Vec::new();
     let mut running: Vec<(crate::fiber::Turn, Conn, Ask)> = Vec::new();
     loop {
-        let mut busy = serve_sockets(&live)?;
+        let mut busy = serve_sockets()?;
         busy |= crate::modules::run_due();
         // New connections: kept until their request has arrived.
         loop {
@@ -934,29 +968,12 @@ fn listen(a: &[V]) -> R {
             }
         }
         for (conn, req, raw) in ready {
-            let mut stream = conn.stream;
+            let stream = conn.stream;
             let method = text_of(&field(&req, "method"));
             let headers = field(&req, "headers");
             let upgrade = text_of(&field(&headers, "upgrade")).eq_ignore_ascii_case("websocket");
             if upgrade && !matches!(live, V::Nil) {
-                let key = text_of(&field(&headers, "sec-websocket-key"));
-                let head = format!(
-                    "HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-accept: {}\r\n\r\n",
-                    accept_key(&key)
-                );
-                let _ = stream.set_nonblocking(false);
-                if stream.write_all(head.as_bytes()).is_err() {
-                    continue;
-                }
-                let _ = stream.set_nonblocking(true);
-                let id = NEXT_ID.with(|n| {
-                    let id = n.get();
-                    n.set(id + 1);
-                    id
-                });
-                let path = text_of(&field(&req, "path"));
-                SOCKETS.with(|ss| ss.borrow_mut().push(Socket { id, path: path.clone(), stream, pending: Vec::new(), parts: Vec::new(), closed: false }));
-                live_event(&live, "open", id, &path, "")?;
+                open_socket(stream, &text_of(&field(&headers, "sec-websocket-key")), text_of(&field(&req, "path")), live.clone())?;
                 continue;
             }
             // The handler runs as a turn: an `async func` handler that waits
@@ -965,7 +982,7 @@ fn listen(a: &[V]) -> R {
             let ask = Ask::of(&req);
             let (turn, done) = crate::fiber::Turn::start(move || if matches!(h, V::Rec(_)) { by_table(&h, req, &raw) } else { call(&h, vec![req]) });
             match done {
-                Some(out) => answer(&mut stream, &ask, out)?,
+                Some(out) => answer(stream, &ask, out)?,
                 None => running.push((turn, stream, ask)),
             }
         }
@@ -974,8 +991,8 @@ fn listen(a: &[V]) -> R {
             match running[i].0.poll() {
                 Some(out) => {
                     busy = true;
-                    let (_, mut stream, ask) = running.swap_remove(i);
-                    answer(&mut stream, &ask, out)?;
+                    let (_, stream, ask) = running.swap_remove(i);
+                    answer(stream, &ask, out)?;
                 }
                 None => i += 1,
             }

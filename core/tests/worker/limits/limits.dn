@@ -1,0 +1,26 @@
+// Rate limits and files, from damn.json's "worker" (tests/worker.rs).
+
+/// Summary: The reply to one request.
+async func handle(req: Any) -> Any {
+    if req.path == "/about" {
+        let r = http.fetch("GET", "assets:/about.txt", nil, nil)
+        return if r != nil { r.body } else { "no file" }
+    }
+    if !ratelimit.check("LOGIN", req.query.who ?? "") {
+        return server.text("slow down", 429)
+    }
+    "hello"
+}
+
+spec "ratelimit" {
+    it "counts each key by itself" {
+        expect ratelimit.check("LOGIN", "ann") == true
+        expect ratelimit.check("LOGIN", "ann") == true
+        expect ratelimit.check("LOGIN", "ann") == false
+        expect ratelimit.check("LOGIN", "bob") == true
+    }
+}
+
+func main() {
+    server.listen(8080, handle)
+}

@@ -13,7 +13,33 @@ use super::source::read_source;
 /// Damn's own modules that are written in Damn. A program has them
 /// with no import: using `input.` loads `input` (unless the program has a
 /// name `input` of its own). `import "std/input" as input` works too.
-pub const STD_MODULES: &[(&str, &str)] = &[("input", include_str!("../std/input.dn")), ("ease", include_str!("../std/ease.dn")), ("image", include_str!("../std/image.dn")), ("py", include_str!("../std/py.dn")), ("big", include_str!("../std/big.dn")), ("compress", include_str!("../std/compress.dn")), ("memcache", include_str!("../std/memcache.dn")), ("sql", include_str!("../std/sql.dn")), ("hash", include_str!("../std/hash.dn")), ("postgres", include_str!("../std/postgres.dn")), ("form", include_str!("../std/form.dn")), ("url", include_str!("../std/url.dn")), ("plist", include_str!("../std/plist.dn")), ("rc", include_str!("../std/rc.dn")), ("multipart", include_str!("../std/multipart.dn")), ("upload", include_str!("../std/upload.dn")), ("locale", include_str!("../std/locale.dn")), ("cli", include_str!("../std/cli.dn")), ("websocket", include_str!("../std/websocket.dn")), ("passkey", include_str!("../std/passkey.dn")), ("microphone", include_str!("../std/microphone.dn")), ("camera", include_str!("../std/camera.dn")), ("tracking", include_str!("../std/tracking.dn"))];
+pub const STD_MODULES: &[(&str, &str)] = &[
+    ("input", include_str!("../std/input.dn")),
+    ("ease", include_str!("../std/ease.dn")),
+    ("image", include_str!("../std/image.dn")),
+    ("py", include_str!("../std/py.dn")),
+    ("big", include_str!("../std/big.dn")),
+    ("compress", include_str!("../std/compress.dn")),
+    ("memcache", include_str!("../std/memcache.dn")),
+    ("sql", include_str!("../std/sql.dn")),
+    ("hash", include_str!("../std/hash.dn")),
+    ("postgres", include_str!("../std/postgres.dn")),
+    ("form", include_str!("../std/form.dn")),
+    ("url", include_str!("../std/url.dn")),
+    ("plist", include_str!("../std/plist.dn")),
+    ("rc", include_str!("../std/rc.dn")),
+    ("multipart", include_str!("../std/multipart.dn")),
+    ("upload", include_str!("../std/upload.dn")),
+    ("locale", include_str!("../std/locale.dn")),
+    ("cli", include_str!("../std/cli.dn")),
+    ("websocket", include_str!("../std/websocket.dn")),
+    ("passkey", include_str!("../std/passkey.dn")),
+    ("microphone", include_str!("../std/microphone.dn")),
+    ("camera", include_str!("../std/camera.dn")),
+    ("tracking", include_str!("../std/tracking.dn")),
+    ("ratelimit", include_str!("../std/ratelimit.dn")),
+    ("durable", include_str!("../std/durable.dn")),
+];
 
 /// The project's messages, for the `locale` module: each
 /// `messages/<language>.json` of the nearest `messages/` folder, from the
@@ -148,7 +174,9 @@ pub(crate) fn std_modules_used(source: &str) -> Vec<&'static str> {
                 if next == Some(&':') {
                     hidden.push(places[k].1);
                 }
-                if chars.get(b) == Some(&'.') && (a == 0 || chars[a - 1] != '.') {
+                // (`durable class Room` uses it too.)
+                let declares = *n == "durable" && words.get(k + 1).is_some_and(|w| text(*w) == "class");
+                if declares || chars.get(b) == Some(&'.') && (a == 0 || chars[a - 1] != '.') {
                     used.push(places[k].1);
                 }
             }
@@ -638,6 +666,11 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                         let messages = messages_json(file)?;
                         let quoted = messages.replace('\\', "\\\\").replace('"', "\\\"");
                         t.replace("__ELYSIUM_MESSAGES__", &quoted)
+                    }
+                    // `ratelimit` holds the project's limits.
+                    Some(t) if import_path.trim().trim_matches('"') == "std/ratelimit" => {
+                        let limits = super::worker::ratelimits_json(file)?;
+                        t.replace("__DAMN_RATELIMITS__", &limits.replace('\\', "\\\\").replace('"', "\\\""))
                     }
                     Some(t) => t.to_string(),
                     None => read_source(&resolved)?,

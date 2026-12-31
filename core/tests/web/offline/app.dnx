@@ -1,0 +1,9 @@
+// A page that opens with no network after its first visit (offline.mjs).
+component App {
+    render {
+        <Column>
+            <Text>{"Version one at " + nav.path()}</Text>
+            <Image src="assets/dot.svg" width={20} height={20} />
+        </Column>
+    }
+}

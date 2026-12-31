@@ -208,7 +208,7 @@ pub fn build_for(target: &str, file: &PathBuf, output: Option<PathBuf>, env: &st
                 let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "server".into());
                 file.with_file_name(format!("{}_worker", stem))
             });
-            let js = super::compile::build_worker(file, &dir, env)?;
+            let (js, _) = super::compile::build_worker(file, &dir, env)?;
             println!("Wrote {} (deploy it with `npx wrangler deploy` in {})", js.display(), dir.display());
             Ok(true)
         }

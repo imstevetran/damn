@@ -148,6 +148,10 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("storage", "remove", "(String) -> Nil"),
     ("storage", "has", "(String) -> Bool"),
     ("storage", "keys", "() -> [String]"),
+    // `storage.session.get(key)` and the rest (driver/desugar.rs).
+    ("storage", "_sessionGet", "(String) -> String?"),
+    ("storage", "_sessionSet", "(String, String) -> Nil"),
+    ("storage", "_sessionRemove", "(String) -> Nil"),
     ("storage", "clear", "() -> Nil"),
     ("datetime", "addDays", "(Int, Int) -> Int"),
     ("datetime", "addHours", "(Int, Int) -> Int"),
@@ -242,6 +246,9 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("screen", "safeArea", "() -> {top: Float, bottom: Float, left: Float, right: Float}"),
     ("screen", "keyboardHeight", "() -> Float"),
     ("screen", "installed", "() -> Bool"),
+    ("screen", "hidden", "() -> Bool"),
+    ("screen", "onShow", "(Any) -> Any"),
+    ("screen", "simulateHidden", "(Bool) -> Nil"),
     ("screen", "openWindow", "(String, Any=) -> Bool"),
     ("screen", "windows", "() -> Int"),
     ("screen", "closeWindow", "() -> Bool"),
@@ -571,6 +578,13 @@ const TABLE: &[(&str, &str, &str)] = &[
     // On Cloudflare: the site this Worker stands in front of answers.
     ("server", "pass", "(Any=) -> Any"),
     ("server", "page", "(String, Any) -> Any"),
+    // (for std/durable and std/sql, in a Worker only)
+    ("server", "_durable", "(String, String) -> Any"),
+    ("server", "_durableState", "(Any) -> Any"),
+    ("server", "_durableJoin", "(Any, Any) -> Any"),
+    ("server", "_atomic", "(Int, Any) -> Bool"),
+    // (for std/ratelimit, in a Worker only)
+    ("server", "_ratelimit", "(String, String, Any) -> Any"),
     ("server", "_page", "(Any, Any) -> Any"),
     ("server", "route", "(String, String) -> Any"),
     // http / transport: a failed request gives nil

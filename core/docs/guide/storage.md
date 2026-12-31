@@ -23,6 +23,7 @@ func main() {
 ```
 
 - Writes go to the disk at once. Storage is for settings and drafts, not a database; a browser gives a site about 5 MB. For a database, see `damn guide sql`.
+- `storage.session.get(key)`, `.set(key, text)` and `.remove(key)` last for this visit only: the browser's sessionStorage (one per tab), or the program's memory on other targets.
 - `memcache.local(1000)` keeps up to 1000 values in memory for a number of seconds:
   - `cache.set(key, value, 60)` and `cache.get(key)`;
   - `cache.remember(key, 60, () -> slowWork())` works a value out once and keeps it.
