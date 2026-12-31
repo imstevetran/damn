@@ -55,6 +55,7 @@ pub const RUNTIME_FILES: &[(&str, &str)] = &[
     ("src/channel.rs", include_str!("../../damn-rt/src/channel.rs")),
     ("src/ui.rs", include_str!("../../damn-rt/src/ui.rs")),
     ("src/screen.rs", include_str!("../../damn-rt/src/screen.rs")),
+    ("src/sound.rs", include_str!("../../damn-rt/src/sound.rs")),
     ("src/storage.rs", include_str!("../../damn-rt/src/storage.rs")),
     ("src/share.rs", include_str!("../../damn-rt/src/share.rs")),
     ("src/files.rs", include_str!("../../damn-rt/src/files.rs")),

@@ -3938,11 +3938,9 @@ const __ely = (() => {
       };
       fit();
       const key = (e) => e.code || e.key;
-      // Browsers keep sound off until the player first presses a key or
-      // touches the page; sounds before that are skipped, not saved up.
       const wake = () => {
         if (typeof AudioContext === "undefined") return;
-        audio = audio || new AudioContext();
+        audioOn();
         if (audio.state === "suspended") audio.resume();
         // Videos started before the first touch play without sound: now
         // they may have it.
@@ -5426,9 +5424,42 @@ const __ely = (() => {
       }
       return picture(name) != null;
     }
+    // The page's sound. Browsers keep it off until the player first presses
+    // a key or touches the page: sounds before that are skipped, not saved
+    // up, but one that loops starts then.
+    const loopsWaiting = new Set();
+    function audioOn() {
+      if (audio) return audio;
+      audio = new AudioContext();
+      const resume = () => { if (audio.state === "suspended") audio.resume(); };
+      if (typeof addEventListener === "function") for (const e of ["keydown", "pointerdown", "pointerup"]) addEventListener(e, resume, true);
+      audio.addEventListener?.("statechange", () => {
+        if (audio.state !== "running") return;
+        for (const go of loopsWaiting) go();
+        loopsWaiting.clear();
+      });
+      return audio;
+    }
+    // Whether a sound played now is heard (the first press may still be
+    // turning the sound on).
+    const heard = () => audio.state === "running" || !!(typeof navigator !== "undefined" && navigator.userActivation?.hasBeenActive);
+    // Samples made in code (-1 to 1), or a WAV file's bytes, as a clip.
+    function madeClip(list, rate) {
+      audioOn();
+      if (list.length > 12 && list[0] === 82 && list[1] === 73 && list[2] === 70 && list[3] === 70) {
+        return audio.decodeAudioData(new Uint8Array(list).buffer).catch((e) => { writeErr(`can't play these samples: ${e.message}\n`); return null; });
+      }
+      if (!list.length) return Promise.resolve(null);
+      const buf = audio.createBuffer(1, list.length, rate), to = buf.getChannelData(0);
+      for (let i = 0; i < list.length; i++) {
+        if (typeof list[i] !== "number") panic("can't play these samples: its samples are numbers, not " + show(list[i]));
+        to[i] = Math.max(-1, Math.min(1, list[i])) || 0;
+      }
+      return Promise.resolve(buf);
+    }
     // A sound of the assets, fetched and decoded once; `done` once it's in.
     function soundClip(name) {
-      audio = audio || new AudioContext();
+      audioOn();
       let clip = sounds.get(name);
       if (!clip) {
         clip = fetch(assetUrl("assets/" + name))
@@ -5710,26 +5741,56 @@ const __ely = (() => {
       },
       videoTime: (name) => { const v = videos.get(name); return v ? v.currentTime : 0; },
       videoDone: (name) => { const v = videos.get(name); return v ? v.ended : false; },
-      // A WAV (or any file the browser decodes) from the assets, played once.
-      sound: (name, volume) => {
-        if (!ctx || typeof AudioContext === "undefined") return null;
-        const clip = soundClip(name);
-        const on = audio.state === "running";
-        clip.then((buf) => {
-          if (!buf || !on) return;
-          const src = audio.createBufferSource(), gain = audio.createGain();
+      // A WAV (or any file the browser decodes) from the assets, or samples
+      // made in code, played once or looped. Gives what stops it and moves
+      // its volume (over 5 ms at least: at once would click).
+      sound: (what, how) => {
+        if (!ctx || typeof AudioContext === "undefined") return { stop: () => null, volume: () => null };
+        const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number(n) || 0));
+        const h = how !== null && typeof how === "object" ? how : { volume: how };
+        const loop = h.loop === true;
+        const clip = Array.isArray(what) || ArrayBuffer.isView(what) ? madeClip(what, h.rate == null ? 44100 : clamp(h.rate, 8000, 96000)) : soundClip(what);
+        let volume = h.volume == null ? 1 : clamp(h.volume, 0, 1), gain = null, src = null, stopped = false;
+        const start = (buf) => {
+          if (stopped) return;
+          src = audio.createBufferSource();
+          gain = audio.createGain();
           src.buffer = buf;
-          gain.gain.value = volume ?? 1;
+          src.loop = loop;
+          gain.gain.value = volume;
           src.connect(gain).connect(audio.destination);
           src.start();
+        };
+        const on = heard();
+        clip.then((buf) => {
+          if (!buf) return;
+          if (on || audio.state === "running" && loop) start(buf);
+          else if (loop) loopsWaiting.add(() => start(buf));
         });
-        return null;
+        const fade = (to, secs) => {
+          volume = to;
+          if (!gain) return;
+          const t = audio.currentTime;
+          gain.gain.cancelScheduledValues(t);
+          gain.gain.setValueAtTime(gain.gain.value, t);
+          gain.gain.linearRampToValueAtTime(to, t + Math.max(secs, 0.005));
+        };
+        return {
+          stop: () => {
+            if (stopped) return null;
+            stopped = true;
+            fade(0, 0);
+            if (src) src.stop(audio.currentTime + 0.01);
+            return null;
+          },
+          volume: (to, secs) => { if (!stopped) fade(clamp(to, 0, 1), Math.max(0, Number(secs) || 0)); return null; },
+        };
       },
       // A square wave, faded in and out over 5 ms (the same on every target).
       tone: (freq, secs, volume) => {
         if (!ctx || typeof AudioContext === "undefined") return null;
-        audio = audio || new AudioContext();
-        if (audio.state !== "running") return null;
+        audioOn();
+        if (!heard()) return null;
         const t = audio.currentTime, end = t + Math.max(secs, 0.01), v = volume ?? 0.3;
         const osc = audio.createOscillator(), gain = audio.createGain();
         osc.type = "square";

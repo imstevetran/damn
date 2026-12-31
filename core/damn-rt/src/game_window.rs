@@ -3305,16 +3305,7 @@ fn capture(path: &str, frames: u32, w: f64, h: f64, frame: &V) -> R {
 
 // ---------- sound ----------
 
-/// Something playing: mono samples at `rate`, read at `step` per output
-/// sample (`rate` / the device's rate), so any file rate plays at its pitch.
-struct Voice {
-    samples: Arc<Vec<f32>>,
-    pos: f64,
-    step: f64,
-    volume: f32,
-}
-
-type Voices = Arc<std::sync::Mutex<Vec<Voice>>>;
+type Voices = Arc<std::sync::Mutex<crate::sound::Mixer>>;
 
 /// A sound file, read once: mono samples and their rate.
 #[derive(Clone)]
@@ -3325,10 +3316,10 @@ pub struct Clip {
 
 thread_local! {
     /// The output stream (opened on the first sound) and what it's playing.
-    static AUDIO: std::cell::RefCell<Option<(cpal::Stream, Voices, f32)>> = const { std::cell::RefCell::new(None) };
+    static AUDIO: std::cell::RefCell<Option<(cpal::Stream, Voices)>> = const { std::cell::RefCell::new(None) };
 }
 
-fn open_audio() -> Option<(cpal::Stream, Voices, f32)> {
+fn open_audio() -> Option<(cpal::Stream, Voices)> {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     let device = cpal::default_host().default_output_device()?;
     let supported = device.default_output_config().ok()?;
@@ -3338,35 +3329,20 @@ fn open_audio() -> Option<(cpal::Stream, Voices, f32)> {
     let config = supported.config();
     let rate = config.sample_rate as f32;
     let channels = config.channels as usize;
-    let voices: Voices = Default::default();
+    let voices: Voices = Arc::new(std::sync::Mutex::new(crate::sound::Mixer::new(rate)));
     let mix = voices.clone();
     let stream = device
         .build_output_stream(
             config,
             move |out: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                let mut voices = mix.lock().unwrap();
-                for frame in out.chunks_mut(channels) {
-                    let mut sample = 0.0;
-                    for v in voices.iter_mut() {
-                        let i = v.pos as usize;
-                        if i + 1 < v.samples.len() {
-                            let t = (v.pos - i as f64) as f32;
-                            sample += (v.samples[i] * (1.0 - t) + v.samples[i + 1] * t) * v.volume;
-                        } else if i < v.samples.len() {
-                            sample += v.samples[i] * v.volume;
-                        }
-                        v.pos += v.step;
-                    }
-                    frame.fill(sample.clamp(-1.0, 1.0));
-                }
-                voices.retain(|v| (v.pos as usize) < v.samples.len());
+                mix.lock().unwrap().mix(out, channels);
             },
             |e| eprintln!("sound: {}", e),
             None,
         )
         .ok()?;
     stream.play().ok()?;
-    Some((stream, voices, rate))
+    Some((stream, voices))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -3457,7 +3433,7 @@ fn wake_audio() {
     AUDIO.with(|a| {
         let mut a = a.borrow_mut();
         match a.as_ref() {
-            Some((stream, _, _)) => {
+            Some((stream, _)) => {
                 let _ = stream.play();
             }
             None => *a = open_audio(),
@@ -3465,17 +3441,35 @@ fn wake_audio() {
     });
 }
 
-/// Play `clip` once (the device opens on the first sound). Without a sound
-/// device the game plays on in silence.
-pub fn play(clip: &Clip, volume: f32) {
+/// Play `clip` once, or again and again (the device opens on the first
+/// sound), and give its number for the two below. Without a sound device
+/// the game plays on in silence.
+pub fn play(clip: &Clip, volume: f32, looped: bool) -> i64 {
+    thread_local! { static NEXT: std::cell::Cell<i64> = const { std::cell::Cell::new(1) }; }
+    let id = NEXT.with(|n| n.replace(n.get() + 1));
     AUDIO.with(|a| {
         let mut a = a.borrow_mut();
         if a.is_none() {
             *a = open_audio();
         }
-        if let Some((_, voices, rate)) = a.as_ref() {
-            let step = clip.rate as f64 / *rate as f64;
-            voices.lock().unwrap().push(Voice { samples: clip.samples.clone(), pos: 0.0, step, volume });
+    });
+    with_voices(|m| m.play(id, clip.samples.clone(), clip.rate, volume, looped));
+    id
+}
+
+fn with_voices(f: impl FnOnce(&mut crate::sound::Mixer)) {
+    AUDIO.with(|a| {
+        if let Some((_, voices)) = a.borrow().as_ref() {
+            f(&mut voices.lock().unwrap());
         }
     });
+}
+
+/// Move a sound's volume to `to` over `secs` seconds.
+pub fn fade_sound(id: i64, to: f32, secs: f32) {
+    with_voices(|m| m.fade(id, to, secs));
+}
+
+pub fn stop_sound(id: i64) {
+    with_voices(|m| m.stop(id));
 }

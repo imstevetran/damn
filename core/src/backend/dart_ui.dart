@@ -299,10 +299,46 @@ class _Game {
   final Map<String, Future<bool>> sounds = {};
   final Set<String> soundsIn = {};
 
-  void _play(String id, Future<(Float32List, int)> Function() make, double volume) {
-    _fetch(id, make).then((ok) {
-      if (ok) _sound.invokeMethod<void>('play', {'id': id, 'volume': volume}).catchError((Object _) {});
+  /// The sounds played so far: each has a number, for its handle.
+  int voices = 0;
+
+  /// Play a sound and give its handle. What the handle asks for goes to the
+  /// plugin after the sound has started, in the order it was asked.
+  Map<String, dynamic> _play(String id, Future<(Float32List, int)> Function() make, double volume, {bool loop = false}) {
+    final voice = ++voices;
+    void tell(String what, Map<String, dynamic> args) => _sound.invokeMethod<void>(what, {'voice': voice, ...args}).catchError((Object _) {});
+    var stopped = false;
+    final started = _fetch(id, make).then((ok) {
+      if (ok && !stopped) tell('play', {'id': id, 'volume': volume, 'loop': loop});
+      return ok;
     });
+    return ely.soundHandle(
+      (to, secs) => started.then((ok) {
+        if (ok && !stopped) tell('volume', {'volume': to, 'seconds': secs});
+      }),
+      () {
+        if (stopped) return;
+        stopped = true;
+        started.then((ok) {
+          if (ok) tell('stop', const {});
+        });
+      },
+    );
+  }
+
+  /// Samples made in code (-1 to 1), or a WAV file's bytes: their id (what
+  /// they hold, so the plugin keeps each once) and what makes them.
+  static (String, Future<(Float32List, int)> Function()) _made(List<dynamic> list, int rate) {
+    final wav = list.length > 12 && list[0] == 82 && list[1] == 73 && list[2] == 70 && list[3] == 70;
+    final samples = Float32List(wav ? 0 : list.length);
+    var hash = 0;
+    for (var i = 0; i < list.length; i++) {
+      final n = list[i];
+      if (n is! num) ely.panic("can't play these samples: its samples are numbers, not ${ely.show(n)}");
+      if (!wav) samples[i] = n.isNaN ? 0.0 : n.toDouble().clamp(-1.0, 1.0);
+      hash = (hash * 31 + (wav ? n.toInt() : (samples[i] * 1e6).round())) & 0xffffffffffff;
+    }
+    return ('made ${list.length} $rate $hash', () async => wav ? _wav(Uint8List.fromList([for (final b in list) (b as num).toInt()])) : (samples, rate));
   }
 
   Future<(Float32List, int)> _clip(String name) async => _wav((await rootBundle.load('assets/$name')).buffer.asUint8List());
@@ -637,10 +673,18 @@ class _Game {
       return null;
     },
     'sound': (a) {
-      final name = '${a[0]}';
-      final volume = a.length > 1 && a[1] != null ? _n(a[1]) : 1.0;
-      _play(name, () => _clip(name), volume);
-      return null;
+      final how = a.length > 1 ? a[1] : null;
+      dynamic said(String k) => how is Map ? how[k] : null;
+      final loud = how is Map ? how['volume'] : how;
+      final volume = loud == null ? 1.0 : _n(loud).clamp(0.0, 1.0);
+      final loop = said('loop') == true;
+      final what = a[0];
+      if (what is List) {
+        final rate = said('rate');
+        final (id, make) = _made(what, rate is num ? rate.toInt().clamp(1000, 384000) : 44100);
+        return _play(id, make, volume, loop: loop);
+      }
+      return _play('$what', () => _clip('$what'), volume, loop: loop);
     },
     'keyDown': (a) => down.contains('${a[0]}'),
     'keyPressed': (a) => pressed.contains('${a[0]}'),

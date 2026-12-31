@@ -40,6 +40,7 @@ func main() {
 - A size of `game.run(title, 0, 0, frame)` fills the window or the phone's screen. Draw from `game.width()` and `game.height()`. `game.minSize(w, h)` says the least room the game needs; a smaller screen draws it smaller.
 - Colours can name the roles of a `theme` block (`"primary"`, `"surface/50"`).
 - Keys and buttons are better read as named actions, which players can remap. See `damn guide input`.
+- `game.sound("hit.wav")` plays a WAV of the assets. `let music = game.sound("theme.wav", {"loop": true, "volume": 0.6})` plays one again and again: `music.volume(0.0, 2.0)` fades it out over two seconds and `music.stop()` ends it. Samples made in code play too: `game.sound(samples, {"rate": 22050})`, a list of numbers from -1 to 1. Keep the handle in a top-level `var music: Any = nil`, and start music once, not every frame.
 - `game.ui` draws menus, laid out with flexbox, and shows the pointing hand over their buttons by itself. `game.cursor("grab")` sets the pointer.
 - `ease.cubicOut(t)` and `ease.tween(from, to, seconds, "cubicOut")` with `.step(dt)` move numbers smoothly.
 - `<Game width={600} height={400} onFrame={(dt) -> { ... }} />` puts a game in a box of a page.

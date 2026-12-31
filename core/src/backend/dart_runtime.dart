@@ -2213,7 +2213,8 @@ final Map<String, Map<String, Fn>> modules = {
 // in place (`dart_ui.dart`).
 final Map<String, dynamic Function(List<dynamic>)> _headlessGame = {
   'run': (a) => panic('a game needs a screen: run it with --target ios, android or flutter'),
-  for (final n in ['clear', 'rect', 'circle', 'line', 'text', 'tone', 'image', 'sprite', 'sound', 'video', 'inspect']) n: (a) => null,
+  for (final n in ['clear', 'rect', 'circle', 'line', 'text', 'tone', 'image', 'sprite', 'video', 'inspect']) n: (a) => null,
+  'sound': (a) => soundHandle((to, secs) {}, () {}),
   'videoDone': (a) => false,
   for (final n in ['keyDown', 'keyPressed', 'mouseDown', 'mousePressed', 'mouseButton', 'mouseButtonPressed', 'padPressed']) n: (a) => false,
   for (final n in ['keysDown', 'keysPressed', 'drops']) n: (a) => <dynamic>[],
@@ -2244,6 +2245,18 @@ final Map<String, dynamic Function(List<dynamic>)> _headlessGame = {
 };
 
 final _headless3D = Scene3D();
+
+/// What game.sound gives: `stop()` and `volume(to, seconds?)`.
+Map<String, dynamic> soundHandle(void Function(double to, double secs) fade, void Function() stop) => <String, dynamic>{
+      'stop': ([dynamic _]) {
+        stop();
+        return null;
+      },
+      'volume': (dynamic to, [dynamic secs]) {
+        fade((to as num).toDouble().clamp(0.0, 1.0), secs is num && secs > 0 ? secs.toDouble() : 0.0);
+        return null;
+      },
+    };
 
 // ---------- 3D (decision 35) ----------
 // The same sums as the native runtime (damn-rt/src/game3d.rs): each shape

@@ -1008,7 +1008,9 @@ func main() {
 | `game.video(name, x, y, w?, h?)` | Draws the current picture of the video `assets/<name>` (an MP4); it starts, with its sound, the first time it's drawn, and its last picture stays when it ends |
 | `game.videoTime(name)` | Seconds the video has played (0 before it starts) |
 | `game.videoDone(name)` | Whether the video has ended |
-| `game.sound(name, volume?)` | Plays the sound file `assets/<name>` (a WAV) once; volume 0–1, default 1. Sounds overlap |
+| `game.sound(name, volume?)` | Plays the sound file `assets/<name>` (a WAV) once; volume 0–1, default 1. Sounds overlap. It gives a handle: `stop()` ends the sound, `volume(to, seconds?)` moves its volume there over so many seconds (a fade) |
+| `game.sound(name, {"loop": true, "volume": 0.5})` | The same with a record: `"loop"` plays it again and again until `stop()` |
+| `game.sound(samples, {"rate": 22050})` | Plays samples made in code: a list of numbers from -1 to 1, `"rate"` of them a second (44100 if left out), or a WAV file's bytes. `"loop"` and `"volume"` work too |
 | `game.tone(freq, seconds, volume?)` | Plays a beep: a square wave of `freq` Hz (volume 0–1, default 0.3). It doesn't wait for the sound to end |
 | `game.ui(name, x, y, w?, h?, props?)` | Draws the component `name` (a menu, a score, a dialog) at `x`, `y`, `w` by `h` if given (0 is its own size), and runs the `onClick` of the button the player clicked or tapped this frame. See below |
 | `game.uiLayout(name, w?, h?, props?)` | Where each view of the component goes, as `{view, x, y, w, h}` from the root down, without drawing: for specs, or to know where something is |
@@ -1093,7 +1095,36 @@ and the program's other bindings still work.
 
 Each target draws with its own best tool. A native build draws with **wgpu** (Metal, Vulkan or DirectX) in a **winit** window; only programs that use `game` include them. The web draws on a `<canvas>`. Phones draw through Flutter (Impeller). With no screen (Node, `dart`, specs), input reads as idle and drawing does nothing. So the rules of a game can be tested with `spec` like any other code. To check what a native game draws without a window, set `DAMN_GAME_CAPTURE=shot.bmp` (and `DAMN_GAME_FRAMES=n`): it runs n frames of 1/60 s and saves the last one. A game with timers, schedules or a WebSocket runs those frames in real time, so its timers run and messages arrive between them, as in a window.
 
-A sound file is a WAV (8, 16, 24 or 32-bit, or float; any rate; stereo is mixed to one channel), the one format every platform reads without extra libraries. Natively it's read by the runtime and mixed with the tones; the web decodes it in the browser; on phones and Flutter desktops the app reads it and the plugin plays the samples. A missing file stops a native game with its path, and is reported in the console elsewhere. Browsers keep sound off until the player first presses a key or touches the page: sounds before that are skipped.
+A sound file is a WAV (8, 16, 24 or 32-bit, or float; any rate; stereo is mixed to one channel), the one format every platform reads without extra libraries. Natively it's read by the runtime and mixed with the tones; the web decodes it in the browser; on phones and Flutter desktops the app reads it and the plugin plays the samples. A missing file stops a native game with its path, and is reported in the console elsewhere. Browsers keep sound off until the player first presses a key or touches the page: sounds before that are skipped, except one that loops, which starts then.
+
+Music that fades, and an engine whose hum is made in code (`examples/game/engine_sound.dn` is the whole program):
+
+```elysium
+/// Summary: Half a second of a low note, a whole number of waves so it loops without a click.
+func hum() -> [Float] {
+    var out: [Float] = []
+    for i in 0..11025 {
+        out.push(0.4 * math.sin(6.283185307 * 60.0 * i / 22050.0))
+    }
+    out
+}
+
+var music: Any = nil
+var engine: Any = nil
+
+func main() {
+    game.run("Drive", 480, 320, (dt) -> {
+        if music == nil {
+            music = game.sound("theme.wav", {"loop": true, "volume": 0.6})
+            engine = game.sound(hum(), {"loop": true, "volume": 0.0, "rate": 22050})
+        }
+        engine.volume(if game.keyDown("Space") { 1.0 } else { 0.2 }, 0.3)
+        if game.keyPressed("Escape") {
+            music.volume(0.0, 2.0)
+        }
+    })
+}
+```
 
 A video is an MP4 with H.264 Baseline pictures and AAC sound, the one kind every platform plays (`ffmpeg -i in.mov -c:v libx264 -profile:v baseline -pix_fmt yuv420p -c:a aac out.mp4`). It is drawn in order with everything else: what is drawn before it is under it, what is drawn after is over it. Natively the runtime decodes it (OpenH264 for the pictures, Symphonia for the sound) and follows the game's clock, so a capture always shows the same picture. The web draws a `<video>` the page doesn't show; a browser plays it without sound until the player first presses a key or touches the page. On phones the app plays it with the platform's player (the `video_player` plugin, added only to apps that use `game.video`).
 

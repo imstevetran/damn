@@ -60,6 +60,7 @@ pub mod server;
 pub mod crypto;
 pub mod spawn;
 pub mod storage;
+pub mod sound;
 pub mod share;
 pub mod files;
 pub mod jscompat;

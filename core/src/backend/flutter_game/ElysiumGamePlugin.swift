@@ -8,7 +8,8 @@ import AppKit
 #endif
 
 /// Sound for Damn games: `load` keeps a sound's samples under an id,
-/// `play` plays it once. The Dart side makes the samples (tones and WAV
+/// `play` {id, volume, loop, voice} plays it (`volume` {voice, volume, seconds}
+/// moves that one's volume, `stop` {voice} ends it). The Dart side makes the samples (tones and WAV
 /// files), so every platform plays the same ones. Also `share` {name,
 /// bytes}: the share sheet with that file (iOS), `copyPicture` {bytes}: a
 /// PNG on the clipboard, and `pickFiles` {accept, multiple, camera}: Photos,
@@ -16,6 +17,9 @@ import AppKit
 public class ElysiumGamePlugin: NSObject, FlutterPlugin {
   private let engine = AVAudioEngine()
   private var clips: [String: AVAudioPCMBuffer] = [:]
+  /// What's playing, by its number, and the volumes on the move.
+  private var voices: [Int: AVAudioPlayerNode] = [:]
+  private var fades: [Int: Timer] = [:]
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     #if os(iOS)
@@ -49,8 +53,16 @@ public class ElysiumGamePlugin: NSObject, FlutterPlugin {
       result(nil)
     case "play":
       if let id = a["id"] as? String, let buffer = clips[id] {
-        play(buffer, volume: (a["volume"] as? NSNumber)?.floatValue ?? 1)
+        play(buffer, volume: (a["volume"] as? NSNumber)?.floatValue ?? 1, loop: a["loop"] as? Bool ?? false, voice: (a["voice"] as? NSNumber)?.intValue ?? 0)
       }
+      result(nil)
+    case "volume":
+      if let voice = (a["voice"] as? NSNumber)?.intValue {
+        fade(voice, to: (a["volume"] as? NSNumber)?.floatValue ?? 1, seconds: (a["seconds"] as? NSNumber)?.doubleValue ?? 0)
+      }
+      result(nil)
+    case "stop":
+      if let voice = (a["voice"] as? NSNumber)?.intValue { end(voice) }
       result(nil)
     case "share":
       #if os(iOS)
@@ -114,17 +126,50 @@ public class ElysiumGamePlugin: NSObject, FlutterPlugin {
     }
   }
 
-  private func play(_ buffer: AVAudioPCMBuffer, volume: Float) {
+  private func play(_ buffer: AVAudioPCMBuffer, volume: Float, loop: Bool, voice: Int) {
     let player = AVAudioPlayerNode()
     engine.attach(player)
     engine.connect(player, to: engine.mainMixerNode, format: buffer.format)
     if !engine.isRunning {
-      do { try engine.start() } catch { return }
+      do { try engine.start() } catch {
+        engine.detach(player)
+        return
+      }
     }
+    voices[voice] = player
     player.volume = volume
-    player.scheduleBuffer(buffer) { [weak self] in
-      DispatchQueue.main.async { self?.engine.detach(player) }
+    player.scheduleBuffer(buffer, at: nil, options: loop ? .loops : []) { [weak self] in
+      DispatchQueue.main.async { self?.end(voice) }
     }
     player.play()
+  }
+
+  /// Take a voice away (it ended, or was stopped).
+  private func end(_ voice: Int) {
+    fades.removeValue(forKey: voice)?.invalidate()
+    guard let player = voices.removeValue(forKey: voice) else { return }
+    player.stop()
+    engine.detach(player)
+  }
+
+  /// Move a voice's volume in steps of 1/60 s.
+  private func fade(_ voice: Int, to: Float, seconds: Double) {
+    fades.removeValue(forKey: voice)?.invalidate()
+    guard let player = voices[voice] else { return }
+    let steps = Int((seconds * 60).rounded(.up))
+    if steps < 1 {
+      player.volume = to
+      return
+    }
+    let from = player.volume
+    var step = 0
+    fades[voice] = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+      step += 1
+      player.volume = step >= steps ? to : from + (to - from) * Float(step) / Float(steps)
+      if step >= steps {
+        timer.invalidate()
+        self?.fades.removeValue(forKey: voice)
+      }
+    }
   }
 }
