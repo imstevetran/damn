@@ -132,7 +132,7 @@ const __ui = (() => {
   const WIDE = new Set(["TextField", "Checkbox", "Switch", "Slider", "Picker"]);
   const TAG = {
     Text: "p", Button: "button", TextField: "input", Checkbox: "label", Switch: "label", Slider: "input", Picker: "label",
-    Image: "img", Spacer: "div", Column: "div", Row: "div", Grid: "div", Stack: "div", ScrollView: "div", ListView: "div",
+    Image: "img", Video: "video", Spacer: "div", Column: "div", Row: "div", Grid: "div", Stack: "div", ScrollView: "div", ListView: "div",
     Card: "div", Screen: "div", Game: "canvas", Link: "a", Span: "span",
   };
 
@@ -423,11 +423,114 @@ const __ui = (() => {
         // A game in this box: its frame function runs each frame (the newest one).
         __ely.game._embed(d, (dt) => rec.v.on.onFrame && rec.v.on.onFrame(dt));
         break;
+      case "Video":
+        watchVideo(rec, d);
+        break;
       case "Slider":
         d.type = "range";
         d.step = "any";
         d.addEventListener("input", () => fire(rec, "onChange", Number(d.value)));
         break;
+    }
+  }
+
+  // A Video: each draw says what it should do now, and what the player does
+  // goes back as events. Only a change since the last draw is acted on, so
+  // the player's own controls aren't undone by the next one.
+  function watchVideo(rec, d) {
+    const p = (rec.video = { src: null, asked: null, askedPlaying: false, on: false, told: 0, ready: false, timer: 0 });
+    d.playsInline = true;
+    d.preload = "auto";
+    p.tell = () => {
+      // (Not while another video loads: its 0 isn't where the player is.)
+      if (!p.ready) return;
+      p.told = Math.round(d.currentTime * 1000) / 1000;
+      fire(rec, "onTime", p.told);
+    };
+    const tick = (go) => {
+      clearInterval(p.timer);
+      if (go) p.timer = setInterval(() => (d.isConnected ? !d.seeking && p.tell() : (clearInterval(p.timer), d.pause())), 100);
+    };
+    const now = (on) => {
+      if (p.on === on || !p.ready) return;
+      p.on = on;
+      fire(rec, "onPlaying", on);
+    };
+    p.fail = (why) => {
+      if (!p.src) return;
+      p.ready = p.on = false;
+      tick(false);
+      fire(rec, "onError", why);
+    };
+    p.play = () => {
+      const src = p.src;
+      // (A browser may refuse a video with sound before the first click.)
+      const going = d.play();
+      if (going) going.catch((e) => { if (e.name === "NotAllowedError" && p.src === src) now(false); });
+    };
+    // Where to go: exactly there, once the video is ready.
+    p.seek = (t) => {
+      if (!p.ready) return;
+      d.currentTime = Math.max(0, Number.isFinite(d.duration) ? Math.min(t, d.duration) : t);
+      p.told = t;
+    };
+    d.addEventListener("loadedmetadata", () => {
+      p.ready = true;
+      d.playbackRate = d.defaultPlaybackRate;
+      fire(rec, "onReady", { duration: Number.isFinite(d.duration) ? d.duration : 0, width: d.videoWidth, height: d.videoHeight });
+      if (p.asked > 0) p.seek(p.asked);
+      if (p.on) p.play();
+    });
+    d.addEventListener("seeked", () => { if (!d.ended) p.tell(); });
+    d.addEventListener("play", () => { tick(true); now(true); });
+    d.addEventListener("pause", () => {
+      tick(false);
+      if (d.ended || !p.ready) return;
+      now(false);
+      if (!d.seeking) p.tell();
+    });
+    d.addEventListener("ended", () => {
+      tick(false);
+      if (!p.ready) return;
+      p.on = false;
+      p.tell();
+      fire(rec, "onEnd");
+    });
+    d.addEventListener("error", () => {
+      const e = d.error;
+      p.fail(e && e.code === 2 ? "the connection stopped" : e && e.code === 3 ? "the video is damaged" + (e.message ? ": " + e.message : "") : "the browser can't play " + p.src + (e && e.message ? ": " + e.message : ""));
+    });
+  }
+
+  function drawVideo(rec, d, a, v) {
+    const p = rec.video;
+    const src = String(a.src ?? first(v) ?? "");
+    const want = typeof a.time === "number" ? a.time : null;
+    const play = a.playing === true;
+    d.controls = a.controls === true;
+    d.muted = a.muted === true;
+    d.volume = Math.min(1, Math.max(0, a.volume ?? 1));
+    const rate = Math.min(4, Math.max(0.25, a.rate ?? 1));
+    if (d.defaultPlaybackRate !== rate) d.playbackRate = d.defaultPlaybackRate = rate;
+    d.style.objectFit = a.fit === "cover" || a.fit === "fill" ? a.fit : "contain";
+    if (src !== p.src) {
+      Object.assign(p, { src, asked: want, askedPlaying: play, on: play, ready: false, told: 0 });
+      if (src) d.src = __ely.assetUrl(src);
+      else { d.removeAttribute("src"); d.load(); }
+      return;
+    }
+    if (want !== p.asked) {
+      p.asked = want;
+      if (want !== null && Math.abs(want - p.told) > 0.0005) p.seek(want);
+    }
+    if (play !== p.askedPlaying) {
+      p.askedPlaying = play;
+      if (play !== p.on) {
+        p.on = play;
+        if (!p.ready) return;
+        if (play) p.play();
+        else d.pause();
+      }
     }
   }
 
@@ -643,6 +746,9 @@ const __ui = (() => {
         d.max = String(a.max ?? 1);
         d.step = typeof a.step === "number" && a.step > 0 ? String(a.step) : "any";
         set(d, "value", String(a.value ?? 0));
+        break;
+      case "Video":
+        drawVideo(rec, d, a, v);
         break;
       case "Image":
         set(d, "src", __ely.assetUrl(String(a.src ?? first(v) ?? "")));
@@ -1147,7 +1253,8 @@ const __ui = (() => {
     const after = copy(owner.$state());
     render();
     if (__ely.show(before) === __ely.show(after)) return;
-    history.record({ label, owner, before, after, typing });
+    // (A video's time, ten times a second, is one change too.)
+    history.record({ label, owner, before, after, typing: typing || label.endsWith(": Video onTime") });
     bar.update();
   }
 

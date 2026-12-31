@@ -550,7 +550,8 @@ impl Screen {
         // The component that shows the view: the last `.Name` in its place.
         let owner = place.rsplit_once('.').map(|(_, c)| c.split('/').next().unwrap_or("")).unwrap_or("");
         let label = format!("{}: {} {}", owner, ty, event);
-        let typing = event == "onChange" && ty == "TextField";
+        // (Nor one per tenth of a second while a video plays.)
+        let typing = event == "onChange" && ty == "TextField" || event == "onTime" && ty == "Video";
         h.changes.truncate(h.at);
         // Typing into one field is one change, not one per letter.
         if let Some(last) = h.changes.last_mut() {

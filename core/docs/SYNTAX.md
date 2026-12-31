@@ -1153,6 +1153,7 @@ Every view also takes `padding`, `width`, `height` (numbers), `color` and
 | `Switch`     | `on` (bindable Bool), `label`                 | `onChange`              | no          |
 | `Slider`     | `value` (bindable Float), `min`, `max`, `step` | `onChange`             | no          |
 | `Image`      | `src` (or one value)                          |                         | no          |
+| `Video`      | `src` (or one value); `playing`, `time`, `rate`, `volume`, `muted`, `controls`, `fit` | `onReady`, `onTime`, `onPlaying`, `onEnd`, `onError` | no |
 | `Spacer`     | `size`                                        |                         | no          |
 | `Column`     | `spacing`                                     |                         | yes         |
 | `Row`        | `spacing`                                     |                         | yes         |

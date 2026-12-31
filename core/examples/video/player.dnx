@@ -1,0 +1,41 @@
+/// Summary: A video beside its transcript: the word being said is bold, and a
+/// click on a word goes to it. A web page, or a Mac app:
+/// `damn run --target web player.dnx`, `damn run --target swiftui-macos player.dnx`
+let words = [
+    {"text": "one", "start": 1.0},
+    {"text": "two", "start": 2.0},
+    {"text": "three", "start": 3.0},
+]
+
+component Player {
+    state src = "assets/clock.mp4"
+    state playing = false
+    state now = 0.0
+    state length = 0.0
+    state problem = ""
+
+    render {
+        <Column spacing={12} padding={16}>
+            <Video src={src} playing={playing} time={now} width={320} height={180} description="A clock that counts to four"
+                onReady={info -> { length = info.duration }}
+                onTime={t -> { now = t }}
+                onPlaying={on -> { playing = on }}
+                onEnd={playing = false}
+                onError={why -> { problem = why }} />
+            <Row spacing={8}>
+                <Button label={if playing { "Pause" } else { "Play" }} onClick={playing = !playing} />
+                <Text>{math.floor(now) + " of " + math.floor(length) + " seconds"}</Text>
+            </Row>
+            <Row spacing={8}>
+                for w in words {
+                    <Card onClick={now = w.start}>
+                        <Text bold={now >= w.start && now < w.start + 1.0}>{w.text}</Text>
+                    </Card>
+                }
+            </Row>
+            if problem != "" {
+                <Text color="danger">{problem}</Text>
+            }
+        </Column>
+    }
+}

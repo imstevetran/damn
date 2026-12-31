@@ -205,6 +205,37 @@ fn a_theme_comes_with_the_first_tree() {
     assert!(s.words().contains(&"Saved 1 times".to_string()), "{:?}", s.words());
 }
 
+/// A Video's events carry its length, its times and why it can't play.
+#[test]
+fn a_video_says_where_it_is() {
+    let mut s = Screen::start("video/player.dnx");
+    let id = s.find("Video", "")["id"].clone();
+    let mut say = |s: &mut Screen, event: &str, value: &str| s.send(&format!("event {} {} {}", id, event, value));
+    say(&mut s, "onReady", r#"{"duration":4.0,"width":320.0,"height":180.0}"#);
+    say(&mut s, "onPlaying", "true");
+    assert_eq!(s.find("Video", "")["args"]["playing"], true);
+    let before = s.history["at"].as_u64().unwrap();
+    for t in ["2.1", "2.2", "2.3"] {
+        say(&mut s, "onTime", t);
+    }
+    assert_eq!(s.find("Video", "")["args"]["time"], 2.3);
+    assert_eq!(s.find("Text", "two")["args"]["bold"], true);
+    assert_eq!(s.history["at"].as_u64().unwrap(), before + 1, "its times are one step back, not three");
+    say(&mut s, "onError", "\"it's damaged\"");
+    assert!(s.words().contains(&"it's damaged".to_string()), "{:?}", s.words());
+}
+
+/// Where a Video doesn't play yet, the build says so, and where it does.
+#[test]
+fn a_video_is_refused_where_it_does_not_play() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/video/player.dnx");
+    for target in ["flutter", "compose"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", target]).arg(&file).arg("-o").arg(std::env::temp_dir().join("ely-no-video")).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr).to_string();
+        assert!(!out.status.success() && said.contains("`Video` doesn't play in") && said.contains("swiftui-macos"), "{target}: {said}");
+    }
+}
+
 #[test]
 fn swiftui_host_draws_and_answers() {
     if !cfg!(target_os = "macos") || Command::new("xcrun").args(["--find", "swiftc"]).output().map_or(true, |o| !o.status.success()) {

@@ -28,13 +28,30 @@ fn serve(dir: PathBuf) -> u16 {
     std::thread::spawn(move || {
         for mut stream in listener.incoming().flatten() {
             let mut line = String::new();
-            if BufReader::new(&stream).read_line(&mut line).is_err() {
+            let mut from = None;
+            let mut head = BufReader::new(&stream);
+            if head.read_line(&mut line).is_err() {
                 continue;
+            }
+            let mut h = String::new();
+            while head.read_line(&mut h).is_ok_and(|n| n > 2) {
+                // (A video is asked for by its parts: "Range: bytes=5-".)
+                if let Some(r) = h.to_lowercase().strip_prefix("range: bytes=") {
+                    from = r.split('-').next().and_then(|n| n.trim().parse::<usize>().ok());
+                }
+                h.clear();
             }
             // A file's address may end in its content's hash (`app.js?v=...`).
             let path = line.split_whitespace().nth(1).unwrap_or("/").split('?').next().unwrap_or("").trim_start_matches('/').to_string();
+            let mut part = String::new();
             let (status, body) = match std::fs::read(dir.join(&path)) {
-                Ok(b) => ("200 OK", b),
+                Ok(b) => match from.filter(|f| *f < b.len()) {
+                    Some(f) => {
+                        part = format!("Content-Range: bytes {}-{}/{}\r\n", f, b.len() - 1, b.len());
+                        ("206 Partial Content", b[f..].to_vec())
+                    }
+                    None => ("200 OK", b),
+                },
                 Err(_) => ("404 Not Found", Vec::new()),
             };
             let kind = match Path::new(&path).extension().and_then(|e| e.to_str()) {
@@ -42,9 +59,10 @@ fn serve(dir: PathBuf) -> u16 {
                 Some("js") => "text/javascript",
                 Some("wasm") => "application/wasm",
                 Some("css") => "text/css",
+                Some("mp4") => "video/mp4",
                 _ => "application/octet-stream",
             };
-            let head = format!("HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", status, kind, body.len());
+            let head = format!("HTTP/1.1 {}\r\nContent-Type: {}\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n", status, kind, part, body.len());
             let _ = stream.write_all(head.as_bytes());
             let _ = stream.write_all(&body);
         }
@@ -66,7 +84,7 @@ fn example_apps_work_in_the_browser() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let work = std::env::temp_dir().join(format!("ely-web-test-{}", std::process::id()));
     let mut failures = Vec::new();
-    let mut apps = vec![("counter", "counter.dnx"), ("todo_app", "todo_app.dnx"), ("keyed", "../tests/screens/keyed.dnx"), ("lazy", "../tests/screens/lazy_panel.dnx"), ("long_list", "../tests/screens/long_list.dnx"), ("responsive", "responsive.dnx"), ("foldable", "foldable.dnx"), ("kept_note", "kept_note.dnx"), ("fill", "game/fill.dn"), ("cursors", "game/cursors.dnx"), ("pointer", "pointer.dnx"), ("motion", "motion.dnx"), ("children", "../tests/screens/children.dnx"), ("cards", "cards.dnx"), ("theme", "theme.dnx"), ("game_view", "game_view.dnx"), ("layout", "layout.dnx"), ("type", "type.dnx"), ("access", "access.dnx"), ("vector", "vector.dnx"), ("screens", "screens.dnx"), ("look", "look.dnx"), ("buttons", "buttons.dnx"), ("props", "props.dnx"), ("sheet", "sheet.dnx"), ("centred", "centred.dnx"), ("titled", "titled.dnx"), ("links", "links.dnx"), ("sections", "sections.dnx"), ("share_notes", "share_notes.dnx"), ("house_picture", "house_picture.dnx"), ("focus", "focus.dnx"), ("game_fill", "../tests/screens/game_fill.dnx"), ("measured", "measured.dnx"), ("section_paths", "section_paths.dnx"), ("game_clear", "../tests/screens/game_clear.dnx"), ("spans", "spans.dnx"), ("signup", "signup.dnx"), ("grown_panel", "../tests/screens/grown_panel.dnx"), ("game_pinned", "../tests/screens/game_pinned.dnx"), ("keyed_again", "keyed_again.dnx"), ("form_parts", "../tests/screens/form_parts.dnx"), ("roof", "game3d/roof.dn"), ("mesh_light", "game3d/mesh_light.dn"), ("name_entry", "game/name_entry.dnx"), ("chips", "../tests/screens/chips.dnx"), ("game_inspector", "../tests/screens/game_inspector.dn"), ("card_controls", "../tests/screens/card_controls.dnx"), ("picker", "../tests/screens/picker.dnx"), ("nav_query", "../tests/screens/nav_query.dnx"), ("svg_stretch", "../tests/screens/svg_stretch.dnx"), ("await_redraw", "../tests/screens/await_redraw.dnx"), ("router", "../tests/screens/router.dnx"), ("printing", "../tests/screens/printing.dnx"), ("popup", "../tests/screens/popup.dnx"), ("slider_step", "../tests/screens/slider_step.dnx"), ("game_view_gpu", "../tests/screens/game_view_gpu.dnx"), ("component_funcs", "../tests/screens/component_funcs.dnx"), ("switch_look", "../tests/screens/switch_look.dnx"), ("windows", "../tests/screens/windows.dnx"), ("float", "../tests/screens/float.dnx"), ("game_queries", "../tests/screens/game_queries.dn"), ("pinned_layout", "../tests/screens/pinned_layout.dnx"), ("inspected", "../tests/screens/inspected.dnx"), ("made_once", "../tests/screens/made_once.dn"), ("pick_files", "../tests/screens/pick_files.dnx"), ("told_errors", "../tests/screens/told_errors.dnx"), ("captured", "../tests/screens/captured.dnx")];
+    let mut apps = vec![("counter", "counter.dnx"), ("todo_app", "todo_app.dnx"), ("keyed", "../tests/screens/keyed.dnx"), ("lazy", "../tests/screens/lazy_panel.dnx"), ("long_list", "../tests/screens/long_list.dnx"), ("responsive", "responsive.dnx"), ("foldable", "foldable.dnx"), ("kept_note", "kept_note.dnx"), ("fill", "game/fill.dn"), ("cursors", "game/cursors.dnx"), ("pointer", "pointer.dnx"), ("motion", "motion.dnx"), ("children", "../tests/screens/children.dnx"), ("cards", "cards.dnx"), ("theme", "theme.dnx"), ("game_view", "game_view.dnx"), ("layout", "layout.dnx"), ("type", "type.dnx"), ("access", "access.dnx"), ("vector", "vector.dnx"), ("screens", "screens.dnx"), ("look", "look.dnx"), ("buttons", "buttons.dnx"), ("props", "props.dnx"), ("sheet", "sheet.dnx"), ("centred", "centred.dnx"), ("titled", "titled.dnx"), ("links", "links.dnx"), ("sections", "sections.dnx"), ("share_notes", "share_notes.dnx"), ("house_picture", "house_picture.dnx"), ("focus", "focus.dnx"), ("game_fill", "../tests/screens/game_fill.dnx"), ("measured", "measured.dnx"), ("section_paths", "section_paths.dnx"), ("game_clear", "../tests/screens/game_clear.dnx"), ("spans", "spans.dnx"), ("signup", "signup.dnx"), ("grown_panel", "../tests/screens/grown_panel.dnx"), ("game_pinned", "../tests/screens/game_pinned.dnx"), ("keyed_again", "keyed_again.dnx"), ("form_parts", "../tests/screens/form_parts.dnx"), ("roof", "game3d/roof.dn"), ("mesh_light", "game3d/mesh_light.dn"), ("name_entry", "game/name_entry.dnx"), ("chips", "../tests/screens/chips.dnx"), ("game_inspector", "../tests/screens/game_inspector.dn"), ("card_controls", "../tests/screens/card_controls.dnx"), ("picker", "../tests/screens/picker.dnx"), ("nav_query", "../tests/screens/nav_query.dnx"), ("svg_stretch", "../tests/screens/svg_stretch.dnx"), ("await_redraw", "../tests/screens/await_redraw.dnx"), ("router", "../tests/screens/router.dnx"), ("printing", "../tests/screens/printing.dnx"), ("popup", "../tests/screens/popup.dnx"), ("slider_step", "../tests/screens/slider_step.dnx"), ("game_view_gpu", "../tests/screens/game_view_gpu.dnx"), ("component_funcs", "../tests/screens/component_funcs.dnx"), ("switch_look", "../tests/screens/switch_look.dnx"), ("windows", "../tests/screens/windows.dnx"), ("float", "../tests/screens/float.dnx"), ("game_queries", "../tests/screens/game_queries.dn"), ("pinned_layout", "../tests/screens/pinned_layout.dnx"), ("inspected", "../tests/screens/inspected.dnx"), ("made_once", "../tests/screens/made_once.dn"), ("pick_files", "../tests/screens/pick_files.dnx"), ("told_errors", "../tests/screens/told_errors.dnx"), ("captured", "../tests/screens/captured.dnx"), ("video", "video/player.dnx")];
     // The shop's core module is built for wasm32 (decision 24).
     let targets = Command::new("rustup").args(["target", "list", "--installed"]).output();
     if targets.map(|o| String::from_utf8_lossy(&o.stdout).contains("wasm32-unknown-unknown")).unwrap_or(false) {

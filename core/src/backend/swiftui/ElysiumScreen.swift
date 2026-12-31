@@ -5,6 +5,7 @@
 import SwiftUI
 import CoreText
 import AuthenticationServices
+import AVKit
 #if os(iOS)
 import UIKit
 #else
@@ -824,6 +825,8 @@ struct NodeView: View {
             } else if let picture = bundled(src) {
                 picture.resizable().scaledToFit()
             }
+        case "Video":
+            VideoBox(node: node, screen: screen)
         case "Spacer":
             if let size = node.number("size") { Spacer().frame(width: size, height: size) } else { Spacer() }
         case "Row":
@@ -988,6 +991,7 @@ struct NodeView: View {
             .animation(node.bool("animate") == true ? .easeOut(duration: 0.25) : nil, value: looks)
             .modifier(Appear(how: node.text("transition") ?? ""))
             .modifier(LayoutReport(node: node, screen: screen))
+            .modifier(AppearReport(node: node, screen: screen))
             // What its Row, Column or Stack reads: its share of the room, its pins.
             .layoutValue(key: GrowKey.self, value: node.number("grow") ?? (parent.fill ? 1 : 0))
             // A Sheet covers its whole Stack (and draws its panel at the bottom).
@@ -1006,6 +1010,26 @@ struct NodeView: View {
     /// What animate={true} watches: the attributes that glide.
     private var looks: String {
         ["width", "height", "padding", "background", "color"].map { node.args[$0].map { "\($0)" } ?? "" }.joined(separator: "|")
+    }
+}
+
+/// onAppear: once, when the view is first shown (not each time it scrolls
+/// back in a long list).
+struct AppearReport: ViewModifier {
+    let node: Node
+    let screen: Screen
+    @State private var told = false
+
+    func body(content: Content) -> some View {
+        if node.events.contains("onAppear") {
+            content.onAppear {
+                guard !told else { return }
+                told = true
+                screen.send(node, "onAppear")
+            }
+        } else {
+            content
+        }
     }
 }
 
@@ -1376,6 +1400,273 @@ extension View {
     /// The view changed by `apply` when there's a value, else as it is.
     @ViewBuilder func given<T, R: View>(_ value: T?, _ apply: (Self, T) -> R) -> some View {
         if let v = value { apply(self, v) } else { self }
+    }
+}
+
+/// A Video: the system's player, without its controls unless asked. Where
+/// its width or height isn't given, it keeps the video's shape.
+struct VideoBox: View {
+    let node: Node
+    let screen: Screen
+    @State private var shape: CGFloat = 16 / 9
+
+    var body: some View {
+        let free = node.number("width") == nil || node.number("height") == nil
+        VideoSurface(node: node, screen: screen, shaped: { shape = $0 })
+            .aspectRatio(free ? shape : nil, contentMode: .fit)
+    }
+}
+
+#if os(iOS)
+struct VideoSurface: UIViewControllerRepresentable {
+    let node: Node
+    let screen: Screen
+    let shaped: (CGFloat) -> Void
+
+    func makeCoordinator() -> VideoPlayback { VideoPlayback() }
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let v = AVPlayerViewController()
+        v.player = context.coordinator.player
+        return v
+    }
+    func updateUIViewController(_ v: AVPlayerViewController, context: Context) {
+        v.showsPlaybackControls = node.bool("controls") == true
+        v.videoGravity = videoGravity(node.text("fit"))
+        context.coordinator.draw(node, screen, shaped)
+    }
+    static func dismantleUIViewController(_ v: AVPlayerViewController, coordinator: VideoPlayback) { coordinator.close() }
+}
+#else
+struct VideoSurface: NSViewRepresentable {
+    let node: Node
+    let screen: Screen
+    let shaped: (CGFloat) -> Void
+
+    func makeCoordinator() -> VideoPlayback { VideoPlayback() }
+    func makeNSView(context: Context) -> AVPlayerView {
+        let v = AVPlayerView()
+        v.player = context.coordinator.player
+        return v
+    }
+    func updateNSView(_ v: AVPlayerView, context: Context) {
+        v.controlsStyle = node.bool("controls") == true ? .inline : .none
+        v.videoGravity = videoGravity(node.text("fit"))
+        context.coordinator.draw(node, screen, shaped)
+    }
+    static func dismantleNSView(_ v: AVPlayerView, coordinator: VideoPlayback) { coordinator.close() }
+}
+#endif
+
+func videoGravity(_ fit: String?) -> AVLayerVideoGravity {
+    fit == "cover" ? .resizeAspectFill : fit == "fill" ? .resize : .resizeAspect
+}
+
+/// What a Video plays: each draw says what it should do now, and what the
+/// player does goes back as events (after the draw, never during it).
+final class VideoPlayback: NSObject {
+    let player = AVPlayer()
+    private var node: Node?
+    private weak var screen: Screen?
+    private var shaped: ((CGFloat) -> Void)?
+    // What the last draw asked for: only a change is acted on, so a player's
+    // own controls aren't undone by the next draw.
+    private var src: String?
+    private var asked: Double?
+    private var askedPlaying = false
+    // Whether it should be playing now, and the last time given to onTime.
+    private var on = false
+    private var told: Double = 0
+    private var ended = false
+    private var ready = false
+    private var seeks = 0
+    private var ticks: Any?
+    private var watches: [NSKeyValueObservation] = []
+    private var stateWatch: NSKeyValueObservation?
+    private var notes: [NSObjectProtocol] = []
+
+    override init() {
+        super.init()
+        player.actionAtItemEnd = .pause
+        ticks = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] t in
+            guard let self, self.ready, self.seeks == 0, !self.ended, self.player.timeControlStatus == .playing else { return }
+            self.tell(t.seconds)
+        }
+        stateWatch = player.observe(\.timeControlStatus) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.changed() }
+        }
+    }
+
+    func close() {
+        player.pause()
+        unload()
+        if let ticks { player.removeTimeObserver(ticks) }
+        ticks = nil
+        stateWatch = nil
+        player.replaceCurrentItem(with: nil)
+        node = nil
+    }
+
+    func draw(_ n: Node, _ s: Screen, _ shaped: @escaping (CGFloat) -> Void) {
+        node = n
+        screen = s
+        self.shaped = shaped
+        let want = n.number("time").map { Double($0) }
+        let play = n.bool("playing") == true
+        player.volume = Float(min(1, max(0, n.number("volume") ?? 1)))
+        player.isMuted = n.bool("muted") == true
+        let rate = Float(min(4, max(0.25, n.number("rate") ?? 1)))
+        if player.defaultRate != rate {
+            player.defaultRate = rate
+            if on && player.rate != 0 { player.rate = rate }
+        }
+        let source = n.text("src") ?? n.values.first ?? ""
+        if source != src {
+            src = source
+            asked = want
+            askedPlaying = play
+            on = play
+            load(source, at: want ?? 0)
+            return
+        }
+        if want != asked {
+            asked = want
+            if let want, abs(want - told) > 0.0005 { seek(want) }
+        }
+        if play != askedPlaying {
+            askedPlaying = play
+            if play != on {
+                on = play
+                if play { start() } else { player.pause(); if ready && seeks == 0 { later { $0.tell($0.now) } } }
+            }
+        }
+    }
+
+    private var now: Double {
+        let t = player.currentTime().seconds
+        return t.isFinite ? t : 0
+    }
+
+    private func later(_ f: @escaping (VideoPlayback) -> Void) {
+        DispatchQueue.main.async { [weak self] in if let self { f(self) } }
+    }
+
+    private func send(_ event: String, _ json: String = "null") {
+        guard let node, let screen else { return }
+        // (Every caller is on the main thread already.)
+        MainActor.assumeIsolated { screen.send(node, event, json) }
+    }
+
+    private func tell(_ t: Double) {
+        guard t.isFinite else { return }
+        let ms = (max(0, t) * 1000).rounded() / 1000
+        told = ms
+        send("onTime", String(ms))
+    }
+
+    private func start() {
+        guard ready else { return }
+        if ended { seek(0) }
+        player.play()
+    }
+
+    /// Exactly there (not the nearest key frame).
+    private func seek(_ t: Double) {
+        guard ready, let item = player.currentItem else { return }
+        ended = false
+        let length = item.duration.seconds
+        let to = max(0, length.isFinite ? min(t, length) : t)
+        told = t
+        seeks += 1
+        let mine = seeks
+        player.seek(to: CMTime(seconds: to, preferredTimescale: 90000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            DispatchQueue.main.async {
+                // (A newer one is on its way: that one tells.)
+                guard let self, self.seeks == mine else { return }
+                self.seeks = 0
+                self.tell(to)
+            }
+        }
+    }
+
+    private func unload() {
+        watches = []
+        notes.forEach { NotificationCenter.default.removeObserver($0) }
+        notes = []
+        ready = false
+        ended = false
+        seeks = 0
+    }
+
+    private func fail(_ why: String) {
+        ready = false
+        on = false
+        player.pause()
+        if let json = (try? JSONEncoder().encode(why)).flatMap({ String(data: $0, encoding: .utf8) }) { send("onError", json) }
+    }
+
+    private func load(_ source: String, at t: Double) {
+        player.pause()
+        unload()
+        guard !source.isEmpty else { player.replaceCurrentItem(with: nil); return }
+        let url: URL
+        if source.hasPrefix("http://") || source.hasPrefix("https://"), let u = URL(string: source) {
+            url = u
+        } else {
+            let path = source.hasPrefix("file://") ? (URL(string: source)?.path ?? source) : (source as NSString).expandingTildeInPath
+            let file = path.hasPrefix("/") ? URL(fileURLWithPath: path) : (Bundle.main.resourceURL ?? URL(fileURLWithPath: "/")).appendingPathComponent(path)
+            guard FileManager.default.fileExists(atPath: file.path) else {
+                player.replaceCurrentItem(with: nil)
+                later { if $0.src == source { $0.fail("there's no file \(source)") } }
+                return
+            }
+            url = file
+        }
+        let item = AVPlayerItem(url: url)
+        item.audioTimePitchAlgorithm = .timeDomain
+        watches.append(item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+            DispatchQueue.main.async { self?.settled(item, at: t) }
+        })
+        notes.append(NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
+            guard let self, self.player.currentItem === item, !self.ended else { return }
+            self.ended = true
+            self.on = false
+            self.tell(self.now)
+            self.send("onEnd")
+        })
+        notes.append(NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self] n in
+            guard let self, self.player.currentItem === item else { return }
+            self.fail((n.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription ?? "the video stopped")
+        })
+        player.replaceCurrentItem(with: item)
+    }
+
+    private func settled(_ item: AVPlayerItem, at t: Double) {
+        guard player.currentItem === item, !ready else { return }
+        if item.status == .failed {
+            let e = item.error as NSError?
+            fail([e?.localizedDescription, e?.localizedFailureReason].compactMap { $0 }.joined(separator: " "))
+        } else if item.status == .readyToPlay {
+            ready = true
+            let length = item.duration.seconds, size = item.presentationSize
+            if size.width > 0 && size.height > 0 { shaped?(size.width / size.height) }
+            // (The time asked for since it began to load, if any.)
+            let from = asked ?? t
+            send("onReady", "{\"duration\":\(length.isFinite ? length : 0),\"width\":\(Double(size.width)),\"height\":\(Double(size.height))}")
+            if from > 0 { seek(from) } else { told = 0 }
+            if on { player.play() }
+        }
+    }
+
+    /// Played or paused by its own controls, a headset, or the system.
+    private func changed() {
+        guard ready, !ended else { return }
+        let plays = player.timeControlStatus != .paused
+        guard plays != on else { return }
+        // (At its very end it stops by itself: onEnd says so.)
+        if !plays, let d = player.currentItem?.duration.seconds, d.isFinite, now >= d - 0.05 { return }
+        on = plays
+        send("onPlaying", plays ? "true" : "false")
+        if !plays && seeks == 0 { tell(now) }
     }
 }
 

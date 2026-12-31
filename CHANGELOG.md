@@ -5,6 +5,9 @@
 - A guide to putting a site or a service online (damnlang.org/deploy.html, and `damn guide deploy`): Cloudflare, GitHub Pages, Netlify, Node hosts, containers and your own Linux server.
 - `server.pass(headers)`: a Cloudflare Worker (`--target worker`) that stands in front of a site lets the site answer, its reply sent on as it comes with these headers added. `http` in a Worker reads the files it was deployed with (`"assets:/about.html"`).
 - The package `@damn/agent-pages`: Markdown for AI agents, for any site. A request with `Accept: text/markdown` gets the page as Markdown, and a missing page a 404 that says where to look. damnlang.org uses it.
+- `<Video>`: plays a file or an address in web pages and SwiftUI apps (Mac and iPhone), with exact seeking, playback rate, and events for its time, its end and its errors.
+- Fixed: `onAppear` never ran in SwiftUI and Jetpack Compose apps.
+- `damn run --target web` serves parts of a file, so a video can be moved about in, and answers several requests at once.
 
 ## 0.7.2
 

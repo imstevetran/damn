@@ -47,7 +47,7 @@ const ALSO: &[(&str, &str)] = &[
     ("nav", "navigation"), ("router", "navigation"), ("routes", "navigation"), ("link", "navigation"), ("tabs", "navigation"), ("popup", "navigation"),
     ("cache", "storage"), ("memcache", "storage"), ("localstorage", "storage"),
     ("file", "files"), ("fs", "files"), ("upload", "http"), ("download", "http"), ("pick", "files"), ("camera", "files"), ("clipboard", "files"), ("share", "files"),
-    ("image", "images"), ("picture", "images"), ("png", "images"), ("jpeg", "images"), ("photo", "images"),
+    ("image", "images"), ("video", "images"), ("movie", "images"), ("mp4", "images"), ("picture", "images"), ("png", "images"), ("jpeg", "images"), ("photo", "images"),
     ("fetch", "http"), ("request", "http"), ("multipart", "http"),
     ("api", "server"), ("web", "server"), ("routing", "server"),
     ("schedule", "service"), ("cron", "service"), ("jobs", "service"),

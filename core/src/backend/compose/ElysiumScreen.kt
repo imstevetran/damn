@@ -141,6 +141,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -810,6 +811,17 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
     // Rounded corners clip what's inside (a picture, a game).
     // (A Sheet's radius rounds only its top corners, in SheetView.)
     if (roundsAny(node.text("radius")) && node.type != "Sheet") m = m.clip(shape)
+    // onAppear: once, when the view is first shown (not each time it scrolls
+    // back in a long list).
+    if ("onAppear" in node.events) {
+        var told by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            if (!told) {
+                told = true
+                screen.send(node, "onAppear")
+            }
+        }
+    }
     // onLayout: its size after layout, {width, height} in dp, each time it changes.
     if ("onLayout" in node.events) {
         val density = androidx.compose.ui.platform.LocalDensity.current.density

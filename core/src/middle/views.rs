@@ -19,6 +19,8 @@ pub enum ArgType {
     List,
     /// A view's size after layout: `{width, height}` in points (onLayout).
     Size,
+    /// A video that's ready: `{duration, width, height}`, seconds and pixels (onReady).
+    VideoInfo,
     /// A record (a Link's `query`: its keys and values, encoded into the address).
     Record,
     /// Files dropped or pasted on a view: each `{name, type, size, bytes}`.
@@ -45,6 +47,7 @@ impl ArgType {
             ArgType::Shown => "a String, number or Bool",
             ArgType::List => "a list",
             ArgType::Size => "a size",
+            ArgType::VideoInfo => "a video's length and size",
             ArgType::Record => "a record",
             ArgType::Files => "files",
         }
@@ -57,6 +60,7 @@ impl ArgType {
             ArgType::Shown => Type::String,
             ArgType::List => Type::Array(Box::new(Type::Unknown)),
             ArgType::Size => Type::Record([("width".to_string(), Type::Float), ("height".to_string(), Type::Float)].into_iter().collect()),
+            ArgType::VideoInfo => Type::Record(["duration", "width", "height"].into_iter().map(|k| (k.to_string(), Type::Float)).collect()),
             ArgType::Record => Type::Unknown,
             ArgType::Files => Type::Array(Box::new(file_type())),
         }
@@ -229,6 +233,26 @@ pub const VIEWS: &[ViewSpec] = &[
         children: true,
     },
     ViewSpec { name: "Image", positional: Some((ArgType::String, false)), named: &[("src", ArgType::String, false)], events: &[], children: false },
+    // A video, streamed from a file (its full path, or one in assets) or an
+    // address. `playing` starts and stops it. `time` (seconds) goes with
+    // onTime: a time the player didn't just give is a place to go to. `rate`
+    // keeps the voices' pitch; `fit` is "contain", "cover" or "fill".
+    ViewSpec {
+        name: "Video",
+        positional: Some((ArgType::String, false)),
+        named: &[
+            ("src", ArgType::String, false),
+            ("playing", ArgType::Bool, false),
+            ("time", ArgType::Num, false),
+            ("rate", ArgType::Num, false),
+            ("volume", ArgType::Num, false),
+            ("muted", ArgType::Bool, false),
+            ("controls", ArgType::Bool, false),
+            ("fit", ArgType::String, false),
+        ],
+        events: &[("onReady", Some(ArgType::VideoInfo)), ("onTime", Some(ArgType::Float)), ("onPlaying", Some(ArgType::Bool)), ("onEnd", None), ("onError", Some(ArgType::String))],
+        children: false,
+    },
     // A vector drawing: SVG path data ("M24 96 120 20 216 96"), drawn with a
     // line (stroke, strokeWidth) and filled (fill, or the text colour when it
     // has neither), scaled to fit its width and height. viewBox ("0 0 24 24")

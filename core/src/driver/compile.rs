@@ -403,6 +403,10 @@ pub fn load_checked(file: &PathBuf, env: &str, target: &str) -> error::Result<(a
     super::platform::select_platform(&mut program, Some(target))?;
     refuse_screen_capture(&mut program, target)?;
     super::npm::refuse(&program, target)?;
+    // ("native": the host decides, in `screen_code`. "js" runs the specs.)
+    if !matches!(target, "web" | "js" | "native") {
+        refuse_video(&program, target)?;
+    }
     // A server's own page: built now, its files written into the program.
     if matches!(target, "js" | "native" | "dart") {
         embed_pages(&mut program, file, env)?;
@@ -432,6 +436,36 @@ pub fn load_checked(file: &PathBuf, env: &str, target: &str) -> error::Result<(a
         type_checker = again;
     }
     Ok((program, type_checker))
+}
+
+/// A `Video` view plays in a web page and in SwiftUI's apps so far: the other
+/// targets refuse it when they're built.
+pub(super) fn refuse_video(program: &ast::Program, target: &str) -> error::Result<()> {
+    fn has(cs: &[ast::ViewChild]) -> bool {
+        cs.iter().any(|c| match c {
+            ast::ViewChild::View(v) => v.name == "Video" || has(&v.children),
+            ast::ViewChild::If { then, els, .. } => has(then) || has(els),
+            ast::ViewChild::For { body, .. } => has(body),
+            ast::ViewChild::Splice { .. } => false,
+        })
+    }
+    let shown = program.items.iter().any(|i| match &i.value {
+        ast::Item::Component(c) => c.view.as_ref().is_some_and(|v| v.name == "Video" || has(&v.children)),
+        _ => false,
+    });
+    if !shown {
+        return Ok(());
+    }
+    let here = match target {
+        "flutter" => "a Flutter app (the default for phones, and for `damn run` of an app on a computer)",
+        "compose" => "a Jetpack Compose app",
+        "dart" => "a Dart program",
+        _ => "a program without an app's screen",
+    };
+    Err(error::CompileError::new(format!(
+        "`Video` doesn't play in {} yet: build with --target web, --target swiftui-macos (a Mac app) or --target swiftui (an iPhone app)",
+        here
+    )))
 }
 
 /// `screen.capture` takes a picture of an app's screen, and `screen.captureDisplay`
@@ -994,6 +1028,9 @@ pub fn build_native_for(file: &PathBuf, output: Option<PathBuf>, env: &str, trip
 fn build_native_with(file: &PathBuf, output: Option<PathBuf>, env: &str, test: bool, assets: bool, triple: Option<&str>) -> error::Result<PathBuf> {
     use crate::backend::rust;
     let (program, type_checker) = load_checked(file, env, "native")?;
+    if !test {
+        refuse_video(&program, "native")?;
+    }
     let mode = if test { rust::RustMode::Test } else { rust::RustMode::Run };
     let mut code = rust::emit_program(&program, Some(&type_checker), mode);
     // damn.json `"windows": {"console": false}`: a Windows program with
@@ -1124,6 +1161,7 @@ pub fn build_webgpu(file: &PathBuf, dir: &Path, env: &str) -> error::Result<Path
         )));
     }
     let (program, type_checker) = load_checked(file, env, "native")?;
+    refuse_video(&program, "native")?;
     let code = rust::emit_program(&program, Some(&type_checker), rust::RustMode::Run);
     if !code.contains("call_mod(\"game\"") {
         return Err(error::CompileError::new(
@@ -1600,9 +1638,12 @@ pub fn root_component(program: &ast::Program) -> Option<String> {
 
 /// The Rust code of a native screen (decision 33): the program with its
 /// components as classes, and the C functions its host calls.
-pub fn screen_code(file: &PathBuf, env: &str, time_travel: bool) -> error::Result<String> {
+pub fn screen_code(file: &PathBuf, env: &str, time_travel: bool, host: &str) -> error::Result<String> {
     use crate::backend::{native_ui, rust};
     let (mut program, type_checker) = load_checked(file, env, "native")?;
+    if host == "compose" {
+        refuse_video(&program, host)?;
+    }
     let root = root_component(&program).ok_or_else(|| {
         error::CompileError::new("a native screen needs a `component` to show: add `component App { ... }`")
     })?;
@@ -1618,7 +1659,7 @@ pub fn build_screen_driver(file: &PathBuf, output: Option<PathBuf>, env: &str) -
 fn main() {{
     __drive();
 }}
-", screen_code(file, env, true)?);
+", screen_code(file, env, true, "screen")?);
     let name = format!("ely_{}_screen", cache_name(file));
     let app = native_cache().join("apps").join(&name);
     write_crate(&app, &name, &code, CrateKind::Bin)?;
@@ -1643,6 +1684,7 @@ pub fn core_name(file: &std::path::Path) -> String {
 pub fn core_library(file: &PathBuf, env: &str) -> error::Result<(String, Vec<(String, Vec<String>)>, String)> {
     use crate::backend::rust;
     let (program, type_checker) = load_checked(file, env, "native")?;
+    refuse_video(&program, "native")?;
     let own: HashSet<String> = {
         let source = read_source(file)?;
         let p = crate::elyx::parse_file(file, &source)?;
@@ -3032,7 +3074,9 @@ pub(crate) fn content_type(file: &Path) -> &'static str {
         Some("svg") => "image/svg+xml",
         Some("wav") => "audio/wav",
         Some("mp3") => "audio/mpeg",
-        Some("mp4") => "video/mp4",
+        Some("mp4" | "m4v") => "video/mp4",
+        Some("mov") => "video/quicktime",
+        Some("webm") => "video/webm",
         _ => "application/octet-stream",
     }
 }
@@ -3040,7 +3084,6 @@ pub(crate) fn content_type(file: &Path) -> &'static str {
 /// Serve a built page on this computer until stopped (`damn run --target web`).
 /// Pages that load modules or `.wasm` can't be opened as files.
 pub fn serve_dir(dir: &Path) -> error::Result<()> {
-    use std::io::{BufRead, BufReader, Write};
     let listener = (8090..8190)
         .find_map(|port| std::net::TcpListener::bind(("127.0.0.1", port)).ok())
         .ok_or_else(|| error::CompileError::new("no free port between 8090 and 8189 to serve the page on"))?;
@@ -3048,27 +3091,71 @@ pub fn serve_dir(dir: &Path) -> error::Result<()> {
     println!("Serving {} at http://{}/ (stop with Ctrl-C)", dir.display(), addr);
     let root = dir.canonicalize().map_err(|e| error::CompileError::new(e.to_string()))?;
     for stream in listener.incoming().flatten() {
-        let mut stream = stream;
-        let mut line = String::new();
-        if BufReader::new(&stream).read_line(&mut line).is_err() {
-            continue;
-        }
-        let path = line.split_whitespace().nth(1).unwrap_or("/").split('?').next().unwrap_or("/").to_string();
-        let rel = if path.ends_with('/') { format!("{}index.html", path) } else { path };
-        let file = root.join(rel.trim_start_matches('/'));
-        let inside = file.canonicalize().map_or(false, |f| f.starts_with(&root));
-        let (status, body, kind) = match (inside, fs::read(&file)) {
-            (true, Ok(body)) => {
-                let kind = content_type(&file);
-                ("200 OK", body, kind)
-            }
-            _ => ("404 Not Found", b"not found".to_vec(), "text/plain"),
-        };
-        let head = format!("HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", status, kind, body.len());
-        let _ = stream.write_all(head.as_bytes());
-        let _ = stream.write_all(&body);
+        // Each on its own thread: a browser may hold a video's open.
+        let root = root.clone();
+        std::thread::spawn(move || serve_one(stream, &root));
     }
     Ok(())
+}
+
+/// One request of `serve_dir`: the file, or the part of it asked for (a
+/// browser seeks in a video with `Range`), read as it's sent.
+fn serve_one(mut stream: std::net::TcpStream, root: &Path) {
+    use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
+    let mut line = String::new();
+    let mut range = None;
+    {
+        let mut head = BufReader::new(&stream);
+        if head.read_line(&mut line).is_err() {
+            return;
+        }
+        let mut h = String::new();
+        while head.read_line(&mut h).is_ok_and(|n| n > 2) {
+            if let Some((k, v)) = h.split_once(':') {
+                if k.eq_ignore_ascii_case("range") {
+                    range = Some(v.trim().to_string());
+                }
+            }
+            h.clear();
+        }
+    }
+    let path = line.split_whitespace().nth(1).unwrap_or("/").split('?').next().unwrap_or("/").to_string();
+    let rel = if path.ends_with('/') { format!("{}index.html", path) } else { path };
+    let file = root.join(rel.trim_start_matches('/'));
+    let inside = file.canonicalize().map_or(false, |f| f.starts_with(root));
+    let size = fs::metadata(&file).ok().filter(|m| inside && m.is_file()).map(|m| m.len());
+    let opened = size.and_then(|n| fs::File::open(&file).ok().map(|f| (f, n)));
+    let Some((mut f, size)) = opened else {
+        let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 9\r\nConnection: close\r\n\r\nnot found");
+        return;
+    };
+    let common = format!("Content-Type: {}\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nConnection: close\r\n", content_type(&file));
+    let (from, len, head) = match range.as_deref().map(|r| byte_range(r, size)) {
+        Some(Some((a, b))) => (a, b - a + 1, format!("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {}-{}/{}\r\n", a, b, size)),
+        Some(None) if range.as_deref().is_some_and(|r| r.starts_with("bytes=") && !r.contains(',')) => {
+            let _ = stream.write_all(format!("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", size).as_bytes());
+            return;
+        }
+        _ => (0, size, "HTTP/1.1 200 OK\r\n".to_string()),
+    };
+    if f.seek(SeekFrom::Start(from)).is_err() || stream.write_all(format!("{}{}Content-Length: {}\r\n\r\n", head, common, len).as_bytes()).is_err() {
+        return;
+    }
+    if !line.starts_with("HEAD") {
+        let _ = std::io::copy(&mut f.take(len), &mut stream);
+    }
+}
+
+/// `bytes=5-9`, `bytes=5-` or `bytes=-5` (the last five) of a file of `size`:
+/// the first and last byte, or None when there's no such part.
+fn byte_range(r: &str, size: u64) -> Option<(u64, u64)> {
+    let (a, b) = r.strip_prefix("bytes=")?.split_once('-')?;
+    let (a, b) = match (a.trim(), b.trim()) {
+        ("", n) => (size.saturating_sub(n.parse::<u64>().ok().filter(|n| *n > 0)?), size.checked_sub(1)?),
+        (a, "") => (a.parse().ok()?, size.checked_sub(1)?),
+        (a, b) => (a.parse().ok()?, b.parse::<u64>().ok()?.min(size.checked_sub(1)?)),
+    };
+    (a <= b && a < size).then_some((a, b))
 }
 
 /// Build for JavaScript and run it with Node, passing on its exit code.
@@ -3155,6 +3242,7 @@ mod node_tests {
 pub fn build_rust(file: &PathBuf, dir: &Path, env: &str) -> error::Result<String> {
     use crate::backend::rust;
     let (program, type_checker) = load_checked(file, env, "native")?;
+    refuse_video(&program, "native")?;
     let has_main = program.items.iter().any(|i| matches!(&i.value, ast::Item::Function(f) if f.name == "main"));
     let docs = fs::read_to_string(file).map(|text| doc_comments(&text)).unwrap_or_default();
     let code = rust::emit_rust_crate(&program, Some(&type_checker), has_main, &docs);

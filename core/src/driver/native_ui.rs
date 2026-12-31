@@ -123,7 +123,7 @@ pub fn note_page_only_events(file: &Path, target: &str) {
 
 pub fn build_swiftui(file: &PathBuf, dir: &Path, env: &str, apple: Apple, time_travel: bool) -> Result<(PathBuf, String)> {
     // The core: the app's components and logic, as a static library.
-    let code = screen_code(file, env, time_travel)?;
+    let code = screen_code(file, env, time_travel, "swiftui")?;
     note_page_only_events(file, "SwiftUI");
     let (name, id) = identity(file);
     let crate_name = format!("ely_{}_ui", name);
@@ -247,7 +247,7 @@ fn android_ndk(sdk: &Path) -> Result<PathBuf> {
 
 /// The app's core as `libelysium_app.so` for 64-bit ARM phones.
 fn android_core(file: &PathBuf, env: &str, name: &str, sdk: &Path, time_travel: bool) -> Result<PathBuf> {
-    let code = screen_code(file, env, time_travel)?;
+    let code = screen_code(file, env, time_travel, "compose")?;
     let crate_name = format!("ely_{}_ui", name);
     let krate = native_cache().join("apps").join(&crate_name);
     write_crate(&krate, &crate_name, &code, CrateKind::Lib)?;
@@ -438,7 +438,7 @@ pub fn run_on_android(apk: &Path, id: &str) -> Result<()> {
 /// Build it again after changing the source: the project stays, its
 /// pieces are written over. Returns the project.
 pub fn build_xcode(file: &PathBuf, dir: &Path, env: &str) -> Result<PathBuf> {
-    let code = screen_code(file, env, super::targets::debug_build())?;
+    let code = screen_code(file, env, super::targets::debug_build(), "swiftui")?;
     note_page_only_events(file, "SwiftUI");
     let (name, id) = identity(file);
     let crate_name = format!("ely_{}_ui", name);
