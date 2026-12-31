@@ -117,18 +117,14 @@ damn build --target worker src/main.dn -o build/worker
 
 The build writes a `wrangler.toml` beside the Worker, which is enough for an
 API. The starter also has a page in `public/`, and a Worker has no disk to
-read it from. So put a `wrangler.toml` of your own in the project's folder,
-and Cloudflare serves `public/` itself:
+read it from. Add this to damn.json and build again, and Cloudflare serves
+`public/` itself:
 
-```toml
-name = "my-api"
-main = "build/worker/worker.js"
-compatibility_date = "2025-09-01"
-compatibility_flags = ["nodejs_compat"]
-
-[assets]
-directory = "public"
+```json
+"worker": { "assets": "public" }
 ```
+
+Then, in `build/worker`:
 
 ```sh
 npx wrangler dev                   # try it on this computer first
@@ -141,6 +137,8 @@ Know these before you choose it:
 - **Variables don't last.** Cloudflare runs many copies and stops them when it likes. The starter's notes, kept in a `var`, will come and go.
 - **No database connections.** `sql` can't open one from a Worker. Call a database that answers over HTTP, or pick a host below.
 - **Schedules are cron triggers, in UTC.** `schedule "daily at 08:00" func report()` runs at 8:00 UTC, and the build writes the trigger in its `wrangler.toml`. Cloudflare's shortest is a minute, and an interval has to divide an hour or a day evenly; the build refuses the others. To run one while trying the Worker with `npx wrangler dev`: `curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=0+8+*+*+*"`.
+- **The build keeps your changes to `wrangler.toml`**, except between `# damn:start` and `# damn:end`, which it writes again. If `build/` isn't in git, neither are they: set variables with `npx wrangler secret put` or in the dashboard.
+- **Limit how often someone may ask** with `ratelimit.check("LOGIN", email)`, and `"worker": {"ratelimits": {"LOGIN": {"limit": 5, "period": 60}}}` in damn.json.
 - **Work after the reply** has about 30 seconds. An async function called without `await` finishes in that time, and so does a `timer.after`.
 - **No WebSockets.**
 - **A handler that makes requests is an `async func`.** The build tells you if it isn't.

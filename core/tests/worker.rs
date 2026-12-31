@@ -175,3 +175,20 @@ fn schedules_are_cron_triggers_and_calls_finish_after_the_reply() {
     let said = refused("often", "schedule \"every 10 seconds\" func job() {\n    print(1)\n}\n\nfunc main() {\n    server.listen(8080, (req) -> { nil })\n}\n");
     assert!(said.contains("`schedule \"every 10 seconds\" func job`") && said.contains("at most once a minute"), "{}", said);
 }
+
+#[test]
+fn rate_limits_and_files_come_from_damn_json() {
+    let (said, toml) = run_built("limits/limits", &[]);
+    assert_eq!(said, "/?who=ann -> 200 hello\n/?who=ann -> 429 slow down\n/?who=bob -> 200 hello\n/about -> 200 the file /about.txt\n");
+    assert!(toml.contains("[assets]\ndirectory = \"../public\"\nbinding = \"ASSETS\"\n"), "{}", toml);
+    assert!(toml.contains("[[ratelimits]]\nname = \"SEARCH\"\nnamespace_id = \"1001\"\nsimple = { limit = 30, period = 10 }\n"), "{}", toml);
+    // Elsewhere the program counts by itself, to the same limits.
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/worker/limits/limits.dn");
+    for target in ["js", "native"] {
+        let ran = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["test", "--target", target]).arg(&file).output().unwrap();
+        let said = String::from_utf8_lossy(&ran.stdout).to_string() + &String::from_utf8_lossy(&ran.stderr);
+        assert!(ran.status.success() && said.contains("ALL TESTS PASSED"), "{}: {}", target, said);
+    }
+    let said = refused("limit", "async func handle(req: Any) -> Any {\n    ratelimit.check(\"LOGIN\", \"x\")\n}\n\nfunc main() {\n    server.listen(8080, handle)\n}\n");
+    assert!(said.contains("damn.json has no rate limit \"LOGIN\"") && said.contains("main.dn:2:"), "{}", said);
+}

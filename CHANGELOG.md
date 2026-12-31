@@ -4,6 +4,9 @@
 
 - Cloudflare Workers: `schedule "..." func` becomes a cron trigger (in UTC; the build writes it in wrangler.toml, and refuses a schedule under a minute). `damn run --target worker` runs the schedules too.
 - Cloudflare Workers: an async function called without `await`, and a `timer.after`, go on after the reply is sent (`ctx.waitUntil`); they were cut off. An error in one reaches `app.onError`.
+- `ratelimit.check("LOGIN", key)`: whether a key is still within a limit of damn.json's `"worker": {"ratelimits": ...}`. In a Cloudflare Worker it's Cloudflare's rate limiter, which the build puts in wrangler.toml; elsewhere the program counts by itself.
+- `"worker": {"assets": "public"}` in damn.json: the files Cloudflare serves beside a Worker (`http.fetch("GET", "assets:/...")` and `server.pass` read them). The build's part of wrangler.toml is written again each time and the rest of the file is kept.
+- `actual(web)` and `actual(worker)` give a page or a Cloudflare Worker a body of its own; without one, both use `actual(js)` (a page had none).
 - A guide to putting a site or a service online (damnlang.org/deploy.html, and `damn guide deploy`): Cloudflare, GitHub Pages, Netlify, Node hosts, containers and your own Linux server.
 - `server.pass(headers)`: a Cloudflare Worker (`--target worker`) that stands in front of a site lets the site answer, its reply sent on as it comes with these headers added. `http` in a Worker reads the files it was deployed with (`"assets:/about.html"`).
 - The package `@damn/agent-pages`: Markdown for AI agents, for any site. A request with `Accept: text/markdown` gets the page as Markdown, and a missing page a 404 that says where to look. damnlang.org uses it.

@@ -25,6 +25,7 @@ pub fn check_file(file: &PathBuf, env: &str) -> error::Result<()> {
         let program = filter_stubs_raw(program, env);
         (source, program)
     };
+    super::worker::lower(&mut program, file, None)?;
     super::platform::select_platform(&mut program, None)?;
     desugar_destructuring(&mut program);
     desugar_implicit_self(&mut program);
@@ -85,6 +86,7 @@ pub fn diagnose(file: &PathBuf, env: &str) -> Vec<error::CompileError> {
             let source = read_source(file)?;
             filter_stubs_raw(crate::elyx::parse_file(file, &source)?, env)
         };
+        super::worker::lower(&mut program, file, None)?;
         super::platform::select_platform(&mut program, None)?;
         desugar_destructuring(&mut program);
         desugar_implicit_self(&mut program);
@@ -292,14 +294,14 @@ fn build_js_mapped(file: &PathBuf, output: Option<PathBuf>, env: &str, test: boo
 /// and, unless there is one, a wrangler.toml to deploy it with.
 pub fn build_worker(file: &PathBuf, dir: &Path, env: &str) -> error::Result<(PathBuf, super::worker::Config)> {
     use crate::backend::sourcemap::Names;
-    let (program, type_checker) = load_checked(file, env, "js")?;
+    let (program, type_checker) = load_checked(file, env, "worker")?;
     let home = file.parent().map(|p| p.to_path_buf()).unwrap_or_default();
     let config = super::worker::Config::of(file, &program)?;
-    let mapped = crate::backend::js::emit_worker_mapped(&program, Some(&type_checker), Names::RelativeTo(&home));
+    let (mapped, asks) = crate::backend::js::emit_worker_mapped(&program, Some(&type_checker), Names::RelativeTo(&home));
     let code = mapped.code;
     // A request that waits for its answer (outside an async func) needs a
     // thread to wait on, which a Worker doesn't have.
-    let mut waits: Vec<String> = Vec::new();
+    let mut waits: Vec<String> = asks;
     let mut func = String::from("the top level");
     for line in code.lines() {
         let t = line.trim_start();
@@ -375,6 +377,7 @@ pub fn run_worker(file: &PathBuf, env: &str) -> error::Result<()> {
 
 /// Serves a built Worker from Node (`run_worker`).
 const WORKER_HERE: &str = r#"import http from "node:http";
+import fs from "node:fs";
 // (A Worker's clock is UTC.)
 process.env.TZ = "UTC";
 const { default: worker } = await import("./worker.js");
@@ -394,6 +397,18 @@ const minute = () => {
 if (crons.length) setTimeout(minute, 60000 - (Date.now() % 60000));
 const port = Number(process.env.PORT || 8787);
 const env = Object.fromEntries(Object.entries(process.env).filter(([, v]) => typeof v === "string"));
+// The files it's deployed with (damn.json's "assets"): Cloudflare serves
+// them itself, and the Worker answers what isn't one.
+const assets = ASSETS_FOLDER, types = { html: "text/html", css: "text/css", js: "text/javascript", json: "application/json", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", webp: "image/webp", txt: "text/plain", md: "text/markdown", ico: "image/x-icon", wasm: "application/wasm" };
+const file = (request) => {
+  const p = decodeURIComponent(new URL(request.url).pathname);
+  if (/^GET|HEAD$/.test(request.method) && !p.split("/").includes("..")) for (const at of [p, p + "/index.html", p + ".html"]) {
+    const path = assets + "/" + at;
+    if (fs.existsSync(path) && fs.statSync(path).isFile()) return new Response(fs.readFileSync(path), { headers: { "content-type": types[at.split(".").pop()] || "application/octet-stream" } });
+  }
+  return new Response("Not found", { status: 404 });
+};
+if (assets) env.ASSETS = { fetch: async (request) => file(request) };
 http.createServer(async (req, res) => {
   const chunks = [];
   for await (const c of req) chunks.push(c);
@@ -401,7 +416,8 @@ http.createServer(async (req, res) => {
   const headers = new Headers();
   for (const [k, v] of Object.entries(req.headers)) headers.set(k, Array.isArray(v) ? v.join(", ") : String(v));
   const request = new Request("http://localhost:" + port + req.url, { method: req.method, headers, body: req.method === "GET" || req.method === "HEAD" ? undefined : body });
-  const reply = await worker.fetch(request, env, ctx);
+  const own = assets && !WORKER_FIRST ? file(request) : null;
+  const reply = own && own.status === 200 ? own : await worker.fetch(request, env, ctx);
   res.writeHead(reply.status, Object.fromEntries(reply.headers));
   res.end(Buffer.from(await reply.arrayBuffer()));
 }).listen(port, "127.0.0.1", () => console.log("The Worker is on http://localhost:" + port));
@@ -418,7 +434,10 @@ pub fn load_checked(file: &PathBuf, env: &str, target: &str) -> error::Result<(a
         let program = crate::elyx::parse_file(file, &source)?;
         filter_stubs_raw(program, env)
     };
+    super::worker::lower(&mut program, file, Some(target))?;
     super::platform::select_platform(&mut program, Some(target))?;
+    // (A Worker is a program in JavaScript in everything else.)
+    let target = if target == "worker" { "js" } else { target };
     refuse_screen_capture(&mut program, target)?;
     super::npm::refuse(&program, target)?;
     // A server's own page: built now, its files written into the program.
@@ -668,6 +687,7 @@ pub fn js_of_source(source: &str, what: Playground) -> error::Result<String> {
     let program = crate::elyx::parse_file(&file, source)?;
     let (program, aliases) = super::imports::with_std_modules(&file, source, program)?;
     let mut program = filter_stubs(program, &aliases, "local");
+    super::worker::lower(&mut program, &file, Some(if page { "web" } else { "js" }))?;
     super::platform::select_platform(&mut program, Some(if page { "web" } else { "js" }))?;
     desugar_destructuring(&mut program);
     desugar_implicit_self(&mut program);

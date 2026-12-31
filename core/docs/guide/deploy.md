@@ -12,7 +12,7 @@ description: hosting a web app or a server on Cloudflare, GitHub Pages, Netlify,
 - **A server on Cloudflare**: `damn build --target worker src/main.dn -o build/worker`, then `npx wrangler deploy` there.
   - It has no disk, no `sql` and no WebSockets, and a `var` doesn't last between requests.
   - A `schedule` is a cron trigger, in UTC, at most once a minute.
-  - Files in `public/` are served with `[assets] directory = "public"` in a `wrangler.toml`.
+  - Files in `public/` are served with `"worker": {"assets": "public"}` in damn.json. The build writes it in `wrangler.toml`.
 - **A server on a Node host or in a container**: `damn build --target js --release src/main.dn -o build/server.js`, then `HOST=0.0.0.0 node build/server.js`.
   - Without `HOST=0.0.0.0` it answers only its own computer. The starters read `PORT`.
   - `public/` is found from the folder the program is started in.

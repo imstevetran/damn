@@ -569,6 +569,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     // On Cloudflare: the site this Worker stands in front of answers.
     ("server", "pass", "(Any=) -> Any"),
     ("server", "page", "(String, Any) -> Any"),
+    // (for std/ratelimit, in a Worker only)
+    ("server", "_ratelimit", "(String, String, Any) -> Any"),
     ("server", "_page", "(Any, Any) -> Any"),
     ("server", "route", "(String, String) -> Any"),
     // http / transport: a failed request gives nil

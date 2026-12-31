@@ -123,6 +123,10 @@ pub struct JsEmitter<'a> {
     /// A Cloudflare Worker: each async function says when it starts and
     /// ends, so one nothing waits for still finishes after the reply.
     worker: bool,
+    /// The calls to Cloudflare that can't be awaited where they are.
+    asks: Vec<String>,
+    /// The function being written, for those.
+    function: String,
     /// Those files: (the component's JavaScript name, its code).
     chunks: Vec<(String, String)>,
     /// Top-level functions only ever run by `spawn`: made `async`, so their
@@ -221,6 +225,8 @@ fn new_emitter(tc: Option<&TypeChecker>) -> JsEmitter<'_> {
         split: false,
         also_uses: "",
         worker: false,
+        asks: Vec::new(),
+        function: "the top level".into(),
         chunks: Vec::new(),
         task_only: Default::default(),
         own_fns: Default::default(),
@@ -240,12 +246,14 @@ pub fn emit_program_mapped(program: &Program, tc: Option<&TypeChecker>, mode: Js
 
 /// The program as a Cloudflare Worker's code: `emit_program_mapped` in Run
 /// mode, keeping the runtime's `workerFetch` that the Worker's export calls.
-pub fn emit_worker_mapped(program: &Program, tc: Option<&TypeChecker>, names: super::sourcemap::Names) -> super::sourcemap::Mapped {
+/// Also the calls that ask Cloudflare and would have to wait, outside an
+/// async function ("`ratelimit.check` in `handle`").
+pub fn emit_worker_mapped(program: &Program, tc: Option<&TypeChecker>, names: super::sourcemap::Names) -> (super::sourcemap::Mapped, Vec<String>) {
     let mut e = new_emitter(tc);
     e.also_uses = "__ely.workerFetch __ely.workerScheduled";
     e.worker = true;
     e.emit(program, JsMode::Run);
-    super::sourcemap::finish(&e.out, &e.marks, names)
+    (super::sourcemap::finish(&e.out, &e.marks, names), e.asks)
 }
 
 /// The functions that `spawn` runs and nothing else names: those that are
@@ -1140,6 +1148,7 @@ impl<'a> JsEmitter<'a> {
         };
         self.line(&format!("{}{}({}) {{", prefix, name, params));
         self.indent += 1;
+        let saved_function = std::mem::replace(&mut self.function, f.name.clone());
         let saved_async = self.in_async;
         let saved_fields = self.class_fields.take();
         self.in_async = f.is_async || (class_fields.is_none() && self.task_only.contains(&f.name));
@@ -1167,6 +1176,7 @@ impl<'a> JsEmitter<'a> {
         }
         self.pop_scope();
         self.in_async = saved_async;
+        self.function = saved_function;
         self.class_fields = saved_fields;
         self.indent -= 1;
         self.line("}");
@@ -1892,7 +1902,24 @@ impl<'a> JsEmitter<'a> {
         }
     }
 
+    /// A call Cloudflare answers, in a Worker: awaited by itself in an async
+    /// function (as `http` is), refused by the build elsewhere.
+    fn asked(&mut self, shown: &str, call: String) -> String {
+        if self.in_async {
+            return format!("__ely.resumed(await {})", call);
+        }
+        let what = format!("`{}` in `{}`", shown, self.function);
+        if !self.asks.contains(&what) {
+            self.asks.push(what);
+        }
+        call
+    }
+
     fn call(&mut self, callee: &Expr, args: &[Node<Expr>]) -> String {
+        if self.worker && matches!(callee, Expr::Identifier(n) if n == "ratelimit_check") {
+            let a = self.args(args);
+            return self.asked("ratelimit.check", format!("ratelimit_check({})", a));
+        }
         if let Expr::Identifier(name) = callee {
             if !self.is_local(name) {
                 // The program's own function of a built-in one's name is the one called.

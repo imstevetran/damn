@@ -3689,6 +3689,13 @@ const __ely = (() => {
       if (key == null || !own(key)) return null;
       return { status: 200, headers: { "content-type": serverTypes[key.split(".").pop().toLowerCase()] || "application/octet-stream" }, body: Array.from(Buffer.from(String(files[key]), "base64")) };
     },
+    // Cloudflare's rate limiter, in a Worker that has it.
+    async _ratelimit(name, key, rule) {
+      const limiter = workerEnv && workerEnv[name];
+      if (limiter && typeof limiter.limit === "function") return (await limiter.limit({ key })).success;
+      if (rule == null) panic("the Worker has no rate limiter " + name + ": give it to \"ratelimits\" in damn.json's \"worker\"");
+      return true;
+    },
     route: serverRoute,
     send: (id, text) => wsSend(id, typeof text === "string" ? text : show(text)),
     broadcast: (text) => { let n = 0; for (const id of [...serverSockets.keys()]) if (wsSend(id, typeof text === "string" ? text : show(text))) n++; return n; },

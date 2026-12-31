@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::ast::{self, Item};
+use crate::ast::{self, Expr, Item};
 use crate::epm::manifest;
-use crate::error::{CompileError, Result};
+use crate::error::{CompileError, Result, SourceSpan};
 
 /// The build's part of wrangler.toml is between these lines, written again
 /// each time; the rest of the file is the user's.
@@ -16,19 +16,29 @@ const START: &str = "# damn:start (written by `damn build`; it replaces this par
 const END: &str = "# damn:end";
 
 /// The settings damn.json's "worker" takes.
-const SETTINGS: &[&str] = &[];
+const SETTINGS: &[&str] = &["assets", "ratelimits"];
 
 pub struct Config {
     /// Each cron line with the schedules it stands for, in the program's order.
     crons: Vec<(String, Vec<String>)>,
+    ratelimits: Vec<Limit>,
+    /// The folder of files Cloudflare serves, and wrangler's other settings
+    /// for it (`run_worker_first`, `not_found_handling`).
+    assets: Option<(PathBuf, serde_json::Map<String, Value>)>,
+}
+
+/// A rate limiter: `"LOGIN": {"limit": 5, "period": 60}`, and its counts' id
+/// in the Cloudflare account.
+struct Limit {
+    name: String,
+    limit: u64,
+    period: u64,
+    id: String,
 }
 
 impl Config {
     pub fn of(file: &Path, program: &ast::Program) -> Result<Config> {
-        let (_root, settings) = settings(file)?;
-        if let Some(k) = settings.keys().find(|k| !SETTINGS.contains(&k.as_str())) {
-            return Err(CompileError::new(format!("damn.json's \"worker\" has no setting {:?}. It takes: {}", k, SETTINGS.join(", "))));
-        }
+        let Project { settings, name, root } = project(file)?;
         let mut crons: Vec<(String, Vec<String>)> = Vec::new();
         for item in &program.items {
             let Item::Function(f) = &item.value else { continue };
@@ -40,7 +50,7 @@ impl Config {
                 None => crons.push((line, vec![spec.clone()])),
             }
         }
-        Ok(Config { crons })
+        Ok(Config { crons, ratelimits: ratelimits(&settings, &name)?, assets: assets(&settings, &root)? })
     }
 
     /// The end of worker.js: what Cloudflare calls.
@@ -56,16 +66,32 @@ impl Config {
     /// The script that serves the Worker on this computer, with its triggers.
     pub fn here(&self, script: &str) -> String {
         let crons: Vec<&String> = self.crons.iter().map(|(c, _)| c).collect();
-        script.replace("CRONS", &serde_json::to_string(&crons).unwrap_or_default())
+        let assets = self.assets.as_ref().map(|(folder, _)| folder.to_string_lossy().to_string());
+        let first = self.assets.as_ref().is_some_and(|(_, more)| more.get("run_worker_first").is_some_and(|v| *v == Value::Bool(true)));
+        script
+            .replace("CRONS", &serde_json::to_string(&crons).unwrap_or_default())
+            .replace("ASSETS_FOLDER", &serde_json::to_string(&assets).unwrap_or_default())
+            .replace("WORKER_FIRST", if first { "true" } else { "false" })
     }
 
     /// The tables of wrangler.toml the program and damn.json ask for: each
     /// table's name, and its text.
-    fn tables(&self) -> Vec<(&'static str, String)> {
+    fn tables(&self, dir: &Path) -> Vec<(&'static str, String)> {
         let mut tables = Vec::new();
+        if let Some((folder, more)) = &self.assets {
+            let mut text = format!("# The files Cloudflare serves; the program reads them with http.fetch(\"GET\", \"assets:/...\").\n[assets]\ndirectory = {}\nbinding = \"ASSETS\"\n", toml_text(&from(dir, folder)));
+            for (k, v) in more {
+                // (Text, true or false, and lists of text are written alike in JSON and TOML.)
+                text.push_str(&format!("{} = {}\n", k, v));
+            }
+            tables.push(("assets", text));
+        }
         if !self.crons.is_empty() {
             let list: Vec<String> = self.crons.iter().map(|(c, _)| toml_text(c)).collect();
             tables.push(("triggers", format!("# The program's schedules, in UTC.\n[triggers]\ncrons = [{}]\n", list.join(", "))));
+        }
+        for l in &self.ratelimits {
+            tables.push(("ratelimits", format!("[[ratelimits]]\nname = {}\nnamespace_id = {}\nsimple = {{ limit = {}, period = {} }}\n", toml_text(&l.name), toml_text(&l.id), l.limit, l.period)));
         }
         tables
     }
@@ -75,7 +101,7 @@ impl Config {
         let path = dir.join("wrangler.toml");
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         let (own, before) = split(&text);
-        let mut tables = self.tables();
+        let mut tables = self.tables(dir);
         // Cloudflare keeps the triggers it has when none are given: a program
         // that had schedules says it has none now.
         if self.crons.is_empty() && before.contains("[triggers]") {
@@ -125,16 +151,186 @@ fn toml_text(s: &str) -> String {
     Value::from(s).to_string()
 }
 
-/// The project's folder, and damn.json's "worker".
-fn settings(file: &Path) -> Result<(PathBuf, serde_json::Map<String, Value>)> {
+/// The project a file is in: its folder, its name and damn.json's "worker".
+#[derive(Default)]
+struct Project {
+    root: PathBuf,
+    name: String,
+    settings: serde_json::Map<String, Value>,
+}
+
+fn project(file: &Path) -> Result<Project> {
     let root = std::fs::canonicalize(file).ok().and_then(|f| f.parent().and_then(manifest::find_project_root));
-    let Some(root) = root else { return Ok((PathBuf::new(), Default::default())) };
+    let Some(root) = root else { return Ok(Project::default()) };
     let json: Value = std::fs::read_to_string(manifest::project_file(&root)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+    let name = json["name"].as_str().unwrap_or_default().to_string();
     match json.get("worker") {
-        None => Ok((root, Default::default())),
-        Some(Value::Object(o)) => Ok((root, o.clone())),
+        None => Ok(Project { root, name, ..Default::default() }),
+        Some(Value::Object(o)) => {
+            if let Some(k) = o.keys().find(|k| !SETTINGS.contains(&k.as_str())) {
+                return Err(CompileError::new(format!("damn.json's \"worker\" has no setting {:?}. It takes: {}", k, SETTINGS.join(", "))));
+            }
+            Ok(Project { root, name, settings: o.clone() })
+        }
         Some(_) => Err(CompileError::new("damn.json's \"worker\" is a record of settings: {\"worker\": {}}")),
     }
+}
+
+/// What the program writes for Cloudflare, checked and put in plain Damn,
+/// on every target (`target` as `select_platform` takes it).
+pub fn lower(program: &mut ast::Program, file: &Path, _target: Option<&str>) -> Result<()> {
+    let mut limits: Vec<(String, SourceSpan)> = Vec::new();
+    each_expr(program, &mut |e, at| {
+        let Expr::Call { callee, args } = e else { return };
+        if !matches!(&callee.value, Expr::Identifier(n) if n == "ratelimit_check") {
+            return;
+        }
+        if let Some(name) = args.first().and_then(|a| written(&a.value)) {
+            limits.push((name, at.clone()));
+        }
+    });
+    if !limits.is_empty() {
+        let Project { settings, name, .. } = project(file)?;
+        let known = ratelimits(&settings, &name)?;
+        if let Some((name, at)) = limits.into_iter().find(|(n, _)| !known.iter().any(|l| l.name == *n)) {
+            return Err(CompileError::with_span(format!("damn.json has no rate limit \"{}\": add {{\"worker\": {{\"ratelimits\": {{\"{}\": {{\"limit\": 100, \"period\": 60}}}}}}}}", name, name), at));
+        }
+    }
+    Ok(())
+}
+
+/// The text of a string written out.
+fn written(e: &Expr) -> Option<String> {
+    match e {
+        Expr::Literal(l) => match &l.value {
+            ast::Literal::String(s) => Some(s.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Every expression of the program, views and specs too, with the statement
+/// (or the definition) it's in, for errors.
+fn each_expr(program: &mut ast::Program, f: &mut dyn FnMut(&mut Expr, &SourceSpan)) {
+    type Visit<'a> = &'a mut dyn FnMut(&mut Expr, &SourceSpan);
+    fn block(b: &mut ast::Block, f: Visit) {
+        for s in &mut b.statements {
+            let at = s.span.clone();
+            ast::walk_stmt_exprs_mut(&mut s.value, &mut |e| f(e, &at));
+        }
+    }
+    fn view(v: &mut ast::ViewNode, at: &SourceSpan, f: Visit) {
+        for a in &mut v.args {
+            ast::walk_expr_mut(&mut a.value, &mut |e| f(e, at));
+        }
+        for h in &mut v.handlers {
+            block(&mut h.body, f);
+        }
+        children(&mut v.children, at, f);
+    }
+    fn children(cs: &mut [ast::ViewChild], at: &SourceSpan, f: Visit) {
+        for c in cs {
+            match c {
+                ast::ViewChild::View(v) => view(v, at, f),
+                ast::ViewChild::If { cond, then, els, .. } => {
+                    ast::walk_expr_mut(cond, &mut |e| f(e, at));
+                    children(then, at, f);
+                    children(els, at, f);
+                }
+                ast::ViewChild::For { iter, body, .. } => {
+                    ast::walk_expr_mut(iter, &mut |e| f(e, at));
+                    children(body, at, f);
+                }
+                ast::ViewChild::Splice { expr, .. } => ast::walk_expr_mut(expr, &mut |e| f(e, at)),
+            }
+        }
+    }
+    for item in &mut program.items {
+        let at = item.span.clone();
+        match &mut item.value {
+            Item::Function(g) => block(&mut g.body, f),
+            Item::Class(c) => c.methods.iter_mut().for_each(|m| block(&mut m.body, f)),
+            Item::Worker(w) => block(&mut w.body, f),
+            Item::Spec(s) => s.feats.iter_mut().for_each(|t| block(&mut t.body, f)),
+            Item::Component(c) => {
+                for st in &mut c.state_vars {
+                    if let Some(e) = &mut st.initial_value {
+                        ast::walk_expr_mut(e, &mut |e| f(e, &at));
+                    }
+                }
+                block(&mut c.body, f);
+                if let Some(v) = &mut c.view {
+                    view(v, &at, f);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The rate limits of the project `file` is in, for the `ratelimit` module.
+pub fn ratelimits_json(file: &Path) -> Result<String> {
+    let Project { settings, name, .. } = project(file)?;
+    let all: serde_json::Map<String, Value> = ratelimits(&settings, &name)?.into_iter().map(|l| (l.name, serde_json::json!({"limit": l.limit, "period": l.period}))).collect();
+    Ok(Value::Object(all).to_string())
+}
+
+/// `"assets": "public"`, or `{"directory": "public", "run_worker_first": true}`.
+fn assets(settings: &serde_json::Map<String, Value>, root: &Path) -> Result<Option<(PathBuf, serde_json::Map<String, Value>)>> {
+    let Some(given) = settings.get("assets") else { return Ok(None) };
+    let wrong = |what: &str| CompileError::new(format!("damn.json's \"assets\" {}. It's a folder of the project (\"public\"), or a record with wrangler's settings too: {{\"directory\": \"public\", \"run_worker_first\": true}}", what));
+    let (name, more) = match given {
+        Value::String(s) => (s.clone(), Default::default()),
+        Value::Object(o) => {
+            let mut more = o.clone();
+            let Some(Value::String(s)) = more.remove("directory") else { return Err(wrong("has no directory")) };
+            if let Some(k) = more.keys().find(|k| !["run_worker_first", "not_found_handling", "html_handling"].contains(&k.as_str())) {
+                return Err(wrong(&format!("has no setting {:?}", k)));
+            }
+            (s, more)
+        }
+        _ => return Err(wrong("isn't a folder")),
+    };
+    let folder = root.join(&name);
+    if !folder.is_dir() {
+        return Err(wrong(&format!("names {:?}, which isn't a folder of the project", name)));
+    }
+    Ok(Some((folder, more)))
+}
+
+/// `to` as wrangler.toml in `dir` names it.
+fn from(dir: &Path, to: &Path) -> String {
+    let (Ok(dir), Ok(to)) = (dir.canonicalize(), to.canonicalize()) else { return to.to_string_lossy().to_string() };
+    let same = dir.components().zip(to.components()).take_while(|(a, b)| a == b).count();
+    let mut out: Vec<String> = dir.components().skip(same).map(|_| "..".to_string()).collect();
+    out.extend(to.components().skip(same).map(|c| c.as_os_str().to_string_lossy().to_string()));
+    if out.is_empty() { ".".into() } else { out.join("/") }
+}
+
+fn ratelimits(settings: &serde_json::Map<String, Value>, project: &str) -> Result<Vec<Limit>> {
+    let Some(given) = settings.get("ratelimits") else { return Ok(Vec::new()) };
+    let wrong = |what: String| CompileError::new(format!("damn.json's \"ratelimits\": {}. One is written {{\"LOGIN\": {{\"limit\": 5, \"period\": 60}}}}", what));
+    let mut limits = Vec::new();
+    for (name, rule) in given.as_object().ok_or_else(|| wrong("it's a record of limits by name".into()))? {
+        let number = |k: &str| rule.get(k).and_then(Value::as_u64).filter(|n| *n > 0).ok_or_else(|| wrong(format!("{} needs a {}, a whole number", name, k)));
+        let (limit, period) = (number("limit")?, number("period")?);
+        if period != 10 && period != 60 {
+            return Err(wrong(format!("the period of {} is {} seconds, and Cloudflare counts over 10 or 60", name, period)));
+        }
+        // Limiters with one id share their counts in the whole account, so
+        // each gets its own from the names, unless the project says one.
+        let id = match rule.get("id") {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Number(n)) => n.to_string(),
+            _ => (project.bytes().chain(name.bytes()).fold(0x811c9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x01000193)) >> 1).max(1).to_string(),
+        };
+        if id.parse::<u64>().map_or(true, |n| n == 0) {
+            return Err(wrong(format!("the id of {} is a whole number above 0", name)));
+        }
+        limits.push(Limit { name: name.clone(), limit, period, id });
+    }
+    Ok(limits)
 }
 
 const DAYS: [&str; 7] = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
@@ -305,14 +501,14 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("wrangler.toml");
         std::fs::write(&path, "name = \"mine\"\n\n[vars]\nA = \"1\"\n").unwrap();
-        let with = Config { crons: vec![("* * * * *".into(), vec!["every minute".into()])] };
+        let with = Config { crons: vec![("* * * * *".into(), vec!["every minute".into()])], ratelimits: vec![], assets: None };
         with.write(&dir).unwrap();
         let once = std::fs::read_to_string(&path).unwrap();
         assert!(once.starts_with("name = \"mine\"\n\n[vars]\nA = \"1\"\n") && once.contains("crons = [\"* * * * *\"]"), "{}", once);
         with.write(&dir).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), once);
         // Without its schedules, the Worker says so: Cloudflare would keep them.
-        Config { crons: vec![] }.write(&dir).unwrap();
+        Config { crons: vec![], ratelimits: vec![], assets: None }.write(&dir).unwrap();
         assert!(std::fs::read_to_string(&path).unwrap().contains("crons = []"));
         // A table the user writes is theirs.
         std::fs::write(&path, "name = \"mine\"\n[triggers]\ncrons = [\"1 2 3 4 *\"]\n").unwrap();
