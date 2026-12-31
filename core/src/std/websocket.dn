@@ -1,4 +1,4 @@
-/// Summary: A WebSocket client (RFC 6455): connect to a server (`ws://` or `wss://`), send text or bytes, and read its messages, waiting or with a function called for each. Written in Damn over `tcp`, so it runs where `tcp` does (natively, on Node and in Dart programs), and over the platform's own WebSocket in a web page and a Flutter app, phones included (there, messages come to listen: receive and next can't wait); `wss://` checks the server's certificate. No import.
+/// Summary: A WebSocket client (RFC 6455): connect to a server (`ws://` or `wss://`), send text or bytes, and read its messages, waiting or with a function called for each. Written in Damn over `tcp`, so it runs where `tcp` does (natively, on Node and in Dart programs), and over the platform's own WebSocket in a web page (a WebGPU game's too) and a Flutter app, phones included (there, messages come to listen: receive and next can't wait); `wss://` checks the server's certificate. No import.
 
 /// Summary: One message from the server: its kind ("text" or "binary"), its text (the bytes as UTF-8 for a binary one) and its bytes.
 class Message {

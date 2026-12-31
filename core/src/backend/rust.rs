@@ -38,6 +38,7 @@ pub const RUNTIME_FILES: &[(&str, &str)] = &[
     ("src/crypto.rs", include_str!("../../damn-rt/src/crypto.rs")),
     ("src/timer.rs", include_str!("../../damn-rt/src/timer.rs")),
     ("src/nav.rs", include_str!("../../damn-rt/src/nav.rs")),
+    ("src/pagesocket.rs", include_str!("../../damn-rt/src/pagesocket.rs")),
     ("src/sqlite.rs", include_str!("../../damn-rt/src/sqlite.rs")),
     ("src/spi.rs", include_str!("../../damn-rt/src/spi.rs")),
     ("src/game_window.rs", include_str!("../../damn-rt/src/game_window.rs")),

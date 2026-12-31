@@ -45,6 +45,7 @@ pub mod tcp;
 pub mod serial;
 pub mod timer;
 pub mod nav;
+pub mod pagesocket;
 pub mod sqlite;
 pub mod spi;
 pub mod game_ui;

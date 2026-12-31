@@ -87,14 +87,7 @@ pub fn try_call(module: &str, name: &str, a: Vec<V>) -> Option<R> {
         "timer" => crate::timer::call(name, &a),
         // A page's passkeys: there's no page here.
         "pagekey" => Some(Ok(if name == "available" { V::Bool(false) } else { V::Nil })),
-        // A page's own WebSocket: there's no page here.
-        "pagesocket" => Some(Ok(match name {
-            "available" => V::Bool(false),
-            "open" => V::Int(-1),
-            "send" => V::Bool(false),
-            "state" => V::Str("closed".into()),
-            _ => V::Nil,
-        })),
+        "pagesocket" => crate::pagesocket::call(name, &a),
         "app" => match name {
             "onError" => {
                 crate::value::on_error(a.first().cloned().unwrap_or(V::Nil));

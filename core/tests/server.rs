@@ -318,6 +318,77 @@ fn a_captured_game_hears_the_room() {
     assert_eq!(&shot.unwrap()[54..57], &[0, 255, 0]);
 }
 
+/// Serve a folder's files on a free port, on a thread, for the rest of the test.
+fn serve_folder(dir: &Path) -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let served = dir.to_path_buf();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut line = String::new();
+            if BufReader::new(&stream).read_line(&mut line).is_err() {
+                continue;
+            }
+            let path = line.split_whitespace().nth(1).unwrap_or("/").split('?').next().unwrap_or("").trim_start_matches('/').to_string();
+            let (status, body) = match std::fs::read(served.join(&path)) {
+                Ok(b) => ("200 OK", b),
+                Err(_) => ("404 Not Found", Vec::new()),
+            };
+            let kind = match path.rsplit('.').next() {
+                Some("html") => "text/html",
+                Some("js") => "text/javascript",
+                Some("wasm") => "application/wasm",
+                _ => "application/octet-stream",
+            };
+            let _ = write!(stream, "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", status, kind, body.len());
+            let _ = stream.write_all(&body);
+        }
+    });
+    port
+}
+
+/// The same game as a WebGPU page: `websocket` goes over the browser's own
+/// there. Skipped without Chrome, Node, wasm-bindgen's tool or WebGPU.
+#[test]
+fn a_webgpu_game_hears_the_room() {
+    let Some(chrome) = chrome() else { return };
+    if !have("node") || !have("cargo") {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let work = std::env::temp_dir().join(format!("damn-online-gpu-{}", std::process::id()));
+    std::fs::create_dir_all(&work).unwrap();
+    let (mut child, port) = start_with("js", "examples/server/chat.dn", &[]);
+    let source = std::fs::read_to_string(root.join("tests/screens/online_game.dn")).unwrap();
+    // (A page's main ends at once, and its frames go on.)
+    std::fs::write(work.join("online.dn"), source.replace("localhost:8080", &format!("localhost:{port}")).replace("    process.exit(0)\n", "")).unwrap();
+    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "webgpu"]).arg(work.join("online.dn")).arg("-o").arg(work.join("site")).output().unwrap();
+    let err = String::from_utf8_lossy(&build.stderr).to_string();
+    if err.contains("needs wasm-bindgen") || err.contains("wasm32-unknown-unknown") {
+        eprintln!("{}; skipping", err.trim());
+        stop(&mut child);
+        let _ = std::fs::remove_dir_all(&work);
+        return;
+    }
+    let site = serve_folder(&work.join("site"));
+    let out = Command::new("node")
+        .arg(root.join("tests/web/webgpu.mjs"))
+        .arg(&chrome)
+        .arg(format!("http://127.0.0.1:{site}/index.html"))
+        .arg(work.join("profile"))
+        .arg("[[10,10]]")
+        .output();
+    stop(&mut child);
+    let _ = std::fs::remove_dir_all(&work);
+    assert!(build.status.success(), "{err}");
+    let report = String::from_utf8_lossy(&out.unwrap().stdout).trim().to_string();
+    if report.contains("\"adapter\":false") {
+        eprintln!("Chrome has no WebGPU adapter here; skipping ({report})");
+        return;
+    }
+    assert!(report.contains("\"errors\":[]") && report.contains("\"pixels\":[[0,255,0]]"), "{report}");
+}
+
 /// In a web page, `websocket` goes over the browser's own WebSocket:
 /// examples/live_room.dnx joins the chat room in headless Chrome, gets the
 /// room's messages through listen, sends one, and leaves. Skipped without
@@ -354,25 +425,7 @@ fn a_websocket_client_in_a_page() {
             ),
         )
         .unwrap();
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let page_port = listener.local_addr().unwrap().port();
-        let served = dir.clone();
-        std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let mut line = String::new();
-                if BufReader::new(&stream).read_line(&mut line).is_err() {
-                    continue;
-                }
-                let path = line.split_whitespace().nth(1).unwrap_or("/").split('?').next().unwrap_or("").trim_start_matches('/').to_string();
-                let (status, body) = match std::fs::read(served.join(&path)) {
-                    Ok(b) => ("200 OK", b),
-                    Err(_) => ("404 Not Found", Vec::new()),
-                };
-                let kind = if path.ends_with(".html") { "text/html" } else if path.ends_with(".js") { "text/javascript" } else { "application/octet-stream" };
-                let _ = write!(stream, "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", status, kind, body.len());
-                let _ = stream.write_all(&body);
-            }
-        });
+        let page_port = serve_folder(&dir);
         let out = Command::new("node")
             .arg(root.join("tests/web/drive.mjs"))
             .arg(&chrome)
