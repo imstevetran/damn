@@ -2,7 +2,7 @@
 # Build the compiler for the playground (assets/js/playground.js): the
 # damn-web crate as WebAssembly, with its JavaScript bindings, into
 # play/compiler/. Needs the wasm32-unknown-unknown target and wasm-bindgen
-# 0.2.129 (cargo install wasm-bindgen-cli --version 0.2.129).
+# 0.2.131 (cargo install wasm-bindgen-cli --version 0.2.131).
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)

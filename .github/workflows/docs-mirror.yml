@@ -36,7 +36,7 @@ jobs:
       # The compiler in the playground (play/compiler), from this commit.
       - name: Build the playground's compiler
         run: |
-          cargo install wasm-bindgen-cli --version 0.2.129 --locked
+          cargo install wasm-bindgen-cli --version 0.2.131 --locked
           sh core/docs/play/build-wasm.sh
 
       - name: Push core/docs to Pages repo
