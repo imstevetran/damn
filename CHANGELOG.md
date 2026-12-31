@@ -28,6 +28,7 @@
 - On the web, a view after a `Sheet` in its `Stack`, or after it in a `Stack` around it (a dialog over the screen), is drawn over the sheet.
 - `damn test` runs a file that uses `screen.capture`: under test it gives nil. It refused the file, though no spec called it.
 - `game.image` draws a picture made in the program: `"data:image/png;base64,..."` as its name.
+- Recording a camera whose recommended settings leave out the picture's size no longer ends the app.
 - `spec` can be the name of a parameter or a variable; it begins a test only before a quoted name.
 
 ## 0.7.3

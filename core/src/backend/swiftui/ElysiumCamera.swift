@@ -206,7 +206,7 @@ final class ElysiumCamera: NSObject, ElysiumRecorder, AVCaptureVideoDataOutputSa
             return fail("\(cam.localizedName) is in use: \(error.localizedDescription)")
         }
         let hevc = picture.availableVideoCodecTypesForAssetWriter(writingTo: .mov).contains(.hevc)
-        settings = picture.recommendedVideoSettings(forVideoCodecType: hevc ? .hevc : .h264, assetWriterOutputFileType: .mov) ?? Self.plain(Int(dims.width), Int(dims.height))
+        settings = picture.recommendedVideoSettings(forVideoCodecType: hevc ? .hevc : .h264, assetWriterOutputFileType: .mov).map { Self.whole($0, Int(dims.width), Int(dims.height)) } ?? Self.plain(Int(dims.width), Int(dims.height))
         let center = NotificationCenter.default
         for (d, what) in [(cam as AVCaptureDevice?, "camera"), (mic, "microphone")] {
             guard let d else { continue }
@@ -238,6 +238,12 @@ final class ElysiumCamera: NSObject, ElysiumRecorder, AVCaptureVideoDataOutputSa
             say(["kind": "ready", "width": w, "height": h, "fps": fps, "camera": cam, "microphone": mic ?? NSNull()] as [String: Any], false)
         }
         if let watcher { watcher.warm { self.queue.async(execute: tell) } } else { tell() }
+    }
+
+    /// The system's settings, with the codec and the size it may leave out
+    /// (some cameras' do): a file made without them ends the app.
+    static func whole(_ s: [String: Any], _ w: Int, _ h: Int) -> [String: Any] {
+        s.merging(s[AVVideoCodecKey] == nil ? plain(w, h) : [AVVideoWidthKey: w, AVVideoHeightKey: h]) { _, ours in ours }
     }
 
     static func plain(_ w: Int, _ h: Int) -> [String: Any] {
