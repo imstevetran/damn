@@ -1,0 +1,48 @@
+// A dialog pinned over a screen whose Sheet is in a Stack of its own, a
+// button after a Sheet in its Stack, functions whose last line gives
+// something as handlers, and a game's picture made in the program.
+component Panel(onDone: () -> Nil) {
+    render {
+        <Button label="Done" onClick={onDone()} />
+    }
+}
+
+component App {
+    state asked = true
+    state told = "nothing"
+    state seen = false
+    func later() {
+        told = "soon"
+        timer.after(20, () -> { told = "done" })
+    }
+    async func soon() {
+        told = "async"
+        timer.after(20, () -> { told = "async done" })
+    }
+    render {
+        <Stack width={400} height={400}>
+            <Stack width={400} height={400}>
+                <Column width={400} height={400}>
+                    <Text>"Told: " + told</Text>
+                    <Text>"Picture: " + seen</Text>
+                    <Panel onDone={later} />
+                    <Panel onDone={soon} />
+                    <Game width={60} height={60} onFrame={(dt) -> {
+                        game.clear("#ffffff")
+                        game.image("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==", 0.0, 0.0, 60.0, 60.0)
+                        seen = true
+                    }} />
+                </Column>
+                <Sheet peek={200}>
+                    <Text>"In the sheet"</Text>
+                </Sheet>
+                <Button label="After" bottom={10} right={10} onClick={asked = true} />
+            </Stack>
+            if asked {
+                <Column description="dialog" top={0} left={0} right={0} bottom={0} background="#000000">
+                    <Button label="Close" onClick={asked = false} />
+                </Column>
+            }
+        </Stack>
+    }
+}

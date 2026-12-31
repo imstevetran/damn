@@ -1046,7 +1046,7 @@ func main() {
 | `game.mouseButton(b)`, `game.mouseButtonPressed(b)` | A mouse button held or just pressed: 0 left, 1 middle, 2 right, 3 back, 4 forward |
 | `game.pads()`, `game.padName(i)`, `game.padButton(i, b)`, `game.padAxis(i, a)`, `game.padPressed(i, b)` | Game controllers and joysticks (from 0), their buttons (0 to 1) and axes (-1 to 1) in the standard layout's order. Most games use `input` instead (below) |
 | `game.width()`, `game.height()`, `game.time()`, `game.frame()` | The game's size, seconds since it started, and frames drawn so far |
-| `game.image(name, x, y, w?, h?)` | Draws the picture `assets/<name>` (a PNG), at its own size unless `w` and `h` are given. Pixels stay crisp when it's scaled up |
+| `game.image(name, x, y, w?, h?)` | Draws the picture `assets/<name>` (a PNG), at its own size unless `w` and `h` are given. A picture made in the program goes in as `"data:image/png;base64,..."`. Pixels stay crisp when it's scaled up |
 | `game.sprite(name, sx, sy, sw, sh, x, y, w?, h?)` | Draws part of a picture: the `sw` by `sh` pixels from (`sx`, `sy`), such as one frame of a sprite sheet, at `x`, `y` (stretched to `w` by `h` if given). See `examples/sprites` |
 | `game.video(name, x, y, w?, h?)` | Draws the current picture of the video `assets/<name>` (an MP4); it starts, with its sound, the first time it's drawn, and its last picture stays when it ends |
 | `game.videoTime(name)` | Seconds the video has played (0 before it starts) |

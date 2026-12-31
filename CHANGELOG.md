@@ -27,6 +27,10 @@
 - `game.circle` with a radius of 0 or less draws nothing on every target; on a canvas it stopped the frame.
 - SwiftUI apps: a `Slider` in a see-through view (`opacity` under 1) takes the mouse, and a `Button`'s `border` follows its rounded corners. A `Card` with a `height` answers a click all over.
 - A damn.json needs no `version`: without one, all its settings were left out without a word. One that can't be read (no `name`, a comma too many) is said in a warning when building.
+- A function whose last line gives something (`timer.after(...)`) can go where nothing is wanted back (`onDone: () -> Nil`), an `async func` too.
+- On the web, a view after a `Sheet` in its `Stack`, or after it in a `Stack` around it (a dialog over the screen), is drawn over the sheet.
+- `damn test` runs a file that uses `screen.capture`: under test it gives nil. It refused the file, though no spec called it.
+- `game.image` draws a picture made in the program: `"data:image/png;base64,..."` as its name.
 - `spec` can be the name of a parameter or a variable; it begins a test only before a quoted name.
 
 ## 0.7.3

@@ -746,6 +746,10 @@ pub(crate) fn asset_text(name: &str) -> Option<String> {
 /// The bytes of `assets/<name>`.
 #[cfg(all(feature = "gpu", not(target_arch = "wasm32")))]
 fn read_asset(name: &str) -> Result<Vec<u8>, String> {
+    // (A picture made in the program: "data:image/png;base64,...".)
+    if let Some(bytes) = crate::gltf::data_uri(name) {
+        return Ok(bytes);
+    }
     std::fs::read(assets().join(name)).map_err(|e| e.to_string())
 }
 
@@ -764,6 +768,10 @@ pub fn ely_asset(name: String, bytes: Vec<u8>) {
 
 #[cfg(all(feature = "gpu", target_arch = "wasm32"))]
 fn read_asset(name: &str) -> Result<Vec<u8>, String> {
+    // (A picture made in the program: "data:image/png;base64,...".)
+    if let Some(bytes) = crate::gltf::data_uri(name) {
+        return Ok(bytes);
+    }
     ASSETS.with(|a| a.borrow().get(name).cloned()).ok_or_else(|| "it isn't in the assets folder".to_string())
 }
 

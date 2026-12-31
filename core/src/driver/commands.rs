@@ -34,6 +34,7 @@ pub fn default_test_dir() -> PathBuf {
 }
 
 pub fn cmd_test(path: &Option<PathBuf>, dry_run: bool, env: &str, target: &str, changed: Option<&str>) -> error::Result<()> {
+    super::compile::TESTING.store(true, std::sync::atomic::Ordering::Relaxed);
     // A web page's specs run its JavaScript (on Node); Flutter's run its Dart.
     let target = match target {
         "web" => "js",

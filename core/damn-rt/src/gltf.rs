@@ -115,7 +115,7 @@ fn split_glb(bytes: &[u8]) -> Result<(String, Option<Vec<u8>>), String> {
 }
 
 /// A data address's bytes (`data:...;base64,...`).
-fn data_uri(uri: &str) -> Option<Vec<u8>> {
+pub(crate) fn data_uri(uri: &str) -> Option<Vec<u8>> {
     let (_, b64) = uri.strip_prefix("data:")?.split_once(";base64,")?;
     base64::engine::general_purpose::STANDARD.decode(b64.trim()).ok()
 }

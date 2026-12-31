@@ -1612,7 +1612,9 @@ const __ui = (() => {
     .ely-screen-body, .ely-column, .ely-listview, .ely-scrollview { display: flex; flex-direction: column; align-items: flex-start; }
     .ely-screen-body { padding: 0 16px 16px; gap: 4px; }
     .ely-screen > [hidden] + .ely-screen-body { padding-top: 16px; }
-    .ely-stack:has(> .ely-sheet) { align-self: stretch; }
+    /* A sheet is over the views before it, and under those after it, in its Stack and in the ones around it. */
+    .ely-stack:has(> .ely-sheet) { align-self: stretch; isolation: isolate; }
+    .ely-stack > .ely-sheet ~ * { z-index: 1; }
     .ely-sheet { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; background: var(--ely-surface, #fff); color: var(--ely-text, inherit); border-radius: 16px 16px 0 0; box-shadow: 0 -4px 24px rgba(0,0,0,.12); transition: height .25s cubic-bezier(.2,.8,.2,1); overflow: hidden; z-index: 1; }
     .ely-drop-over { outline: 2px dashed var(--ely-primary, #2563eb); outline-offset: -2px; }
     .ely-sheet-handle { flex: none; height: 24px; display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; }

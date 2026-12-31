@@ -441,7 +441,8 @@ class _Game {
     try {
       // A picture inside a model, or a file in the assets.
       final inside = three.embedded[name];
-      final codec = await ui.instantiateImageCodec(inside ?? (await rootBundle.load('assets/$name')).buffer.asUint8List());
+      final data = name.startsWith('data:') ? Uri.parse(name).data?.contentAsBytes() : null;
+      final codec = await ui.instantiateImageCodec(inside ?? data ?? (await rootBundle.load('assets/$name')).buffer.asUint8List());
       images[name] = (await codec.getNextFrame()).image;
     } catch (e) {
       debugPrint("can't load the image assets/$name: $e");

@@ -2648,6 +2648,8 @@ const __ely = (() => {
   // old copy from the browser's cache.
   const assetUrl = (p) => {
     const key = String(p).replace(/^\.\//, "");
+    // (A picture made in the program: "data:image/png;base64,...".)
+    if (key.startsWith("assets/data:")) return key.slice(7);
     const v = globalThis.__elyV && globalThis.__elyV[key];
     return v ? key + "?v=" + v : p;
   };

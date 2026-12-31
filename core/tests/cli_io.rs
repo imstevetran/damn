@@ -184,3 +184,17 @@ fn a_damn_json_is_read_or_a_warning_says_why() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Specs run in a file that takes a picture of the screen: it gives nil under test.
+#[test]
+fn a_file_that_captures_the_screen_can_be_tested() {
+    if !have("node") {
+        return;
+    }
+    let file = std::env::temp_dir().join(format!("damn-capture-{}.dnx", std::process::id()));
+    std::fs::write(&file, "func grab(f: (Any) -> Nil) {\n    screen.capture((b) -> { f(b) })\n}\nspec \"page\" {\n    it \"gives nothing\" {\n        var got: Any = 5\n        grab((b) -> { got = b })\n        expect got == nil\n    }\n}\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_damn")).arg("test").arg(&file).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    let _ = std::fs::remove_file(&file);
+    assert!(out.status.success() && said.contains("1 passed"), "{said}");
+}

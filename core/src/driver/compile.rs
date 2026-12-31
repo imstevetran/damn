@@ -563,13 +563,29 @@ pub(super) fn refuse_microphone(program: &ast::Program, file: &Path, target: &st
     Ok(())
 }
 
+/// `damn test` is running: the specs, not the app.
+pub static TESTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// `screen.capture` takes a picture of an app's screen, and `screen.captureDisplay`
 /// asks the browser for one: a target with no screen of the app's (a program
 /// on Node, natively, in Dart, on a board) refuses them when it's built.
+/// Under `damn test` they give nil instead: a file's specs can run though
+/// a function in it takes a picture.
 fn refuse_screen_capture(program: &mut ast::Program, target: &str) -> error::Result<()> {
     use ast::Expr;
+    let testing = TESTING.load(std::sync::atomic::Ordering::Relaxed);
     let mut found: Option<String> = None;
     let mut visit = |e: &mut Expr| {
+        if testing {
+            if let Expr::MethodCall { object, method, args } = e {
+                if matches!(&object.value, Expr::Identifier(m) if m == "screen") && (method == "capture" || method == "captureDisplay") && args.len() == 1 {
+                    let f = args.remove(0);
+                    let nil = ast::Node::new(Expr::Literal(ast::Node::new(ast::Literal::Nil, f.span.clone())), f.span.clone());
+                    *e = Expr::Call { callee: Box::new(f), args: vec![nil] };
+                    return;
+                }
+            }
+        }
         if let Expr::MethodCall { object, method, .. } = e {
             if matches!(&object.value, Expr::Identifier(m) if m == "screen") && (method == "capture" || method == "captureDisplay") {
                 let ok = match method.as_str() {

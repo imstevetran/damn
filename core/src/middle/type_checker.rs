@@ -1945,6 +1945,11 @@ impl TypeChecker {
                 for (i, (ap, bp)) in a_params.iter().zip(b_params.iter()).enumerate() {
                     self.check_type_equality(ap, bp).map_err(|e| format!("param {}: {}", i, e))?;
                 }
+                // Where nothing is wanted back (`onDone: () -> Nil`), what the
+                // function gives is left (its last line's timer.after(...)).
+                if matches!(self.shallow(b_ret), Type::Nil) && !matches!(self.shallow(a_ret), Type::Var(_)) {
+                    return Ok(());
+                }
                 self.check_type_equality(a_ret, b_ret)
             }
             // Tuple
@@ -4856,6 +4861,14 @@ mod tests {
     }
 
     // ----- Spec items are ignored -----
+
+    #[test]
+    fn what_a_function_gives_is_left_where_nothing_is_wanted() {
+        let src = "func one() {\n    1 + 1\n}\nasync func two() -> Int {\n    2\n}\nfunc take(f: () -> Nil) {\n    f()\n}\nfunc main() {\n    take(one)\n    take(two)\n}\n";
+        assert_ok(src);
+        // Something wanted back is still checked.
+        assert_err(&src.replace("f: () -> Nil", "f: () -> String"), "type mismatch");
+    }
 
     #[test]
     fn a_block_that_ends_with_a_let_has_no_value() {
