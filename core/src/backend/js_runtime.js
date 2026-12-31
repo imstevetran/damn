@@ -3209,7 +3209,8 @@ const __ely = (() => {
   };
 
   // bits: a 64-bit Int's bits, as natively. JavaScript's own operators work
-  // on 32 bits, so these go through BigInt.
+  // on 32 bits, so numbers past those go through BigInt.
+  const bits32 = (a, b) => a >= 0 && b >= 0 && a <= 0xffffffff && b <= 0xffffffff && Number.isInteger(a) && Number.isInteger(b);
   const bitsInt = (name, v) => {
     if (!Number.isInteger(v)) panic("bits." + name + " works on Ints, not " + (v === undefined ? "nothing" : show(v)));
     return BigInt(v);
@@ -3220,12 +3221,12 @@ const __ely = (() => {
   };
   const bitsOut = (b) => Number(BigInt.asIntN(64, b));
   const bits = {
-    and: (a, b) => bitsOut(bitsInt("and", a) & bitsInt("and", b)),
-    or: (a, b) => bitsOut(bitsInt("or", a) | bitsInt("or", b)),
-    xor: (a, b) => bitsOut(bitsInt("xor", a) ^ bitsInt("xor", b)),
+    and: (a, b) => bits32(a, b) ? (a & b) >>> 0 : bitsOut(bitsInt("and", a) & bitsInt("and", b)),
+    or: (a, b) => bits32(a, b) ? (a | b) >>> 0 : bitsOut(bitsInt("or", a) | bitsInt("or", b)),
+    xor: (a, b) => bits32(a, b) ? (a ^ b) >>> 0 : bitsOut(bitsInt("xor", a) ^ bitsInt("xor", b)),
     not: (a) => bitsOut(~bitsInt("not", a)),
-    shiftLeft: (a, n) => bitsOut(bitsInt("shiftLeft", a) << bitsPlaces(n, 63, "a shift")),
-    shiftRight: (a, n) => bitsOut(BigInt.asIntN(64, bitsInt("shiftRight", a)) >> bitsPlaces(n, 63, "a shift")),
+    shiftLeft: (a, n) => bits32(a, n) && n < 32 && a * 2 ** n <= Number.MAX_SAFE_INTEGER ? a * 2 ** n : bitsOut(bitsInt("shiftLeft", a) << bitsPlaces(n, 63, "a shift")),
+    shiftRight: (a, n) => bits32(a, n) && n < 32 ? a >>> n : bitsOut(BigInt.asIntN(64, bitsInt("shiftRight", a)) >> bitsPlaces(n, 63, "a shift")),
     signed: (v, width) => {
       const w = bitsPlaces(width, 64, "a width in bits");
       if (w === 0n) panic("a width in bits is from 1 to 64, not 0");

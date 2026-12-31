@@ -17,53 +17,6 @@ private func makePowers() -> [Int] {
     out
 }
 
-// a xor b for two 4-bit numbers, as 16 × a + b.
-let nibbleXor: [Int] = makeNibbleXor()
-
-private func makeNibbleXor() -> [Int] {
-    var out: [Int] = []
-    var a = 0
-    while a < 16 {
-        var b = 0
-        while b < 16 {
-            var r = 0
-            var bit = 1
-            while bit < 16 {
-                let x = (a / bit) % 2
-                let y = (b / bit) % 2
-                if x != y { r = r + bit }
-                bit = bit * 2
-            }
-            out.push(r)
-            b = b + 1
-        }
-        a = a + 1
-    }
-    out
-}
-
-/// Summary: a xor b for two bytes.
-private func xor8(a: Int, b: Int) -> Int {
-    nibbleXor[(a / 16) * 16 + b / 16] * 16 + nibbleXor[(a % 16) * 16 + b % 16]
-}
-
-/// Summary: a xor b for two 32-bit numbers (0 to 2^32 - 1).
-private func xor32(a: Int, b: Int) -> Int {
-    var r = 0
-    var x = a
-    var y = b
-    var place = 1
-    var i = 0
-    while i < 4 {
-        r = r + xor8(x % 256, y % 256) * place
-        x = x / 256
-        y = y / 256
-        place = place * 256
-        i = i + 1
-    }
-    r
-}
-
 let crcTable: [Int] = makeCrcTable()
 
 private func makeCrcTable() -> [Int] {
@@ -73,7 +26,7 @@ private func makeCrcTable() -> [Int] {
         var c = n
         var k = 0
         while k < 8 {
-            if c % 2 == 1 { c = xor32(3988292384, c / 2) } else { c = c / 2 }
+            if c % 2 == 1 { c = bits.xor(3988292384, c / 2) } else { c = c / 2 }
             k = k + 1
         }
         out.push(c)
@@ -82,13 +35,18 @@ private func makeCrcTable() -> [Int] {
     out
 }
 
-/// Summary: The CRC-32 of some bytes (as gzip and PNG use it).
-func crc32(bytes: [Int]) -> Int {
+// (The table is given: a function of numbers and lists alone runs on plain numbers natively.)
+private func crcOf(bytes: [Int], table: [Int]) -> Int {
     var c = 4294967295
     for b in bytes {
-        c = xor32(crcTable[xor8(c % 256, b % 256)], c / 256)
+        c = bits.xor(table[bits.and(bits.xor(c, b), 255)], bits.shiftRight(c, 8))
     }
-    xor32(c, 4294967295)
+    bits.xor(c, 4294967295)
+}
+
+/// Summary: The CRC-32 of some bytes (as gzip and PNG use it).
+func crc32(bytes: [Int]) -> Int {
+    crcOf(bytes, crcTable)
 }
 
 /// Summary: The Adler-32 checksum of some bytes (as zlib uses it).

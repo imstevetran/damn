@@ -1,0 +1,26 @@
+// Bit operations and hashes in number code, at the lengths where a hash's padding
+// changes, and the hash of a file against the hash of its bytes.
+
+/// Summary: Each operation on one pair.
+func all(a: Int, b: Int, n: Int) -> [Int] {
+    [bits.and(a, b), bits.or(a, b), bits.xor(a, b), bits.not(a), bits.shiftLeft(a, n), bits.shiftRight(a, n), bits.signed(a, 8), bits.shiftLeft(a, 3)]
+}
+
+func main() {
+    for a in [0, 1, 255, 4294967295, 4294967296, -1, -300] {
+        print(all(a, 170, 5))
+        print(all(a, -7, 0))
+    }
+    print(hash.hex(hash.sha256([])) + " " + hash.hex(hash.sha1([])) + " " + hash.hex(hash.md5([])))
+    for n in [1, 55, 56, 63, 64, 65, 119, 120, 128, 1000] {
+        var d: [Int] = []
+        for i in 0..n { d.push((i * 31 + 7) % 256) }
+        print(hash.hex(hash.sha256(d)) + " " + hash.hex(hash.sha1(d)) + " " + hash.hex(hash.md5(d)) + " " + compress.crc32(d))
+    }
+    var d: [Int] = []
+    for i in 0..1100000 { d.push((i * 7 + i / 256) % 256) }
+    fs.writeBytes("hash_sizes.bin", d)
+    print(hash.sha256File("hash_sizes.bin") == hash.sha256(d))
+    fs.removeFile("hash_sizes.bin")
+    print(hash.sha256File("hash_sizes.bin"))
+}
