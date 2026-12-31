@@ -22,9 +22,6 @@
 - `color` on a `Slider` colours its track and on a `Checkbox` its box, the theme's `primary` without one, and `size` on a `Checkbox` sets its label's text.
 - SwiftUI apps: a `Button`, a `TextField` and a `Checkbox` take the theme's `font`, and a Button's `padding`, `width`, `height`, `minWidth` and `minHeight` size the button itself, as on the web, instead of a box around it.
 - `"ui": {"desktop": {"window": {"width": 1280, "height": 920, "minWidth": 1080, "minHeight": 720}}}` in damn.json: the size a Mac app's window first opens at, and the least it takes. Without it, a window opens at 960 by 640.
-- A `<Game>` view in a browser without WebGPU no longer leaves an unseen second canvas on the page.
-- What an app kept with `storage` before the rename to Damn is found again: in a web page, a phone or a computer app, a key with nothing under the new name reads the old one. 0.7.1 and 0.7.2 didn't look there, so returning visitors seemed to have lost what they kept.
-- `game.circle` with a radius of 0 or less draws nothing on every target; on a canvas it stopped the frame.
 - SwiftUI apps: a `Slider` in a see-through view (`opacity` under 1) takes the mouse, and a `Button`'s `border` follows its rounded corners. A `Card` with a `height` answers a click all over.
 - A damn.json needs no `version`: without one, all its settings were left out without a word. One that can't be read (no `name`, a comma too many) is said in a warning when building.
 - A function whose last line gives something (`timer.after(...)`) can go where nothing is wanted back (`onDone: () -> Nil`), an `async func` too.
