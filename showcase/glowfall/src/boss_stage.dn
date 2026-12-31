@@ -12,7 +12,10 @@ func step(dt: Float) {
     w.time = w.time + dt
     for p in w.players {
         p.hp = p.maxHp
-        p.strike = w.boss.phase == "fight" && math.sin(w.time * 5.0 + p.id) > 0.8
+        // Told as combat tells it: a strike every 0.8 seconds or so.
+        if math.floor((w.time + p.id * 0.3) / 0.8) > math.floor((w.time - dt + p.id * 0.3) / 0.8) {
+            w.events.push(shared.Event("strike", p.x, p.z, 12, p.id, "quick"))
+        }
     }
     boss.rules(w, dt)
     boss.update(w, dt)

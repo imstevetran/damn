@@ -22,12 +22,9 @@ let WAVE_RADIUS = 11.0
 // Strikes by different players within this many seconds count as together.
 let TOGETHER = 3.0
 
-/// Summary: What the rules remember about each player's hands: the charge they held, and when they last struck it.
+/// Summary: What the rules remember about each player's hands: when they last struck it, and whether this wave has reached them.
 class Hand {
     let id: Int
-    var charge: Float = 0.0
-    var held: Bool = false
-    var cool: Float = 0.0
     var since: Float = 99.0
     var waved: Bool = false
 }
@@ -73,9 +70,9 @@ func healthFor(players: Int) -> Int {
     260 + 220 * math.max(players, 1)
 }
 
-/// Summary: What a strike does to the boss: a charge makes it up to four times as strong, drops add to it, and so does each friend striking with you.
-func damageOf(charge: Float, mods: Int, bond: Int) -> Int {
-    let base = 10.0 + 30.0 * clamp(charge, 0.0, 1.0) + 3.0 * mods
+/// Summary: What a strike of this much damage does to the boss: each drop held adds to it, and so does each friend striking with you.
+func damageOf(amount: Int, mods: Int, bond: Int) -> Int {
+    let base = amount + 3.0 * mods
     math.round(base * (1.0 + 0.25 * math.max(bond - 1, 0)))
 }
 
@@ -150,43 +147,31 @@ func welcome(b: shared.Boss, players: Int) {
     }
 }
 
-/// Summary: Every player's strikes land on the one health everyone shares.
+/// Summary: Every player's strikes land on the one health everyone shares. Combat's rules, just before these, tell each strike as an event with its damage (charge and pace counted).
 func takeStrikes(w: shared.World, dt: Float) {
     let b = w.boss
     for h in hands {
         h.since = h.since + dt
-        h.cool = h.cool - dt
     }
-    for p in w.players {
-        let h = handOf(p.id)
-        h.charge = math.max(h.charge, p.charge)
-        // A strike is the moment it starts, or the event combat makes of it, whichever comes.
-        var struck = p.strike && !h.held
-        h.held = p.strike
-        for e in w.events {
-            if e.kind == "strike" && e.who == p.id {
-                struck = true
+    let hits: [shared.Event] = []
+    for e in w.events {
+        let p = shared.playerOf(w, e.who)
+        if e.kind == "strike" && p != nil && apart(p.x, p.z, b.x, b.z) <= REACH {
+            handOf(p.id).since = 0.0
+            b.bond = bondNow(w)
+            let amount = damageOf(e.amount, p.mods.length, b.bond)
+            b.hp = math.max(b.hp - amount, 0)
+            if !b.fighters.includes(p.id) {
+                b.fighters.push(p.id)
             }
+            // Where it lands: on the boss's side nearest the player.
+            let d = math.max(apart(p.x, p.z, b.x, b.z), 0.1)
+            let near = math.min(1.6, d)
+            hits.push(shared.Event("hit", b.x + (p.x - b.x) / d * near, b.z + (p.z - b.z) / d * near, amount, p.id, "boss"))
         }
-        if struck && h.cool <= 0.0 && p.hp > 0 {
-            let charge = h.charge
-            h.charge = 0.0
-            h.cool = 0.2
-            if apart(p.x, p.z, b.x, b.z) <= REACH {
-                h.since = 0.0
-                b.bond = bondNow(w)
-                let amount = damageOf(charge, p.mods.length, b.bond)
-                b.hp = math.max(b.hp - amount, 0)
-                if !b.fighters.includes(p.id) {
-                    b.fighters.push(p.id)
-                }
-                let d = math.max(apart(p.x, p.z, b.x, b.z), 0.1)
-                let near = math.min(1.6, d)
-                w.events.push(shared.Event("hit", b.x + (p.x - b.x) / d * near, b.z + (p.z - b.z) / d * near, amount, p.id, "boss"))
-            }
-        } else if !p.strike && p.charge <= 0.0 && h.cool <= 0.0 {
-            h.charge = 0.0
-        }
+    }
+    for e in hits {
+        w.events.push(e)
     }
     b.bond = bondNow(w)
 }
@@ -834,14 +819,10 @@ func run(w: shared.World, seconds: Float) -> [String] {
     said
 }
 
-/// Summary: One strike by a player, held to a charge first.
-func strike(w: shared.World, p: shared.Player, charge: Float) {
-    p.charge = charge
-    run(w, 0.3)
-    p.charge = 0.0
-    p.strike = true
+/// Summary: One strike by a player, told as combat tells it, then the rules.
+func strike(w: shared.World, p: shared.Player, amount: Int) {
+    w.events.push(shared.Event("strike", p.x, p.z, amount, p.id, "quick"))
     rules(w, 0.05)
-    p.strike = false
     w.events = []
 }
 
@@ -877,37 +858,27 @@ spec "the boss" {
         run(w, 7.0)
         expect w.boss.maxHp == healthFor(2)
         let whole = w.boss.hp
-        strike(w, w.players[0], 0.0)
+        strike(w, w.players[0], 10)
         expect w.boss.hp == whole - 10
-        strike(w, w.players[1], 0.0)
+        strike(w, w.players[1], 10)
         // Two together: a quarter stronger.
-        expect w.boss.hp == whole - 10 - damageOf(0.0, 0, 2)
+        expect w.boss.hp == whole - 10 - damageOf(10, 0, 2)
         expect w.boss.bond == 2
         expect w.boss.fighters.length == 2
         w.boss.hp = 5
-        strike(w, w.players[0], 1.0)
+        strike(w, w.players[0], 40)
         expect w.boss.phase == "fallen"
         expect w.drops.length == 3
         expect names(w) == "P1 and P2"
-    }
-    it "takes a strike that combat tells as an event, once" {
-        let w = night(1)
-        run(w, 7.0)
-        let whole = w.boss.hp
-        w.players[0].strike = true
-        w.events.push(shared.Event("strike", 0.0, 0.0, 10, 1, ""))
-        rules(w, 0.05)
-        rules(w, 0.05)
-        expect w.boss.hp == whole - 10
     }
     it "takes more from a charged strike, and nothing from far away" {
         let w = night(1)
         run(w, 7.0)
         let whole = w.boss.hp
-        strike(w, w.players[0], 1.0)
+        strike(w, w.players[0], 40)
         expect w.boss.hp == whole - 40
         w.players[0].z = 40.0
-        strike(w, w.players[0], 1.0)
+        strike(w, w.players[0], 40)
         expect w.boss.hp == whole - 40
     }
     it "grows for a friend who drops in, and not smaller when one leaves" {
@@ -943,8 +914,7 @@ spec "the boss" {
         expect height("entrance") == 1.0
         // Nobody can hurt it before it's out.
         let whole = w.boss.hp
-        w.players[0].strike = true
-        rules(w, 0.05)
+        strike(w, w.players[0], 40)
         expect w.boss.hp == whole
     }
     it "has a health bar" {
