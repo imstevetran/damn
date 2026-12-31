@@ -246,6 +246,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("screen", "windows", "() -> Int"),
     ("screen", "closeWindow", "() -> Bool"),
     ("screen", "simulateWindows", "(Bool) -> Nil"),
+    ("screen", "simulateFold", "(Any) -> Nil"),
     ("screen", "fold", "() -> {state: String, angle: Float?, panels: Int, hinges: [{x: Float, y: Float, w: Float, h: Float}]}"),
     ("js", "mul", "(Any, Any) -> Float"),
     ("js", "compare", "(Any, Any, Any) -> Bool"),

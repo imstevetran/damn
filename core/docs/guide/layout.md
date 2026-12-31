@@ -1,7 +1,7 @@
 ---
 title: Layout
 description: Row, Column, Grid, Stack, Sheet, padding, sizes and fitting the screen
-modules: screen.size, screen.width, screen.height, screen.orientation, screen.safeArea, screen.keyboardHeight, screen.installed, screen.fold
+modules: screen.size, screen.width, screen.height, screen.orientation, screen.safeArea, screen.keyboardHeight, screen.installed, screen.fold, screen.simulateFold
 ---
 
 # Layout
@@ -14,6 +14,7 @@ modules: screen.size, screen.width, screen.height, screen.orientation, screen.sa
 - Any view takes `padding="12 20"` (by side, as in CSS) and `minWidth`, `maxWidth`, `minHeight`, `maxHeight`.
 - In a `<Stack>`, a child with `top`, `left`, `right` or `bottom` is pinned over the others.
 - A layout reads `screen.size()`: `"phone"` under 600 points wide, `"tablet"` under 1024, else `"desktop"`. The view draws again, keeping its state, when the window resizes or the phone turns.
+- A foldable's shape is `screen.fold()` (`{state, angle, panels, hinges}`); a spec tries one with `screen.simulateFold("half")`, and `screen.simulateFold(nil)` ends it.
 - On a phone, a side panel becomes a `<Sheet>`, put last in a `Stack`: a bottom sheet that a tap or a drag on its handle opens.
 
 ```elysium

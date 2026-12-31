@@ -53,6 +53,24 @@ func describeFold() -> String {
     "closed"
 }
 
+spec "a fold in words" {
+    it "says how it's folded" {
+        screen.simulateFold("flat")
+        expect describeFold() == "open flat in 2 panels"
+        screen.simulateFold({"state": "half", "angle": 90, "hinges": [{"x": 0, "y": 400, "w": 720, "h": 24}]})
+        expect describeFold() == "half open at 90.0°"
+        expect screen.fold().panels == 2
+        expect screen.fold().hinges[0].y == 400.0
+        screen.simulateFold({"state": "flat", "panels": 3})
+        expect describeFold() == "open flat in 3 panels"
+        screen.simulateFold("closed")
+        expect describeFold() == "closed"
+        expect screen.fold().panels == 1
+        screen.simulateFold(nil)
+        expect describeFold() == "not folding"
+    }
+}
+
 /// Summary: What the notch, the camera and the home bar cover, top and bottom.
 func safeText() -> String {
     let s = screen.safeArea()

@@ -37,6 +37,8 @@ thread_local! {
     /// window (a program on the command line).
     static SHAPE: RefCell<V> = const { RefCell::new(V::Nil) };
     /// Specs: screen.simulateWindows(true) makes openWindow say it opened one.
+    /// Specs: the fold `screen.fold()` gives instead of the device's.
+    static FOLD_SIM: RefCell<V> = const { RefCell::new(V::Nil) };
     static WINDOWS_SIM: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     /// Handlers that wait (an `async func` at an `await`): turns, carried on
     /// when the host wakes the core (`$wake`) or answers it (`$answer`).
@@ -162,7 +164,10 @@ fn safe_area() -> V {
 /// show (2 on a foldable open, 3 on a three-fold); `hinges` where each fold
 /// lies on the screen.
 fn fold() -> V {
-    let f = shape("fold");
+    let f = match FOLD_SIM.with(|f| f.borrow().clone()) {
+        V::Nil => shape("fold"),
+        pretend => pretend,
+    };
     let state = match key(&f, "state") {
         V::Str(s) if ["flat", "half", "closed"].contains(&&*s) => V::Str(s),
         _ => V::Str("none".into()),
@@ -184,6 +189,34 @@ fn fold() -> V {
         _ => hinges.len() as i64 + 1,
     };
     rec(vec![("state", state), ("angle", angle), ("panels", V::Int(panels)), ("hinges", list(hinges))])
+}
+
+/// `screen.simulateFold(fold)`, for specs: `screen.fold()` gives this from
+/// now on: a state ("flat", "half": two panels; "closed", "none"), or a
+/// record with it. Nil: the device's own again.
+fn simulate_fold(f: V) -> R {
+    let f = match f {
+        V::Str(_) => rec(vec![("state", f)]),
+        V::Nil => f,
+        V::Rec(_) => f,
+        _ => return panic("screen.simulateFold takes a state (\"flat\", \"half\", \"closed\", \"none\"), a record with it, or nil".to_string()),
+    };
+    if !matches!(f, V::Nil) {
+        let state = key(&f, "state");
+        match &state {
+            V::Str(s) if ["flat", "half", "closed", "none"].contains(&&**s) => {
+                // Opened, it shows its two panels, unless told how many.
+                if matches!(key(&f, "panels"), V::Nil) && matches!(key(&f, "hinges"), V::Nil) && matches!(&**s, "flat" | "half") {
+                    let given = rec(vec![("state", state.clone()), ("angle", key(&f, "angle")), ("panels", V::Int(2))]);
+                    FOLD_SIM.with(|s| *s.borrow_mut() = given);
+                    return Ok(V::Nil);
+                }
+            }
+            _ => return panic(format!("screen.simulateFold: a fold is \"flat\", \"half\", \"closed\" or \"none\", not {}", show(&state))),
+        }
+    }
+    FOLD_SIM.with(|s| *s.borrow_mut() = f);
+    Ok(V::Nil)
 }
 
 /// "phone" under 600 wide, "tablet" under 1024, else "desktop" ("none"
@@ -312,6 +345,7 @@ pub fn module(name: &str, a: &[V]) -> Option<R> {
             _ => !cfg!(target_arch = "wasm32"),
         })),
         "fold" => Ok(fold()),
+        "simulateFold" => simulate_fold(a.first().cloned().unwrap_or(V::Nil)),
         // More windows (RFC 0004): not natively yet, so it goes to the path
         // in this one, as where one window shows. Specs: simulateWindows.
         "openWindow" => {

@@ -636,11 +636,32 @@ The full example is `examples/responsive.dnx`.
 | `screen.keyboardHeight()` | How tall the on-screen keyboard is while it shows; 0 when it's down |
 | `screen.installed()` | Whether it runs as an app: an installed web app (added to the home screen, or installed from the browser), a phone or desktop app; false for a page in a browser tab (and a WebGPU page) |
 | `screen.fold()` | `{state, angle, panels, hinges}` for a foldable |
+| `screen.simulateFold(fold)` | For specs: `screen.fold()` gives this instead of the device's, until `screen.simulateFold(nil)` |
 | `screen.openWindow(path, options?)` | Opens another window of the app at `path`, one of its screens; `{"width": 800, "height": 600}` sizes it. Gives `true`, or `false` where no window opened, and then it goes to `path` in this one (as `nav.go`) |
 | `screen.windows()` | How many windows of the app are open (as `tabs.count()`) |
 | `screen.closeWindow()` | Closes this window, where the platform lets a program close it: `true` if it asked to |
 
 `fold().state` is `"none"` (the device doesn't fold), `"flat"`, `"half"` (bent like a laptop or a tent) or `"closed"`. `angle` is the hinge's angle in degrees, 180 when flat. `panels` is how many panels show: 2 on a foldable opened flat, 3 on a three-fold. `hinges` gives where each fold lies on the screen (`{x, y, w, h}`), so a layout can keep text off it. Like the screen's size, a component that reads any of these draws again when it changes.
+
+A spec tries a layout folded without the device, as `input.simulate` tries controls. `screen.simulateFold("flat")` is a foldable opened flat and `"half"` one bent, both with two panels; `"closed"` and `"none"` are the others. A record says more: the hinge's `angle`, how many `panels`, where the `hinges` are.
+
+```damn
+func columns() -> Int {
+    if screen.fold().state == "flat" { screen.fold().panels } else { 1 }
+}
+
+spec "folds" {
+    it "has a column for each panel" {
+        screen.simulateFold("flat")
+        expect columns() == 2
+        screen.simulateFold({"state": "flat", "angle": 180, "panels": 3})
+        expect columns() == 3
+        screen.simulateFold({"state": "half", "angle": 95, "hinges": [{"x": 0, "y": 400, "w": 720, "h": 24}]})
+        expect columns() == 1
+        screen.simulateFold(nil)
+    }
+}
+```
 
 **Another window** is the app again, with its own state and screens, sharing the app's storage; the windows talk through `tabs.send` and `tabs.onMessage`. On the web it's a popup of the given size, or a new tab without one; like any popup it must come from a click, and a blocked one gives `false` and goes there in this window. Native builds and Flutter show one window for now, so there `openWindow` goes to `path` in it and gives `false`. Specs try both: `screen.simulateWindows(true)` makes `openWindow` say it opened one, and `screen.simulateWindows(false)` makes it act as where one window shows (an iPhone).
 

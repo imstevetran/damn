@@ -6373,7 +6373,26 @@ const __ely = (() => {
   };
   // A foldable: the Device Posture API says folded or not, the Viewport
   // Segments API where the panels are. Browsers don't give the angle.
+  // Specs: the fold to give instead of the device's (nil: the device's own).
+  let foldSim = null;
+  const simulateFold = (f) => {
+    if (typeof f === "string") f = { state: f };
+    if (f === null || f === undefined) foldSim = null;
+    else if (typeof f !== "object" || Array.isArray(f)) panic('screen.simulateFold takes a state ("flat", "half", "closed", "none"), a record with it, or nil');
+    else {
+      if (!["flat", "half", "closed", "none"].includes(f.state)) panic('screen.simulateFold: a fold is "flat", "half", "closed" or "none", not ' + show(f.state ?? null));
+      const n = (v) => (typeof v === "number" ? v : 0);
+      const hinges = Array.isArray(f.hinges) ? f.hinges.map((h) => ({ x: n(h.x), y: n(h.y), w: n(h.w), h: n(h.h) })) : [];
+      // Opened, it shows its two panels, unless told how many.
+      const open = f.state === "flat" || f.state === "half";
+      const panels = f.panels > 0 ? f.panels : Array.isArray(f.hinges) ? hinges.length + 1 : open ? 2 : 1;
+      foldSim = { state: f.state, angle: typeof f.angle === "number" ? f.angle : null, panels, hinges };
+    }
+    if (uiRedraw) uiRedraw();
+    return null;
+  };
   const fold = () => {
+    if (foldSim) return { ...foldSim, hinges: foldSim.hinges.map((h) => ({ ...h })) };
     const posture = typeof navigator !== "undefined" && navigator.devicePosture ? navigator.devicePosture.type : null;
     const segs = typeof window !== "undefined" && window.viewport && window.viewport.segments ? [...window.viewport.segments] : [];
     if (segs.length <= 1 && posture !== "folded") return { state: "none", angle: null, panels: 1, hinges: [] };
@@ -6441,7 +6460,7 @@ const __ely = (() => {
     height: () => screenH(),
     size: () => { const w = screenW(); return w <= 0 ? "none" : w < 600 ? "phone" : w < 1024 ? "tablet" : "desktop"; },
     orientation: () => { const w = screenW(), h = screenH(); return w <= 0 ? "none" : w > h ? "landscape" : "portrait"; },
-    safeArea, keyboardHeight, fold,
+    safeArea, keyboardHeight, fold, simulateFold,
     // An installed web app (added to the home screen, or installed from the
     // browser) rather than a page in a tab. Off the web, a program is an app.
     installed: () => {

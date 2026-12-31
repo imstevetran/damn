@@ -2179,8 +2179,23 @@ final Map<String, Map<String, Fn>> modules = {
       _windowsSim = a[0] == true;
       return null;
     },
+    // Specs: the fold to give instead of the device's (nil: the device's own).
+    'simulateFold': (a) {
+      final f = a[0] is String ? {'state': a[0]} : a[0];
+      if (f != null && f is! Map) panic('screen.simulateFold takes a state ("flat", "half", "closed", "none"), a record with it, or nil');
+      if (f is Map) {
+        if (!const ['flat', 'half', 'closed', 'none'].contains(f['state'])) panic('screen.simulateFold: a fold is "flat", "half", "closed" or "none", not ${show(f['state'])}');
+        // Opened, it shows its two panels, unless told how many.
+        final open = f['state'] == 'flat' || f['state'] == 'half';
+        _foldSim = {...f, if (f['panels'] == null && f['hinges'] == null && open) 'panels': 2};
+      } else {
+        _foldSim = null;
+      }
+      uiRedraw?.call();
+      return null;
+    },
     'fold': (a) {
-      final f = screenShape()['fold'] as Map? ?? const {};
+      final f = _foldSim ?? screenShape()['fold'] as Map? ?? const {};
       final hinges = [
         for (final h in (f['hinges'] as List? ?? const []))
           {for (final k in const ['x', 'y', 'w', 'h']) k: ((h as Map)[k] as num?)?.toDouble() ?? 0.0}
@@ -7011,6 +7026,7 @@ String _navDecode(String p) {
 }
 
 /// Specs: screen.simulateWindows(true) makes openWindow say it opened one.
+Map? _foldSim;
 bool? _windowsSim;
 
 final Map<String, dynamic Function(List<dynamic>)> _nav = {
