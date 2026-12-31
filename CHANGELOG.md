@@ -6,6 +6,11 @@
 - `server.pass(headers)`: a Cloudflare Worker (`--target worker`) that stands in front of a site lets the site answer, its reply sent on as it comes with these headers added. `http` in a Worker reads the files it was deployed with (`"assets:/about.html"`).
 - The package `@damn/agent-pages`: Markdown for AI agents, for any site. A request with `Accept: text/markdown` gets the page as Markdown, and a missing page a 404 that says where to look. damnlang.org uses it.
 - Two enums may have a case of the same name (two files' `SlowDown`): each file's bare `SlowDown` is its own. It was the wrong enum's, or a web page that stayed blank. A bare case that could be two enums' is an error that says which to write, and a file imported under a name can write `Goal.SlowDown` for its own enum.
+- A parameter or variable may be named `self` (`func twice(self: Int)`): it broke the native build and gave wrong results on the web.
+- A background task (`spawn`) has the top-level values of the modules it uses (`plist.parse` in a task failed natively), and in a program without a `func main`, those its function reads.
+- `js.get`, `js.set`, `js.keys`, `js.hasKey` and `js.merge` take an object of a class on every target (they failed natively and on Dart).
+- `env.flags(["no-open"])` with `--no-open` gives `"no-open": true`, not `"open": false`.
+- `tcp.startTls` waits up to 10 seconds for its handshake, whatever the last `tcp.receive` waited (after `receive(conn, 0)` it failed at once natively).
 
 ## 0.7.2
 
