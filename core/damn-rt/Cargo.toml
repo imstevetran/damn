@@ -11,9 +11,9 @@ fancy-regex = { version = "0.22", default-features = false, features = ["std", "
 sha2 = "0.11"
 # Layout for a game's components (game.ui): flexbox only.
 taffy = { version = "0.16", default-features = false, features = ["std", "taffy_tree", "flexbox"] }
-hmac = "0.12"
-pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
-md-5 = "0.10"
+hmac = "0.13"
+pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
+md-5 = "0.11"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 # HTTPS for `server.listen` (the `tls` feature, on in programs that use
