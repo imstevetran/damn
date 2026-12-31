@@ -1179,7 +1179,7 @@ impl TypeChecker {
     fn refuse_self(&mut self, program: &Program) {
         for item in &program.items {
             let names: Vec<&String> = match &item.value {
-                Item::Function(f) if crate::ast::is_module_main(&f.name) => {
+                Item::Function(f) if f.top_level => {
                     f.body.statements.iter().filter_map(|s| if let Stmt::Let(l) = &s.value { Some(&l.value.name) } else { None }).collect()
                 }
                 Item::Function(f) => vec![&f.name],
@@ -4799,6 +4799,14 @@ mod tests {
         assert!(e.message.contains("hides the `screen` module"), "{}", e.message);
         // Its own methods still work.
         assert_ok("func main() {\n    let screen = \"home\"\n    print(screen.length)\n}\n");
+    }
+
+    #[test]
+    fn nothing_at_the_top_of_a_file_is_named_self() {
+        for src in ["let self = 1\nfunc main() { print(2) }\n", "func self() -> Int { 1 }\n"] {
+            assert!(check_src(src).unwrap_err().message.contains("`self` means the object"), "{}", src);
+        }
+        assert_ok("func f() -> Int {\n    let self = 4\n    self + 1\n}\n");
     }
 
     #[test]

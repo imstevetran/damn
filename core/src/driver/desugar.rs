@@ -553,7 +553,8 @@ pub fn rename_own_self(program: &mut ast::Program) {
             };
         });
         let function = |f: &mut ast::Function| {
-            if binds(&f.params, &mut f.body) {
+            // (The top of a file can't have the name: check refuses it.)
+            if !f.top_level && binds(&f.params, &mut f.body) {
                 rename(&mut f.params, &mut f.body);
             }
         };
