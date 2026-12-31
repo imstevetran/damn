@@ -6408,7 +6408,7 @@ Map<String, dynamic> envFlags(List<String> args, List<String> switches) {
       final name = a.substring(2), eq = name.indexOf('=');
       if (eq >= 0) {
         out[name.substring(0, eq)] = name.substring(eq + 1);
-      } else if (name.startsWith('no-')) {
+      } else if (name.startsWith('no-') && !switches.contains(name)) {
         out[name.substring(3)] = false;
       } else if (!switches.contains(name) && i + 1 < args.length && !args[i + 1].startsWith('-')) {
         out[name] = args[++i];

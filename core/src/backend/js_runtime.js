@@ -1074,7 +1074,7 @@ const __ely = (() => {
       if (a.startsWith("--")) {
         const name = a.slice(2), eq = name.indexOf("=");
         if (eq >= 0) out[name.slice(0, eq)] = name.slice(eq + 1);
-        else if (name.startsWith("no-")) out[name.slice(3)] = false;
+        else if (name.startsWith("no-") && !switches.includes(name)) out[name.slice(3)] = false;
         else if (!switches.includes(name) && i + 1 < args.length && !String(args[i + 1]).startsWith("-")) out[name] = String(args[++i]);
         else out[name] = true;
       } else if (a.length > 1 && a[0] === "-" && !/^[0-9]/.test(a.slice(1))) {

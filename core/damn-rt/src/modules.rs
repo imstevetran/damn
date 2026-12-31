@@ -1319,7 +1319,7 @@ pub fn flags(args: &[String], switches: &[String]) -> V {
         if let Some(name) = a.strip_prefix("--") {
             if let Some((k, v)) = name.split_once('=') {
                 set(&mut out, k, string(v.to_string()));
-            } else if let Some(k) = name.strip_prefix("no-") {
+            } else if let Some(k) = name.strip_prefix("no-").filter(|_| !switches.iter().any(|s| s == name)) {
                 set(&mut out, k, V::Bool(false));
             } else if !switches.iter().any(|s| s == name) && args.get(i + 1).is_some_and(|n| !n.starts_with('-')) {
                 set(&mut out, name, string(args[i + 1].clone()));
