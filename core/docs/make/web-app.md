@@ -30,6 +30,9 @@ damn dev src/app.dnx                                         # serve, rebuild an
 damn build --target web --release src/app.dnx -o build/site  # upload build/site anywhere
 ```
 
+[Put it online](../deploy.html) has the steps for Cloudflare, GitHub Pages and
+Netlify, and for your own domain.
+
 ```elysium
 component App {
     state count = 0

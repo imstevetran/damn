@@ -78,6 +78,7 @@ Damn is built by one developer, in the open and free to use. If it saves you tim
 | | |
 | --- | --- |
 | [What do you want to make?](https://damnlang.org/build.html) | Apps, web apps, games, terminal tools, services and boards, step by step |
+| [Put it online](https://damnlang.org/deploy.html) | Hosting: Cloudflare, GitHub Pages, Netlify, a Node host or your own server |
 | [Coming from JavaScript, Python or Java](https://damnlang.org/coming-from/) | Your habits mapped to Damn, side by side, with the mistakes you'll make |
 | [Built with Damn](https://damnlang.org/built-with/) | Real products and demos, and how to add yours |
 | [Language reference](core/docs/SYNTAX.md) | Every construct, with examples |

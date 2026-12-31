@@ -148,6 +148,9 @@ func main() {
 (`"192.168.1.20"`) is only that one. `HOST=0.0.0.0 ./my-api` does the same
 without changing the code, and a `host` in the code wins over `HOST`.
 
+Where to run it, step by step (Cloudflare, a Node host, a container, your own
+Linux machine): [Put it online](../deploy.html).
+
 ## HTTPS
 
 Give `server.listen` a record in place of the port, with the certificate

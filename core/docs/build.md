@@ -62,7 +62,8 @@ damn build --target web --release src/app.dnx -o build/site # the page to upload
 ```
 
 The build is plain HTML and JavaScript, so it works on any static host
-(GitHub Pages, Netlify, Cloudflare Pages, S3). It's small: unused code is
+(GitHub Pages, Netlify, Cloudflare Pages, S3): [Put it online](deploy.html)
+has the steps for each. It's small: unused code is
 left out, it's minified, and parts can load later.
 
 ## A game
@@ -117,7 +118,7 @@ damn run --target js src/main.dn  # the same on Node
 
 A handler is a plain function from a request to a reply, so its specs run
 without a server. The same code serves natively or on Node, and the app's
-screens are in the same language.
+screens are in the same language. To host it: [Put it online](deploy.html).
 
 ## A tool for the terminal
 
