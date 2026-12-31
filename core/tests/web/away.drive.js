@@ -1,0 +1,16 @@
+const says = (t) => document.body.innerText.includes(t);
+const until = async (t) => { for (let i = 0; i < 100 && !says(t); i++) await new Promise((r) => setTimeout(r, 20)); if (!says(t)) throw new Error("no " + t + " in " + document.body.innerText); };
+await until("Step 1");
+await until("Here");
+[...document.querySelectorAll("button")].find((b) => b.innerText === "Next").click();
+await until("Step 2");
+if (sessionStorage.length !== 1 || localStorage.length !== 0) throw new Error("not in the tab's storage");
+let away = true;
+Object.defineProperty(document, "hidden", { get: () => away, configurable: true });
+document.dispatchEvent(new Event("visibilitychange"));
+await until("Away");
+await until("Back 0 times");
+away = false;
+document.dispatchEvent(new Event("visibilitychange"));
+await until("Here");
+await until("Back 1 times");

@@ -38,6 +38,10 @@ thread_local! {
     static SHAPE: RefCell<V> = const { RefCell::new(V::Nil) };
     /// Specs: screen.simulateWindows(true) makes openWindow say it opened one.
     static WINDOWS_SIM: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    /// The app is in the background (`$hidden`, or a spec's
+    /// screen.simulateHidden), and what runs when it's shown again.
+    static HIDDEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static ON_SHOW: RefCell<Vec<(i64, V)>> = const { RefCell::new(Vec::new()) };
     /// Handlers that wait (an `async func` at an `await`): turns, carried on
     /// when the host wakes the core (`$wake`) or answers it (`$answer`).
     static WAITING: RefCell<Vec<crate::fiber::Turn>> = const { RefCell::new(Vec::new()) };
@@ -134,6 +138,42 @@ fn wake_in() -> Option<f64> {
 /// games on a window call this each frame.
 pub fn set_shape(shape: V) {
     SHAPE.with(|s| *s.borrow_mut() = shape);
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "webgpu"))]
+fn page_hidden() -> bool {
+    web_sys::window().and_then(|w| w.document()).is_some_and(|d| d.hidden())
+}
+
+/// A WebGPU page hears from the browser when its tab goes and comes back
+/// (phones hear from their host: `$hidden`).
+fn watch_page() {
+    #[cfg(all(target_arch = "wasm32", feature = "webgpu"))]
+    {
+        thread_local!(static WATCHING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+        if WATCHING.with(|w| w.replace(true)) {
+            return;
+        }
+        use wasm_bindgen::JsCast;
+        let changed = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(|| set_hidden(page_hidden()));
+        if let Some(d) = web_sys::window().and_then(|w| w.document()) {
+            d.set_onvisibilitychange(Some(changed.as_ref().unchecked_ref()));
+        }
+        changed.forget();
+    }
+}
+
+/// The app went to the background, or came back: then what screen.onShow
+/// was given runs.
+fn set_hidden(hidden: bool) {
+    let was = HIDDEN.with(|h| h.replace(hidden));
+    if was && !hidden {
+        for (_, f) in ON_SHOW.with(|f| f.borrow().clone()) {
+            if let Err(e) = finish(crate::timer::call_fn(&f)) {
+                report(e);
+            }
+        }
+    }
 }
 
 fn shape(k: &str) -> V {
@@ -312,6 +352,26 @@ pub fn module(name: &str, a: &[V]) -> Option<R> {
             _ => !cfg!(target_arch = "wasm32"),
         })),
         "fold" => Ok(fold()),
+        #[cfg(all(target_arch = "wasm32", feature = "webgpu"))]
+        "hidden" if page_hidden() => Ok(V::Bool(true)),
+        "hidden" => Ok(V::Bool(HIDDEN.with(|h| h.get()))),
+        "simulateHidden" => {
+            set_hidden(matches!(a.first(), Some(V::Bool(true))));
+            Ok(V::Nil)
+        }
+        "onShow" => {
+            let id = ON_SHOW.with(|f| {
+                let mut f = f.borrow_mut();
+                let id = f.last().map_or(1, |(n, _)| n + 1);
+                f.push((id, arg(a, 0)));
+                id
+            });
+            watch_page();
+            Ok(crate::interop::function(move |_| {
+                ON_SHOW.with(|f| f.borrow_mut().retain(|(n, _)| *n != id));
+                V::Nil
+            }))
+        }
         // More windows (RFC 0004): not natively yet, so it goes to the path
         // in this one, as where one window shows. Specs: simulateWindows.
         "openWindow" => {
@@ -658,6 +718,15 @@ pub fn event(id: usize, event: &str, value: &str) -> String {
         // {"top": 59, ...}, "keyboard": 0, "fold": {"state": "half", ...}}`.
         if event == "$size" {
             set_shape(value);
+            let screen = SCREEN.with(|s| s.borrow_mut().take());
+            let Some(mut screen) = screen else { return panic("the screen hasn't started") };
+            let tree = screen.render();
+            SCREEN.with(|s| *s.borrow_mut() = Some(screen));
+            return tree;
+        }
+        // The app went to the background (`true`) or came back.
+        if event == "$hidden" {
+            set_hidden(matches!(value, V::Bool(true)));
             let screen = SCREEN.with(|s| s.borrow_mut().take());
             let Some(mut screen) = screen else { return panic("the screen hasn't started") };
             let tree = screen.render();

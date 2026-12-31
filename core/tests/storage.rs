@@ -91,3 +91,20 @@ fn built_programs_read_settings_by_damns_name() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `storage.session` (this run's alone, where there's no browser tab), and
+/// the app going to the background and back, simulated.
+#[test]
+fn a_session_and_an_app_away() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for target in ["js", "native", "dart"] {
+        if !have(match target { "js" => "node", "native" => "cargo", _ => "dart" }) {
+            continue;
+        }
+        let data = std::env::temp_dir().join(format!("ely-session-{}-{}", target, std::process::id()));
+        let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", target]).arg(root.join("tests/storage/session.dn")).env("ELYSIUM_DATA_DIR", &data).output().unwrap();
+        let _ = std::fs::remove_dir_all(&data);
+        let said = String::from_utf8_lossy(&out.stdout).split_whitespace().collect::<Vec<_>>().join(" ");
+        assert_eq!(said, "2 9 gone [\"step\"] false true 0 false 1 1", "on {}: {}", target, String::from_utf8_lossy(&out.stderr));
+    }
+}

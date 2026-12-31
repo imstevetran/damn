@@ -1,0 +1,27 @@
+// storage.session lasts as long as the tab (here: the program), apart from
+// storage; screen.hidden and screen.onShow follow the app in and out.
+
+func main() {
+    storage.session.set("step", "2")
+    storage.set("step", "9")
+    print(storage.session.get("step"))
+    print(storage.get("step"))
+    storage.session.remove("step")
+    print(storage.session.get("step") ?? "gone")
+    print(storage.keys())
+    storage.clear()
+
+    var shown = 0
+    let stop = screen.onShow(() -> { shown = shown + 1 })
+    print(screen.hidden())
+    screen.simulateHidden(true)
+    print(screen.hidden())
+    print(shown)
+    screen.simulateHidden(false)
+    print(screen.hidden())
+    print(shown)
+    stop()
+    screen.simulateHidden(true)
+    screen.simulateHidden(false)
+    print(shown)
+}

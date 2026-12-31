@@ -565,3 +565,40 @@ fn storage_prefix_from_damn_json() {
     std::fs::write(work.join("damn.json"), "{\"name\": \"prefix\", \"version\": \"0.1.0\", \"storagePrefix\": \"\"}\n").unwrap();
     assert!(build("site").contains("globalThis.__elyStoragePrefix = \"\";"));
 }
+
+/// Open the page `dir` serves in Chrome and run `script` in it (tests/web);
+/// what it says: PASS, or what went wrong.
+fn drive(chrome: &Path, dir: &Path, script: &str, profile: &Path) -> String {
+    let port = serve(dir.to_path_buf());
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let out = Command::new("node")
+        .arg(root.join("tests/web/drive.mjs"))
+        .arg(chrome)
+        .arg(format!("http://127.0.0.1:{}/index.html", port))
+        .arg(profile)
+        .env("DRIVE_SCRIPT", root.join("tests/web").join(script))
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+/// `storage.session` is the tab's own storage, and `screen.hidden()` and
+/// `screen.onShow` follow the tab to the background and back.
+#[test]
+fn a_page_knows_when_it_is_away() {
+    let Some(chrome) = chrome() else { return };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let work = std::env::temp_dir().join(format!("ely-away-{}", std::process::id()));
+    for release in [false, true] {
+        let dir = work.join(if release { "release" } else { "debug" });
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_elysium"));
+        cmd.args(["build", "--target", "web"]);
+        if release {
+            cmd.arg("--release");
+        }
+        let b = cmd.arg(root.join("tests/screens/away.dnx")).arg("-o").arg(&dir).output().unwrap();
+        assert!(b.status.success(), "{}", String::from_utf8_lossy(&b.stderr));
+        assert_eq!(drive(&chrome, &dir, "away.drive.js", &work.join(format!("profile-{}", release))), "PASS", "release: {}", release);
+    }
+    remove_soon(&work);
+}

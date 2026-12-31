@@ -636,6 +636,8 @@ The full example is `examples/responsive.dnx`.
 | `screen.keyboardHeight()` | How tall the on-screen keyboard is while it shows; 0 when it's down |
 | `screen.installed()` | Whether it runs as an app: an installed web app (added to the home screen, or installed from the browser), a phone or desktop app; false for a page in a browser tab (and a WebGPU page) |
 | `screen.fold()` | `{state, angle, panels, hinges}` for a foldable |
+| `screen.hidden()` | Whether the user can't see the app: its browser tab is behind another or its window minimized, or the phone shows another app. The component draws again when it changes. A native desktop window always says false |
+| `screen.onShow(f)` | Runs `f` each time the app is shown again after being hidden (fetch what's new, start a paused timer); what it gives is a function that stops that |
 | `screen.openWindow(path, options?)` | Opens another window of the app at `path`, one of its screens; `{"width": 800, "height": 600}` sizes it. Gives `true`, or `false` where no window opened, and then it goes to `path` in this one (as `nav.go`) |
 | `screen.windows()` | How many windows of the app are open (as `tabs.count()`) |
 | `screen.closeWindow()` | Closes this window, where the platform lets a program close it: `true` if it asked to |
@@ -692,12 +694,13 @@ component KeptNote {
 | `storage.remove(key)` | Forgets `key` |
 | `storage.keys()` | Every key, in order |
 | `storage.clear()` | Forgets everything the app kept |
+| `storage.session.get(key)`, `.set(key, text)`, `.remove(key)` | The same for this visit only: the browser's sessionStorage, which a reload keeps and closing the tab forgets (each tab has its own). On the other targets, while the program runs |
 
 Each app has its own, kept where the platform keeps an app's data:
 
 | Platform | Where |
 | --- | --- |
-| Web and WebGPU pages | The browser's localStorage, keys starting `elysium:` (each site has its own) |
+| Web and WebGPU pages | The browser's localStorage, keys starting `damn:` (each site has its own) |
 | Flutter | shared_preferences (added to apps that use storage), read before the app starts |
 | iOS (SwiftUI) | A file in the app's Application Support folder |
 | Android (Compose) | A file in the app's own files folder |

@@ -228,6 +228,7 @@ fn project(file: &Path) -> Result<Project> {
 /// What the program writes for Cloudflare, checked and put in plain Damn,
 /// on every target (`target` as `select_platform` takes it).
 pub fn lower(program: &mut ast::Program, file: &Path, target: Option<&str>) -> Result<()> {
+    super::desugar::storage_session(program)?;
     super::durable::lower(program, target == Some("worker"))?;
     let mut limits: Vec<(String, SourceSpan)> = Vec::new();
     each_expr(program, &mut |e, at| {

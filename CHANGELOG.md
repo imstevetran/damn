@@ -5,6 +5,8 @@
 - Cloudflare Workers: `schedule "..." func` becomes a cron trigger (in UTC; the build writes it in wrangler.toml, and refuses a schedule under a minute). `damn run --target worker` runs the schedules too.
 - Cloudflare Workers: an async function called without `await`, and a `timer.after`, go on after the reply is sent (`ctx.waitUntil`); they were cut off. An error in one reaches `app.onError`.
 - `durable class Room { ... }`: an object for each name that keeps its data (`this.sql`, `this.storage`), wakes itself (`this.alarm(ms)`) and holds WebSockets (`func socket`). `durable.get("Room", name)` calls it and `durable.connect("Room", name, req)` hands it a socket. In a Cloudflare Worker it's a Durable Object, whose binding and migrations the build writes; damn.json can name the class, so it can take over one that's already deployed, with its SQLite data. On every other target the objects live in memory, for `damn run` and specs.
+- `storage.session.get(key)`, `.set(key, text)` and `.remove(key)`: texts for this visit only, in the browser's sessionStorage; on the other targets, while the program runs.
+- `screen.hidden()`: whether the app is out of sight (a background tab, a minimized window, another app in front on a phone); the component draws again when it changes. `screen.onShow(f)` runs `f` each time it's shown again. Specs simulate it with `screen.simulateHidden(true)`.
 - A class's method can be an `async func`.
 - `db.batch([...])` in `sql`: several statements, all or none.
 - `ratelimit.check("LOGIN", key)`: whether a key is still within a limit of damn.json's `"worker": {"ratelimits": ...}`. In a Cloudflare Worker it's Cloudflare's rate limiter, which the build puts in wrangler.toml; elsewhere the program counts by itself.

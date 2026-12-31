@@ -12,12 +12,23 @@ use std::collections::BTreeMap;
 thread_local! {
     /// What's stored, read once from the place it's kept.
     static KEPT: RefCell<Option<BTreeMap<String, String>>> = const { RefCell::new(None) };
+    /// `storage.session`, where there's no browser tab to keep it.
+    static SESSION: RefCell<BTreeMap<String, String>> = const { RefCell::new(BTreeMap::new()) };
 }
 
 #[cfg(all(target_arch = "wasm32", feature = "webgpu"))]
 mod place {
     use std::collections::BTreeMap;
     const PREFIX: &str = "damn:";
+
+    /// The tab's own storage, for `storage.session`.
+    pub fn session() -> Option<web_sys::Storage> {
+        web_sys::window()?.session_storage().ok()?
+    }
+
+    pub fn session_key(key: &str) -> String {
+        format!("{}{}", PREFIX, key)
+    }
 
     fn local() -> Option<web_sys::Storage> {
         web_sys::window()?.local_storage().ok()?
@@ -129,6 +140,34 @@ fn with<T>(f: impl FnOnce(&mut BTreeMap<String, String>) -> T) -> T {
     })
 }
 
+/// `storage.session`: kept while the program runs; in a WebGPU page, while
+/// the browser's tab is open.
+fn session(name: &str, key: String, value: Option<&V>) -> V {
+    #[cfg(all(target_arch = "wasm32", feature = "webgpu"))]
+    if let Some(tab) = place::session() {
+        let k = place::session_key(&key);
+        match name {
+            "_sessionGet" => return tab.get_item(&k).ok().flatten().map(string).unwrap_or(V::Nil),
+            "_sessionSet" => {
+                let _ = tab.set_item(&k, &show(value.unwrap_or(&V::Nil)));
+            }
+            _ => {
+                let _ = tab.remove_item(&k);
+            }
+        }
+        return V::Nil;
+    }
+    SESSION.with(|s| {
+        let mut s = s.borrow_mut();
+        match name {
+            "_sessionGet" => return s.get(&key).cloned().map(string).unwrap_or(V::Nil),
+            "_sessionSet" => s.insert(key, show(value.unwrap_or(&V::Nil))),
+            _ => s.remove(&key),
+        };
+        V::Nil
+    })
+}
+
 fn key_of(a: &[V]) -> String {
     a.first().map(show).unwrap_or_default()
 }
@@ -153,6 +192,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             });
             Ok(V::Nil)
         }
+        "_sessionGet" | "_sessionSet" | "_sessionRemove" => Ok(session(name, key, a.get(1))),
         "has" => Ok(V::Bool(with(|m| m.contains_key(&key)))),
         "keys" => Ok(list(with(|m| m.keys().map(|k| s(k)).collect()))),
         "clear" => {

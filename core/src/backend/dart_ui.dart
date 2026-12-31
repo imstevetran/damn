@@ -151,6 +151,17 @@ void start(dynamic Function() setup, Widget Function()? root) {
     final v = views.first, s = v.physicalSize / v.devicePixelRatio;
     return (s.width, s.height);
   };
+  // In the background (another app in front, or a minimized window), and back.
+  var hidden = false;
+  ely.screenHidden = () => hidden;
+  AppLifecycleListener(onHide: () {
+    hidden = true;
+    ely.uiRedraw?.call();
+  }, onShow: () {
+    hidden = false;
+    ely.screenShown();
+    ely.uiRedraw?.call();
+  });
   ely.screenShape = () {
     final views = WidgetsBinding.instance.platformDispatcher.views;
     if (views.isEmpty) return const {};

@@ -303,6 +303,36 @@ fn desugar_destruct_in_expr(expr: &mut ast::Expr) {
     }
 }
 
+/// `storage.session.get(key)`, `.set(key, text)` and `.remove(key)`: the
+/// storage module's functions for what lasts while the browser's tab is open.
+/// (Not in a program with a variable of its own called `storage`.)
+pub fn storage_session(program: &mut ast::Program) -> crate::error::Result<()> {
+    let own = |b: &ast::Block| ast::module_var_names(b).iter().any(|n| n == "storage");
+    if program.items.iter().any(|i| matches!(&i.value, ast::Item::Function(f) if own(&f.body))) {
+        return Ok(());
+    }
+    let mut problem = None;
+    super::worker::each_expr(program, &mut |e, at| {
+        let session = |x: &ast::Expr| matches!(x, ast::Expr::MemberAccess { target, field } if field == "session" && matches!(&target.value, ast::Expr::Identifier(n) if n == "storage"));
+        let ast::Expr::MethodCall { object, method, .. } = e else { return };
+        if !session(&object.value) {
+            return;
+        }
+        let name = match method.as_str() {
+            "get" => "_sessionGet",
+            "set" => "_sessionSet",
+            "remove" => "_sessionRemove",
+            other => {
+                problem.get_or_insert(crate::error::CompileError::with_span(format!("`storage.session` has no function `{}`. It has: get, remove, set", other), at.clone()));
+                return;
+            }
+        };
+        *method = name.into();
+        object.value = ast::Expr::Identifier("storage".into());
+    });
+    problem.map_or(Ok(()), Err)
+}
+
 pub fn desugar_module_calls(program: &mut ast::Program, aliases: &std::collections::HashSet<String>) {
     desugar_module_calls_only(program, aliases);
     desugar_enum_cases(program, aliases);

@@ -1,0 +1,17 @@
+// What a tab keeps for itself, and the app going to the background and back.
+component Away {
+    state step = storage.session.get("step") ?? "1"
+    state back = 0
+
+    render {
+        <Column onAppear={screen.onShow(() -> { back = back + 1 })}>
+            <Text>{"Step " + step}</Text>
+            <Text>{if screen.hidden() { "Away" } else { "Here" }}</Text>
+            <Text>{"Back " + back + " times"}</Text>
+            <Button label="Next" onClick={
+                step = "2"
+                storage.session.set("step", step)
+            } />
+        </Column>
+    }
+}

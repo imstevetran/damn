@@ -107,7 +107,7 @@ fn settle() -> i64 {
     ran
 }
 
-fn call_fn(f: &V) -> R {
+pub(crate) fn call_fn(f: &V) -> R {
     crate::value::call(f, Vec::new())
 }
 

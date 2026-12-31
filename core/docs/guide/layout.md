@@ -1,7 +1,7 @@
 ---
 title: Layout
 description: Row, Column, Grid, Stack, Sheet, padding, sizes and fitting the screen
-modules: screen.size, screen.width, screen.height, screen.orientation, screen.safeArea, screen.keyboardHeight, screen.installed, screen.fold
+modules: screen.size, screen.width, screen.height, screen.orientation, screen.safeArea, screen.keyboardHeight, screen.installed, screen.fold, screen.hidden, screen.onShow
 ---
 
 # Layout

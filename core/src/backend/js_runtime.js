@@ -1351,7 +1351,19 @@ const __ely = (() => {
         fs.renameSync(file + ".new", file);
       }
     };
+    // storage.session: the browser's sessionStorage, for as long as the tab
+    // is open; elsewhere (or where the browser refuses it) in memory.
+    const session = new Map();
+    const tab = () => { try { return isNode ? null : globalThis.sessionStorage ?? null; } catch (e) { return null; } };
     return {
+      _sessionGet: (key) => { const k = String(key); return tab()?.getItem(PREFIX + k) ?? session.get(k) ?? null; },
+      _sessionSet: (key, value) => {
+        const k = String(key), v = show(value), ss = tab();
+        try { if (ss) { ss.setItem(PREFIX + k, v); session.delete(k); return null; } } catch (e) { ss.removeItem(PREFIX + k); /* full */ }
+        session.set(k, v);
+        return null;
+      },
+      _sessionRemove: (key) => { const k = String(key); tab()?.removeItem(PREFIX + k); session.delete(k); return null; },
       get: (key) => load().get(String(key)) ?? null,
       set: (key, value) => { const k = String(key), v = show(value); load().set(k, v); put(k, v); return null; },
       remove: (key) => { const k = String(key); if (load().delete(k)) put(k, null); return null; },
@@ -6481,6 +6493,17 @@ const __ely = (() => {
   // Specs: true makes openWindow open nothing and say it did, false makes it
   // act as where one window shows (it goes there in this one).
   let windowsSim = null;
+  // screen.hidden(): the page is in a background tab or a minimized window.
+  // Watched from the first time the program asks, so the views that show it
+  // draw again, and what waits for it (screen.onShow) runs.
+  let hiddenSim = null, watching = false;
+  const onShows = new Set();
+  const shown = () => { for (const f of [...onShows]) timerRun(f); };
+  const watchHidden = () => {
+    if (watching || typeof document === "undefined" || !document.addEventListener) return;
+    watching = true;
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) shown(); if (uiRedraw) uiRedraw(); });
+  };
   const screen = {
     // Another window of the app at `path` (RFC 0004): a popup of the given
     // size, or a new tab. Where none opens (blocked, or no browser), it goes
@@ -6508,6 +6531,11 @@ const __ely = (() => {
       window.close();
       return true;
     },
+    hidden: () => { watchHidden(); return hiddenSim ?? (typeof document !== "undefined" && document.hidden === true); },
+    // f runs each time the app is shown again; what it gives stops that.
+    onShow: (f) => { const each = () => f(); watchHidden(); onShows.add(each); return () => { onShows.delete(each); return null; }; },
+    // Specs: as if the app was hidden, or shown again.
+    simulateHidden: (on) => { const was = hiddenSim === true; hiddenSim = on === true; if (was && !hiddenSim) shown(); return null; },
     simulateWindows: (on) => { windowsSim = on === true; return null; },
     // The page as the user sees it, as a PNG: f gets its bytes (nil if the
     // browser won't draw it). Drawn from the page's own elements, so the

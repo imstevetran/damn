@@ -154,6 +154,20 @@ fn a_layout_follows_the_fold_the_turn_and_the_keyboard() {
     assert_eq!(s.words(), ["Turned landscape, half open at 95.0°", "Safe area: top 0.0, bottom 0.0", "Keyboard up: 300.0 points", "Note: Ideas"]);
 }
 
+/// The phone's host says when the app goes to the background and comes back.
+#[test]
+fn an_app_knows_when_it_is_away() {
+    let mut s = Screen::start("../tests/screens/away.dnx");
+    let onappear = s.views().iter().find(|v| v["events"].as_array().is_some_and(|e| e.iter().any(|x| x == "onAppear"))).map(|v| v["id"].clone()).unwrap();
+    s.send(&format!("event {} onAppear null", onappear));
+    s.event("Button", "Next", "onClick", "null");
+    assert_eq!(s.words(), ["Step 2", "Here", "Back 0 times"]);
+    s.send("event 0 $hidden true");
+    assert_eq!(s.words(), ["Step 2", "Away", "Back 0 times"]);
+    s.send("event 0 $hidden false");
+    assert_eq!(s.words(), ["Step 2", "Here", "Back 1 times"]);
+}
+
 #[test]
 fn counter_counts() {
     let mut s = Screen::start("counter.dnx");
