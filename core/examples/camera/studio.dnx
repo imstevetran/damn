@@ -1,91 +1,210 @@
-/// Summary: Records you to a movie on the Desktop, camera and microphone
-/// together, then plays it back: choose the camera, pause, save.
+/// Summary: Records you to a movie, camera and microphone together, then
+/// plays it back: choose the camera, the microphone and the size, pause, go
+/// on, save. Takes go in Movies, in the folder Damn Recorder.
 /// `damn run --target swiftui-macos studio.dnx`
+theme { primary: "#2e7d32", danger: "#d32f2f", surface: "#d9dce1", background: "#f4f5f7", text: "#1b1d21" }
+theme dark { primary: "#4caf50", danger: "#ef5350", surface: "#33373d", background: "#1b1d21", text: "#eceef1" }
+
 var cam: Any = nil
+
+/// Summary: The folder takes are saved in.
+func folder() -> String {
+    env.get("TAKE_DIR") ?? ((env.get("HOME") ?? "") + "/Movies/Damn Recorder")
+}
+
+/// Summary: Whether a camera has a size at 30 frames a second or more.
+func has(device: Any, width: Int, height: Int) -> Bool {
+    for s in device.sizes {
+        if s.width == width && s.height == height && s.fps >= 30 { return true }
+    }
+    false
+}
+
+/// Summary: Seconds as minutes and seconds: 1:05.
+func clock(seconds: Float) -> String {
+    let whole = math.floor(seconds)
+    let s = whole % 60
+    math.floor(whole / 60) + ":" + (if s < 10 { "0" } else { "" }) + s
+}
 
 component Studio {
     state id = -1
-    state devices: Any = []
+    state cameras: [Any] = []
+    state microphones: [Any] = []
+    state camera_ = ""
+    state microphone_ = ""
+    state large = false
     state level = 0.0
     state clipped = false
     state seconds = 0.0
     state dropped = 0
     state recording = false
     state started = false
-    state said = "Opening the camera..."
+    state open = false
+    state about = "Opening the camera..."
+    state said = ""
+    state wrong = ""
     state film = ""
     state playing = false
     state now = 0.0
 
     func heard(e: Any) {
         if e.kind == "ready" {
-            said = e.camera + ", " + e.width + " x " + e.height + " at " + e.fps
+            open = true
+            about = e.camera + " and " + (e.microphone ?? "no microphone") + ", " + e.width + " x " + e.height + " at " + math.round(e.fps) + " pictures a second"
+            print("ready " + about)
         } else if e.kind == "level" {
             level = e.level
             clipped = e.clipped
-            seconds = e.seconds
-            dropped = e.dropped
             recording = e.recording
+            // (While a take is shown, its own length and losses stay.)
+            if film == "" {
+                seconds = e.seconds
+                if started { dropped = e.dropped }
+            }
         } else if e.kind == "saved" {
             started = false
             film = e.path
             now = 0.0
+            dropped = e.dropped
+            seconds = e.seconds
             said = "Saved to " + e.path
+            print("saved " + e.seconds + " " + e.dropped + " " + e.path)
         } else if e.kind == "failed" {
             started = false
-            said = "" + e.why
+            wrong = "" + e.why
+            said = if e.path == nil { "" } else { "What was recorded until then is in " + e.path }
+            print("failed " + e.why)
         }
     }
 
-    func use(device: String?) {
+    func start() {
         if cam != nil { cam.close() }
-        cam = camera.open({"device": device}, heard)
+        open = false
+        wrong = ""
+        about = "Opening the camera..."
+        var options: Any = {}
+        for d in cameras {
+            if d.id == camera_ {
+                options = {"device": d.id, "fps": 30}
+                if microphone_ != "" { options.microphone = microphone_ }
+                if large && has(d, 3840, 2160) {
+                    options.size = "3840x2160"
+                } else if has(d, 1920, 1080) {
+                    options.size = "1920x1080"
+                }
+            }
+        }
+        cam = camera.open(options, heard)
         id = cam.id
     }
 
     func begin() {
-        film = ""
+        fs.createDir(folder())
+        let t = datetime.nowMs()
         started = true
-        cam.record((env.get("TAKE_DIR") ?? ((env.get("HOME") ?? "") + "/Desktop")) + "/take-" + datetime.nowMs() + ".mov")
+        said = ""
+        wrong = ""
+        dropped = 0
+        cam.record(folder() + "/take-" + t + ".mov")
+    }
+
+    func canBeLarge() -> Bool {
+        for d in cameras {
+            if d.id == camera_ { return has(d, 3840, 2160) }
+        }
+        false
     }
 
     render {
-        <Column spacing={12} padding={20} width={680} onAppear={
-            camera.devices((list) -> { devices = list })
-            use(nil)
+        <Column spacing={12} padding={20} width={760} onAppear={
+            microphone.devices((list) -> {
+                microphones = list
+                for m in list {
+                    if m.isDefault { microphone_ = m.id }
+                }
+                camera.devices((found) -> {
+                    cameras = found
+                    for c in found {
+                        if c.isDefault { camera_ = c.id }
+                    }
+                    start()
+                })
+            })
         }>
             if film == "" {
-                <CameraView camera={id} width={640} height={360} fit="cover" />
+                <CameraView camera={id} width={720} height={405} fit="cover" />
             } else {
-                <Video src={film} playing={playing} time={now} width={640} height={360}
+                <Video src={film} playing={playing} time={now} width={720} height={405}
                     onTime={(t) -> { now = t }}
                     onPlaying={(on) -> { playing = on }}
                     onEnd={playing = false}
-                    onError={(why) -> { said = why }} />
+                    onError={(why) -> { wrong = why }} />
             }
-            <Row spacing={2}>
+            <Row spacing={3}>
                 for i in 0..40 {
-                    <Column width={10} height={14} radius={2} background={if level * 40.0 > i { if clipped { "danger" } else { "primary" } } else { "surface" }} />
+                    <Column width={15} height={12} radius={2} background={if level * 40.0 > i { if clipped { "danger" } else { "primary" } } else { "surface" }} />
                 }
             </Row>
-            <Row spacing={8}>
+            <Row spacing={10} align="center">
                 if film != "" {
                     <Button label={if playing { "Pause" } else { "Play" }} onClick={playing = !playing} />
-                    <Button label="New take" onClick={film = ""} />
+                    <Button label="New take" onClick={
+                        playing = false
+                        film = ""
+                        said = ""
+                        dropped = 0
+                    } />
                 } else if started {
                     <Button label={if recording { "Pause" } else { "Go on" }} onClick={
                         if recording { cam.pause() } else { cam.resume() }
                     } />
-                    <Button label="Save" onClick={cam.stop()} />
-                } else {
-                    <Button label="Record" onClick={begin()} />
-                    for d in devices {
-                        <Button label={d.name} onClick={use(d.id)} />
-                    }
+                    <Button label="Stop and save" onClick={cam.stop()} />
+                } else if open && wrong == "" {
+                    <Button label="Record" variant="danger" onClick={begin()} />
+                } else if wrong != "" {
+                    <Button label="Try again" onClick={start()} />
                 }
-                <Text>{math.floor(seconds) + " seconds" + (if dropped > 0 { ", " + dropped + " frames lost" } else { "" })}</Text>
+                <Text size={18} weight={600} tabular={true}>{clock(if film != "" { now } else { seconds }) + (if film != "" { " of " + clock(seconds) } else { "" })}</Text>
+                <Text size={13} tabular={true}>{"" + dropped + " pictures lost"}</Text>
+                if started && !recording && seconds > 0.0 { <Text size={13}>"Paused"</Text> }
             </Row>
-            <Text size={13}>{said}</Text>
+            if wrong != "" { <Text color="danger">{wrong}</Text> }
+            if said != "" { <Text size={13}>{said}</Text> }
+            if film == "" && !started {
+                <Row spacing={8} align="center" wrap={true}>
+                    <Text size={13}>"Camera"</Text>
+                    for d in cameras {
+                        <Button size={13} label={(if d.id == camera_ { "✓ " } else { "" }) + d.name} onClick={
+                            camera_ = d.id
+                            start()
+                        } />
+                    }
+                </Row>
+                <Row spacing={8} align="center" wrap={true}>
+                    <Text size={13}>"Microphone"</Text>
+                    for d in microphones {
+                        <Button size={13} label={(if d.id == microphone_ { "✓ " } else { "" }) + d.name} onClick={
+                            microphone_ = d.id
+                            start()
+                        } />
+                    }
+                </Row>
+                if canBeLarge() {
+                    <Row spacing={8} align="center">
+                        <Text size={13}>"Size"</Text>
+                        <Button size={13} label={if large { "1080p" } else { "✓ 1080p" }} onClick={
+                            large = false
+                            start()
+                        } />
+                        <Button size={13} label={if large { "✓ 4K" } else { "4K" }} onClick={
+                            large = true
+                            start()
+                        } />
+                    </Row>
+                }
+            }
+            <Text size={12}>{about}</Text>
         </Column>
     }
 }

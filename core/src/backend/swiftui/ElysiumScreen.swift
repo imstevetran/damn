@@ -1464,9 +1464,10 @@ struct VideoBox: View {
     @State private var shape: CGFloat = 16 / 9
 
     var body: some View {
-        let free = node.number("width") == nil || node.number("height") == nil
+        // (With no ratio given, SwiftUI takes the player's own, a square.)
+        let given = node.number("width").flatMap { w in node.number("height").flatMap { h in w > 0 && h > 0 ? w / h : nil } }
         VideoSurface(node: node, screen: screen, shaped: { shape = $0 })
-            .aspectRatio(free ? shape : nil, contentMode: .fit)
+            .aspectRatio(given ?? shape, contentMode: .fit)
     }
 }
 

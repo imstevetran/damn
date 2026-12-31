@@ -6,39 +6,46 @@ class Camera {
     let id: Int
 
     /// Summary: Record to a new .mov at this full path, written as it comes. A "saved" event says when stop has finished it, a "failed" one if it can't be written (or there's a file there already: a take is never written over).
-    func record(path: String) {
+    func record(path: String) -> Nil {
         apphost.tell({"kind": "camera", "act": "record", "on": id, "path": path}, nil)
+        nil
     }
 
     /// Summary: Leave out what happens from now on; the picture and the level go on.
-    func pause() {
+    func pause() -> Nil {
         apphost.tell({"kind": "camera", "act": "pause", "on": id}, nil)
+        nil
     }
 
     /// Summary: Go on recording to the same file after a pause, with no gap in it.
-    func resume() {
+    func resume() -> Nil {
         apphost.tell({"kind": "camera", "act": "resume", "on": id}, nil)
+        nil
     }
 
     /// Summary: Finish the file ("saved" comes when it's complete). The camera stays open, for another take.
-    func stop() {
+    func stop() -> Nil {
         apphost.tell({"kind": "camera", "act": "stop", "on": id}, nil)
+        nil
     }
 
     /// Summary: Let go of the camera and its microphone; a recording is finished first.
-    func close() {
+    func close() -> Nil {
         apphost.tell({"kind": "camera", "act": "close", "on": id}, nil)
+        nil
     }
 }
 
 /// Summary: Ask to use the camera. The answer is "allowed" or "refused"; the system shows its question only the first time, and after a "refused" the user changes it in System Settings. (The microphone is asked for on its own: microphone.ask.)
-func ask(done: (String) -> Nil) {
+func ask(done: (String) -> Nil) -> Nil {
     apphost.tell({"kind": "camera", "act": "ask"}, (e) -> done("" + e.answer))
+    nil
 }
 
 /// Summary: The cameras there are now, each {id, name, isDefault, sizes}; sizes is what it can give, best first, each {width, height, fps}.
-func devices(done: (Any) -> Nil) {
+func devices(done: (Any) -> Nil) -> Nil {
     apphost.tell({"kind": "camera", "act": "devices"}, (e) -> done(e.devices))
+    nil
 }
 
 /// Summary: Open a camera and a microphone. All of it may be left out: {"device": a camera's id, "microphone": a microphone's id, or false for none, "size": "1920x1080", "fps": 30, "track": true, "picture": false}; without the first four it's the system's own choice of each, and the camera's best size (at up to 60 frames a second). Asks first if the user hasn't been asked. Each event is a record with a kind: "ready" ({width, height, fps, camera, microphone}), "level" about 20 times a second ({level, clipped, seconds, recording, dropped}: the sound's level from 0 to 1, and the frames the recording has lost), "saved" ({path, seconds, dropped}), "failed" ({why, path, seconds}: the path is of what was recorded until then, or nil) and at last "closed". "track" (true, or {"hands": false} and so on as in tracking.follow) finds the person's face, hands and body live: "track" events, each a record as tracking.follow gives, whose `time` is its place in the recording, or nil outside one; a recording also saves them beside the movie (take.jsonl beside take.mov: `tracking` in "saved", and `missed`, the pictures there was no time to look at). "picture": false records the sound and the tracking only: what the camera sees is written nowhere.

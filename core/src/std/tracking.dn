@@ -6,8 +6,9 @@ class TrackingRun {
     let id: Int
 
     /// Summary: Stop before the end ("done" comes, with what was found until then).
-    func stop() {
+    func stop() -> Nil {
         apphost.tell({"kind": "tracking", "act": "stop", "on": id}, nil)
+        nil
     }
 }
 
@@ -18,6 +19,7 @@ func follow(path: String, options: Any, on: (Any) -> Nil) -> TrackingRun {
 }
 
 /// Summary: Save what stands out in a picture (a person, a thing) as a PNG of the same size with nothing around it, at this full path. `done` gets {path, why}: `why` is nil if it went well.
-func cutOut(path: String, save: String, done: (Any) -> Nil) {
+func cutOut(path: String, save: String, done: (Any) -> Nil) -> Nil {
     apphost.tell({"kind": "tracking", "act": "cut", "path": path, "save": save}, done)
+    nil
 }

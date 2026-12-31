@@ -6,39 +6,46 @@ class Microphone {
     let id: Int
 
     /// Summary: Record to a new WAV file at this full path, written as it comes. A "saved" event says when stop has finished it, a "failed" one if it can't be written (or there's a file there already: a take is never written over).
-    func record(path: String) {
+    func record(path: String) -> Nil {
         apphost.tell({"kind": "microphone", "act": "record", "on": id, "path": path}, nil)
+        nil
     }
 
     /// Summary: Leave out what's said from now on; the level goes on.
-    func pause() {
+    func pause() -> Nil {
         apphost.tell({"kind": "microphone", "act": "pause", "on": id}, nil)
+        nil
     }
 
     /// Summary: Go on recording to the same file after a pause.
-    func resume() {
+    func resume() -> Nil {
         apphost.tell({"kind": "microphone", "act": "resume", "on": id}, nil)
+        nil
     }
 
     /// Summary: Finish the file ("saved" comes when it's complete). The microphone stays open, for its level or another take.
-    func stop() {
+    func stop() -> Nil {
         apphost.tell({"kind": "microphone", "act": "stop", "on": id}, nil)
+        nil
     }
 
     /// Summary: Let go of the microphone; a recording is finished first.
-    func close() {
+    func close() -> Nil {
         apphost.tell({"kind": "microphone", "act": "close", "on": id}, nil)
+        nil
     }
 }
 
 /// Summary: Ask to use the microphone. The answer is "allowed" or "refused"; the system shows its question only the first time, and after a "refused" the user changes it in System Settings.
-func ask(done: (String) -> Nil) {
+func ask(done: (String) -> Nil) -> Nil {
     apphost.tell({"kind": "microphone", "act": "ask"}, (e) -> done("" + e.answer))
+    nil
 }
 
 /// Summary: The microphones there are now, each {id, name, isDefault}. A device's id stays the same when it's plugged in again.
-func devices(done: (Any) -> Nil) {
+func devices(done: (Any) -> Nil) -> Nil {
     apphost.tell({"kind": "microphone", "act": "devices"}, (e) -> done(e.devices))
+    nil
 }
 
 /// Summary: Open a microphone: {"device": id} for one of devices(), {} for the system's own choice. Asks first if the user hasn't been asked. Each event is a record with a kind: "level" about 20 times a second ({level, clipped, seconds, recording}, the level from 0 to 1), "saved" ({path, seconds}) and "failed" ({why, path, seconds}: the path is of what was recorded until then, or nil; after one that isn't about a path given to record, such as an unplugged device, the microphone is closed), and at last "closed", after close().
