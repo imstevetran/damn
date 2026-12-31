@@ -1,0 +1,48 @@
+/// Summary: The microphone of an app: ask to use it, choose a device, show its level, and record to a WAV file (48 kHz, 24 bits, as it comes: no automatic gain, echo cancelling or noise suppression). In a Mac app (`--target swiftui-macos`); damn.json says why the app listens (`"permissions": {"microphone": "To record your voice."}`). No import.
+
+/// Summary: An open microphone. It says how loud it is until it's closed, recording or not.
+class Microphone {
+    /// Summary: Its number, for the app's host.
+    let id: Int
+
+    /// Summary: Record to a new WAV file at this full path, written as it comes. A "saved" event says when stop has finished it, a "failed" one if it can't be written (or there's a file there already: a take is never written over).
+    func record(path: String) {
+        apphost.tell({"kind": "microphone", "act": "record", "mic": id, "path": path}, nil)
+    }
+
+    /// Summary: Leave out what's said from now on; the level goes on.
+    func pause() {
+        apphost.tell({"kind": "microphone", "act": "pause", "mic": id}, nil)
+    }
+
+    /// Summary: Go on recording to the same file after a pause.
+    func resume() {
+        apphost.tell({"kind": "microphone", "act": "resume", "mic": id}, nil)
+    }
+
+    /// Summary: Finish the file ("saved" comes when it's complete). The microphone stays open, for its level or another take.
+    func stop() {
+        apphost.tell({"kind": "microphone", "act": "stop", "mic": id}, nil)
+    }
+
+    /// Summary: Let go of the microphone; a recording is finished first.
+    func close() {
+        apphost.tell({"kind": "microphone", "act": "close", "mic": id}, nil)
+    }
+}
+
+/// Summary: Ask to use the microphone. The answer is "allowed" or "refused"; the system shows its question only the first time, and after a "refused" the user changes it in System Settings.
+func ask(done: (String) -> Nil) {
+    apphost.tell({"kind": "microphone", "act": "ask"}, (e) -> done("" + e.answer))
+}
+
+/// Summary: The microphones there are now, each {id, name, isDefault}. A device's id stays the same when it's plugged in again.
+func devices(done: (Any) -> Nil) {
+    apphost.tell({"kind": "microphone", "act": "devices"}, (e) -> done(e.devices))
+}
+
+/// Summary: Open a microphone: {"device": id} for one of devices(), {} for the system's own choice. Asks first if the user hasn't been asked. Each event is a record with a kind: "level" about 20 times a second ({level, clipped, seconds, recording}, the level from 0 to 1), "saved" ({path, seconds}) and "failed" ({why, path, seconds}: the path is of what was recorded until then, or nil; after one that isn't about a path given to record, such as an unplugged device, the microphone is closed), and at last "closed", after close().
+func open(options: Any, on: (Any) -> Nil) -> Microphone {
+    let id = apphost.tell({"kind": "microphone", "act": "open", "device": options.device}, on)
+    Microphone(id)
+}

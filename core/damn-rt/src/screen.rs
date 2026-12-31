@@ -46,6 +46,9 @@ thread_local! {
     static ASKS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static ANSWERS: RefCell<HashMap<i64, V>> = RefCell::new(HashMap::new());
     static NEXT_ASK: std::cell::Cell<i64> = const { std::cell::Cell::new(1) };
+    /// Who is told what the host says of its own accord (apphost.tell): the
+    /// microphone's level, its end. By the ask's id, until the last one.
+    static LISTENERS: RefCell<HashMap<i64, V>> = RefCell::new(HashMap::new());
     /// How many waiting handlers wait for an answer (the others wait for time).
     static ASKING: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
@@ -69,6 +72,22 @@ pub fn ask_host(kind: &str, fields: Vec<(&str, V)>) -> Option<V> {
     crate::fiber::step_aside(Box::new(move || ANSWERS.with(|a| a.borrow().contains_key(&id))));
     ASKING.with(|n| n.set(n.get().saturating_sub(1)));
     ANSWERS.with(|a| a.borrow_mut().remove(&id))
+}
+
+/// `apphost.tell(fields, listener)`: ask the host for something and go on. The
+/// listener is called with each thing it says back (`$told`), now or later,
+/// until it says that was the last. Gives the ask's number.
+pub fn tell_host(fields: &V, listener: V) -> i64 {
+    let id = NEXT_ASK.with(|n| {
+        let id = n.get();
+        n.set(id + 1);
+        id
+    });
+    if matches!(listener, V::Fun(_)) {
+        LISTENERS.with(|l| l.borrow_mut().insert(id, listener));
+    }
+    ASKS.with(|a| a.borrow_mut().push(wire_stringify(&rec(vec![("id", V::Int(id)), ("kind", key(fields, "kind")), ("tell", fields.clone())]))));
+    id
 }
 
 /// The app's id as the host gives it with the window's shape (`"app"`), for
@@ -684,6 +703,29 @@ pub fn event(id: usize, event: &str, value: &str) -> String {
                     _ => 0,
                 };
                 ANSWERS.with(|a| a.borrow_mut().insert(id, key(&value, "value")));
+            }
+            carry_on()?;
+            let screen = SCREEN.with(|s| s.borrow_mut().take());
+            let Some(mut screen) = screen else { return panic("the screen hasn't started") };
+            let tree = screen.render();
+            SCREEN.with(|s| *s.borrow_mut() = Some(screen));
+            return tree;
+        }
+        // The host says something of its own accord (tell_host):
+        // `{"id": 2, "value": ..., "last": false}`.
+        if event == "$told" {
+            let id = match key(&value, "id") {
+                V::Int(n) => n,
+                V::Float(f) => f as i64,
+                _ => 0,
+            };
+            let on = if matches!(key(&value, "last"), V::Bool(true)) {
+                LISTENERS.with(|l| l.borrow_mut().remove(&id))
+            } else {
+                LISTENERS.with(|l| l.borrow().get(&id).cloned())
+            };
+            if let Some(f) = on {
+                run_handler(f, key(&value, "value"))?;
             }
             carry_on()?;
             let screen = SCREEN.with(|s| s.borrow_mut().take());

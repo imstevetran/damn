@@ -2,7 +2,7 @@
 
 <!-- Written by `damn compat --markdown`; a test keeps it current. -->
 
-One source runs on every platform, and the standard modules work on each as far as the platform allows. ✅ works, 🟡 works with a limit (below), — isn't there. `damn compat app.dn` says which platforms a program runs on, and which call stops it on the others; `damn compat <package folder>` does the same for a package. The modules written in Damn itself (`input`, `ease`, `image`, `py`, `big`, `compress`, `memcache`, `sql`, `hash`, `postgres`, `form`, `url`, `plist`, `rc`, `multipart`, `upload`, `locale`, `cli`, `websocket`, `passkey`) are compiled with the program, so they run wherever it does.
+One source runs on every platform, and the standard modules work on each as far as the platform allows. ✅ works, 🟡 works with a limit (below), — isn't there. `damn compat app.dn` says which platforms a program runs on, and which call stops it on the others; `damn compat <package folder>` does the same for a package. The other modules written in Damn itself (`input`, `ease`, `image`, `py`, `big`, `compress`, `memcache`, `sql`, `hash`, `postgres`, `form`, `url`, `plist`, `rc`, `multipart`, `upload`, `locale`, `cli`, `websocket`, `passkey`) are compiled with the program, so they run wherever it does.
 
 | Module | Web page | WebGPU page | Node | Desktop | Raspberry Pi | iOS app | Android app | Flutter | ESP32 |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
@@ -22,6 +22,7 @@ One source runs on every platform, and the standard modules work on each as far 
 | `storage` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | `share` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | `files` | ✅ | — | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | — |
+| `microphone` | — | — | — | 🟡 | — | — | — | — | — |
 | `clipboard` | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | 🟡 | — |
 | `env` | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 |
 | `process` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
@@ -144,6 +145,17 @@ The platforms are built with:
 - ✅ iOS app: Photos, the Files picker or the camera
 - ✅ Android app: the system's document picker or the camera
 - 🟡 Flutter: the phone's pickers and camera, the system's file dialog on computers; not yet on the web
+- — ESP32: not on a board yet
+
+**`microphone`**: Recording sound.
+- — Web page: not yet
+- — WebGPU page: not yet
+- — Node: no app
+- 🟡 Desktop: a Mac app: --target swiftui-macos
+- — Raspberry Pi: not yet
+- — iOS app: not yet
+- — Android app: not yet
+- — Flutter: not yet
 - — ESP32: not on a board yet
 
 **`clipboard`**: Copying text and pictures.

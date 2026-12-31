@@ -10,7 +10,7 @@ use std::process::Command;
 use super::compile::{cargo_build, flutter_name, native_cache, native_root, native_target, screen_code, write_crate, CrateKind};
 use crate::error::{CompileError, Result};
 
-pub const SWIFT_HOST: &str = concat!(include_str!("../backend/swiftui/ElysiumScreen.swift"), "\n", include_str!("../backend/ios/ElysiumPicker.swift"));
+pub const SWIFT_HOST: &str = concat!(include_str!("../backend/swiftui/ElysiumScreen.swift"), "\n", include_str!("../backend/ios/ElysiumPicker.swift"), "\n", include_str!("../backend/swiftui/ElysiumMicrophone.swift"));
 
 /// Where a SwiftUI app runs.
 #[derive(Clone, Copy, PartialEq)]
@@ -100,7 +100,8 @@ fn plist(entries: &[(&str, String)]) -> String {
 }
 
 fn s(v: &str) -> String {
-    format!("<string>{}</string>", v)
+    // (A name or a reason may have an & in it.)
+    format!("<string>{}</string>", v.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;"))
 }
 
 /// `damn build --target swiftui` (the iOS Simulator) or `swiftui-macos`:
@@ -123,7 +124,8 @@ pub fn note_page_only_events(file: &Path, target: &str) {
 
 pub fn build_swiftui(file: &PathBuf, dir: &Path, env: &str, apple: Apple, time_travel: bool) -> Result<(PathBuf, String)> {
     // The core: the app's components and logic, as a static library.
-    let code = screen_code(file, env, time_travel, "swiftui")?;
+    let code = screen_code(file, env, time_travel, if apple == Apple::Macos { "swiftui-macos" } else { "swiftui" })?;
+    let listens = super::compile::microphone_reason(file)?;
     note_page_only_events(file, "SwiftUI");
     let (name, id) = identity(file);
     let crate_name = format!("ely_{}_ui", name);
@@ -184,6 +186,9 @@ pub fn build_swiftui(file: &PathBuf, dir: &Path, env: &str, apple: Apple, time_t
         }
         Apple::Macos => {
             entries.push(("LSMinimumSystemVersion", s("14.0")));
+            if let Some(why) = &listens {
+                entries.push(("NSMicrophoneUsageDescription", s(why)));
+            }
             entries.push(("NSHighResolutionCapable", "<true/>".into()));
         }
     }

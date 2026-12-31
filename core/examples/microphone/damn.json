@@ -1,0 +1,5 @@
+{
+  "name": "recorder",
+  "version": "1.0.0",
+  "permissions": { "microphone": "To record your voice." }
+}

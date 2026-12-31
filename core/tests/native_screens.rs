@@ -225,6 +225,95 @@ fn a_video_says_where_it_is() {
     assert!(s.words().contains(&"it's damaged".to_string()), "{:?}", s.words());
 }
 
+/// The recorder's host (Swift), with a test tone in the microphone's place:
+/// what's said while it's paused is left out, the file is a WAV of the right
+/// length, and a file that's there is never written over.
+#[test]
+fn a_recording_is_a_wav_of_the_right_length() {
+    if !cfg!(target_os = "macos") || Command::new("xcrun").args(["--find", "swiftc"]).output().map_or(true, |o| !o.status.success()) {
+        eprintln!("no Xcode here: skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("ely-mic-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let main = dir.join("main.swift");
+    std::fs::write(&main, r#"
+import Foundation
+setvbuf(stdout, nil, _IONBF, 0)
+let path = CommandLine.arguments[1]
+let mics = ElysiumMicrophones.shared
+func act(_ a: String, _ more: [String: Any] = [:]) { mics.ask(2, ["act": a, "mic": 1].merging(more) { $1 }) { _, _, _ in } }
+mics.ask(1, ["act": "open"]) { _, e, last in
+    if e["kind"] as? String == "level" { return }
+    print(e["kind"]!, e["seconds"] ?? "", e["why"] ?? "", last)
+}
+act("record", ["path": path])
+Thread.sleep(forTimeInterval: 0.6)
+act("pause")
+Thread.sleep(forTimeInterval: 0.6)
+act("resume")
+Thread.sleep(forTimeInterval: 0.6)
+act("stop")
+act("record", ["path": path])
+Thread.sleep(forTimeInterval: 0.2)
+act("close")
+Thread.sleep(forTimeInterval: 0.2)
+"#).unwrap();
+    let exe = dir.join("mic");
+    let host = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/backend/swiftui/ElysiumMicrophone.swift");
+    let built = Command::new("xcrun").arg("swiftc").arg(&host).arg(&main).arg("-o").arg(&exe).output().unwrap();
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    let wav = dir.join("take.wav");
+    let ran = Command::new(&exe).arg(&wav).env("ELYSIUM_MICROPHONE", "tone").output().unwrap();
+    let said = String::from_utf8_lossy(&ran.stdout).to_string();
+    let bytes = std::fs::read(&wav).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let number = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+    assert_eq!((&bytes[..4], &bytes[8..16], number(24)), (&b"RIFF"[..], &b"WAVEfmt "[..], 48000), "{said}");
+    // (An odd size has a byte after it, as WAV asks.)
+    assert_eq!(number(40).next_multiple_of(2), bytes.len() - 44, "the header has the sound's size");
+    // 24 bits, one channel. (A busy machine sleeps longer: never the pause's
+    // 0.6 s beside what was said, so under 1.75 of 1.8.)
+    let seconds = number(40) as f64 / 144_000.0;
+    assert!((1.0..1.75).contains(&seconds), "{seconds} seconds\n{said}");
+    assert!(said.contains("saved") && said.contains("there's already a file") && said.contains("closed"), "{said}");
+}
+
+/// What the host says of its own accord reaches the app (apphost.tell).
+#[test]
+fn a_microphone_tells_the_app() {
+    let mut s = Screen::start("microphone/recorder.dnx");
+    let id = s.find("Column", "")["id"].clone();
+    s.send(&format!("event {} onAppear null", id));
+    let ask = s.reply["asks"][0].clone();
+    assert_eq!((&ask["kind"], &ask["tell"]["act"]), (&Value::from("microphone"), &Value::from("ask")));
+    s.send(&format!(r#"event 0 $told {{"id":{},"value":{{"answer":"allowed"}},"last":true}}"#, ask["id"]));
+    let asks = s.reply["asks"].as_array().unwrap().clone();
+    let open = asks.iter().find(|a| a["tell"]["act"] == "open").expect("it opens one").clone();
+    for (level, seconds) in [(0.2, 1.0), (0.4, 7.0)] {
+        s.send(&format!(r#"event 0 $told {{"id":{},"value":{{"kind":"level","level":{},"clipped":false,"seconds":{},"recording":true}},"last":false}}"#, open["id"], level, seconds));
+    }
+    assert!(s.words().contains(&"7 seconds".to_string()), "{:?}", s.words());
+    s.send(&format!(r#"event 0 $told {{"id":{},"value":{{"kind":"failed","why":"the microphone was unplugged","path":null,"seconds":7}},"last":true}}"#, open["id"]));
+    assert!(s.words().contains(&"the microphone was unplugged".to_string()), "{:?}", s.words());
+}
+
+/// A microphone is refused where it doesn't work, and without its reason.
+#[test]
+fn a_microphone_needs_a_mac_app_and_a_reason() {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/microphone/recorder.dnx");
+    let dir = std::env::temp_dir().join(format!("ely-mic-why-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let alone = dir.join("recorder.dnx");
+    std::fs::copy(&example, &alone).unwrap();
+    for (target, file, why) in [("web", &example, "swiftui-macos"), ("flutter", &example, "swiftui-macos"), ("compose", &example, "swiftui-macos"), ("swiftui-macos", &alone, "damn.json has to say why")] {
+        let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", target]).arg(file).arg("-o").arg(dir.join("out")).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr).to_string();
+        assert!(!out.status.success() && said.contains(why), "{target}: {said}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Where a Video doesn't play yet, the build says so, and where it does.
 #[test]
 fn a_video_is_refused_where_it_does_not_play() {

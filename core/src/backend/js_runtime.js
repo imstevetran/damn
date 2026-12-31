@@ -2600,6 +2600,8 @@ const __ely = (() => {
     );
     return null;
   };
+  // apphost: a Mac app's host (the microphone module). Specs run without one.
+  const apphost = { tell: () => 0 };
   const pagekey = {
     available: () => !isNode && typeof navigator !== "undefined" && !!navigator.credentials && typeof PublicKeyCredential !== "undefined",
     create: (text, done) => pagekeyAsk(true, text, done),
@@ -6340,7 +6342,7 @@ const __ely = (() => {
     sum: (...xs) => (xs.length === 1 && Array.isArray(xs[0]) ? xs[0] : xs).reduce((a, b) => a + b, 0),
     assert: (c, m) => { if (c !== true) panic("assertion failed" + (m ? ": " + m : "")); return null; },
     console: console_, process: processMod, fs, string, regex, datetime, math, json, js: jsm, set, dict, env, exception, unique, jsobject, jsreflect, auth, screen, storage, share, clipboard, files, filesOfList,
-    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, app, workerFetch, sqlite, timer, pagesocket, pagekey, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
+    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, app, workerFetch, sqlite, timer, pagesocket, pagekey, apphost, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
     langchain: notYet("langchain"), langgraph: notYet("langgraph"),
   };
 })();

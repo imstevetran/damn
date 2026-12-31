@@ -99,6 +99,16 @@ const MODULES: &[(&str, &str, &[(&str, Level, &str)])] = {
             ("android", Yes, "the system's document picker or the camera"),
             ("flutter", Partly, "the phone's pickers and camera, the system's file dialog on computers; not yet on the web"),
         ]),
+        ("microphone", "Recording sound", &[
+            ("web", No, "not yet"),
+            ("webgpu", No, "not yet"),
+            ("node", No, "no app"),
+            ("desktop", Partly, "a Mac app: --target swiftui-macos"),
+            ("pi", No, "not yet"),
+            ("ios", No, "not yet"),
+            ("android", No, "not yet"),
+            ("flutter", No, "not yet"),
+        ]),
         ("clipboard", "Copying text and pictures", &[
             ("web", Yes, "the browser's clipboard, from a click"),
             ("webgpu", Yes, "the browser's clipboard, from a click"),
@@ -539,8 +549,8 @@ pub fn markdown_page() -> String {
     s.push_str("<!-- Written by `damn compat --markdown`; a test keeps it current. -->\n\n");
     s.push_str("One source runs on every platform, and the standard modules work on each as far as the platform allows. ");
     s.push_str("✅ works, 🟡 works with a limit (below), — isn't there. `damn compat app.dn` says which platforms a program runs on, and which call stops it on the others; `damn compat <package folder>` does the same for a package. ");
-    let own: Vec<String> = crate::driver::imports::STD_MODULES.iter().map(|(m, _)| format!("`{}`", m)).collect();
-    s.push_str(&format!("The modules written in Damn itself ({}) are compiled with the program, so they run wherever it does.\n\n", own.join(", ")));
+    let own: Vec<String> = crate::driver::imports::STD_MODULES.iter().filter(|(m, _)| !MODULES.iter().any(|x| x.0 == *m)).map(|(m, _)| format!("`{}`", m)).collect();
+    s.push_str(&format!("The other modules written in Damn itself ({}) are compiled with the program, so they run wherever it does.\n\n", own.join(", ")));
     s.push_str("| Module |");
     for (_, name, _) in PLATFORMS {
         s.push_str(&format!(" {} |", name));
@@ -627,7 +637,7 @@ mod tests {
             assert!(modules().contains(m), "docs/COMPAT.md has no row for `{}`: add it to compat::MODULES", m);
         }
         for (m, _, rows) in MODULES {
-            assert!(*m == "ui" || stdlib::is_module(m), "`{}` isn't a standard module", m);
+            assert!(*m == "ui" || stdlib::is_module(m) || crate::driver::imports::STD_MODULES.iter().any(|(n, _)| n == m), "`{}` isn't a standard module", m);
             for (p, _, _) in rows.iter() {
                 assert!(PLATFORMS.iter().any(|x| x.0 == *p), "`{}` lists an unknown platform `{}`", m, p);
                 assert!(*p != "esp32" || *m == "ui", "`{}`: the ESP32's column comes from the Arduino backend", m);

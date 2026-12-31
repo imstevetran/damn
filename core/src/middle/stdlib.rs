@@ -497,6 +497,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     // A page's passkeys (navigator.credentials), for the passkey module:
     // the options and the answer as JSON text; available() is false
     // everywhere but a web page.
+    // apphost: what a Mac app's own host does (the microphone module)
+    ("apphost", "tell", "(Any, Any) -> Int"),
     ("pagekey", "available", "() -> Bool"),
     ("pagekey", "create", "(String, Any) -> Nil"),
     ("pagekey", "get", "(String, Any) -> Nil"),

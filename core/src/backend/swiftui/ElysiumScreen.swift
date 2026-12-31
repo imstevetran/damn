@@ -86,6 +86,28 @@ private struct Ask: Decodable {
     let accept: [String]?
     let multiple: Bool?
     let camera: String?
+    /// apphost.tell: what it's told.
+    let tell: [String: Told]?
+}
+
+/// A plain value in an apphost.tell.
+private enum Told: Decodable {
+    case text(String), number(Double), flag(Bool), none
+    init(from d: Decoder) throws {
+        let c = try d.singleValueContainer()
+        if let b = try? c.decode(Bool.self) { self = .flag(b) }
+        else if let n = try? c.decode(Double.self) { self = .number(n) }
+        else if let s = try? c.decode(String.self) { self = .text(s) }
+        else { self = .none }
+    }
+    var any: Any {
+        switch self {
+        case .text(let s): s
+        case .number(let n): NSNumber(value: n)
+        case .flag(let b): b
+        case .none: NSNull()
+        }
+    }
 }
 
 /// The sign-in sheet's window: the app's key window.
@@ -353,7 +375,22 @@ final class Screen: ObservableObject {
         take(ely_ui_event(0, "$answer", "{\"id\":\(id),\"value\":\(json)}"))
     }
 
+    /// What an apphost.tell's listener is told (`$told`).
+    private func told(_ id: Int, _ value: [String: Any], _ last: Bool) {
+        guard let d = try? JSONSerialization.data(withJSONObject: ["id": id, "value": value, "last": last]), let json = String(data: d, encoding: .utf8) else { return }
+        take(ely_ui_event(0, "$told", json))
+    }
+
     private func ask(_ a: Ask) {
+        #if os(macOS)
+        if a.kind == "microphone" {
+            ElysiumMicrophones.shared.ask(a.id, a.tell?.mapValues(\.any) ?? [:]) { [weak self] id, value, last in
+                nonisolated(unsafe) let value = value
+                DispatchQueue.main.async { self?.told(id, value, last) }
+            }
+            return
+        }
+        #endif
         if a.kind == "pick" {
             #if os(iOS)
             ElysiumPicker.pick(accept: a.accept ?? [], multiple: a.multiple ?? false, camera: a.camera ?? "") { [weak self] files in

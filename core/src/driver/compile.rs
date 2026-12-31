@@ -407,6 +407,9 @@ pub fn load_checked(file: &PathBuf, env: &str, target: &str) -> error::Result<(a
     if !matches!(target, "web" | "js" | "native") {
         refuse_video(&program, target)?;
     }
+    if !matches!(target, "js" | "native") {
+        refuse_microphone(&program, file, target)?;
+    }
     // A server's own page: built now, its files written into the program.
     if matches!(target, "js" | "native" | "dart") {
         embed_pages(&mut program, file, env)?;
@@ -466,6 +469,34 @@ pub(super) fn refuse_video(program: &ast::Program, target: &str) -> error::Resul
         "`Video` doesn't play in {} yet: build with --target web, --target swiftui-macos (a Mac app) or --target swiftui (an iPhone app)",
         here
     )))
+}
+
+/// damn.json's `"permissions": {"microphone": "To record your voice."}`: why
+/// the app listens, in the words the system shows when it asks.
+pub(super) fn microphone_reason(file: &Path) -> error::Result<Option<String>> {
+    let Some(root) = file.canonicalize().ok().and_then(|f| crate::driver::imports::find_project_root(f.parent()?)) else { return Ok(None) };
+    let text = fs::read_to_string(crate::epm::manifest::project_file(&root)).unwrap_or_default();
+    let manifest: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    Ok(manifest["permissions"]["microphone"].as_str().map(str::trim).filter(|w| !w.is_empty()).map(String::from))
+}
+
+/// The `microphone` module works in a Mac app, which says why it listens
+/// (macOS stops an app that asks without a reason); the other targets refuse
+/// it when they're built.
+pub(super) fn refuse_microphone(program: &ast::Program, file: &Path, target: &str) -> error::Result<()> {
+    let used = program.items.iter().any(|i| matches!(&i.value, ast::Item::Class(c) if c.name.ends_with("Microphone") && c.methods.iter().any(|m| m.name == "record") && c.fields.len() == 1));
+    if !used {
+        return Ok(());
+    }
+    if target != "swiftui-macos" {
+        return Err(error::CompileError::new("`microphone` works in a Mac app so far: build with --target swiftui-macos"));
+    }
+    if microphone_reason(file)?.is_none() {
+        return Err(error::CompileError::new(
+            "this app uses the microphone, so damn.json has to say why, in the words macOS shows when it asks: \"permissions\": {\"microphone\": \"To record your voice.\"}",
+        ));
+    }
+    Ok(())
 }
 
 /// `screen.capture` takes a picture of an app's screen, and `screen.captureDisplay`
@@ -922,6 +953,9 @@ fn trim_runtimes(root: &Path, own: &Path, now: u64) {
     }
 }
 
+/// The files Cargo locks while it builds in a folder, by its versions.
+const CARGO_LOCKS: [&str; 3] = [".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"];
+
 /// Take the files used longest ago out of the shared build folder until
 /// it's at 70% of `cap`, if it's past it, in each build folder (a profile,
 /// per target) whose Cargo lock is free, holding that lock meanwhile.
@@ -933,7 +967,7 @@ fn trim_cache(target: &Path, cap: u64, now: u64, used: &mut std::collections::Ha
             let Ok(m) = fs::symlink_metadata(&p) else { continue };
             if m.is_dir() {
                 files(&p, out);
-            } else if p.file_name().is_some_and(|n| n != ".cargo-lock" && n != "CACHEDIR.TAG") {
+            } else if p.file_name().is_some_and(|n| !CARGO_LOCKS.iter().any(|l| n == *l) && n != "CACHEDIR.TAG") {
                 let when = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
                 out.push((p, m.len(), when));
             }
@@ -958,10 +992,15 @@ fn trim_cache(target: &Path, cap: u64, now: u64, used: &mut std::collections::Ha
     }
     let mut locks = Vec::new();
     for f in &folders {
-        if let Ok(file) = fs::OpenOptions::new().read(true).write(true).open(f.join(".cargo-lock")) {
-            if file.try_lock().is_ok() {
-                locks.push((f.clone(), file));
-            }
+        // Cargo's lock had one name until 2026, and two since: all three, or
+        // a build that's running would lose files it's about to read.
+        let held: Vec<fs::File> = CARGO_LOCKS
+            .iter()
+            .filter_map(|n| fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(f.join(n)).ok())
+            .filter(|l| l.try_lock().is_ok())
+            .collect();
+        if held.len() == CARGO_LOCKS.len() {
+            locks.push((f.clone(), held));
         }
     }
     // Oldest use first (a file Cargo never listed: when it was written);
@@ -1030,6 +1069,7 @@ fn build_native_with(file: &PathBuf, output: Option<PathBuf>, env: &str, test: b
     let (program, type_checker) = load_checked(file, env, "native")?;
     if !test {
         refuse_video(&program, "native")?;
+        refuse_microphone(&program, file, "native")?;
     }
     let mode = if test { rust::RustMode::Test } else { rust::RustMode::Run };
     let mut code = rust::emit_program(&program, Some(&type_checker), mode);
@@ -1162,6 +1202,7 @@ pub fn build_webgpu(file: &PathBuf, dir: &Path, env: &str) -> error::Result<Path
     }
     let (program, type_checker) = load_checked(file, env, "native")?;
     refuse_video(&program, "native")?;
+    refuse_microphone(&program, file, "native")?;
     let code = rust::emit_program(&program, Some(&type_checker), rust::RustMode::Run);
     if !code.contains("call_mod(\"game\"") {
         return Err(error::CompileError::new(
@@ -1644,6 +1685,10 @@ pub fn screen_code(file: &PathBuf, env: &str, time_travel: bool, host: &str) -> 
     if host == "compose" {
         refuse_video(&program, host)?;
     }
+    // ("screen" is the tests' own driver.)
+    if host != "screen" {
+        refuse_microphone(&program, file, host)?;
+    }
     let root = root_component(&program).ok_or_else(|| {
         error::CompileError::new("a native screen needs a `component` to show: add `component App { ... }`")
     })?;
@@ -1685,6 +1730,7 @@ pub fn core_library(file: &PathBuf, env: &str) -> error::Result<(String, Vec<(St
     use crate::backend::rust;
     let (program, type_checker) = load_checked(file, env, "native")?;
     refuse_video(&program, "native")?;
+    refuse_microphone(&program, file, "native")?;
     let own: HashSet<String> = {
         let source = read_source(file)?;
         let p = crate::elyx::parse_file(file, &source)?;
@@ -3243,6 +3289,7 @@ pub fn build_rust(file: &PathBuf, dir: &Path, env: &str) -> error::Result<String
     use crate::backend::rust;
     let (program, type_checker) = load_checked(file, env, "native")?;
     refuse_video(&program, "native")?;
+    refuse_microphone(&program, file, "native")?;
     let has_main = program.items.iter().any(|i| matches!(&i.value, ast::Item::Function(f) if f.name == "main"));
     let docs = fs::read_to_string(file).map(|text| doc_comments(&text)).unwrap_or_default();
     let code = rust::emit_rust_crate(&program, Some(&type_checker), has_main, &docs);
@@ -3354,6 +3401,13 @@ mod cache_tests {
             fs::File::options().write(true).open(f).unwrap().set_modified(old).unwrap();
         }
         let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs();
+        // A build is running there, with an old Cargo or a new one: nothing goes.
+        for name in super::CARGO_LOCKS {
+            let lock = fs::File::create(debug.join(name)).unwrap();
+            lock.lock().unwrap();
+            trim_cache(&target, 100, now, &mut std::collections::HashMap::new());
+            assert!(files.iter().all(|f| f.exists()), "{name} is held");
+        }
         trim_cache(&target, 100, now, &mut std::collections::HashMap::new());
         assert!(!files[0].exists() && !files[1].exists(), "the old crate and program go");
         assert!(files[2].exists(), "a build script's output stays");
