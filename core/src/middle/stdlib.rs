@@ -335,6 +335,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     // the program's arguments (`damn run app.dn -- a b`, or a built program's)
     ("env", "args", "() -> [String]"),
     ("env", "languages", "() -> [String]"),
+    // (for std/locale) a language's messages, from its own file beside a web page
+    ("env", "pageMessages", "(String) -> Any"),
     // the arguments as a record: {"_": [plain ones], "name": "value" or true/false}
     ("env", "flags", "([String]=) -> Any"),
     // exception

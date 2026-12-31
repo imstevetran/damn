@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A site in several languages downloads only the reader's: a release web build puts each language but the default in its own file (`text-es.js`), so `app.js` no longer carries them all.
 - Fixed: a server on a taken port running on (with timers or schedules) and serving nobody; stopping `damn run` leaving its program running; a game on Android closing at its first sound where the device has no usable sound output.
 
 ## 0.7.1

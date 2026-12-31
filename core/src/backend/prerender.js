@@ -10,6 +10,7 @@
 "use strict";
 const vm = require("vm");
 const fs = require("fs");
+const path = require("path");
 
 const reads = { screen: false, storage: false, address: false, clock: false };
 
@@ -310,6 +311,9 @@ const code = fs.readFileSync(file, "utf8").replace(/^\s*(import|export)\b.*$/gm,
 (async () => {
   let out;
   try {
+    // The page's language in its own file, which the page loads before app.js.
+    const text = path.join(path.dirname(file), `text-${process.env.ELY_PRERENDER_LANG || ""}.js`);
+    if (fs.existsSync(text)) win.__elyText = vm.runInNewContext(`${fs.readFileSync(text, "utf8")}\n__elyText`, {});
     vm.runInNewContext(code, win, { filename: file, timeout: 5000 });
     for (const s of head.childNodes) if (s.localName === "style") heads.push({ id: s.id || "", css: s.textContent });
     if (drawn === null) throw new Error("the app drew nothing into #app");

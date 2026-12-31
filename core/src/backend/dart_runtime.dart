@@ -2029,6 +2029,8 @@ final Map<String, Map<String, Fn>> modules = {
       _env['${a[0]}'] = show(a[1]);
       return null;
     },
+    // (A web page's language files: here every message is in the program.)
+    'pageMessages': (a) => null,
     // The user's languages, most wanted first: LANGUAGE's list, then LC_ALL,
     // LC_MESSAGES, LANG, then the platform's own (a phone's setting).
     'languages': (a) {

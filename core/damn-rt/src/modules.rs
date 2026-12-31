@@ -1256,6 +1256,8 @@ fn env(name: &str, a: &[V]) -> Option<R> {
             Ok(V::Nil)
         }
         "args" => Ok(list(program_args().into_iter().map(string).collect())),
+        // (A web page's language files: here every message is in the program.)
+        "pageMessages" => Ok(V::Nil),
         // The user's languages, most wanted first, as the system names them
         // (`es_MX.UTF-8`): LANGUAGE's list, then LC_ALL, LC_MESSAGES, LANG.
         "languages" => {

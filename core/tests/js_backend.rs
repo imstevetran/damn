@@ -289,6 +289,17 @@ fn a_site_has_a_page_for_each_language() {
         "Hola 1234,5",
     );
     assert_eq!(std::fs::read_to_string(dir.join("out/_redirects")).unwrap(), "/es/*  /lang-es/  200\n/*  /index.html  200\n");
+    // In a build to put online, each language's text is in its own file, which
+    // its page loads before the app; app.js has the default language's only.
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--release", "--target", "web", "app.dnx", "-o", "out"]).current_dir(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    page("out/es/index.html", &[r#"<html lang="es">"#], "Hola 1234,5");
+    let read = |path: &str| std::fs::read_to_string(dir.join(path)).unwrap();
+    assert!(read("out/text-es.js").contains("Hola") && !read("out/app.js").contains("Hola") && read("out/app.js").contains("Hello"));
+    assert!(!dir.join("out/text-en.js").exists());
+    let es = read("out/es/index.html");
+    let (text, app) = (es.find("<script src=\"./text-es.js?v=").unwrap(), es.find("src=\"./app.js").unwrap());
+    assert!(text < app && !read("out/index.html").contains("text-es.js"));
     // Each language's page at /lang-es/ too, for its rule to serve.
     assert!(std::fs::read_to_string(dir.join("out/lang-es/index.html")).unwrap().contains(r#"<html lang="es">"#));
     assert!(dir.join("out/404.html").exists());

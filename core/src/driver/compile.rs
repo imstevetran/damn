@@ -2324,7 +2324,10 @@ fn domain_lock(domains: &[String]) -> String {
 
 pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> error::Result<PathBuf> {
     use crate::backend::js;
-    let (program, type_checker) = load_checked(file, env, "web")?;
+    let (mut program, type_checker) = load_checked(file, env, "web")?;
+    // Each language but the default in a file of its own (a dev page, only
+    // served here, keeps them all in app.js).
+    let texts = if time_travel { Vec::new() } else { split_languages(&mut program) };
     let shows = program.items.iter().any(|i| match &i.value {
         ast::Item::Component(_) => true,
         ast::Item::Function(f) => f.name == "main",
@@ -2385,7 +2388,8 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     if let Ok(entries) = fs::read_dir(dir) {
         for e in entries.flatten() {
             let n = e.file_name().to_string_lossy().to_string();
-            if n.starts_with("lazy-") && (n.ends_with(".js") || n.ends_with(".js.map")) {
+            let old_text = || fs::read_to_string(e.path()).is_ok_and(|t| t.starts_with(TEXT_FILE));
+            if n.starts_with("lazy-") && (n.ends_with(".js") || n.ends_with(".js.map")) || n.starts_with("text-") && n.ends_with(".js") && old_text() {
                 let _ = fs::remove_file(e.path());
             }
         }
@@ -2460,6 +2464,17 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
             Ok(()) => code = format!("globalThis.__elyGpu=\"gpu/view.js\";\n{}", code),
             Err(why) => eprintln!("note: the <Game> view draws on a 2D canvas: {}", why),
         }
+    }
+    // The languages' files, named with their content's hash for the page and
+    // for `locale.set`.
+    let mut text_files: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    for (lang, text) in &texts {
+        let name = format!("text-{}.js", lang);
+        write_file(&dir.join(&name), text)?;
+        text_files.insert(lang.clone(), format!("./{}?v={}", name, content_hash(text.as_bytes())));
+    }
+    if !text_files.is_empty() {
+        code = format!("globalThis.__elyTextFiles={};\n{}", serde_json::to_string(&text_files).unwrap_or_default(), code);
     }
     let app_version = content_hash(code.as_bytes());
     write_file(&dir.join("app.js"), &code)?;
@@ -2636,7 +2651,7 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
             None => String::new(),
         };
         let html = format!(
-            "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{}{}\n<title>{}</title>{}\n<style>{}</style>{}{}\n</head>\n<body>\n{}\n{}\n{}<script type=\"module\" src=\"./app.js?v={}\"></script>\n<script type=\"module\">{}</script>\n</body>\n</html>\n",
+            "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{}{}\n<title>{}</title>{}\n<style>{}</style>{}{}\n</head>\n<body>\n{}\n{}\n{}{}<script type=\"module\" src=\"./app.js?v={}\"></script>\n<script type=\"module\">{}</script>\n</body>\n</html>\n",
             escape_html(lang),
             // A language's folder finds the site's files at its root.
             if paths { format!("\n<base href=\"{}\">\n<meta name=\"ely-paths\" content=\"{}\">", base, base) } else if folder.is_some() { "\n<base href=\"../\">".to_string() } else { String::new() },
@@ -2649,6 +2664,8 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
             launch,
             app_div,
             npm_script,
+            // This page's language, before the app asks for its text.
+            text_files.get(lang).map(|f| format!("<script src=\"{}\"></script>\n", f)).unwrap_or_default(),
             app_version,
             // After app.js (modules run in order): the app has drawn, so the launch screen fades out.
             "const l=document.getElementById(\"ely-launch\");if(l){l.style.opacity=\"0\";setTimeout(()=>l.remove(),260)}"
@@ -2691,6 +2708,42 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
         }
     }
     Ok(index)
+}
+
+/// How a language's file (`text-es.js`) starts.
+const TEXT_FILE: &str = "(globalThis.__elyText||(globalThis.__elyText={}))[";
+
+/// Takes every language but the default out of the program's messages (the
+/// string std/locale reads them from), and gives each one's file: a visitor
+/// then loads the text of one language, not of them all.
+fn split_languages(program: &mut ast::Program) -> Vec<(String, String)> {
+    let mut files: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    for item in &mut program.items {
+        let ast::Item::Function(f) = &mut item.value else { continue };
+        ast::walk_block_exprs_mut(&mut f.body, &mut |e| {
+            let ast::Expr::Literal(l) = e else { return };
+            let ast::Literal::String(s) = &mut l.value else { return };
+            if !s.starts_with("{\"default\":") {
+                return;
+            }
+            let Ok(mut all) = serde_json::from_str::<serde_json::Value>(s) else { return };
+            let default = all["default"].as_str().unwrap_or_default().to_string();
+            let listed: Vec<String> = all["languages"].as_array().map(|l| l.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+            let Some(books) = all["messages"].as_object_mut() else { return };
+            let named = |l: &str| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+            for lang in books.keys().cloned().collect::<Vec<_>>() {
+                // (One damn.json doesn't list can't be chosen: it's left out.)
+                if lang == default || !named(&lang) && listed.contains(&lang) {
+                    continue;
+                }
+                if let (Some(book), true) = (books.remove(&lang), listed.contains(&lang)) {
+                    files.insert(lang.clone(), format!("{}{}]={};\n", TEXT_FILE, serde_json::json!(lang), book));
+                }
+            }
+            *s = all.to_string();
+        });
+    }
+    files.into_iter().collect()
 }
 
 /// A page's first draw, as `prerender.js` takes it on Node.
