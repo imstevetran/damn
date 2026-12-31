@@ -310,6 +310,15 @@ impl ListCell {
         T::of(&*self.items.as_ptr())
     }
 
+    /// The items of a list that isn't packed, read where they are.
+    ///
+    /// # Safety
+    /// Nothing may change the list while the result is in use.
+    #[inline(always)]
+    pub unsafe fn raw_values(&self) -> Option<&Vec<V>> {
+        if let Items::Any(v, _) = &*self.items.as_ptr() { Some(v) } else { None }
+    }
+
     /// # Safety
     /// Nothing else may use the list's items while the result is in use.
     #[inline(always)]

@@ -1,0 +1,97 @@
+// Lists of lists of numbers made in a function: number code natively, the
+// same answers on every target.
+
+func frames(x: [Float], count: Int, wide: Int) -> [[Float]] {
+    var all: [[Float]] = []
+    for f in 0..count {
+        var line: [Float] = []
+        for lag in 0..3 {
+            var s = 0.0
+            for k in 0..wide { s = s + x[f + k] * x[f + lag + k] }
+            line.push(s)
+        }
+        all.push(line)
+    }
+    all
+}
+
+// A row is the same list under every name for it.
+func shared(n: Int) -> Int {
+    var grid: [[Int]] = [[1, 2, 3], [4, 5, 6]]
+    let first = grid[0]
+    first[1] = 20
+    grid[0].push(n)
+    grid[1][2] = grid[0][1] + grid[0].length
+    grid.push(first)
+    grid[1] = [7, 8, grid[1][2]]
+    first.push(9)
+    var total = 0
+    for line in grid {
+        for v in line { total = total * 3 % 100003 + v }
+        // (Goes on over the rows there when it started.)
+        if grid.length < 6 { grid.push([n]) }
+    }
+    total * 10 + grid.length
+}
+
+func best(x: [Float], count: Int) -> Int {
+    let all = frames(x, count, 4)
+    var at = 0
+    for i in 0..all.length {
+        if all[i][0] > all[at][0] { at = i }
+    }
+    at
+}
+
+func life(size: Int, turns: Int) -> Int {
+    var now: [[Bool]] = []
+    for y in 0..size {
+        var line: [Bool] = []
+        for x in 0..size { line.push((x * y + x + y * y) % 3 == 1) }
+        now.push(line)
+    }
+    for t in 0..turns {
+        var next: [[Bool]] = []
+        for y in 0..size {
+            var line: [Bool] = []
+            for x in 0..size {
+                var near = 0
+                for dy in -1..2 {
+                    for dx in -1..2 {
+                        let there = now[(y + dy + size) % size][(x + dx + size) % size]
+                        if there && (dx != 0 || dy != 0) { near = near + 1 }
+                    }
+                }
+                line.push(near == 3 || (now[y][x] && near == 2))
+            }
+            next.push(line)
+        }
+        now = next
+    }
+    var alive = 0
+    for line in now {
+        for cell in line { if cell { alive = alive + 1 } }
+    }
+    alive
+}
+
+func outside(i: Int, k: Int) -> Int {
+    let rows: [[Int]] = [[1], [2, 3]]
+    rows[i][k]
+}
+
+func main() {
+    var x: [Float] = []
+    for i in 0..40 { x.push((i * 13 % 17).toFloat() / 4.0) }
+    let all = frames(x, 5, 6)
+    print(all)
+    // The rest of the program changes it as any list.
+    all[1] = [0.5]
+    all[0].push(1.25)
+    print(all.length + " " + all[0].length + " " + all[1])
+    print(shared(5))
+    print(best(x, 20))
+    print(life(16, 12))
+    print(outside(1, 1))
+    print(outside(2, 0))
+}

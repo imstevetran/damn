@@ -15,6 +15,9 @@
 //! whole number among decimals), so such a function keeps its usual version
 //! too (`s_<name>`), and its usual name takes the fast one when the lists fit.
 //!
+//! A list of such lists (`[[Float]]`) may be a local or the result, not a
+//! parameter: each of its rows would have to be looked at on every call.
+//!
 //! A function that uses anything else is left as it is.
 
 use crate::frontend::ast::*;
@@ -72,6 +75,8 @@ enum T {
     /// A list parameter only read, set and measured, in a function that adds
     /// to no list: its items' place (`At`).
     At(S),
+    /// A list of lists made here, each row a `List`.
+    Rows(S),
     /// Nothing (a function without a result).
     Nil,
 }
@@ -80,19 +85,22 @@ impl T {
     fn rust(self) -> String {
         match self {
             T::N(s) => s.rust().into(),
-            T::List(_) => "damn_rt::fast::L".into(),
+            T::List(_) | T::Rows(_) => "damn_rt::fast::L".into(),
             T::At(s) => format!("damn_rt::fast::At<{}>", s.rust()),
             T::Nil => "()".into(),
         }
     }
     fn is_list(self) -> bool {
-        matches!(self, T::List(_) | T::At(_))
+        matches!(self, T::List(_) | T::At(_) | T::Rows(_))
     }
 }
 
 fn kind(t: Option<&TypeExpr>) -> Option<T> {
     match t? {
-        TypeExpr::Array(of) => scalar(Some(of)).map(T::List),
+        TypeExpr::Array(of) => match &**of {
+            TypeExpr::Array(of) => scalar(Some(of)).map(T::Rows),
+            of => scalar(Some(of)).map(T::List),
+        },
         t => scalar(Some(t)).map(T::N),
     }
 }
@@ -156,6 +164,7 @@ fn candidate(f: &Function) -> Option<Sig> {
         // (Each list a place until a use shows it can't be.)
         ps.push(match kind(p.type_ann.as_ref())? {
             T::List(s) => T::At(s),
+            T::Rows(_) => return None,
             t => t,
         });
     }
@@ -327,13 +336,13 @@ fn emit(f: &Function, sigs: &Sigs, math: bool, bits: bool) -> Option<(Fast, Sig)
                 still.push(format!("still::<{}>(&a{})", s.rust(), i));
                 args.push(if matches!(t, T::At(_)) { format!("at::<{}>(&a{})", s.rust(), i) } else { format!("a{}", i) });
             }
-            T::Nil => return None,
+            T::Rows(_) | T::Nil => return None,
         }
     }
     let call = format!("x_{}({})?", n, args.join(", "));
     let gives = match ret {
         T::N(s) => format!("Ok({}({}))", s.wrap(), call),
-        T::List(_) => format!("Ok(V::List({}))", call),
+        T::List(_) | T::Rows(_) => format!("Ok(V::List({}))", call),
         T::Nil => format!("{{ {}; Ok(V::Nil) }}", call),
         T::At(_) => return None,
     };
@@ -464,8 +473,26 @@ impl<'a> E<'a> {
                     }
                     // The value, then the position, then the list, as elsewhere.
                     Expr::Index { target, index } => {
-                        let Expr::Identifier(name) = &target.value else { return None };
-                        let (r, t) = self.local(name)?;
+                        let (r, t) = match &target.value {
+                            Expr::Identifier(name) => self.local(name)?,
+                            // `rows[i][k] = x`: the row last, as it's read elsewhere.
+                            _ => {
+                                let (Expr::Index { .. }, Some(of)) = (&target.value, self.rows_in(&target.value)) else { return None };
+                                let v = self.value(&a.value.value, T::N(of))?;
+                                let i = self.value(&index.value, T::N(S::Int))?;
+                                let (_, row) = self.expr(&target.value)?;
+                                self.writes += 1;
+                                self.line(&format!("{{ let __v = {}; let __i = {}; let __r = {}; lset::<{}>(&__r, __i, __v)?; }}", v, i, row, of.rust()));
+                                return Some(());
+                            }
+                        };
+                        if let T::Rows(of) = t {
+                            let v = self.value(&a.value.value, T::List(of))?;
+                            let i = self.value(&index.value, T::N(S::Int))?;
+                            self.writes += 1;
+                            self.line(&format!("{{ let __v = {}; let __i = {}; set_row(&{}, __i, __v)?; }}", v, i, r));
+                            return Some(());
+                        }
                         let (T::List(of) | T::At(of)) = t else { return None };
                         let v = self.value(&a.value.value, T::N(of))?;
                         let i = self.value(&index.value, T::N(S::Int))?;
@@ -548,6 +575,13 @@ impl<'a> E<'a> {
                 };
                 let of = match t {
                     T::List(of) | T::At(of) => of,
+                    T::Rows(of) => {
+                        let x = self.declare(v, T::List(of));
+                        self.line(&format!("for mut {} in rows(&{}) {{", x, code));
+                        self.body(&f.body)?;
+                        self.scopes.pop();
+                        return Some(());
+                    }
                     _ => return None,
                 };
                 let x = self.declare(v, T::N(of));
@@ -589,6 +623,25 @@ impl<'a> E<'a> {
         Some(())
     }
 
+    /// The kind of the rows' items, where `e` is `rows[i]`.
+    fn rows_in(&self, e: &Expr) -> Option<S> {
+        let Expr::Index { target, .. } = e else { return None };
+        let Expr::Identifier(n) = &target.value else { return None };
+        match self.local(n)?.1 {
+            T::Rows(of) => Some(of),
+            _ => None,
+        }
+    }
+
+    /// A list literal's rows, each a list of `S`s.
+    fn literal_rows(&mut self, items: &[Node<Expr>], of: S) -> Fx<String> {
+        let mut out = Vec::new();
+        for x in items {
+            out.push(self.value(&x.value, T::List(of))?);
+        }
+        Some(format!("new_rows(vec![{}])", out.join(", ")))
+    }
+
     /// A list literal's items, each an `S`.
     fn literal_list(&mut self, items: &[Node<Expr>], of: S) -> Fx<String> {
         let mut out = Vec::new();
@@ -607,6 +660,7 @@ impl<'a> E<'a> {
     fn value(&mut self, e: &Expr, want: T) -> Fx<String> {
         match (e, want) {
             (Expr::Array(items), T::List(of)) => return self.literal_list(items, of),
+            (Expr::Array(items), T::Rows(of)) => return self.literal_rows(items, of),
             (Expr::Array(items), T::At(of)) => return self.literal_list(items, of).map(|l| format!("at::<{}>(&{})", of.rust(), l)),
             (Expr::Identifier(n), T::At(of)) => {
                 let (r, t) = self.local(n)?;
@@ -636,7 +690,7 @@ impl<'a> E<'a> {
                         self.kept.push(name.clone());
                         return Some((T::List(s), format!("{}.clone()", r)));
                     }
-                    T::List(_) => return Some((t, format!("{}.clone()", r))),
+                    T::List(_) | T::Rows(_) => return Some((t, format!("{}.clone()", r))),
                     t => return Some((t, r)),
                 }
             }
@@ -659,6 +713,13 @@ impl<'a> E<'a> {
                 let of = of?;
                 return Some((T::List(of), self.literal_list(items, of)?));
             }
+            Expr::Index { target, index } if self.rows_in(e).is_some() => {
+                let of = self.rows_in(e)?;
+                let Expr::Identifier(n) = &target.value else { return None };
+                let (r, _) = self.local(n)?;
+                let i = self.value(&index.value, T::N(S::Int))?;
+                return Some((T::List(of), format!("row(&{}, {})?.clone()", r, i)));
+            }
             Expr::IfThenElse { condition, then_expr, else_expr } => {
                 let c = self.value(&condition.value, T::N(S::Bool))?;
                 let (t, a) = self.expr(&then_expr.value)?;
@@ -680,10 +741,21 @@ impl<'a> E<'a> {
                 return self.call(name, args);
             }
             Expr::MethodCall { object, method, args } if method == "push" => {
-                let Expr::Identifier(name) = &object.value else { return None };
-                let (r, t) = self.local(name)?;
-                let (T::List(of) | T::At(of)) = t else { return None };
                 let [x] = args.as_slice() else { return None };
+                let Expr::Identifier(name) = &object.value else {
+                    let of = self.rows_in(&object.value)?;
+                    let (_, row) = self.expr(&object.value)?;
+                    let v = self.value(&x.value, T::N(of))?;
+                    self.adds += 1;
+                    return Some((T::Nil, format!("{{ let __r = {}; let __v = {}; lpush::<{}>(&__r, __v)? }}", row, v, of.rust())));
+                };
+                let (r, t) = self.local(name)?;
+                if let T::Rows(of) = t {
+                    let v = self.value(&x.value, T::List(of))?;
+                    self.adds += 1;
+                    return Some((T::Nil, format!("{{ let __v = {}; push_row(&{}, __v) }}", v, r)));
+                }
+                let (T::List(of) | T::At(of)) = t else { return None };
                 let v = self.value(&x.value, T::N(of))?;
                 self.adds += 1;
                 return Some((T::Nil, format!("{{ let __v = {}; lpush::<{}>(&{}, __v)? }}", v, of.rust(), r)));
@@ -816,6 +888,17 @@ impl<'a> E<'a> {
             (None, Expr::Index { target, index }) => (&target.value, Some(&index.value)),
             _ => return self.scalar(e),
         };
+        // `rows[i][k]`: the row read where it is, unless finding k changes a list.
+        if let (Some(of), Some(k), Expr::Index { target, index: i }) = (self.rows_in(list), index, list) {
+            let Expr::Identifier(n) = &target.value else { return None };
+            let (r, _) = self.local(n)?;
+            let i = self.value(&i.value, T::N(S::Int))?;
+            let (adds, writes) = (self.adds, self.writes);
+            let k = self.value(k, T::N(S::Int))?;
+            let own = if self.adds == adds && self.writes == writes { "" } else { ".clone()" };
+            let by = if own.is_empty() { "" } else { "&" };
+            return Some((of, format!("{{ let __r = row(&{}, {})?{}; lget::<{}>({}__r, {})? }}", r, i, own, of.rust(), by, k)));
+        }
         let (t, r) = match list {
             Expr::Identifier(n) => {
                 let (r, t) = self.local(n)?;
@@ -823,6 +906,9 @@ impl<'a> E<'a> {
             }
             other => self.expr(other)?,
         };
+        if let (T::Rows(_), None) = (t, index) {
+            return Some((S::Int, format!("({}.len() as i64)", r)));
+        }
         let (T::List(of) | T::At(of)) = t else { return None };
         let at = matches!(t, T::At(_));
         Some(match index {
@@ -882,10 +968,6 @@ impl<'a> E<'a> {
 
     fn scalar(&mut self, e: &Expr) -> Fx<(S, String)> {
         Some(match e {
-            Expr::IfThenElse { condition, then_expr, else_expr } => {
-                let other = else_expr.as_ref()?;
-                self.choice(&condition.value, |e| e.plain(&then_expr.value), |e| e.plain(&other.value))?
-            }
             Expr::Block(b) => self.block_value(b)?,
             Expr::Literal(l) => match &l.value {
                 Literal::Int(n) => (S::Int, format!("{}_i64", n)),

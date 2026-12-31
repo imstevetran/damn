@@ -255,3 +255,38 @@ pub fn llen<T: Elem>(l: &L) -> i64 {
 pub fn litems<T: Elem>(l: &L) -> Vec<T> {
     unsafe { l.raw::<T>() }.cloned().unwrap_or_default()
 }
+
+// ---------- lists of lists (made in number code, each row packed) ----------
+
+pub fn new_rows(rows: Vec<L>) -> L {
+    Rc::new(ListCell::new(rows.into_iter().map(V::List).collect()))
+}
+
+/// Row `i`, where it is (nothing changes the list of rows while it's read).
+#[inline(always)]
+pub fn row(l: &L, i: i64) -> F<&L> {
+    match unsafe { l.raw_values() }.and_then(|v| if i < 0 { None } else { v.get(i as usize) }) {
+        Some(V::List(r)) => Ok(r),
+        Some(_) => Err(not_packed()),
+        None => Err(outside(i, l.len())),
+    }
+}
+
+#[inline]
+pub fn set_row(l: &L, i: i64, r: L) -> F<()> {
+    if i < 0 || i as usize >= l.len() {
+        return Err(outside(i, l.len()));
+    }
+    l.set(i as usize, V::List(r));
+    Ok(())
+}
+
+#[inline]
+pub fn push_row(l: &L, r: L) {
+    l.push(V::List(r));
+}
+
+/// The rows a `for` walks: the ones there when it starts.
+pub fn rows(l: &L) -> Vec<L> {
+    l.to_vec().into_iter().filter_map(|v| if let V::List(r) = v { Some(r) } else { None }).collect()
+}
