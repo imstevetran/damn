@@ -672,11 +672,16 @@ pub fn js_of_source(source: &str, what: Playground) -> error::Result<String> {
 
 /// Does the program call `game.ui` or `game.uiLayout`?
 pub(crate) fn uses_game_ui(program: &ast::Program) -> bool {
+    calls_game(program, &["ui", "uiLayout"])
+}
+
+/// Does the program call one of these functions of the `game` module?
+fn calls_game(program: &ast::Program, names: &[&str]) -> bool {
     let mut program = program.clone();
     let mut found = false;
     let mut look = |e: &mut ast::Expr| {
         if let ast::Expr::MethodCall { object, method, .. } = e {
-            if matches!(&object.value, ast::Expr::Identifier(m) if m == "game") && (method == "ui" || method == "uiLayout") {
+            if matches!(&object.value, ast::Expr::Identifier(m) if m == "game") && names.contains(&method.as_str()) {
                 found = true;
             }
         }
@@ -1378,9 +1383,16 @@ fn asset_versions(file: &Path) -> Vec<(String, String)> {
     out
 }
 
+/// A program's `assets` folder: beside its file, else at the top of its
+/// project (where `damn new game` makes it).
 pub(crate) fn assets_of(file: &Path) -> Option<PathBuf> {
-    let dir = file.parent().unwrap_or(Path::new(".")).join("assets");
-    dir.is_dir().then_some(dir)
+    let here = file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let dir = here.join("assets");
+    if dir.is_dir() {
+        return Some(dir);
+    }
+    let top = super::imports::find_project_root(&fs::canonicalize(here).ok()?)?.join("assets");
+    top.is_dir().then_some(top)
 }
 
 /// Copy a program's `assets` folder into `into/assets`, and return the
@@ -1453,7 +1465,7 @@ pub(crate) fn write_crate(dir: &std::path::Path, name: &str, code: &str, kind: C
         wanted.push("\"tls\"");
     }
     // RSA keys and certificates build rsa and rcgen; random bytes need neither.
-    if code.contains("call_mod(\"crypto\", \"rsaKeys\"") || code.contains("call_mod(\"crypto\", \"certificate\"") {
+    if code.contains("call_mod(\"crypto\", \"rsaKeys\"") || code.contains("call_mod(\"crypto\", \"certificate\"") || code.contains("call_mod(\"crypto\", \"verify\"") {
         wanted.push("\"crypto\"");
     }
     if code.contains("call_mod(\"sqlite\"") {
@@ -1775,6 +1787,39 @@ fn sweep_old_runs(prefix: &str) {
     }
 }
 
+/// Run a program to its end. When `damn run` is told to stop (SIGTERM, or
+/// its terminal closing), the program is told too: a server left behind
+/// would hold its port.
+fn run_to_end(cmd: &mut Command) -> std::io::Result<std::process::ExitStatus> {
+    #[cfg(unix)]
+    {
+        use std::sync::atomic::{AtomicI32, Ordering};
+        static CHILD: AtomicI32 = AtomicI32::new(0);
+        extern "C" fn pass_on(signal: libc::c_int) {
+            let pid = CHILD.load(Ordering::SeqCst);
+            if pid > 0 {
+                // SAFETY: kill may be called from a signal handler.
+                unsafe { libc::kill(pid, signal) };
+            }
+        }
+        let mut child = cmd.spawn()?;
+        CHILD.store(child.id() as i32, Ordering::SeqCst);
+        for signal in [libc::SIGTERM, libc::SIGHUP] {
+            // SAFETY: the handler only reads an atomic and calls kill.
+            unsafe { libc::signal(signal, pass_on as extern "C" fn(libc::c_int) as libc::sighandler_t) };
+        }
+        let status = child.wait();
+        CHILD.store(0, Ordering::SeqCst);
+        for signal in [libc::SIGTERM, libc::SIGHUP] {
+            // SAFETY: back to what a signal does by itself.
+            unsafe { libc::signal(signal, libc::SIG_DFL) };
+        }
+        status
+    }
+    #[cfg(not(unix))]
+    cmd.status()
+}
+
 pub fn run_native_status(file: &PathBuf, env: &str, test: bool) -> error::Result<i32> {
     sweep_old_runs("elysium-native-");
     let dest = std::env::temp_dir().join(format!("elysium-native-{}", std::process::id()));
@@ -1784,9 +1829,7 @@ pub fn run_native_status(file: &PathBuf, env: &str, test: bool) -> error::Result
         cmd.env("ELYSIUM_ASSETS", assets);
     }
     cmd.env("ELYSIUM_APP", app_name(file));
-    let status = cmd
-        .status()
-        .map_err(|e| error::CompileError::new(format!("couldn't run {}: {}", exe.display(), e)))?;
+    let status = run_to_end(&mut cmd).map_err(|e| error::CompileError::new(format!("couldn't run {}: {}", exe.display(), e)))?;
     let _ = fs::remove_file(&exe);
     Ok(status.code().unwrap_or(1))
 }
@@ -1818,11 +1861,7 @@ pub fn run_dart_status(file: &PathBuf, env: &str, test: bool) -> error::Result<i
     sweep_old_runs("elysium-dart-");
     let dir = std::env::temp_dir().join(format!("elysium-dart-{}", std::process::id()));
     let main = build_dart(file, &dir, env, test)?;
-    let status = Command::new("dart")
-        .args(["run", "--offline"])
-        .arg(&main)
-        .env("ELYSIUM_APP", app_name(file))
-        .status()
+    let status = run_to_end(Command::new("dart").args(["run", "--offline"]).arg(&main).env("ELYSIUM_APP", app_name(file)))
         .map_err(|e| error::CompileError::new(format!("couldn't start dart (is the Dart or Flutter SDK installed?): {}", e)))?;
     let _ = fs::remove_dir_all(&dir);
     Ok(status.code().unwrap_or(1))
@@ -1865,6 +1904,8 @@ pub fn has_components(file: &PathBuf) -> bool {
     match crate::elyx::parse_file(file, &source) {
         // A game that draws its components (`game.ui`) is a game.
         Ok(p) if uses_game_ui(&p) => false,
+        // So is one that opens a game's window and has no component of its own.
+        Ok(p) if calls_game(&p, &["run"]) && !p.items.iter().any(|i| matches!(i.value, ast::Item::Component(_))) => false,
         Ok(p) => file.extension().map_or(false, |e| crate::driver::source::is_markup_ext(e)) || p.items.iter().any(|i| matches!(i.value, ast::Item::Component(_))),
         Err(_) => file.extension().map_or(false, |e| crate::driver::source::is_markup_ext(e)),
     }
@@ -1885,6 +1926,15 @@ pub fn flutter_platform(dir: &Path, platform: &str) -> error::Result<()> {
         return Err(error::CompileError::new(format!("`flutter create --platforms {}` failed", platform)));
     }
     let _ = fs::remove_dir_all(dir.join("test"));
+    // A Mac app runs in a sandbox: it goes online only if it says so.
+    for name in ["DebugProfile", "Release"] {
+        let path = dir.join(format!("macos/Runner/{}.entitlements", name));
+        if let Ok(text) = fs::read_to_string(&path) {
+            if !text.contains("com.apple.security.network.client") {
+                write_file(&path, &text.replacen("<dict>\n", "<dict>\n\t<key>com.apple.security.network.client</key>\n\t<true/>\n", 1))?;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -1992,6 +2042,18 @@ pub fn build_flutter(file: &PathBuf, dir: &std::path::Path, env: &str) -> error:
             if !plist.contains("NSCameraUsageDescription") {
                 let plist = plist.replacen("<dict>\n", "<dict>\n\t<key>NSCameraUsageDescription</key>\n\t<string>To take a photo for the app.</string>\n", 1);
                 write_file(&plist_path, &plist)?;
+            }
+        }
+    }
+    // Android lets a release build online only if its manifest says so.
+    let online = std::iter::once(&code)
+        .chain(flutter.libraries.iter().map(|(_, c)| c))
+        .any(|c| ["http", "pagesocket", "tcp"].iter().any(|m| c.contains(&format!("$ely.call(\"{}\"", m))));
+    let manifest_path = dir.join("android/app/src/main/AndroidManifest.xml");
+    if online {
+        if let Ok(manifest) = fs::read_to_string(&manifest_path) {
+            if !manifest.contains("android.permission.INTERNET") {
+                write_file(&manifest_path, &manifest.replacen("    <application", "    <uses-permission android:name=\"android.permission.INTERNET\" />\n    <application", 1))?;
             }
         }
     }
@@ -2642,8 +2704,9 @@ struct FirstDraw {
 
 /// Runs the built app.js once on Node, against a stand-in for the page, and
 /// gives its first draw: nil without Node, when it fails, or when that draw
-/// read what differs between visitors (the window's size, saved storage).
-/// A draw that read the window's size gives its markup still, for crawlers.
+/// read what differs between visitors (the window's size, saved storage,
+/// today's date or the time zone). A draw that read the window's size or
+/// the clock gives its markup still, for crawlers.
 fn first_draw(app_js: &Path, lang: Option<&str>) -> (Option<FirstDraw>, Option<String>) {
     if std::env::var_os("ELYSIUM_NO_PRERENDER").is_some() {
         return (None, None);
@@ -2659,7 +2722,7 @@ fn first_draw(app_js: &Path, lang: Option<&str>) -> (Option<FirstDraw>, Option<S
     // The screen the app settles on (after a splash), when it's another:
     // what crawlers that don't run the page's code read.
     let settled = v["settled"].as_str().map(String::from).filter(|s| !s.trim().is_empty());
-    if v["reads"]["screen"] == true {
+    if v["reads"]["screen"] == true || v["reads"]["clock"] == true {
         return (None, Some(settled.unwrap_or(html)));
     }
     let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
@@ -2970,11 +3033,7 @@ pub fn run_js_status(file: &PathBuf, env: &str, test: bool) -> error::Result<i32
         }
     }
     // Errors then name the .ely lines (through the source map).
-    let status = Command::new("node")
-        .arg("--enable-source-maps")
-        .arg(&out)
-        .env("ELYSIUM_APP", app_name(file))
-        .status()
+    let status = run_to_end(Command::new("node").arg("--enable-source-maps").arg(&out).env("ELYSIUM_APP", app_name(file)))
         .map_err(|e| error::CompileError::new(format!("couldn't start node (is Node.js installed?): {}", e)))?;
     let _ = fs::remove_file(&out);
     Ok(status.code().unwrap_or(1))
@@ -3065,7 +3124,7 @@ pub fn build_rust(file: &PathBuf, dir: &Path, env: &str) -> error::Result<String
         wanted.push("\"tls\"");
     }
     // RSA keys and certificates build rsa and rcgen; random bytes need neither.
-    if code.contains("call_mod(\"crypto\", \"rsaKeys\"") || code.contains("call_mod(\"crypto\", \"certificate\"") {
+    if code.contains("call_mod(\"crypto\", \"rsaKeys\"") || code.contains("call_mod(\"crypto\", \"certificate\"") || code.contains("call_mod(\"crypto\", \"verify\"") {
         wanted.push("\"crypto\"");
     }
     if code.contains("call_mod(\"sqlite\"") {
@@ -3101,9 +3160,7 @@ pub fn run_rust(file: &PathBuf, env: &str) -> error::Result<()> {
     let release = super::options::get().release;
     cargo_build(&dir, None, release, &[])?;
     let exe = native_target().join(if release { "release" } else { "debug" }).join(format!("{}{}", name, std::env::consts::EXE_SUFFIX));
-    let status = Command::new(&exe)
-        .status()
-        .map_err(|e| error::CompileError::new(format!("couldn't run {}: {}", exe.display(), e)))?;
+    let status = run_to_end(&mut Command::new(&exe)).map_err(|e| error::CompileError::new(format!("couldn't run {}: {}", exe.display(), e)))?;
     std::process::exit(status.code().unwrap_or(1));
 }
 

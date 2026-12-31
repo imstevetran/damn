@@ -85,6 +85,16 @@ pub fn try_call(module: &str, name: &str, a: Vec<V>) -> Option<R> {
         "crypto" => crate::crypto::call(name, &a),
         "tabs" => crate::nav::tabs(name, &a),
         "timer" => crate::timer::call(name, &a),
+        // A page's passkeys: there's no page here.
+        "pagekey" => Some(Ok(if name == "available" { V::Bool(false) } else { V::Nil })),
+        // A page's own WebSocket: there's no page here.
+        "pagesocket" => Some(Ok(match name {
+            "available" => V::Bool(false),
+            "open" => V::Int(-1),
+            "send" => V::Bool(false),
+            "state" => V::Str("closed".into()),
+            _ => V::Nil,
+        })),
         "app" => match name {
             "onError" => {
                 crate::value::on_error(a.first().cloned().unwrap_or(V::Nil));
@@ -1114,6 +1124,18 @@ thread_local! {
 /// given) and return `{code, out, err}`. `code` is -1 when it couldn't start
 /// or took too long; `err` then says why.
 fn process(name: &str, a: &[V]) -> Option<R> {
+    // `process.exit(code)`: what was printed goes out, then the program stops.
+    if name == "exit" {
+        use std::io::Write as _;
+        let code = match a.first() {
+            Some(V::Int(n)) => *n as i32,
+            Some(V::Float(f)) => *f as i32,
+            _ => 0,
+        };
+        let _ = std::io::stdout().flush();
+        let _ = std::io::stderr().flush();
+        std::process::exit(code);
+    }
     if name != "run" {
         return None;
     }
@@ -1143,6 +1165,12 @@ fn process(name: &str, a: &[V]) -> Option<R> {
         .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // What the program set with env.set, the programs it runs see too.
+    ENV.with(|e| {
+        for (k, v) in e.borrow().iter() {
+            command.env(k, v);
+        }
+    });
     // On Windows a command run from a program with no console would open a
     // console window of its own for a moment: CREATE_NO_WINDOW stops that.
     #[cfg(windows)]
@@ -1160,14 +1188,27 @@ fn process(name: &str, a: &[V]) -> Option<R> {
             let _ = pipe.write_all(text.as_bytes());
         });
     }
-    let reader = |p: Option<Box<dyn Read + Send>>| {
+    // Each pipe is read on its own thread, which sends what it read once the
+    // pipe closes. A program the command started may keep a pipe open after
+    // the command ends, so it's waited for only up to the time limit.
+    type Read2 = (std::sync::Arc<std::sync::Mutex<Vec<u8>>>, std::sync::mpsc::Receiver<()>);
+    let reader = |p: Option<Box<dyn Read + Send>>| -> Read2 {
+        let buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let into = buf.clone();
         std::thread::spawn(move || {
-            let mut buf = Vec::new();
             if let Some(mut p) = p {
-                let _ = p.read_to_end(&mut buf);
+                let mut chunk = [0u8; 8192];
+                while let Ok(n) = p.read(&mut chunk) {
+                    if n == 0 {
+                        break;
+                    }
+                    into.lock().map(|mut b| b.extend_from_slice(&chunk[..n])).ok();
+                }
             }
-            String::from_utf8_lossy(&buf).to_string()
-        })
+            let _ = tx.send(());
+        });
+        (buf, rx)
     };
     let out = reader(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
     let err = reader(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
@@ -1184,7 +1225,20 @@ fn process(name: &str, a: &[V]) -> Option<R> {
             Err(_) => break None,
         }
     };
-    let (out, err) = (out.join().unwrap_or_default(), err.join().unwrap_or_default());
+    let collect = |(buf, rx): Read2| {
+        match limit {
+            // Up to the limit (a little past it after a stop); then what was read so far.
+            Some(l) => {
+                let _ = rx.recv_timeout(l.saturating_sub(start.elapsed()).max(std::time::Duration::from_millis(250)));
+            }
+            None => {
+                let _ = rx.recv();
+            }
+        }
+        let bytes = buf.lock().map(|b| b.clone()).unwrap_or_default();
+        String::from_utf8_lossy(&bytes).to_string()
+    };
+    let (out, err) = (collect(out), collect(err));
     Some(match status {
         Some(st) => done(st.code().unwrap_or(-1) as i64, out, err),
         None => done(-1, out, format!("{} took longer than {} seconds and was stopped", cmd, limit.map(|l| l.as_secs_f64()).unwrap_or(0.0))),
@@ -1523,6 +1577,47 @@ pub fn http_async(name: &str, a: &[V]) -> R {
     }
 }
 
+/// curl's address and headers as a config (`-K`): on its command line, a
+/// token in one would show in the computer's list of running programs.
+fn curl_config(url: &str, headers: &[(String, String)]) -> String {
+    let quoted = |t: &str| t.replace('\\', "\\\\").replace('"', "\\\"").replace(['\r', '\n'], " ");
+    let mut out = format!("url = \"{}\"\n", quoted(url));
+    for (k, v) in headers {
+        out.push_str(&format!("header = \"{}: {}\"\n", quoted(k), quoted(v)));
+    }
+    out
+}
+
+/// A file only this user can read, gone when it's dropped.
+struct PrivateFile(std::path::PathBuf);
+
+impl PrivateFile {
+    fn new(text: &str) -> std::io::Result<PrivateFile> {
+        use std::io::Write;
+        static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let path = std::env::temp_dir().join(format!("damn-http-{}-{}-{}", std::process::id(), n, t));
+        let mut how = std::fs::OpenOptions::new();
+        how.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            how.mode(0o600);
+        }
+        let mut f = how.open(&path)?;
+        let made = PrivateFile(path);
+        f.write_all(text.as_bytes())?;
+        Ok(made)
+    }
+}
+
+impl Drop for PrivateFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// A request with curl: the reply's bytes, or what went wrong. `whole`:
 /// the headers come first (`-D -`), for http.fetch. The body goes on curl's
 /// input, so its bytes arrive as they are (`--data-binary @-`). `to`: the
@@ -1537,30 +1632,36 @@ fn curl(method: &str, url: &str, headers: &[(String, String)], body: Option<&[u8
     if let Some(path) = to {
         cmd.args(["-o", path]);
     }
-    cmd.args(["-X", method, url]);
+    cmd.args(["-X", method]);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
-    for (k, v) in headers {
-        cmd.args(["-H", &format!("{}: {}", k, v)]);
-    }
+    // The config goes on curl's input, or in a private file when the body does.
+    let config = curl_config(url, headers);
+    let mut kept = None;
     if body.is_some() {
-        cmd.args(["--data-binary", "@-"]);
+        let file = PrivateFile::new(&config).map_err(|e| e.to_string())?;
+        cmd.arg("-K").arg(&file.0).args(["--data-binary", "@-"]);
+        kept = Some(file);
+    } else {
+        cmd.args(["-K", "-"]);
     }
-    cmd.stdin(if body.is_some() { std::process::Stdio::piped() } else { std::process::Stdio::null() });
+    cmd.stdin(std::process::Stdio::piped());
     cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-    if let (Some(b), Some(mut input)) = (body, child.stdin.take()) {
+    if let Some(mut input) = child.stdin.take() {
         // Written on its own thread, so a big body and a big reply can't
         // wait on each other.
-        let b = b.to_vec();
+        let b = body.map(|b| b.to_vec()).unwrap_or_else(|| config.into_bytes());
         std::thread::spawn(move || {
             let _ = input.write_all(&b);
         });
     }
-    match child.wait_with_output() {
+    let done = child.wait_with_output();
+    drop(kept);
+    match done {
         Ok(out) if out.status.success() => Ok(out.stdout),
         Ok(out) => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
         Err(e) => Err(e.to_string()),
@@ -1764,10 +1865,8 @@ fn download_to(url: &str, path: &str, hs: &[(String, String)], retries: u32) -> 
                 cmd.args(["-H", &format!("If-Range: {}", t.trim())]);
             }
         }
-        for (k, v) in hs {
-            cmd.args(["-H", &format!("{}: {}", k, v)]);
-        }
-        cmd.arg(url);
+        let config = PrivateFile::new(&curl_config(url, hs)).map_err(|e| e.to_string())?;
+        cmd.arg("-K").arg(&config.0);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

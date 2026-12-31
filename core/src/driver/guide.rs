@@ -87,12 +87,12 @@ fn section<'a>(text: &'a str, heading: &str) -> &'a str {
 /// The language on one screen, the common mistakes and the topics.
 pub fn sheet() -> String {
     let screen = section(AI_GUIDE, "## The language in one screen");
-    let first_block = screen.split("```elysium\n").nth(1).and_then(|b| b.split("```").next()).unwrap_or("");
-    let component = screen.split("```elysium\n").find(|b| b.starts_with("component ")).and_then(|b| b.split("```").next()).unwrap_or("");
+    let first_block = screen.split("```damn\n").nth(1).and_then(|b| b.split("```").next()).unwrap_or("");
+    let component = screen.split("```damn\n").find(|b| b.starts_with("component ")).and_then(|b| b.split("```").next()).unwrap_or("");
     let mistakes = section(AI_GUIDE, "## Things models often get wrong");
-    let mut out = String::from("# Damn in one screen\n\nOne language for every platform: .ely files for logic, .elyx for UI. `damn check --format short <files or folder>` after every change; `damn guide <topic>` for one topic.\n\n```elysium\n");
+    let mut out = String::from("# Damn in one screen\n\nOne language for every platform: .dn files for logic, .dnx for UI. `damn check --format short <files or folder>` after every change; `damn guide <topic>` for one topic.\n\n```damn\n");
     out.push_str(first_block.trim_end());
-    out.push_str("\n```\n\nA component (app.dnx):\n\n```elysium\n");
+    out.push_str("\n```\n\nA component (app.dnx):\n\n```damn\n");
     out.push_str(component.trim_end());
     out.push_str("\n```\n\n## Things models often get wrong\n\n");
     out.push_str(mistakes);

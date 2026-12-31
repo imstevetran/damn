@@ -2,10 +2,14 @@
 
 # Damn
 
-[![npm](https://img.shields.io/npm/v/elysium-lang?color=7c3aed)](https://www.npmjs.com/package/elysium-lang)
-[![CI](https://github.com/imstevetran/elysium/actions/workflows/ci.yml/badge.svg)](https://github.com/imstevetran/elysium/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/damn-lang?color=7c3aed)](https://www.npmjs.com/package/damn-lang)
+[![CI](https://github.com/imstevetran/damn/actions/workflows/ci.yml/badge.svg)](https://github.com/imstevetran/damn/actions/workflows/ci.yml)
 [![Discord](https://img.shields.io/badge/chat-Discord-5865F2)](https://discord.gg/b2jmJ65ep5)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+[![Glowfall, a 3D online game written in Damn: three friends bring down its boss](core/docs/assets/home/glowfall.webp)](showcase/glowfall)
+
+*[Glowfall](showcase/glowfall): a 3D online game, and its server, all written in Damn. One codebase, four builds.*
 
 **One programming language for every platform.** Write an app, a game or a tool once; Damn compiles it to each platform's own technology:
 
@@ -18,10 +22,14 @@
 | Web services | An HTTP server (routes, JSON, async handlers) on native code or Node |
 | Boards | Native code on a Raspberry Pi (GPIO, I2C, SPI); an Arduino sketch for an ESP32; MQTT on both |
 
-The same source gives the same output on every target, and the test suite checks it.
+The same source gives the same output on every target, and the test suite checks it. Yes, the name is what you say when it works.
 
 ```sh
-npm install -g elysium-lang
+curl -fsSL https://damnlang.org/install.sh | sh     # macOS and Linux
+irm https://damnlang.org/install.ps1 | iex          # Windows (PowerShell)
+brew install imstevetran/damn/damn                  # or Homebrew
+npm install -g damn-lang                            # or npm
+
 damn new app my-app      # or: web, game, cli, server, service
 cd my-app && damn dev src/app.dnx
 damn new --list          # or start from a template: a platformer, a dashboard, a thermostat...
@@ -44,7 +52,7 @@ component App {
 - **[Questions](https://damnlang.org/faq.html)**: how it compares with Flutter, React Native and Rust
 - **[Play the examples](https://damnlang.org/play/)** in the browser
 - **[Templates](https://damnlang.org/templates/)**: projects to start from (games of common genres, apps, web pages, boards), each running on the page; `damn new games platformer my-game` makes one
-- **With a coding agent:** `claude mcp add elysium -- damn mcp` gives Claude Code (or any MCP client) tools to check, run, test and build Damn, add libraries and look up the docs.
+- **With a coding agent:** `claude mcp add damn -- damn mcp` gives Claude Code (or any MCP client) tools to check, run, test and build Damn, add libraries and look up the docs.
 - **For AI assistants and coding agents:** [ai.md](core/docs/ai.md) and [llms.txt](https://damnlang.org/llms.txt). Projects made with `damn new` include `AGENTS.md`, a Damn skill, and the rules files of Claude Code, Cursor, Copilot, Gemini, Windsurf, Cline, Kiro, Amazon Q, Continue, Junie and Aider, all from one guide, so agents write Damn in them; `damn agents` adds them to an existing project.
 
 Need a library Damn doesn't have? `damn add <npm package>` takes it from the Damn registry, or ports the npm package to Damn on the spot (its license kept, its tests ported and run). Editors get problems as you type, completion, go-to-definition and hover from `damn lsp`; `damn fmt` fixes indentation and blank lines.
@@ -53,10 +61,10 @@ Need a library Damn doesn't have? `damn add <npm package>` takes it from the Dam
 
 Damn is young, and every report, port and fix moves it a long way. Ways in, smallest first:
 
-- **Try it and tell us** what broke or what was missing: [open an issue](https://github.com/imstevetran/elysium/issues/new/choose).
+- **Try it and tell us** what broke or what was missing: [open an issue](https://github.com/imstevetran/damn/issues/new/choose).
 - **Port a package**: `damn add <npm package>` opens a pull request to the registry for you, so the next project gets it ready-made.
-- **See where it's going**: the [roadmap](ROADMAP.md) and its [pinned issue](https://github.com/imstevetran/elysium/issues/2) list the steps, in order.
-- **Pick up a [good first issue](https://github.com/imstevetran/elysium/labels/good%20first%20issue)**: each names the files to change and the test to add.
+- **See where it's going**: the [roadmap](ROADMAP.md) and its [pinned issue](https://github.com/imstevetran/damn/issues/2) list the steps, in order.
+- **Pick up a [good first issue](https://github.com/imstevetran/damn/labels/good%20first%20issue)**: each names the files to change and the test to add.
 - **Ask, or show what you made**, on [Discord](https://discord.gg/b2jmJ65ep5).
 
 [CONTRIBUTING.md](CONTRIBUTING.md) says how to build, test and find your way around. Coding agents are welcome contributors too: [AGENTS.md](AGENTS.md) is written for them.
@@ -70,6 +78,8 @@ Damn is built by one developer, in the open and free to use. If it saves you tim
 | | |
 | --- | --- |
 | [What do you want to make?](https://damnlang.org/build.html) | Apps, web apps, games, terminal tools, services and boards, step by step |
+| [Coming from JavaScript, Python or Java](https://damnlang.org/coming-from/) | Your habits mapped to Damn, side by side, with the mistakes you'll make |
+| [Built with Damn](https://damnlang.org/built-with/) | Real products and demos, and how to add yours |
 | [Language reference](core/docs/SYNTAX.md) | Every construct, with examples |
 | [UI, targets and games](core/docs/UI.md) | Components, each platform's backend, games and controls |
 | [Porting JavaScript](core/docs/PORT.md) | How `damn add` and `damn port` turn npm packages into Damn |
@@ -89,6 +99,6 @@ Damn is built by one developer, in the open and free to use. If it saves you tim
 | `core/examples` | Example programs; `core/tests/js_expected` holds what each must print, the same on every target |
 | `core/docs` | The website, mirrored to [damnlang.org](https://damnlang.org) |
 | `packages/@elysium` | Official packages (sensors, BLE, Zigbee, auth) |
-| `npm-package` | The `elysium-lang` npm package |
+| `npm-package` | The `damn-lang` npm package (also published as `elysium-lang`) |
 
 Damn is MIT licensed. Building it and running the tests: [CONTRIBUTING.md](CONTRIBUTING.md).

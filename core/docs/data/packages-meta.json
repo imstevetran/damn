@@ -17,7 +17,7 @@
     },
     "other": {
       "title": "Community",
-      "subtitle": "Packages from the EPM registry.",
+      "subtitle": "Packages from the dpm registry.",
       "order": 99
     }
   },

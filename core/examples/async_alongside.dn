@@ -1,0 +1,27 @@
+// An async func called on a line of its own runs alongside its caller:
+// the caller goes on at once, and the program finishes it before it ends.
+
+var log: [String] = []
+
+/// Summary: Waits, then notes that it's done.
+async func later(name: String, ms: Int) {
+    log.push(name + " starts")
+    wait ms
+    log.push(name + " done")
+    print(name + " done")
+}
+
+/// Summary: Starts a slow job and gives back at once.
+func start() {
+    later("slow", 1200)
+}
+
+async func main() {
+    let began = datetime.nowMs()
+    start()
+    let job = "quick"
+    later(job, 50)
+    print("main went on: " + (datetime.nowMs() - began < 800))
+    await later("awaited", 100)
+    print(log)
+}

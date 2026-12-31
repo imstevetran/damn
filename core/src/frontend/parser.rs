@@ -1655,7 +1655,7 @@ impl Parser {
             self.parse_bench_stmt()
         } else if self.peek_is(&Token::Parallel) {
             self.parse_parallel_block()
-        } else if self.peek_is(&Token::Wait) {
+        } else if self.peek_is(&Token::Wait) && !matches!(self.tok_at(1), Some(Token::Assign | Token::Dot)) {
             self.parse_wait_stmt()
         } else if self.peek_is(&Token::Seal) {
             self.parse_seal_stmt()
@@ -2466,7 +2466,12 @@ impl Parser {
             })
         } else if self.peek_is(&Token::Is) {
             self.advance(); // "is"
-            let type_name = self.expect_identifier()?;
+            let mut type_name = self.expect_identifier()?;
+            // `e is lib.Oops`: a class of a module imported `as lib`.
+            while self.peek_is(&Token::Dot) {
+                self.advance();
+                type_name = format!("{}.{}", type_name, self.expect_identifier()?);
+            }
             let (_, _end) = self.last_span();
             Ok(Expr::Is {
                 value: Box::new(Node::new(left, crate::error::SourceSpan::new(0, 0))),
@@ -2632,6 +2637,10 @@ impl Parser {
 
     fn parse_primary_expr(&mut self) -> Result<Expr> {
         self.state_as_name();
+        // `n >= if big { 2 } else { 9 }`: an `if` as a value on the right.
+        if self.peek_is(&Token::If) {
+            return self.parse_if_then_else();
+        }
         // `build.debug`: true in every build but a `--release` one. A
         // constant, so a release build leaves out `if build.debug { ... }`.
         if matches!(self.tok_at(0), Some(Token::Identifier(n)) if n == "build")
@@ -2870,6 +2879,10 @@ impl Parser {
     fn state_as_name(&mut self) {
         if self.pos < self.tokens.len() && self.tokens[self.pos].1 == Token::State {
             self.tokens[self.pos].1 = Token::Identifier("state".to_string());
+        }
+        // `wait` begins a statement; where a value or a name goes it's a name.
+        if self.pos < self.tokens.len() && self.tokens[self.pos].1 == Token::Wait {
+            self.tokens[self.pos].1 = Token::Identifier("wait".to_string());
         }
     }
 

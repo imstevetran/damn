@@ -488,6 +488,9 @@ const __ui = (() => {
     s.flex = grow ? a.grow + " 1 0" : "";
     s.minWidth = px(a.minWidth) || (grow ? "0" : "");
     s.maxWidth = px(a.maxWidth) || "";
+    // A view with a maxWidth fills the width it has, up to that (as
+    // SwiftUI's frame(maxWidth:) does), rather than shrinking to its content.
+    if (a.maxWidth != null && a.width == null && !grow) s.width = "100%";
     s.minHeight = px(a.minHeight) || "";
     // anchor="pricing": the place nav.go("/#pricing") scrolls to.
     if (d.setAttribute) aria(d, "data-ely-anchor", a.anchor == null ? null : String(a.anchor));
@@ -1472,7 +1475,7 @@ const __ui = (() => {
     .ely-sheet-body { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 0 16px 16px; }
     .ely-listview > * { content-visibility: auto; contain-intrinsic-size: auto 48px; }
     .ely-scrollview { overflow: auto; }
-    .ely-scrollview.ely-sideways { flex-direction: row; align-items: center; max-width: 100%; align-self: stretch; }
+    .ely-scrollview.ely-sideways { flex-direction: row; align-items: center; max-width: 100%; min-width: 0; overflow-x: auto; align-self: stretch; contain: inline-size; }
     /* What scrolls keeps its size: a Sheet's and a ScrollView's views aren't squeezed. */
     .ely-sheet-body > *, .ely-scrollview > * { flex-shrink: 0; }
     .ely-row { display: flex; align-items: center; width: 100%; box-sizing: border-box; }

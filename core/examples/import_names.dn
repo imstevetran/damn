@@ -1,0 +1,16 @@
+// Names belong to the file that writes them: an import's alias, and a
+// private value, are each file's own.
+import "./import_names/lib.dn"
+import "./import_names/two.dn" as m
+import "./import_names/words.dn" as h
+
+private let LABEL = "main"
+
+func main() {
+    print(fromOne() + m.value())
+    print(LABEL + " " + libLabel())
+    print(h.split(" a, b "))
+    print(h.describe(1))
+    print(h.viaUno())
+    print(h.newFight().boss.hp)
+}

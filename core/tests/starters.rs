@@ -19,7 +19,7 @@ fn every_starter_checks_and_passes_its_specs() {
     for (kind, entry) in [("app", "src/app.dnx"), ("web", "src/app.dnx"), ("game", "src/game.dnx"), ("cli", "src/main.dn"), ("server", "src/main.dn"), ("service", "src/main.dn")] {
         let name = format!("my-{}", kind);
         let (ok, text) = elysium(&["new", kind, &name], &work);
-        assert!(ok, "elysium new {}: {}", kind, text);
+        assert!(ok, "damn new {}: {}", kind, text);
         let dir = work.join(&name);
         for file in ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".cursor/rules/damn.mdc", ".windsurf/rules/damn.md", ".clinerules/damn.md", ".kiro/steering/damn.md", ".amazonq/rules/damn.md", ".continue/rules/damn.md", ".junie/guidelines.md", ".aider.conf.yml", ".cursor/skills/damn/SKILL.md", ".claude/skills/damn/SKILL.md", ".agents/skills/damn/SKILL.md", "README.md", "damn.json"] {
             assert!(dir.join(file).exists(), "{} has no {}", name, file);
@@ -56,7 +56,7 @@ fn every_template_checks_passes_its_specs_and_builds() {
         }
         let name = format!("my-{}", t.name);
         let (ok, text) = elysium(&["new", t.category, t.name, &name], &work);
-        assert!(ok, "elysium new {} {}: {}", t.category, t.name, text);
+        assert!(ok, "damn new {} {}: {}", t.category, t.name, text);
         let dir = work.join(&name);
         let manifest = std::fs::read_to_string(dir.join("damn.json")).unwrap();
         assert!(manifest.contains(&format!("{}/{}", t.category, t.name)), "{}", manifest);
@@ -139,8 +139,9 @@ fn the_guides_code_type_checks() {
     let mut blocks: Vec<(String, String, std::path::PathBuf)> = Vec::new();
     for guide in &guides {
         // Windows checkouts may have CRLF line ends.
-        let text = std::fs::read_to_string(root.join(guide.as_str())).unwrap().replace("\r\n", "\n");
-        for block in text.split("```elysium\n").skip(1) {
+        // (A block is ```damn, or ```elysium from before the rename.)
+        let text = std::fs::read_to_string(root.join(guide.as_str())).unwrap().replace("\r\n", "\n").replace("```elysium\n", "```damn\n");
+        for block in text.split("```damn\n").skip(1) {
             let code = block.split("```").next().unwrap();
             // A spec block on its own needs the code it tests: those are shown, not checked.
             if code.trim_start().starts_with("spec ") {
@@ -183,7 +184,7 @@ fn publish_sends_a_package_of_ones_own() {
         (out.status.success(), String::from_utf8_lossy(&out.stdout).to_string() + &*String::from_utf8_lossy(&out.stderr))
     };
     let (ok, text) = publish(&root.join("packages/@elysium/bme280"));
-    assert!(ok && text.contains("a pull request to imstevetran/epm-registry would add @elysium/bme280 0.1.0"), "{}", text);
+    assert!(ok && text.contains("a pull request to imstevetran/dpm-registry would add @elysium/bme280 0.1.0"), "{}", text);
     let work = std::env::temp_dir().join(format!("ely-publish-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).unwrap();
@@ -287,7 +288,7 @@ fn fmt_formats_and_checks() {
     assert!(ok, "run `damn fmt core/examples packages/@elysium`:\n{}", text);
 }
 
-/// On a computer without Rust (a fresh `npm install -g elysium-lang`),
+/// On a computer without Rust (a fresh `npm install -g damn-lang`),
 /// `damn run` runs the program on Node, and says so; a game says how
 /// to get Rust or play it in the browser.
 #[test]
@@ -329,7 +330,7 @@ fn the_gallery_page_shows_every_template() {
     for (c, about) in CATEGORIES {
         let mut list = vec![];
         for t in TEMPLATES.iter().filter(|t| t.category == *c) {
-            let source = format!("https://github.com/imstevetran/elysium/tree/main/core/templates/{}/{}", t.category, t.name);
+            let source = format!("https://github.com/imstevetran/damn/tree/main/core/templates/{}/{}", t.category, t.name);
             let entry = t.files.iter().find(|(p, _)| *p == t.entry).map(|(_, s)| *s).unwrap_or("");
             let (demo, code) = if t.kind == "board" {
                 // A board's card shows the start of its code instead of a page.

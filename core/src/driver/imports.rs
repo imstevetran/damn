@@ -13,7 +13,7 @@ use super::source::read_source;
 /// Damn's own modules that are written in Damn. A program has them
 /// with no import: using `input.` loads `input` (unless the program has a
 /// name `input` of its own). `import "std/input" as input` works too.
-pub const STD_MODULES: &[(&str, &str)] = &[("input", include_str!("../std/input.dn")), ("ease", include_str!("../std/ease.dn")), ("image", include_str!("../std/image.dn")), ("py", include_str!("../std/py.dn")), ("big", include_str!("../std/big.dn")), ("compress", include_str!("../std/compress.dn")), ("memcache", include_str!("../std/memcache.dn")), ("sql", include_str!("../std/sql.dn")), ("hash", include_str!("../std/hash.dn")), ("postgres", include_str!("../std/postgres.dn")), ("form", include_str!("../std/form.dn")), ("url", include_str!("../std/url.dn")), ("plist", include_str!("../std/plist.dn")), ("rc", include_str!("../std/rc.dn")), ("multipart", include_str!("../std/multipart.dn")), ("upload", include_str!("../std/upload.dn")), ("locale", include_str!("../std/locale.dn"))];
+pub const STD_MODULES: &[(&str, &str)] = &[("input", include_str!("../std/input.dn")), ("ease", include_str!("../std/ease.dn")), ("image", include_str!("../std/image.dn")), ("py", include_str!("../std/py.dn")), ("big", include_str!("../std/big.dn")), ("compress", include_str!("../std/compress.dn")), ("memcache", include_str!("../std/memcache.dn")), ("sql", include_str!("../std/sql.dn")), ("hash", include_str!("../std/hash.dn")), ("postgres", include_str!("../std/postgres.dn")), ("form", include_str!("../std/form.dn")), ("url", include_str!("../std/url.dn")), ("plist", include_str!("../std/plist.dn")), ("rc", include_str!("../std/rc.dn")), ("multipart", include_str!("../std/multipart.dn")), ("upload", include_str!("../std/upload.dn")), ("locale", include_str!("../std/locale.dn")), ("cli", include_str!("../std/cli.dn")), ("websocket", include_str!("../std/websocket.dn")), ("passkey", include_str!("../std/passkey.dn"))];
 
 /// The project's messages, for the `locale` module: each
 /// `messages/<language>.json` of the nearest `messages/` folder, from the
@@ -88,6 +88,10 @@ pub(crate) fn std_modules_used(source: &str) -> Vec<&'static str> {
     let chars: Vec<char> = source.chars().collect();
     let word = |c: char| c.is_alphanumeric() || c == '_';
     let mut words: Vec<(usize, usize)> = Vec::new();
+    // Each word's place: how many braces it's in, and which top-level
+    // function, class or component (a local hides a module only in its own).
+    let mut places: Vec<(usize, usize)> = Vec::new();
+    let (mut depth, mut item) = (0usize, 0usize);
     let mut i = 0;
     while i < chars.len() {
         // Text in quotes and comments isn't code: "postgres://..." names no module.
@@ -107,7 +111,18 @@ pub(crate) fn std_modules_used(source: &str) -> Vec<&'static str> {
                 i += 1;
             }
             words.push((start, i));
+            places.push((depth, item));
         } else {
+            match chars[i] {
+                '{' => depth += 1,
+                '}' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        item += 1;
+                    }
+                }
+                _ => {}
+            }
             i += 1;
         }
     }
@@ -116,24 +131,28 @@ pub(crate) fn std_modules_used(source: &str) -> Vec<&'static str> {
         .iter()
         .map(|(n, _)| *n)
         .filter(|n| {
-            let mut used = false;
+            let mut used = Vec::new();
+            let mut hidden = Vec::new();
             for (k, &(a, b)) in words.iter().enumerate() {
                 if text((a, b)) != *n {
                     continue;
                 }
                 let before = if k > 0 { text(words[k - 1]) } else { String::new() };
                 if matches!(before.as_str(), "let" | "var" | "func" | "class" | "state" | "for" | "as") {
-                    return false;
+                    if places[k].0 == 0 {
+                        return false;
+                    }
+                    hidden.push(places[k].1);
                 }
                 let next = chars[b..].iter().find(|c| **c != ' ' && **c != '\t');
                 if next == Some(&':') {
-                    return false;
+                    hidden.push(places[k].1);
                 }
                 if chars.get(b) == Some(&'.') && (a == 0 || chars[a - 1] != '.') {
-                    used = true;
+                    used.push(places[k].1);
                 }
             }
-            used
+            used.iter().any(|u| !hidden.contains(u))
         })
         .collect()
 }
@@ -157,8 +176,22 @@ pub fn with_std_modules(file: &PathBuf, source: &str, program: ast::Program) -> 
     Ok((ast::Program { items: state.items }, state.aliases))
 }
 
+/// The settings in the project's damn.json that a build of `file` reads:
+/// "storagePrefix", what a page's storage keys start with ("" for keys an
+/// older site already keeps in localStorage).
+pub fn project_settings(file: &Path) {
+    let prefix = std::fs::canonicalize(file)
+        .ok()
+        .and_then(|f| f.parent().and_then(find_project_root))
+        .and_then(|root| std::fs::read_to_string(manifest::project_file(&root)).ok())
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|json| json.get("storagePrefix").and_then(|v| v.as_str()).map(str::to_string));
+    *crate::backend::js::STORAGE_PREFIX.lock().unwrap() = prefix;
+}
+
 pub fn load_with_imports(file: &PathBuf) -> error::Result<(String, ast::Program, std::collections::HashSet<String>)> {
     let source = read_source(file)?;
+    project_settings(file);
 
     // Parse the root file
     let root_program = elyx::parse_file(file, &source)?;
@@ -232,34 +265,279 @@ struct Loading {
     sheets: Vec<super::stylesheet::Sheet>,
 }
 
-/// `second.token` where `second` names a file loaded as `first`: `first.token`.
+/// `second.token` where `second` names a file loaded as `first`: `first.token`,
+/// in every part of the file that wrote it (functions, classes, components,
+/// specs), and in its types, `is` checks and views (`second.Box`, `<second.Icon>`,
+/// which the parser has made `second_Box`).
 fn rename_aliases(program: &mut ast::Program, renames: &[(String, String)]) {
     if renames.is_empty() {
         return;
     }
+    let qualified = |n: &mut String| {
+        if let Some(r) = renames.iter().find_map(|(from, to)| n.strip_prefix(&format!("{}_", from)).map(|rest| format!("{}_{}", to, rest))) {
+            *n = r;
+        }
+    };
     let mut rename = |e: &mut ast::Expr| {
-        let named = match e {
-            ast::Expr::MemberAccess { target, .. } => &mut target.value,
-            ast::Expr::MethodCall { object, .. } => &mut object.value,
-            _ => return,
-        };
-        if let ast::Expr::Identifier(n) = named {
-            if let Some((_, to)) = renames.iter().find(|(from, _)| from == n) {
-                *n = to.clone();
+        match e {
+            ast::Expr::MemberAccess { target, .. } | ast::Expr::MethodCall { object: target, .. } => {
+                if let ast::Expr::Identifier(n) = &mut target.value {
+                    if let Some((_, to)) = renames.iter().find(|(from, _)| from == n) {
+                        *n = to.clone();
+                    }
+                }
+            }
+            ast::Expr::Is { type_name, .. } => qualified(type_name),
+            ast::Expr::Lambda { params, .. } => {
+                for p in params.iter_mut() {
+                    if let Some(t) = &mut p.type_ann {
+                        type_names(t, &mut |n| qualified(n));
+                    }
+                }
+            }
+            _ => {}
+        }
+    };
+    fn type_names(t: &mut ast::TypeExpr, f: &mut dyn FnMut(&mut String)) {
+        match t {
+            ast::TypeExpr::Named(n) => f(n),
+            ast::TypeExpr::Generic(n, ts) => {
+                f(n);
+                ts.iter_mut().for_each(|x| type_names(x, f));
+            }
+            ast::TypeExpr::Union(ts) | ast::TypeExpr::Tuple(ts) => ts.iter_mut().for_each(|x| type_names(x, f)),
+            ast::TypeExpr::Array(x) | ast::TypeExpr::Option(x) => type_names(x, f),
+            ast::TypeExpr::Result(a, b) => {
+                type_names(a, f);
+                type_names(b, f);
+            }
+            ast::TypeExpr::Function(ps, r, _) => {
+                ps.iter_mut().for_each(|x| type_names(x, f));
+                type_names(r, f);
+            }
+            ast::TypeExpr::Record(fs) => fs.iter_mut().for_each(|(_, x)| type_names(x, f)),
+            _ => {}
+        }
+    }
+    // The `let` annotations of a block and the blocks inside it.
+    fn let_types(b: &mut ast::Block, f: &mut dyn FnMut(&mut String)) {
+        for st in &mut b.statements {
+            match &mut st.value {
+                ast::Stmt::Let(l) => {
+                    if let Some(t) = &mut l.value.type_ann {
+                        type_names(t, f);
+                    }
+                }
+                ast::Stmt::If(i) => {
+                    let_types(&mut i.value.then_block, f);
+                    if let Some(e) = &mut i.value.else_block {
+                        let_types(e, f);
+                    }
+                }
+                ast::Stmt::For(x) => let_types(&mut x.value.body, f),
+                ast::Stmt::While(w) => let_types(&mut w.value.body, f),
+                ast::Stmt::Match(m) => m.value.arms.iter_mut().for_each(|a| let_types(&mut a.body, f)),
+                ast::Stmt::TryCatch(t) => {
+                    let_types(&mut t.value.try_block, f);
+                    let_types(&mut t.value.catch_block, f);
+                }
+                _ => {}
             }
         }
+    }
+    fn view(v: &mut ast::ViewNode, e: &mut dyn FnMut(&mut ast::Expr), n: &mut dyn FnMut(&mut String)) {
+        n(&mut v.name);
+        for a in &mut v.args {
+            ast::walk_expr_mut(&mut a.value, e);
+        }
+        for h in &mut v.handlers {
+            ast::walk_block_exprs_mut(&mut h.body, e);
+        }
+        children(&mut v.children, e, n);
+    }
+    fn children(cs: &mut [ast::ViewChild], e: &mut dyn FnMut(&mut ast::Expr), n: &mut dyn FnMut(&mut String)) {
+        for c in cs {
+            match c {
+                ast::ViewChild::View(v) => view(v, e, n),
+                ast::ViewChild::If { cond, then, els, .. } => {
+                    ast::walk_expr_mut(cond, e);
+                    children(then, e, n);
+                    children(els, e, n);
+                }
+                ast::ViewChild::For { iter, body, .. } => {
+                    ast::walk_expr_mut(iter, e);
+                    children(body, e, n);
+                }
+                ast::ViewChild::Splice { expr, .. } => ast::walk_expr_mut(expr, e),
+            }
+        }
+    }
+    let mut names = |n: &mut String| qualified(n);
+    let sig = |f: &mut ast::Function, rename: &mut dyn FnMut(&mut ast::Expr), names: &mut dyn FnMut(&mut String)| {
+        for p in &mut f.params {
+            if let Some(t) = &mut p.type_ann {
+                type_names(t, names);
+            }
+        }
+        if let Some(t) = &mut f.return_type {
+            type_names(t, names);
+        }
+        let_types(&mut f.body, names);
+        ast::walk_block_exprs_mut(&mut f.body, rename);
     };
     for item in &mut program.items {
         match &mut item.value {
-            ast::Item::Function(f) => ast::walk_block_exprs_mut(&mut f.body, &mut rename),
+            ast::Item::Function(f) => sig(f, &mut rename, &mut names),
             ast::Item::Class(c) => {
+                for field in &mut c.fields {
+                    if let Some(t) = &mut field.type_ann {
+                        type_names(t, &mut names);
+                    }
+                }
                 for m in &mut c.methods {
-                    ast::walk_block_exprs_mut(&mut m.body, &mut rename);
+                    sig(m, &mut rename, &mut names);
+                }
+            }
+            ast::Item::TypeAlias(t) => type_names(&mut t.type_expr, &mut names),
+            ast::Item::Component(c) => {
+                for p in &mut c.params {
+                    if let Some(t) = &mut p.type_ann {
+                        type_names(t, &mut names);
+                    }
+                }
+                for s in &mut c.state_vars {
+                    if let Some(t) = &mut s.type_ann {
+                        type_names(t, &mut names);
+                    }
+                    if let Some(e) = &mut s.initial_value {
+                        ast::walk_expr_mut(e, &mut rename);
+                    }
+                }
+                let_types(&mut c.body, &mut names);
+                ast::walk_block_exprs_mut(&mut c.body, &mut rename);
+                if let Some(v) = &mut c.view {
+                    view(v, &mut rename, &mut names);
                 }
             }
             ast::Item::Spec(s) => {
                 for feat in &mut s.feats {
                     ast::walk_block_exprs_mut(&mut feat.body, &mut rename);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A file's `private let`s get `suffix` on their names, in the file's top-level
+/// code and wherever its functions, methods and components use them (except
+/// where a parameter or local of the same name hides them).
+fn hide_private_lets(program: &mut ast::Program, setup_name: &str, suffix: &str) {
+    let private: std::collections::HashSet<String> = program
+        .items
+        .iter()
+        .find_map(|it| match &it.value {
+            ast::Item::Function(f) if f.name == setup_name => Some(
+                f.body
+                    .statements
+                    .iter()
+                    .filter_map(|s| match &s.value {
+                        ast::Stmt::Let(l) if l.value.is_private => Some(l.value.name.clone()),
+                        _ => None,
+                    })
+                    .collect(),
+            ),
+            _ => None,
+        })
+        .unwrap_or_default();
+    if private.is_empty() {
+        return;
+    }
+    let rename_body = |body: &mut ast::Block, params: &[ast::Param], is_setup: bool| {
+        let mut locals = std::collections::HashSet::new();
+        if !is_setup {
+            ast::declared_names(body, &mut locals);
+            locals.extend(params.iter().map(|p| p.name.clone()));
+        }
+        let visible: std::collections::HashSet<&String> = private.iter().filter(|n| !locals.contains(*n)).collect();
+        if visible.is_empty() {
+            return;
+        }
+        ast::walk_block_exprs_mut(body, &mut |e: &mut ast::Expr| {
+            if let ast::Expr::Identifier(n) = e {
+                if visible.contains(n) {
+                    *n = format!("{}{}", n, suffix);
+                }
+            }
+        });
+        if is_setup {
+            for s in &mut body.statements {
+                if let ast::Stmt::Let(l) = &mut s.value {
+                    if private.contains(&l.value.name) {
+                        l.value.name = format!("{}{}", l.value.name, suffix);
+                    }
+                }
+            }
+        }
+    };
+    let rename_expr = |e: &mut ast::Expr| {
+        ast::walk_expr_mut(e, &mut |x: &mut ast::Expr| {
+            if let ast::Expr::Identifier(n) = x {
+                if private.contains(n) {
+                    *n = format!("{}{}", n, suffix);
+                }
+            }
+        });
+    };
+    fn view_exprs(v: &mut ast::ViewNode, f: &dyn Fn(&mut ast::Expr), b: &dyn Fn(&mut ast::Block)) {
+        for a in &mut v.args {
+            f(&mut a.value);
+        }
+        for h in &mut v.handlers {
+            b(&mut h.body);
+        }
+        for c in &mut v.children {
+            child_exprs(c, f, b);
+        }
+    }
+    fn child_exprs(c: &mut ast::ViewChild, f: &dyn Fn(&mut ast::Expr), b: &dyn Fn(&mut ast::Block)) {
+        match c {
+            ast::ViewChild::View(v) => view_exprs(v, f, b),
+            ast::ViewChild::If { cond, then, els, .. } => {
+                f(cond);
+                then.iter_mut().chain(els.iter_mut()).for_each(|c| child_exprs(c, f, b));
+            }
+            ast::ViewChild::For { iter, body, .. } => {
+                f(iter);
+                body.iter_mut().for_each(|c| child_exprs(c, f, b));
+            }
+            ast::ViewChild::Splice { expr, .. } => f(expr),
+        }
+    }
+    for item in &mut program.items {
+        match &mut item.value {
+            ast::Item::Function(f) => {
+                let params = f.params.clone();
+                let is_setup = f.name == setup_name;
+                rename_body(&mut f.body, &params, is_setup);
+            }
+            ast::Item::Class(c) => {
+                for m in &mut c.methods {
+                    let params = m.params.clone();
+                    rename_body(&mut m.body, &params, false);
+                }
+            }
+            ast::Item::Component(c) => {
+                let params = c.params.clone();
+                for s in &mut c.state_vars {
+                    if let Some(e) = &mut s.initial_value {
+                        rename_expr(e);
+                    }
+                }
+                rename_body(&mut c.body, &params, false);
+                if let Some(v) = &mut c.view {
+                    let blocks = |b: &mut ast::Block| rename_body(b, &params, false);
+                    view_exprs(v, &rename_expr, &blocks);
                 }
             }
             _ => {}
@@ -319,20 +597,30 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                         }
                     }
                 }
-                if alias.is_some() {
-                    match state.loaded.get(alias) {
+                // A name another file already has, in some other file's import
+                // (each file's `icons` for its own icons.dn): the alias belongs to
+                // the file that writes it, so this file gets a name of its own
+                // (`icons_2`), and the importer's uses follow.
+                let mut alias = alias.clone();
+                if let Some(a) = alias.clone() {
+                    match state.loaded.get(&alias) {
                         Some(earlier) if *earlier == resolved => return Ok(()),
-                        Some(earlier) => {
-                            return Err(error::CompileError::new(format!(
-                                "two different files are imported as `{}`: {} and {}",
-                                alias.as_deref().unwrap_or(""),
-                                earlier.display(),
-                                resolved.display()
-                            )))
+                        Some(_) => {
+                            let mut n = 2;
+                            let fresh = loop {
+                                let name = format!("{}_{}", a, n);
+                                if !state.loaded.contains_key(&Some(name.clone())) && !state.names.values().any(|v| *v == name) {
+                                    break name;
+                                }
+                                n += 1;
+                            };
+                            state.renamed.push((a, fresh.clone()));
+                            alias = Some(fresh);
                         }
                         None => {}
                     }
                 }
+                let alias = &alias;
                 if alias.is_none() && state.plain.contains(&resolved) {
                     return Ok(());
                 }
@@ -378,6 +666,17 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                 state.stack.pop();
                 let renames = state.renamed.split_off(mark);
                 rename_aliases(&mut imported_program, &renames);
+                // The names this file's imports go by now (one may have become
+                // another file's alias for the same module): `num.plain` stays
+                // the module's, though the file has a private `num` of its own.
+                let file_aliases: std::collections::HashSet<String> = imported_program
+                    .items
+                    .iter()
+                    .filter_map(|it| match &it.value {
+                        ast::Item::Import(_, Some(a)) => Some(renames.iter().find(|(from, _)| from == a).map(|(_, to)| to.clone()).unwrap_or_else(|| a.clone())),
+                        _ => None,
+                    })
+                    .collect();
                 if alias.is_some() {
                     state.loaded.insert(alias.clone(), resolved.clone());
                 } else {
@@ -393,6 +692,15 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                     .filter_map(|it| match &it.value {
                         ast::Item::Function(f) => Some(f.name.clone()),
                         ast::Item::Class(c) => Some(c.name.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                // Its own functions, which a body can also use as values (`let f = twice`).
+                let own_functions: std::collections::HashSet<String> = imported_program
+                    .items
+                    .iter()
+                    .filter_map(|it| match &it.value {
+                        ast::Item::Function(f) => Some(f.name.clone()),
                         _ => None,
                     })
                     .collect();
@@ -430,6 +738,12 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                     .collect();
                 let init_name = format!("__init_{}", state.init_count);
                 state.init_count += 1;
+                // A file imported without a name keeps its names, except its
+                // private ones: they're its own, so they get a name no other
+                // file has (two files' `private let EMPTY` are two values).
+                if alias.is_none() {
+                    hide_private_lets(&mut imported_program, setup_name, &format!("__f{}", state.init_count));
+                }
                 // Add all items from the imported file (skip its own imports for now)
                 for imported_item in &imported_program.items {
                     let skipped_main = has_setup
@@ -480,6 +794,52 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                                     ast::declared_names(body, &mut locals);
                                     locals.extend(params.iter().map(|p| p.name.clone()));
                                 }
+                                // Names bound inside its lambdas too (`(t) -> { var extension_ = ... }`):
+                                // they hide the module's function of that name there.
+                                let mut in_lambdas = std::collections::HashSet::new();
+                                {
+                                    let mut copy = body.clone();
+                                    // ...and in its `{ }` blocks and match arms, wherever they are
+                                    // (`let ssf = ...` in a block hides `private func ssf`).
+                                    fn arms(b: &ast::Block, out: &mut std::collections::HashSet<String>) {
+                                        for st in &b.statements {
+                                            match &st.value {
+                                                ast::Stmt::Match(m) => m.value.arms.iter().for_each(|a| {
+                                                    ast::declared_names(&a.body, out);
+                                                    arms(&a.body, out);
+                                                }),
+                                                ast::Stmt::If(i) => {
+                                                    arms(&i.value.then_block, out);
+                                                    if let Some(e) = &i.value.else_block {
+                                                        arms(e, out);
+                                                    }
+                                                }
+                                                ast::Stmt::For(f) => arms(&f.value.body, out),
+                                                ast::Stmt::While(w) => arms(&w.value.body, out),
+                                                ast::Stmt::TryCatch(t) => {
+                                                    arms(&t.value.try_block, out);
+                                                    arms(&t.value.catch_block, out);
+                                                }
+                                                _ => {}
+                                            }
+                                        }
+                                    }
+                                    arms(&copy, &mut in_lambdas);
+                                    ast::walk_block_exprs_mut(&mut copy, &mut |e: &mut ast::Expr| match e {
+                                        ast::Expr::Lambda { params, body, .. } => {
+                                            in_lambdas.extend(params.iter().map(|p| p.name.clone()));
+                                            if let ast::Expr::Block(b) = &body.value {
+                                                ast::declared_names(b, &mut in_lambdas);
+                                                arms(b, &mut in_lambdas);
+                                            }
+                                        }
+                                        ast::Expr::Block(b) => {
+                                            ast::declared_names(b, &mut in_lambdas);
+                                            arms(b, &mut in_lambdas);
+                                        }
+                                        _ => {}
+                                    });
+                                }
                                 let mut rename = |e: &mut ast::Expr| match e {
                                     ast::Expr::Call { callee, .. } => {
                                         if let ast::Expr::Identifier(n) = &mut callee.value {
@@ -489,8 +849,18 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                                         }
                                     }
                                     ast::Expr::Identifier(n) => {
-                                        if module_vars.contains(n.as_str()) && !locals.contains(n.as_str()) {
+                                        let is_function = own_functions.contains(n.as_str()) && !in_lambdas.contains(n.as_str());
+                                        if (module_vars.contains(n.as_str()) || is_function) && !locals.contains(n.as_str()) {
                                             *n = format!("{}_{}", alias_name, n);
+                                        }
+                                    }
+                                    // (Children are renamed first: an import's name in front
+                                    // of a dot goes back to being the import's.)
+                                    ast::Expr::MemberAccess { target, .. } | ast::Expr::MethodCall { object: target, .. } => {
+                                        if let ast::Expr::Identifier(n) = &mut target.value {
+                                            if let Some(a) = n.strip_prefix(&format!("{}_", alias_name)).filter(|a| file_aliases.contains(*a)) {
+                                                *n = a.to_string();
+                                            }
                                         }
                                     }
                                     _ => {}
@@ -633,6 +1003,19 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                                     for m in &mut c.methods {
                                         let params = m.params.clone();
                                         rename_in(&mut m.body, &params, false);
+                                        // A field's default (`var b: Boss = Boss()`) is a
+                                        // parameter's, written in where the class is made:
+                                        // its names are renamed as a body's are.
+                                        for p in &mut m.params {
+                                            if let Some(d) = p.default.take() {
+                                                let span = crate::error::SourceSpan::new(0, 0);
+                                                let mut b = ast::Block { statements: vec![ast::Node::new(ast::Stmt::Expr(Box::new(ast::Node::new(d, span.clone()))), span)] };
+                                                rename_in(&mut b, &[], false);
+                                                if let Some(ast::Stmt::Expr(e)) = b.statements.pop().map(|s| s.value) {
+                                                    p.default = Some(e.value);
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 _ => {}

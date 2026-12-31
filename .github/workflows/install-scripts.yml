@@ -1,0 +1,62 @@
+# The install scripts (damnlang.org/install.sh and install.ps1), run for
+# real against the latest release on each system they're for.
+name: Install scripts
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - core/docs/install.sh
+      - core/docs/install.ps1
+      - .github/workflows/install-scripts.yml
+  pull_request:
+    paths:
+      - core/docs/install.sh
+      - core/docs/install.ps1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    name: install.sh (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: sh core/docs/install.sh
+      - name: Run it
+        run: |
+          export PATH="$HOME/.damn/bin:$PATH"
+          damn --version
+          dpm --version
+          elysium --version
+          printf 'func main() {\n    print("hello")\n}\n' > hello.dn
+          damn check hello.dn
+
+  windows:
+    name: install.ps1 (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./core/docs/install.ps1
+      - name: Run it
+        shell: pwsh
+        run: |
+          $env:Path = "$HOME\.damn\bin;$env:Path"
+          damn --version
+          dpm --version
+          elysium --version
+          Set-Content hello.dn "func main() {`n    print(`"hello`")`n}"
+          damn check hello.dn

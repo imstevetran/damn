@@ -8,7 +8,7 @@
 //! - `i2c.readRegister(address, register, count) -> [Int]`: the usual way
 //!   to read a sensor: name a register, then read from it (in one go)
 //!
-//! With `ELYSIUM_GPIO=sim` a program runs without a board: each transfer is
+//! With `DAMN_GPIO=sim` a program runs without a board: each transfer is
 //! written to stderr (`i2c: 0x23 write [16]`) and reads give zeros, the same
 //! on every target.
 
@@ -144,7 +144,7 @@ mod hw {
         let f = std::fs::OpenOptions::new().read(true).write(true).open(&path).map_err(|e| {
             Ctl::Panic(match e.raw_os_error() {
                 Some(libc::ENOENT) => format!(
-                    "there's no I2C bus at {} (on a Raspberry Pi turn it on: `sudo raspi-config`, Interface Options, I2C; ELYSIUM_I2C_BUS names another; ELYSIUM_GPIO=sim runs the program without it)",
+                    "there's no I2C bus at {} (on a Raspberry Pi turn it on: `sudo raspi-config`, Interface Options, I2C; ELYSIUM_I2C_BUS names another; DAMN_GPIO=sim runs the program without it)",
                     path
                 ),
                 Some(libc::EACCES) | Some(libc::EPERM) => format!("can't open {}: {} (add the user to the `i2c` group, or run it with sudo)", path, e),
@@ -206,7 +206,7 @@ mod hw {
 
     pub fn transfer(_address: u16, _out: &[u8], _n: usize) -> Result<Vec<u8>, Ctl> {
         Err(Ctl::Panic(
-            "this computer has no I2C bus (a Raspberry Pi has one, and an Arduino or ESP32 with --target arduino); ELYSIUM_GPIO=sim runs the program without it".to_string(),
+            "this computer has no I2C bus (a Raspberry Pi has one, and an Arduino or ESP32 with --target arduino); DAMN_GPIO=sim runs the program without it".to_string(),
         ))
     }
 }

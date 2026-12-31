@@ -51,6 +51,13 @@ fn main() {
         cli::Commands::Diagram { kind, file, func, out } => driver::diagram(kind, file, func.as_deref(), out.as_deref()),
         cli::Commands::Hardware { name, file } => driver::hardware(name.as_deref(), file.as_deref()),
         cli::Commands::Compat { path, markdown } => driver::compat::command(path.as_deref(), *markdown),
+        cli::Commands::Bug(cmd) => match cmd {
+            cli::BugCommand::New { file, expect, expect_file, title, target } => driver::bugs::new(file, expect.as_deref(), expect_file.as_deref(), title.as_deref(), target),
+            cli::BugCommand::Link { id, url } => driver::bugs::link(id, url),
+            cli::BugCommand::List => driver::bugs::list(),
+            cli::BugCommand::Check { id } => driver::bugs::check(id.as_deref()),
+            cli::BugCommand::Contribute { id } => driver::bugs::contribute(id),
+        },
         cli::Commands::Lsp => driver::serve_lsp(),
         cli::Commands::Mcp { root } => driver::serve_mcp(root.clone()),
         cli::Commands::Fmt { paths, check } => driver::format_paths(paths, *check),
@@ -153,10 +160,10 @@ fn main() {
                 _ => Err(damn::error::CompileError::new("write `damn new <kind> <name>` (app, web, game, cli, server or service), or `damn new <category> <template> <name>` (`damn new --list` shows the templates)".to_string())),
             }
         }
-        cli::Commands::Agents { dir } => {
+        cli::Commands::Agents { dir, all } => {
             let dir = dir.clone().unwrap_or_else(|| PathBuf::from("."));
             let project = damn::driver::new_project::project_of(&dir);
-            damn::driver::new_project::write_agent_files(&dir, project.as_ref().map(|(k, e)| (k.as_str(), e.as_str()))).map(|files| {
+            damn::driver::new_project::refresh_agent_files(&dir, project.as_ref().map(|(k, e)| (k.as_str(), e.as_str())), *all).map(|files| {
                 if files.is_empty() {
                     println!("The agent files are up to date.");
                 }

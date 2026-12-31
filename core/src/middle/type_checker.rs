@@ -178,6 +178,9 @@ pub struct TypeChecker {
     /// and the type they were declared with: an assignment may still give
     /// them any value of that type (`x = nil`).
     widened: Vec<(usize, String, Type)>,
+    /// Each assignment to a name so far, and whether its value is surely
+    /// there (not nil), for `if x == nil { x = make() }`.
+    assigned: Vec<(String, bool)>,
     /// The scope holding the current function's parameters, and their names.
     param_scope: Option<usize>,
     fn_params: Vec<String>,
@@ -313,6 +316,7 @@ impl TypeChecker {
             lambda_throws: None,
             lambda_params: None,
             widened: Vec::new(),
+            assigned: Vec::new(),
             param_scope: None,
             fn_params: Vec::new(),
             escapes: HashMap::new(),
@@ -2501,6 +2505,10 @@ impl TypeChecker {
                     .map(|n| format!("moved into `{}`", n))
                     .unwrap_or_else(|| "moved by an assignment".to_string());
                 self.note_move(&a.value.value, &into);
+                if let Expr::Identifier(name) = &a.target.value {
+                    let there = !matches!(self.shallow(&val_ty), Type::Option(_) | Type::Nil | Type::Unknown | Type::Error);
+                    self.assigned.push((name.clone(), there));
+                }
                 // A name narrowed by `if x != nil` takes any value of its
                 // declared type; after `x = nil` it isn't narrowed any more.
                 let declared = match &a.target.value {
@@ -2564,7 +2572,9 @@ impl TypeChecker {
                 self.push_scope();
                 self.narrow(&present);
                 self.want_block = want;
+                let assigned_before = self.assigned.len();
                 let then_ty = self.check_block(&ifs.then_block);
+                let made: Vec<(String, bool)> = self.assigned[assigned_before..].to_vec();
                 self.pop_scope();
                 self.facts.truncate(mark);
                 let after_then = std::mem::replace(&mut self.moved, before);
@@ -2589,6 +2599,18 @@ impl TypeChecker {
                 // `if name == nil { return }`: afterwards, `name` isn't optional.
                 if exits && ifs.else_block.is_none() {
                     let after = self.nil_checks(&ifs.condition.value, false);
+                    self.narrow(&after);
+                }
+                // `if name == nil { name = make() }`: afterwards it's there too.
+                if !exits && ifs.else_block.is_none() {
+                    let after: Vec<(String, Type)> = self
+                        .nil_checks(&ifs.condition.value, false)
+                        .into_iter()
+                        .filter(|(n, _)| {
+                            made.iter().all(|(m, there)| m != n || *there)
+                                && ifs.then_block.statements.iter().any(|s| matches!(&s.value, Stmt::Assign(a) if matches!(&a.value.target.value, Expr::Identifier(t) if t == n)))
+                        })
+                        .collect();
                     self.narrow(&after);
                 }
                 if exits && ifs.else_block.is_none() && cond_facts.len() == 1 {
@@ -2944,6 +2966,36 @@ impl TypeChecker {
 
     /// Names that are fine without a local declaration: the file's own items,
     /// built-in modules and functions.
+    /// `x is T`: T must name something `is` can test, else it would be false
+    /// every time without a word (gap 55): `e is Oops` for a class of a module
+    /// imported `as errs` is `e is errs.Oops`.
+    fn check_is_type(&mut self, name: &str) {
+        const BUILT_IN: &[&str] = &[
+            "Int", "Float", "Number", "String", "Bool", "Char", "Nil", "Any", "Array", "List", "Function", "Record",
+            "Object", "Result", "exception", "Exception", "Error", "Set", "Map", "Date", "RegExp", "Uint8Array",
+        ];
+        if BUILT_IN.contains(&name)
+            || self.top_names.contains(name)
+            || self.types.contains_key(name)
+            || self.enums.contains_key(name)
+            || self.variants.contains_key(name)
+            || self.class_infos.contains_key(name)
+            || name.contains('.')
+        {
+            return;
+        }
+        let in_module = self
+            .module_aliases
+            .iter()
+            .find(|a| {
+                let full = format!("{}_{}", a, name);
+                self.top_names.contains(&full) || self.types.contains_key(&full) || self.class_infos.contains_key(&full)
+            })
+            .map(|a| format!(" It's `{}.{}`: the class of the module imported `as {}`.", a, name, a));
+        let hint = in_module.or_else(|| self.closest_name(name).map(|n| format!(" Did you mean `{}`?", n))).unwrap_or_default();
+        self.errors.push(CompileError::new(format!("`{}` isn't a type, so `is {}` would always be false.{}", name, name, hint)));
+    }
+
     fn is_declared_elsewhere(&self, name: &str) -> bool {
         const BUILTINS: &[&str] = &[
             "print", "not", "ok", "err", "Ok", "Err", "some", "Some", "none", "None", "unique", "Unique",
@@ -4551,8 +4603,9 @@ impl TypeChecker {
                 self.match_want = want;
                 self.check_match(&value_ty, arms)
             }
-            Expr::Is { value, .. } => {
+            Expr::Is { value, type_name } => {
                 self.check_expr(&value.value);
+                self.check_is_type(type_name);
                 Type::Bool
             }
         }
@@ -5353,7 +5406,7 @@ mod tests {
         assert_err("func f() -> Bool { set.has(set.create(), \"a\") == \"true\" }", "comparing Bool with String is always false");
         assert_err("func f() { fs.readFil(\"a\") }", "`fs` has no function `readFil`");
         // Every built-in module is checked, so a misspelling is caught before the program runs.
-        assert_err("func f() { process.exit(1) }", "`process` has no function `exit`. It has: run");
+        assert_err("func f() { process.kill(1) }", "`process` has no function `kill`. It has: exit, run");
         assert_err("func f() { http.teleport(\"a\") }", "`http` has no function `teleport`");
         assert_err("func f() { gpio.digitalWrite(1, true) }", "`gpio` has no function `digitalWrite`");
         assert!(check_src("func f() { auth.setRoles(\"u\", \"a\", \"b\")\n print(auth.listTenants().length) }").is_ok());
@@ -5420,6 +5473,12 @@ mod tests {
         assert_err("func len(s: String) -> Int { s.length }\nfunc f(xs: [String?]) { for x in xs {\n if x == nil { print(0) }\n print(len(x))\n } }", "may be nil");
         assert_ok("func f(a: String?, b: String?) -> String { if a != nil && b != nil { a + b } else { \"\" } }");
         assert_err("func f(name: String?) -> String { name }", "this may be nil");
+        // Made when it's nil: there afterwards, unless a way through leaves it nil.
+        assert_ok("func f(name: String?) -> String { var n = name\n if n == nil { n = \"anon\" }\n n }");
+        assert_ok("func f(name: String?) -> String { var n = name\n if n == nil { n = \"anon\" }\n if n != nil { return n }\n \"\" }");
+        assert_err("func f(name: String?, c: Bool) -> String { var n = name\n if n == nil { if c { n = \"anon\" } }\n n }", "may be nil");
+        assert_err("func f(name: String?, c: Bool) -> String { var n = name\n if n == nil { n = \"anon\"\n if c { n = nil } }\n n }", "may be nil");
+        assert_err("func f(name: String?) -> String { var n = name\n if n == nil { n = \"anon\" }\n n = nil\n n }", "may be nil");
     }
 }
 

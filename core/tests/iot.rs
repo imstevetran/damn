@@ -1,5 +1,5 @@
 //! Boards: `gpio` drives a Raspberry Pi's pins natively and an Arduino's or
-//! ESP32's with `--target arduino`. With ELYSIUM_GPIO=sim a program runs
+//! ESP32's with `--target arduino`. With DAMN_GPIO=sim a program runs
 //! without a board and writes each pin change, the same on every target.
 
 use std::path::Path;
@@ -63,7 +63,7 @@ fn simulated_pins_on_dart() {
     }
 }
 
-/// Without a board or ELYSIUM_GPIO=sim, the program says where pins are.
+/// Without a board or DAMN_GPIO=sim, the program says where pins are.
 #[cfg(unix)]
 #[test]
 fn no_pins_says_where_they_are() {
@@ -78,7 +78,7 @@ fn no_pins_says_where_they_are() {
         .output()
         .unwrap();
     assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("ELYSIUM_GPIO=sim"));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("DAMN_GPIO=sim"));
 }
 
 /// `--target arduino --board host`: the sketch an ESP32 would run, built

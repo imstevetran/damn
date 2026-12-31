@@ -70,6 +70,24 @@ func save(habits: [Habit]) {
     storage.set("habits", json.stringify(habits.map((h) -> {"name": h.name, "days": h.days})))
 }
 
+/// Summary: A streak in words: "1 day in a row", "3 days in a row".
+func streakText(n: Int) -> String {
+    if n == 1 { "1 day in a row" } else { "" + n + " days in a row" }
+}
+
+/// Summary: The habit a page's address names, or nil when there's none (it was just removed).
+func habitAt(habits: [Habit]) -> Habit? {
+    let m = nav.match("/habit/:i")
+    if m == nil {
+        return nil
+    }
+    let i = m.i.toInt() ?? -1
+    if i < 0 || i >= habits.length {
+        return nil
+    }
+    habits[i]
+}
+
 /// Summary: The line under the title: how many are done today.
 func summary(habits: [Habit], day: Int) -> String {
     let done = habits.filter((h) -> doneOn(h, day)).length
@@ -94,9 +112,9 @@ component App {
                     for h in habits {
                         <Card padding="12 16" onClick={nav.go("/habit/" + habits.indexOf(h))}>
                             <Row justify="between" align="center">
-                                <Column spacing={2}>
+                                <Column spacing={2} grow={1}>
                                     <Text weight={600}>{h.name}</Text>
-                                    <Text size={13} opacity={0.7}>{"" + streak(h, today()) + " days in a row"}</Text>
+                                    <Text size={13} opacity={0.7}>{streakText(streak(h, today()))}</Text>
                                 </Column>
                                 <Checkbox checked={doneOn(h, today())} description={"Done today: " + h.name} onChange={v -> {
                                     toggle(h, today())
@@ -117,12 +135,17 @@ component App {
                         } />
                     </Row>
                 </Column>
-            } else {
-                <HabitPage habit={habits[(nav.match("/habit/:i") ?? {"i": "0"}).i.toInt() ?? 0]} onRemove={(h) -> {
+            } else if habitAt(habits) != nil {
+                <HabitPage habit={habitAt(habits) ?? Habit("", [])} onRemove={(h) -> {
+                    nav.go("/")
                     habits = habits.filter((x) -> x != h)
                     save(habits)
-                    nav.back()
                 }} />
+            } else {
+                <Column spacing={12} padding={16}>
+                    <Text>"That habit isn't here any more."</Text>
+                    <Link to="/">"‹ All habits"</Link>
+                </Column>
             }
         </Screen>
     }
@@ -134,7 +157,7 @@ component HabitPage(habit: Habit, onRemove: Any) {
         <Column spacing={16} padding={16} align="stretch" maxWidth={560}>
             <Link to="/">"‹ All habits"</Link>
             <Text size={22} weight={700} heading={1}>{habit.name}</Text>
-            <Text>{"" + streak(habit, today()) + " days in a row"}</Text>
+            <Text>{streakText(streak(habit, today()))}</Text>
             <Grid columns={7} spacing={6}>
                 for back in 0..28 {
                     <Card padding={10} background={if doneOn(habit, today() - 27 + back) { "primary" } else { "surface" }} description={if doneOn(habit, today() - 27 + back) { "done" } else { "not done" }}>

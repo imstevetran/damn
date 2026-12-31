@@ -1,6 +1,6 @@
 ---
 title: Tests
-description: spec blocks with it and expect, elysium test, testing UI state and controls
+description: spec blocks with it and expect, damn test, testing UI state and controls
 modules: timer
 ---
 

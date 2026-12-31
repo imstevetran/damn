@@ -17,7 +17,7 @@ thread_local! {
 #[cfg(all(target_arch = "wasm32", feature = "webgpu"))]
 mod place {
     use std::collections::BTreeMap;
-    const PREFIX: &str = "elysium:";
+    const PREFIX: &str = "damn:";
 
     fn local() -> Option<web_sys::Storage> {
         web_sys::window()?.local_storage().ok()?
@@ -88,7 +88,7 @@ mod place {
         } else {
             std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(".local").join("share"))
         };
-        base.join("Elysium").join(app)
+        base.join("Damn").join(app)
     }
 
     fn file() -> PathBuf {

@@ -10,7 +10,7 @@
 //!
 //! On a Raspberry Pi (Linux) it goes through the kernel's `/dev/spidevB.C`
 //! device; the `--target arduino` build uses the board's SPI library. With
-//! `ELYSIUM_GPIO=sim` each transfer is written to stderr
+//! `DAMN_GPIO=sim` each transfer is written to stderr
 //! (`spi: chip 0 transfer [1, 128, 0]`) and zeros come back, on every target.
 
 use crate::value::*;
@@ -97,7 +97,7 @@ mod hw {
         let f = std::fs::OpenOptions::new().read(true).write(true).open(&path).map_err(|e| {
             Ctl::Panic(match e.raw_os_error() {
                 Some(libc::ENOENT) => format!(
-                    "there's no SPI device at {} (on a Raspberry Pi turn SPI on: `sudo raspi-config`, Interface Options, SPI; a Pi has chips 0 and 1; ELYSIUM_GPIO=sim runs the program without it)",
+                    "there's no SPI device at {} (on a Raspberry Pi turn SPI on: `sudo raspi-config`, Interface Options, SPI; a Pi has chips 0 and 1; DAMN_GPIO=sim runs the program without it)",
                     path
                 ),
                 Some(libc::EACCES) | Some(libc::EPERM) => format!("can't open {}: {} (add the user to the `spi` group, or run it with sudo)", path, e),
@@ -144,7 +144,7 @@ mod hw {
 
     pub fn transfer(_chip: u8, _out: &[u8], _speed: u32, _mode: u8) -> Result<Vec<u8>, Ctl> {
         Err(Ctl::Panic(
-            "this computer has no SPI bus (a Raspberry Pi has one, and an Arduino or ESP32 with --target arduino); ELYSIUM_GPIO=sim runs the program without it".to_string(),
+            "this computer has no SPI bus (a Raspberry Pi has one, and an Arduino or ESP32 with --target arduino); DAMN_GPIO=sim runs the program without it".to_string(),
         ))
     }
 }

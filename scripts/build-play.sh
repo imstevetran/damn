@@ -12,7 +12,7 @@ core="$root/core"
 play="$core/docs/play"
 
 cargo build -q -p damn --manifest-path "$root/Cargo.toml"
-elysium="$root/target/debug/elysium"
+damn="${CARGO_TARGET_DIR:-$root/target}/debug/damn"
 
 # name|source (from core/examples)|title
 examples=(
@@ -35,11 +35,11 @@ for entry in "${examples[@]}"; do
   out="$play/$name"
   rm -rf "${out:?}"
   mkdir -p "$out"
-  "$elysium" build --target web --source-maps "$source" -o "$out/app" > /dev/null
-  "$elysium" highlight "$source" --format html --output "$out/source.html"
+  "$damn" build --release --target web --source-maps "$source" -o "$out/app" > /dev/null
+  "$damn" highlight "$source" --format html --output "$out/source.html"
   # The page's own title and description, for search results and links.
   TITLE="$title" perl -0pi -e 's{<title>[^<]*</title>}{"<title>$ENV{TITLE} — a Damn example</title>\n<meta name=\"description\" content=\"$ENV{TITLE}, written in Damn and compiled for the web. The same source runs natively, on phones and in the browser.\">"}e' "$out/app/index.html"
   echo "built $name"
 done
 
-"$elysium" highlight-css > "$play/highlight.css"
+"$damn" highlight-css > "$play/highlight.css"

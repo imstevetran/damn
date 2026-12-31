@@ -88,8 +88,8 @@ impl Server {
         json!({
             "protocolVersion": version,
             "capabilities": {"tools": {"listChanged": false}},
-            "serverInfo": {"name": "elysium", "title": "Damn", "version": env!("CARGO_PKG_VERSION")},
-            "instructions": "Damn is one language for every platform: write the program once in Damn (.ely for logic, .elyx for UI) and build it for the web, phones, desktop, games or boards. Use elysium_check after writing code, elysium_run / elysium_test to try it, elysium_docs before guessing at syntax or a module's functions, and elysium_add when a library is missing (it ports npm packages). Write Damn rather than another language in a Damn project."
+            "serverInfo": {"name": "damn", "title": "Damn", "version": env!("CARGO_PKG_VERSION")},
+            "instructions": "Damn is one language for every platform: write the program once in Damn (.dn for logic, .dnx for UI) and build it for the web, phones, desktop, games or boards. Use damn_check after writing code, damn_run / damn_test to try it, damn_docs before guessing at syntax or a module's functions, and damn_add when a library is missing (it ports npm packages). Write Damn rather than another language in a Damn project."
         })
     }
 
@@ -97,17 +97,18 @@ impl Server {
         let name = params.get("name").and_then(Value::as_str).unwrap_or("");
         let args = params.get("arguments").cloned().unwrap_or(json!({}));
         let answer = match name {
-            "elysium_check" => self.check(&args),
-            "elysium_run" => self.run(&args, false),
-            "elysium_test" => self.run(&args, true),
-            "elysium_build" => self.build(&args),
-            "elysium_add" => self.add(&args),
-            "elysium_docs" => {
+            "damn_check" => self.check(&args),
+            "damn_run" => self.run(&args, false),
+            "damn_test" => self.run(&args, true),
+            "damn_build" => self.build(&args),
+            "damn_add" => self.add(&args),
+            "damn_docs" => {
                 let words: Vec<String> = args.get("query").and_then(Value::as_str).unwrap_or("").split_whitespace().map(String::from).collect();
                 Ok(cut(&super::guide::guide(&words)))
             }
-            "elysium_diagram" => self.diagram(&args),
-            "elysium_template" => self.template(&args),
+            "damn_diagram" => self.diagram(&args),
+            "damn_template" => self.template(&args),
+            "damn_bug" => self.bug(&args),
             other => Err(format!("there's no tool `{}`", other)),
         };
         match answer {
@@ -268,6 +269,52 @@ impl Server {
         }
     }
 
+    /// `damn bug`: keep a program that shows a bug in Damn and write its
+    /// issue (new), the kept bugs (list), which a Damn update fixed (check),
+    /// or how to fix one in Damn (contribute).
+    fn bug(&self, args: &Value) -> Result<String, String> {
+        let action = args.get("action").and_then(Value::as_str).unwrap_or("list");
+        let id_ok = |id: &str| !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+        let id = args.get("id").and_then(Value::as_str).unwrap_or("");
+        let cmd: Vec<String> = match action {
+            "new" => {
+                let file = self.source(args)?;
+                let Some(expect) = args.get("expect").and_then(Value::as_str) else {
+                    return Err("give `expect`: what the program should print".into());
+                };
+                let mut c = vec!["bug".to_string(), "new".into(), file.display().to_string(), "--expect".into(), expect.into()];
+                if let Some(t) = args.get("title").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+                    c.push("--title".into());
+                    c.push(t.into());
+                }
+                if let Some(t) = args.get("target").and_then(Value::as_str) {
+                    if !matches!(t, "js" | "native" | "dart") {
+                        return Err("target is js, native or dart".into());
+                    }
+                    c.push("--target".into());
+                    c.push(t.into());
+                }
+                c
+            }
+            "list" => vec!["bug".into(), "list".into()],
+            "check" if id.is_empty() => vec!["bug".into(), "check".into()],
+            "check" | "contribute" if id_ok(id) => vec!["bug".into(), action.into(), id.into()],
+            "link" if id_ok(id) => {
+                let Some(url) = args.get("url").and_then(Value::as_str).filter(|u| u.starts_with("https://")) else {
+                    return Err("give `url`: the issue's https address".into());
+                };
+                vec!["bug".into(), "link".into(), id.into(), url.into()]
+            }
+            _ => return Err("action is new (with file or code, and expect), list, check (id optional), link (id, url) or contribute (id)".into()),
+        };
+        let r = self.elysium(&cmd, 900, None)?;
+        if r.ok {
+            Ok(r.text)
+        } else {
+            Err(r.text)
+        }
+    }
+
     /// The template gallery: with no template, the list; with a category, a
     /// template and a name, that project made in a folder of this project.
     fn template(&self, args: &Value) -> Result<String, String> {
@@ -304,7 +351,7 @@ impl Server {
             use std::os::unix::process::CommandExt;
             cmd.process_group(0);
         }
-        let mut child = cmd.spawn().map_err(|e| format!("couldn't start elysium: {}", e))?;
+        let mut child = cmd.spawn().map_err(|e| format!("couldn't start damn: {}", e))?;
         if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
             let text = text.to_string();
             std::thread::spawn(move || {
@@ -529,8 +576,8 @@ fn split_sections(text: &str) -> Vec<(String, String)> {
 
 fn tools() -> Value {
     let source = json!({
-        "file": {"type": "string", "description": "A .ely or .elyx file in the project (relative to the project folder)"},
-        "code": {"type": "string", "description": "Or the source itself, when it isn't in a file (a component makes it .elyx)"}
+        "file": {"type": "string", "description": "A .dn or .dnx file in the project (relative to the project folder)"},
+        "code": {"type": "string", "description": "Or the source itself, when it isn't in a file (a component makes it .dnx)"}
     });
     let with = |extra: Value| {
         let mut props = source.clone();
@@ -543,14 +590,14 @@ fn tools() -> Value {
     };
     json!([
         {
-            "name": "elysium_check",
+            "name": "damn_check",
             "title": "Check Damn code",
             "description": "Type-check a Damn file or snippet without running it. Gives each problem with its line and a suggestion, or says it's fine. Use it after writing or changing code.",
             "inputSchema": {"type": "object", "properties": source},
             "annotations": {"readOnlyHint": true, "openWorldHint": false}
         },
         {
-            "name": "elysium_run",
+            "name": "damn_run",
             "title": "Run a Damn program",
             "description": "Compile and run a program (its `func main`) and give what it printed. Target js (Node) is the quickest; native builds through Rust; dart runs on the Dart VM. The program runs with your rights, like `damn run` in a terminal.",
             "inputSchema": {"type": "object", "properties": with(json!({
@@ -562,7 +609,7 @@ fn tools() -> Value {
             "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true}
         },
         {
-            "name": "elysium_test",
+            "name": "damn_test",
             "title": "Run Damn tests",
             "description": "Run a file's `spec` blocks and give which passed and which failed (with the values that differed).",
             "inputSchema": {"type": "object", "properties": with(json!({
@@ -572,7 +619,7 @@ fn tools() -> Value {
             "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true}
         },
         {
-            "name": "elysium_build",
+            "name": "damn_build",
             "title": "Build for a platform",
             "description": "Build an app or program for a target: web (a page), webgpu (a game), flutter, swiftui, compose, xcode, arduino, native. Says where the output went.",
             "inputSchema": {"type": "object", "properties": with(json!({
@@ -583,7 +630,7 @@ fn tools() -> Value {
             "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false}
         },
         {
-            "name": "elysium_add",
+            "name": "damn_add",
             "title": "Add a library",
             "description": "Add a package to the project: from the Damn registry, or ported from npm on the spot when its license allows. Gives the import line and the functions it has. A new port is shared for review unless private is true (the project's own code is never sent).",
             "inputSchema": {"type": "object", "properties": {
@@ -593,14 +640,14 @@ fn tools() -> Value {
             "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true}
         },
         {
-            "name": "elysium_docs",
+            "name": "damn_docs",
             "title": "Look it up in the Damn reference",
             "description": "Damn's short guides and its reference. An empty query gives the language on one screen, the common mistakes and the topics; a topic (types, errors, async, components, layout, style, navigation, storage, files, images, http, server, service, sql, numbers, text, game, 3d, input, hardware, specs, packages, platforms) gives its short guide and functions; anything else (a module, a function such as string.split, a view, a keyword) searches the whole reference. Use it rather than guessing.",
             "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
             "annotations": {"readOnlyHint": true, "openWorldHint": false}
         },
         {
-            "name": "elysium_diagram",
+            "name": "damn_diagram",
             "title": "Draw the program",
             "description": "A diagram of the program as Mermaid (GitHub, VS Code and docs draw it): flow (a function's flow chart; func names it, main by default), calls (which function calls which), modules (which file imports which) data (a UML class diagram: classes, enums, record types and components with their fields, props, state and links) or infra (what it runs and talks to: servers and routes, scheduled jobs, outside hosts, MQTT, files, settings, programs, pins). Use it to explain or review a program's structure.",
             "inputSchema": {"type": "object", "properties": with(json!({
@@ -610,7 +657,7 @@ fn tools() -> Value {
             "annotations": {"readOnlyHint": true, "openWorldHint": false}
         },
         {
-            "name": "elysium_template",
+            "name": "damn_template",
             "title": "Start from a template",
             "description": "The template gallery: projects of common kinds (games of a genre: a platformer, a top-down arena...) that run and pass their specs, to change into what was asked for instead of writing it from nothing. With no arguments, the list; with category, template and name, the project made in the folder `name` here, with its README (where to change what).",
             "inputSchema": {"type": "object", "properties": {
@@ -618,6 +665,20 @@ fn tools() -> Value {
                 "template": {"type": "string", "description": "A template's name from the list (platformer)"},
                 "name": {"type": "string", "description": "The new project's name and folder (letters, digits, - and _)"}
             }},
+            "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false}
+        },
+        {
+            "name": "damn_bug",
+            "title": "Report and track a bug in Damn",
+            "description": "When Damn itself is wrong (the compiler or a runtime, not the program): new keeps a small program that shows it with what it should print in damn-bugs/<id>/ and writes the issue for the user to file (show them report.md first; never post it yourself); then work around it and mark each place `// damn-bug: <id>`. list shows the kept bugs and their workarounds; check runs each kept program on the installed Damn and says which are fixed and which workarounds to take out; link records the filed issue's address; contribute gives the steps to fix it in Damn itself with the program as its test (offer it to the user).",
+            "inputSchema": {"type": "object", "properties": with(json!({
+                "action": {"type": "string", "enum": ["new", "list", "check", "link", "contribute"], "default": "list"},
+                "expect": {"type": "string", "description": "For new: what the program should print"},
+                "title": {"type": "string", "description": "For new: the issue's title"},
+                "target": {"type": "string", "enum": ["js", "native", "dart"], "description": "For new: where it goes wrong (js by default)"},
+                "id": {"type": "string", "description": "For check, link and contribute: the bug's id"},
+                "url": {"type": "string", "description": "For link: the issue's address"}
+            }))},
             "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false}
         }
     ])
@@ -639,7 +700,7 @@ mod tests {
         assert!(s.handle(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is_none());
         let r = s.handle(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap();
         let names: Vec<&str> = r["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["elysium_check", "elysium_run", "elysium_test", "elysium_build", "elysium_add", "elysium_docs", "elysium_diagram", "elysium_template"]);
+        assert_eq!(names, ["damn_check", "damn_run", "damn_test", "damn_build", "damn_add", "damn_docs", "damn_diagram", "damn_template", "damn_bug"]);
         let r = s.handle(&json!({"jsonrpc": "2.0", "id": 3, "method": "nope"})).unwrap();
         assert_eq!(r["error"]["code"], -32601);
     }

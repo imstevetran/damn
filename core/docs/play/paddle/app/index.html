@@ -3,11 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Paddle — an Elysium example</title>
-<meta name="description" content="Paddle, written in Elysium and compiled for the web. The same source runs natively, on phones and in the browser.">
+<title>Paddle — a Damn example</title>
+<meta name="description" content="Paddle, written in Damn and compiled for the web. The same source runs natively, on phones and in the browser.">
+<style>#ely-launch{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#ffffff;color:#1c1917;font:600 28px/1.2 system-ui, sans-serif;transition:opacity .25s}#ely-launch img{max-width:40vw;max-height:40vh}</style>
 </head>
 <body>
-<div id="app"></div>
-<script type="module" src="./app.js"></script>
+
+<div id="app" class=""><canvas tabindex="0" style="width: 480px; height: 640px; max-width: 100vw; max-height: 100vh; object-fit: contain; display: block; margin: auto; touch-action: none"></canvas></div>
+<script type="module" src="./app.js?v=47c681995d"></script>
+<script type="module">const l=document.getElementById("ely-launch");if(l){l.style.opacity="0";setTimeout(()=>l.remove(),260)}</script>
 </body>
 </html>

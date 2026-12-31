@@ -4,6 +4,11 @@
 // open in full, and a filter picks rows by name. A release build has no
 // inspector.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Waits until `ok()` holds, up to 5 seconds: a busy computer (CI, or the
+// suite running several programs at once) can take longer than a frame.
+const until = async (ok) => {
+  for (let i = 0; i < 100 && !ok(); i++) await wait(50);
+};
 export default async (t) => {
   await wait(100);
   const badge = document.querySelector(".ely-inspect-button");
@@ -38,8 +43,10 @@ export default async (t) => {
   t.eq(long !== null, true, "a long value is folded");
   t.eq(long.querySelector("summary").textContent.includes("characters"), true, "and says how long it is");
   long.open = true;
-  await wait(50);
-  t.eq(long.querySelector("pre").textContent.includes("garden shed"), true, "opened, it shows all of it");
+  // (The panel may be drawn again meanwhile: the value is read afresh.)
+  const full = () => panel.querySelector("details[data-key='$rooms'] pre")?.textContent ?? "";
+  await until(() => full().includes("garden shed"));
+  t.eq(full().includes("garden shed"), true, "opened, it shows all of it");
   await wait(600);
   t.eq(panel.querySelector("details[data-key='$rooms']").open, true, "and stays open as the panel is drawn again");
   const filter = panel.querySelector(".ely-inspector-filter");

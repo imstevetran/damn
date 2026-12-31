@@ -7,7 +7,7 @@ description = "Runtime library for Damn: ARC, async scheduler, channels, UI engi
 [dependencies]
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case"] }
 # JavaScript's regular expressions (lookaround) for ported code (`js.*`).
-fancy-regex = { version = "0.19", default-features = false, features = ["std", "unicode", "variable-lookbehinds"] }
+fancy-regex = { version = "0.22", default-features = false, features = ["std", "unicode", "variable-lookbehinds"] }
 sha2 = "0.10"
 # Layout for a game's components (game.ui): flexbox only.
 taffy = { version = "0.16", default-features = false, features = ["std", "taffy_tree", "flexbox"] }
@@ -24,6 +24,8 @@ webpki-roots = { version = "1", optional = true }
 # pure Rust, signing through ring as TLS does.
 # 0.10: constant-time arithmetic (no Marvin timing attack, RUSTSEC-2023-0071).
 rsa = { version = "0.10", optional = true }
+# Signatures checked (crypto.verify: a passkey's): the same ring rustls and rcgen use.
+ring = { version = "0.17", optional = true }
 getrandom = { version = "0.4", optional = true, features = ["sys_rng"] }
 rcgen = { version = "0.14", optional = true, default-features = false, features = ["ring", "pem"] }
 # SQLite (the `sqlite` feature, on in programs that use the sql module):
@@ -33,7 +35,7 @@ rusqlite = { version = "0.32", optional = true, features = ["bundled"] }
 # use the `game` module turn it on.
 wgpu = { version = "31", optional = true }
 winit = { version = "0.30", optional = true }
-pollster = { version = "0.4", optional = true }
+pollster = { version = "1.0", optional = true }
 cpal = { version = "0.18", optional = true }
 png = { version = "0.18", optional = true }
 # Videos (game.video): the MP4 file, its H.264 pictures, its AAC sound.
@@ -57,7 +59,7 @@ js-sys = { version = "0.3", optional = true }
 # HTTPS for the server module.
 tls = ["dep:rustls", "dep:webpki-roots"]
 # RSA keys and certificates for the crypto module.
-crypto = ["dep:rsa", "dep:rcgen", "dep:getrandom"]
+crypto = ["dep:rsa", "dep:rcgen", "dep:getrandom", "dep:ring"]
 # SQLite databases for the sql module.
 sqlite = ["dep:rusqlite"]
 # What both game builds share: the GPU, the window (a canvas on the web),

@@ -3,6 +3,7 @@
 pub mod cli;
 
 mod arduino;
+pub mod bugs;
 mod commands;
 pub mod compat;
 mod compile;

@@ -70,50 +70,50 @@ fn an_agent_checks_runs_and_tests_elysium() {
 
     let init = agent.ask("initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}));
     assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
-    assert_eq!(init["result"]["serverInfo"]["name"], "elysium");
+    assert_eq!(init["result"]["serverInfo"]["name"], "damn");
     let tools = agent.ask("tools/list", json!({}));
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 8);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 9);
 
     // The template gallery: the list, then a project made from one.
-    let (text, bad) = agent.tool("elysium_template", json!({}));
+    let (text, bad) = agent.tool("damn_template", json!({}));
     assert!(!bad && text.contains("platformer"), "{}", text);
-    let (text, bad) = agent.tool("elysium_template", json!({"category": "games", "template": "arena", "name": "shooter"}));
+    let (text, bad) = agent.tool("damn_template", json!({"category": "games", "template": "arena", "name": "shooter"}));
     assert!(!bad && text.contains("Make it yours"), "{}", text);
-    let (text, bad) = agent.tool("elysium_check", json!({"file": "shooter/src/game.dn"}));
+    let (text, bad) = agent.tool("damn_check", json!({"file": "shooter/src/game.dn"}));
     assert!(!bad, "{}", text);
 
     // A diagram of the project's file, as Mermaid.
-    let (text, bad) = agent.tool("elysium_diagram", json!({"kind": "flow", "file": "app.dn", "func": "main"}));
+    let (text, bad) = agent.tool("damn_diagram", json!({"kind": "flow", "file": "app.dn", "func": "main"}));
     assert!(!bad && text.contains("flowchart"), "{}", text);
-    let (text, bad) = agent.tool("elysium_diagram", json!({"kind": "infra", "file": "app.dn"}));
+    let (text, bad) = agent.tool("damn_diagram", json!({"kind": "infra", "file": "app.dn"}));
     assert!(!bad && text.contains("flowchart LR"), "{}", text);
 
     // A problem comes back with its line.
-    let (text, bad) = agent.tool("elysium_check", json!({"code": "func main() {\n    let x: Int = \"no\"\n}\n"}));
+    let (text, bad) = agent.tool("damn_check", json!({"code": "func main() {\n    let x: Int = \"no\"\n}\n"}));
     assert!(bad && text.contains(":2:"), "{}", text);
-    let (text, bad) = agent.tool("elysium_check", json!({"file": "app.dn"}));
+    let (text, bad) = agent.tool("damn_check", json!({"file": "app.dn"}));
     assert!(!bad, "{}", text);
 
     // A program's output, with its arguments and input.
-    let (text, bad) = agent.tool("elysium_run", json!({"file": "app.dn", "args": ["a", "b"], "stdin": "Ann\n"}));
+    let (text, bad) = agent.tool("damn_run", json!({"file": "app.dn", "args": ["a", "b"], "stdin": "Ann\n"}));
     assert!(!bad && text.contains("hello Ann 2"), "{}", text);
-    let (text, bad) = agent.tool("elysium_test", json!({"file": "app.dn"}));
+    let (text, bad) = agent.tool("damn_test", json!({"file": "app.dn"}));
     assert!(!bad && text.contains("1 passed"), "{}", text);
 
     // A program that never ends is stopped at its limit, and the answer comes.
     let start = Instant::now();
-    let (text, bad) = agent.tool("elysium_run", json!({"code": "func main() {\n    while true { }\n}\n", "timeout_seconds": 2}));
+    let (text, bad) = agent.tool("damn_run", json!({"code": "func main() {\n    while true { }\n}\n", "timeout_seconds": 2}));
     assert!(bad && text.contains("stopped after 2 seconds"), "{}", text);
     assert!(start.elapsed().as_secs() < 20);
 
     // Only the project's files.
-    let (text, bad) = agent.tool("elysium_check", json!({"file": "../../../../etc/hosts"}));
+    let (text, bad) = agent.tool("damn_check", json!({"file": "../../../../etc/hosts"}));
     assert!(bad && text.contains("outside the project"), "{}", text);
-    let (_, bad) = agent.tool("elysium_add", json!({"package": "--registry=elsewhere"}));
+    let (_, bad) = agent.tool("damn_add", json!({"package": "--registry=elsewhere"}));
     assert!(bad);
 
     // The reference.
-    let (text, _) = agent.tool("elysium_docs", json!({"query": "string.split"}));
+    let (text, _) = agent.tool("damn_docs", json!({"query": "string.split"}));
     assert!(text.contains("string.split("), "{}", text);
 
     let _ = std::fs::remove_dir_all(&dir);

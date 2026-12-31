@@ -3,6 +3,7 @@
 // browser's Gamepad API, XInput on Windows, evdev on Linux) through the
 // gamepads plugin (MIT), normalised to the standard layout. Damn adds
 // this file, and the plugin, only to apps that read controllers.
+import 'package:flutter/widgets.dart';
 import 'package:gamepads/gamepads.dart';
 import 'elysium_ui.dart' as ui;
 
@@ -14,6 +15,9 @@ class AppPads implements ui.GamePads {
   final Map<String, Map<int, double>> buttons = {};
 
   AppPads() {
+    // The app's main() makes this before the game starts Flutter: the plugin
+    // needs Flutter's binding to listen, so start it here.
+    WidgetsFlutterBinding.ensureInitialized();
     Gamepads.list().then((list) {
       for (final c in list) {
         _add(c.id, c.name);

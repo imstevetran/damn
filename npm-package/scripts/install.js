@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 
 /**
- * Post-install script for elysium-lang.
+ * A fallback for damn-lang (and elysium-lang): npm normally installs the
+ * binary as a platform package (see bin/find.js), and nothing runs at install.
+ * Run this by hand when that package is missing (`node scripts/install.js`).
  *
- * Downloads the prebuilt elysium and epm binaries for the current platform
+ * Downloads the prebuilt elysium and dpm binaries for the current platform
  * from GitHub Releases. Falls back to building from source if no prebuilt
  * binary is available.
  *
@@ -83,11 +85,11 @@ function extractGzip(inputPath, outputPath) {
 /**
  * Download a gzipped binary from GitHub Releases and install it into bin/.
  *
- * @param {string} label  — "elysium" or "epm"
+ * @param {string} label  — "elysium" or "dpm"
  * @param {string} target — Rust target triple
  */
 async function downloadBinary(label, target) {
-  const repo = 'imstevetran/elysium';
+  const repo = 'imstevetran/damn';
   const tag = `v${PKG_VERSION}`;
   const ext = target.includes('windows') ? '.exe' : '';
   const binFilename = `${label}${ext}`;
@@ -103,7 +105,7 @@ async function downloadBinary(label, target) {
   const binPath = path.join(tmpDir, binFilename);
   await extractGzip(gzPath, binPath);
 
-  // Copy to bin dir, preserving the original name (elysium or epm)
+  // Copy to bin dir, preserving the original name (elysium or dpm)
   fs.mkdirSync(BIN_DIR, { recursive: true });
   const dstPath = path.join(BIN_DIR, binFilename);
   fs.copyFileSync(binPath, dstPath);
@@ -142,7 +144,7 @@ async function installBinary(label) {
     const target = getTarget();
     await downloadBinary(label, target);
   } catch (e) {
-    console.log(`${label} prebuilt binary unavailable: ${e.message}`);
+    console.log(`${label} prebuilt binary unavailable: ${String(e && e.message).replace(/[\r\n]+/g, ' ')}`);
     buildFromSource(label);
   }
 }
@@ -153,11 +155,11 @@ async function main() {
 
     // Install both binaries
     await installBinary('elysium');
-    await installBinary('epm');
+    await installBinary('dpm');
 
-    console.log('\nElysium installed! Commands available:');
-    console.log('  npx elysium --help    (or: npx ely --help)');
-    console.log('  npx epm --help');
+    console.log('\nDamn installed! Commands available:');
+    console.log('  damn --help    (or: elysium, ely)');
+    console.log('  dpm --help     (or: epm)');
   } catch (e) {
     console.error('Installation failed:', e.message);
     process.exit(1);

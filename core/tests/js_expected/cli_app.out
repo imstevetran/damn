@@ -1,0 +1,65 @@
+> todo add Buy milk --due=friday -v
+  command 'add' verbose true file todo.txt
+  text Buy milk, due friday
+> todo -vf work.txt add Call Ann -d monday
+  command 'add' verbose true file work.txt
+  text Call Ann, due monday
+> todo done 3 4 -- -7
+  command 'done' verbose false file todo.txt
+  ids 3,4,-7
+> todo remote add home
+  command 'remote add' verbose false file todo.txt
+  name home, url -
+> todo --no-verbose remote add home https://example.com/list
+  command 'remote add' verbose false file todo.txt
+  name home, url https://example.com/list
+> todo ad x
+  problem: there's no command 'ad' in todo (did you mean add?)
+> todo add
+  problem: todo add needs <text>
+> todo add x --colour
+  problem: there's no option --colour
+> todo add x --verbos
+  problem: there's no option --verbos (did you mean --verbose?)
+> todo add x y
+  problem: 'y' is one word too many for todo add
+> todo remote --help
+  help for 'remote'
+todo: Keep a to-do list
+
+Usage: todo <command> [options]
+
+Commands:
+  add     Add an item
+  done    Tick items off
+  remote  Share the list
+
+Options:
+  -v, --verbose      Say what it does
+  -f, --file <file>  The list's file (default: todo.txt)
+  -h, --help         Show this help
+
+Run 'todo <command> --help' for a command's own help.
+
+todo list: Show the items
+
+Usage: todo list [options]
+
+Options:
+  -a, --all          Done ones too
+  -v, --verbose      Say what it does
+  -f, --file <file>  The list's file (default: todo.txt)
+  -h, --help         Show this help
+
+bash: 25 lines, completes true
+# Completion for todo (fish). Save it as ~/.config/fish/completions/todo.fish
+complete -c todo -f -n '__fish_use_subcommand' -a add -d 'Add an item'
+complete -c todo -f -n '__fish_use_subcommand' -a done -d 'Tick items off'
+complete -c todo -f -n '__fish_use_subcommand' -a remote -d 'Share the list'
+complete -c todo -f -n '__fish_use_subcommand' -a list -d 'Show the items'
+complete -c todo -l verbose -s v -d 'Say what it does'
+complete -c todo -l file -s f -r -d 'The list\'s file'
+complete -c todo -n '__fish_seen_subcommand_from add' -l due -s d -r -d 'When it\'s due'
+complete -c todo -f -n '__fish_seen_subcommand_from remote' -a add -d 'Add a place to share it'
+complete -c todo -n '__fish_seen_subcommand_from list' -l all -s a -d 'Done ones too'
+

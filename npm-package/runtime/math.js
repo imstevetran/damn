@@ -5,7 +5,7 @@
  * Client-side / Node: wraps native Math.* and custom vector operations.
  *
  * Usage:
- *   const math = require('elysium-lang/runtime/math');
+ *   const math = require('damn-lang/runtime/math');
  *   math.sqrt(9);       // "3"
  *   math.pow(2, 3);     // "8"
  *   math.dot("[1,2]", "[3,4]");  // "11"

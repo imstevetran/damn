@@ -29,7 +29,7 @@
   const SHELL = /^(\$ |npm |npx |cargo |elysium |cd |git |brew |curl |sudo |rustup |flutter |xcrun |adb |ELYSIUM_|export |set |pip |node |python)/;
   function isElysium(code, block) {
     const lang = (block.className + ' ' + (block.parentElement.parentElement?.className || '')).match(/language-([\w-]+)/);
-    if (lang) return lang[1] === 'elysium' || lang[1] === 'ely' || lang[1] === 'elyx';
+    if (lang) return ['damn', 'dn', 'dnx', 'elysium', 'ely', 'elyx'].includes(lang[1]);
     const text = code.trim();
     if (!text || text.startsWith('{') || text.startsWith('<!') || text.startsWith('[')) return false;
     if (isMarkup(text)) return true;
@@ -63,10 +63,93 @@
     return e;
   }
 
+  // Colours for the editor, with the site's code colours (.hl-*). The
+  // textarea's own text is transparent; this copy sits behind it.
+  const KEYWORDS = new Set(('func let var if else match case for in while return break continue component state render ' +
+    'enum struct class interface extension import as is true false nil self spec it describe expect try catch finally ' +
+    'throws async await schedule hardware needs when has actual only then do switch typealias lazy private public ' +
+    'init worker parallel').split(' '));
+  const TOKEN = /(\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"?)|(\b\d+(?:\.\d+)?\b)|(<\/?[A-Z][A-Za-z0-9]*)|(\b[A-Za-z_][A-Za-z0-9_]*\b)(\s*\()?|(->|=>|==|!=|<=|>=|&&|\|\||\?\?|[-+*\/%=<>!?.:])/g;
+  const escHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  function colour(src) {
+    let out = '', last = 0, m;
+    TOKEN.lastIndex = 0;
+    while ((m = TOKEN.exec(src))) {
+      out += escHtml(src.slice(last, m.index));
+      const [all, comment, str, num, tag, word, call, op] = m;
+      const span = (cls, text) => `<span class="${cls}">${escHtml(text)}</span>`;
+      if (comment) out += span('hl-comment', comment);
+      else if (str) out += span('hl-str', str);
+      else if (num) out += span('hl-num', num);
+      else if (tag) out += span('hl-type', tag);
+      else if (word) {
+        const cls = KEYWORDS.has(word) ? 'hl-kw' : /^[A-Z]/.test(word) ? 'hl-type' : call ? 'hl-fn' : '';
+        out += cls ? span(cls, word) : escHtml(word);
+        if (call) out += escHtml(call);
+      } else out += span('hl-op', op);
+      last = TOKEN.lastIndex;
+    }
+    // A last newline needs something after it, or the copy is a line short.
+    return out + escHtml(src.slice(last)) + '\n';
+  }
+
+  // Other languages' blocks (the Python, JavaScript or Java a guide sets
+  // beside Damn, shell commands, JSON): their keywords, strings, numbers and
+  // comments, in the same colours.
+  const OTHER = {
+    python: { kw: 'def class return if elif else for while in not and or is None True False import from as with try except finally raise lambda yield pass break continue global async await self', comment: '#' },
+    javascript: { kw: 'function const let var return if else for while of in new class extends import from export default async await try catch finally throw typeof instanceof null undefined true false this switch case break continue', comment: '//' },
+    java: { kw: 'public private protected static final class interface extends implements return if else for while new void int long double float boolean char String var record try catch finally throw throws import package null true false this switch case break continue', comment: '//' },
+    sh: { kw: 'cd export if then else fi for do done echo sudo', comment: '#' },
+    json: { kw: 'true false null', comment: null },
+  };
+  const ALIASES = { py: 'python', js: 'javascript', ts: 'javascript', typescript: 'javascript', jsx: 'javascript', tsx: 'javascript', kotlin: 'java', swift: 'java', dart: 'java', rust: 'java', bash: 'sh', shell: 'sh', zsh: 'sh', console: 'sh' };
+  function colourOther(src, lang) {
+    const spec = OTHER[ALIASES[lang] || lang];
+    if (!spec) return null;
+    const kw = new Set(spec.kw.split(' '));
+    const c = spec.comment === '#' ? '#[^\\n]*' : spec.comment === '//' ? '\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/' : '(?!)';
+    const re = new RegExp('(' + c + ')|("""[\\s\\S]*?"""|\'\'\'[\\s\\S]*?\'\'\'|"(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\'|`(?:\\\\.|[^`\\\\])*`)|(\\b\\d+(?:\\.\\d+)?\\b)|(@[A-Za-z_]\\w*)|(\\b[A-Za-z_]\\w*\\b)(\\s*\\()?', 'g');
+    const span = (cls, text) => `<span class="${cls}">${escHtml(text)}</span>`;
+    let out = '', last = 0, m;
+    while ((m = re.exec(src))) {
+      out += escHtml(src.slice(last, m.index));
+      const [, comment, str, num, deco, word, call] = m;
+      if (comment) out += span('hl-comment', comment);
+      else if (str) out += span('hl-str', str);
+      else if (num) out += span('hl-num', num);
+      else if (deco) out += span('hl-type', deco);
+      else {
+        const cls = kw.has(word) ? 'hl-kw' : /^[A-Z]/.test(word) ? 'hl-type' : call ? 'hl-fn' : '';
+        out += cls ? span(cls, word) : escHtml(word);
+        if (call) out += escHtml(call);
+      }
+      last = re.lastIndex;
+    }
+    return out + escHtml(src.slice(last));
+  }
+
+  // A block written without colours (a Markdown page's) gets them here.
+  function paintBlock(block, damn) {
+    if (block.querySelector('span')) return;
+    const src = block.textContent;
+    if (damn) {
+      block.innerHTML = colour(src).replace(/\n$/, '');
+      return;
+    }
+    const lang = (block.className + ' ' + (block.parentElement.parentElement?.className || '')).match(/language-([\w-]+)/);
+    const html = lang && colourOther(src, lang[1]);
+    if (html != null) block.innerHTML = html;
+  }
+
   function attach(block) {
     const pre = block.parentElement;
     const original = block.textContent;
+    paintBlock(block, isElysium(original, block));
     if (pre.classList.contains('no-run') || !isElysium(original, block)) return;
+    // Files, the network, processes, databases and devices aren't there in a
+    // browser tab: no Run button for code that needs them.
+    if (/\b(fs|http|process|sql|tcp|serial|gpio|i2c|spi|mqtt|wifi)\.[a-zA-Z]|\.md5\(|string\.md5/.test(original)) return;
     const run = el('button', 'pg-run', '▶ Run');
     run.type = 'button';
     run.title = 'Edit and run this code here';
@@ -83,25 +166,33 @@
     editor.spellcheck = false;
     editor.setAttribute('autocapitalize', 'off');
     editor.setAttribute('aria-label', 'Elysium code');
+    const code = el('div', 'pg-code');
+    const shade = el('pre', 'pg-hl');
+    shade.setAttribute('aria-hidden', 'true');
+    code.append(shade, editor);
+    const paint = () => { shade.innerHTML = colour(editor.value); shade.scrollTop = editor.scrollTop; shade.scrollLeft = editor.scrollLeft; };
+    editor.addEventListener('scroll', () => { shade.scrollTop = editor.scrollTop; shade.scrollLeft = editor.scrollLeft; });
     const bar = el('div', 'pg-bar');
     const runBtn = el('button', 'pg-btn pg-primary', '▶ Run');
     const reset = el('button', 'pg-btn', 'Reset');
     const close = el('button', 'pg-btn', 'Close');
     const status = el('span', 'pg-status', 'Cmd/Ctrl+Enter runs it');
     [runBtn, reset, close].forEach((b) => { b.type = 'button'; });
-    bar.append(runBtn, reset, close, status);
+    // The hint on the left; the buttons on the right, Run in the corner.
+    bar.append(status, reset, close, runBtn);
     const out = el('div', 'pg-out');
-    box.append(editor, bar, out);
+    box.append(code, bar, out);
     pre.hidden = true;
     pre.after(box);
     fit(editor);
+    paint();
 
     let stop = null;
     const go = () => {
       if (stop) stop();
       stop = execute(editor.value, out, status);
     };
-    editor.addEventListener('input', () => fit(editor));
+    editor.addEventListener('input', () => { fit(editor); paint(); });
     editor.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); go(); }
       if (e.key === 'Tab' && !e.shiftKey) {
@@ -109,10 +200,11 @@
         const s = editor.selectionStart;
         editor.setRangeText('    ', s, editor.selectionEnd, 'end');
         fit(editor);
+        paint();
       }
     });
     runBtn.addEventListener('click', go);
-    reset.addEventListener('click', () => { editor.value = original.replace(/\n$/, ''); fit(editor); out.replaceChildren(); });
+    reset.addEventListener('click', () => { editor.value = original.replace(/\n$/, ''); fit(editor); paint(); out.replaceChildren(); });
     close.addEventListener('click', () => { if (stop) stop(); box.remove(); pre.hidden = false; });
     editor.focus();
     go();

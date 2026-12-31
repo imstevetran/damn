@@ -1,0 +1,14 @@
+// This file's `m` is one.dn; the file that imports it has its own `m`.
+import "./one.dn" as m
+
+private let LABEL = "lib"
+
+/// Summary: one.dn's value, through this file's `m`.
+func fromOne() -> Int {
+    m.value()
+}
+
+/// Summary: This file's own private label.
+func libLabel() -> String {
+    LABEL
+}

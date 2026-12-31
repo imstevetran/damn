@@ -15,7 +15,7 @@
   <meta name="twitter:card" content="summary" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../../assets/css/style.css" />
   <link rel="icon" href="../../assets/brand/damn-favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="../../assets/brand/favicon.png" type="image/png" sizes="32x32" />
@@ -24,21 +24,24 @@
 </head>
 <body>
   <header class="navbar">
-    <a href="../../" class="logo">
-      <img src="../../assets/brand/damn-mark.svg" alt="" class="damn-mark" width="34" height="34" /><span class="damn-word">damn</span>
+    <a href="/" class="logo">
+      <img src="/assets/brand/damn-mark.svg" alt="" class="damn-mark" width="30" height="30" /><span class="damn-word">damn</span>
     </a>
     <button class="menu-toggle" aria-label="Toggle menu">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
     </button>
     <nav>
-      <a href="../../guide/">Guide</a>
-      <a href="../../ui/">UI</a>
-      <a href="../../play/">Play</a>
-      <a href="../../std/">Std Lib</a>
-      <a href="../../spec/">Spec</a>
-      <a href="../../packages/" class="active">Packages</a>
-      <a href="../../tooling/">Tooling</a>
-      <a href="../../recipes/">Recipes</a>
+      <a href="/guide/">Guide</a>
+      <a href="/ui/">UI</a>
+      <a href="/play/">Play</a>
+      <a href="/templates/">Templates</a>
+      <a href="/built-with/">Built with</a>
+      <a href="/std/">Std Lib</a>
+      <a href="/spec/">Spec</a>
+      <a href="/packages/" class="active">Packages</a>
+      <a href="/tooling/">Tooling</a>
+      <a href="/recipes/">Recipes</a>
+      <a class="gh" href="https://github.com/imstevetran/damn">GitHub</a>
     </nav>
   </header>
 
@@ -51,7 +54,7 @@
       <h1>@elysium/zigbee <span class="badge">0.1.0</span></h1>
       <p>Zigbee Home Automation — device control, groups, scenes, network management, and bindings.</p>
       <div class="hero-actions" style="margin-top: 16px;">
-        <code class="install-cmd">epm install @elysium/zigbee</code>
+        <code class="install-cmd">dpm install @elysium/zigbee</code>
       </div>
     </div>
 
@@ -99,7 +102,15 @@
   </main>
 
   <footer class="footer">
-    <p>Built with ❤️ by <a href="https://github.com/imstevetran">Steve Tran</a> &middot; Damn &middot; Open Source on <a href="https://github.com/imstevetran/elysium">GitHub</a></p>
+    <a class="logo" href="/"><img src="/assets/brand/damn-mark.svg" alt="" width="24" height="24" />damn</a>
+    <a href="/guide/">Guide</a>
+    <a href="/std/">Standard library</a>
+    <a href="/changelog.html">Changelog</a>
+    <a href="/faq.html">Questions</a>
+    <a href="/limitations.html">Limitations</a>
+    <a href="https://github.com/imstevetran/damn/discussions">Discussions</a>
+    <a href="https://github.com/imstevetran/damn">GitHub</a>
+    <span class="me">Made by <a href="https://github.com/imstevetran">Steve Tran</a>. Open source.</span>
   </footer>
 </body>
 </html>

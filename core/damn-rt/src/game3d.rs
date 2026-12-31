@@ -888,6 +888,35 @@ fn in_viewport(eye: V3, look: V3, fov: f32, size: (f32, f32), vp: [f32; 4]) -> [
 const NEAR_CUT: f32 = 0.1;
 const FAR_CUT: f32 = 1000.0;
 
+/// Where a place in 3D is on the screen (`game.project`), in game pixels,
+/// and whether the camera sees it there.
+fn project(p: V3) -> V {
+    let (eye, look, fov) = SCENE.with(|s| {
+        let s = s.borrow();
+        (s.eye, s.look, s.fov)
+    });
+    let (size, vp) = STATE.with(|st| {
+        let st = st.borrow();
+        (st.size, st.viewport)
+    });
+    let v = if vp[2] > 0.0 { vp.map(|x| x as f64) } else { [0.0, 0.0, size.0 as f64, size.1 as f64] };
+    let f = norm(sub(look, eye));
+    let up = if f[0].abs() < 1e-4 && f[2].abs() < 1e-4 { [0.0, 0.0, -1.0] } else { [0.0, 1.0, 0.0] };
+    let s = norm(cross(f, up));
+    let u = cross(s, f);
+    let d = sub(p, eye);
+    let far = dot(d, f) as f64;
+    let (cx, cy) = (v[0] + v[2] / 2.0, v[1] + v[3] / 2.0);
+    let (x, y, seen) = if far > NEAR_CUT as f64 && v[3] > 0.0 {
+        let k = v[3] / (2.0 * far * ((fov as f64).to_radians() / 2.0).tan());
+        let (x, y) = (cx + dot(d, s) as f64 * k, cy - dot(d, u) as f64 * k);
+        (x, y, x >= v[0] && x <= v[0] + v[2] && y >= v[1] && y <= v[1] + v[3])
+    } else {
+        (cx, cy, false)
+    };
+    crate::value::rec(vec![("x", V::Float(x)), ("y", V::Float(y)), ("visible", V::Bool(seen))])
+}
+
 /// The camera's matrix, world to clip space (rows), for a view `aspect` wide.
 fn camera_matrix(eye: V3, look: V3, fov: f32, aspect: f32) -> [[f32; 4]; 4] {
     let f = norm(sub(look, eye));
@@ -1957,6 +1986,9 @@ pub fn ready(name: &str) -> bool {
     if lower.ends_with(".obj") || crate::gltf::is_gltf(name) {
         return model_named(name).is_some();
     }
+    if crate::game::is_sound(name) {
+        return crate::game::sound_ready(name);
+    }
     matches!(crate::game::load(name), Ok(Some(_)))
 }
 
@@ -2028,6 +2060,7 @@ fn shape(name: &str, a: &[V]) -> Option<R> {
             });
             Ok(V::Nil)
         }
+        "project" => Ok(project([n(a, 0, 0.0), n(a, 1, 0.0), n(a, 2, 0.0)])),
         "light" => {
             SCENE.with(|s| {
                 let mut s = s.borrow_mut();

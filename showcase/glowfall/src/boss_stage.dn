@@ -1,0 +1,54 @@
+/// Summary: A stage for the boss alone, to look at it without the rest of the game: bare ground, a
+/// night sky and two players who strike it. `damn run src/boss_stage.dn -- 4.5` starts 4.5 seconds in;
+/// `-- 9 120` starts 9 seconds in with 120 health left.
+
+import "./shared.dn" as shared
+import "./boss.dn" as boss
+
+let w = shared.newWorld()
+
+/// Summary: Moves the night on by `dt` seconds, with both players striking now and then.
+func step(dt: Float) {
+    w.time = w.time + dt
+    for p in w.players {
+        p.hp = p.maxHp
+        // Told as combat tells it: a strike every 0.8 seconds or so.
+        if math.floor((w.time + p.id * 0.3) / 0.8) > math.floor((w.time - dt + p.id * 0.3) / 0.8) {
+            w.events.push(shared.Event("strike", p.x, p.z, 12, p.id, "quick"))
+        }
+    }
+    boss.rules(w, dt)
+    boss.update(w, dt)
+    w.events = []
+}
+
+func main() {
+    w.day = 0.7
+    w.players.push(shared.Player(1, "You", 0.8, -3.6))
+    w.players.push(shared.Player(2, "Ada", -1.6, -4.6))
+    let args = env.args()
+    let from = if args.length > 0 { args[0].toFloat() ?? 0.0 } else { 0.0 }
+    for i in 0..math.round(from * 60.0) {
+        step(1.0 / 60.0)
+        if args.length > 1 && w.boss.phase == "fight" {
+            w.boss.hp = math.min(w.boss.hp, args[1].toInt() ?? 9999)
+        }
+    }
+    game.run("Vespermaw", 0, 0, (dt) -> {
+        step(dt)
+        let c = boss.camera()
+        let p = w.players[0]
+        game.clear("#0b0a1a")
+        game.camera(p.x + c[0], 9.0 + c[1], p.z + 10.0 + c[2], p.x + c[3], 0.5 + c[4], p.z + c[5])
+        game.light(-4.0, 9.0, 6.0, 0.5, "#8f9cff")
+        game.shadows(true)
+        game.bloom(0.2)
+        game.tonemap("agx")
+        game.plane(0.0, 0.0, 0.0, 80.0, 80.0, "#26304a")
+        for q in w.players {
+            game.box(q.x, 0.8, q.z, 0.6, 1.6, 0.5, if q.id == 1 { "#7be0c8" } else { "#e0b87b" })
+        }
+        boss.draw(w, w.time)
+        boss.drawHud(w)
+    })
+}

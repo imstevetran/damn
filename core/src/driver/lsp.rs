@@ -253,7 +253,7 @@ fn hover(qualifier: Option<&str>, word: &str, decls: &[Decl]) -> Value {
     };
     match shown {
         Some((code, doc)) => {
-            let mut text = format!("```elysium\n{}\n```", code);
+            let mut text = format!("```damn\n{}\n```", code);
             if let Some(doc) = doc {
                 text.push_str(&format!("\n\n{}", doc.trim().trim_start_matches("Summary:").trim()));
             }
@@ -428,7 +428,7 @@ impl Server {
         // Why there are no names at all, for the editor's log of the server.
         if let Err(why) = &program {
             if !self.known.contains_key(path) {
-                eprintln!("elysium lsp: {} doesn't parse yet, so it has no names to offer: {}", path.display(), why);
+                eprintln!("damn lsp: {} doesn't parse yet, so it has no names to offer: {}", path.display(), why);
             }
         }
         let program = program.ok();

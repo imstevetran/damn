@@ -1,0 +1,3 @@
+ES256: true, another message: false
+RS256: true, another message: false
+EdDSA: true, another message: false

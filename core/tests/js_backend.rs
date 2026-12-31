@@ -414,3 +414,22 @@ fn specs_pass_on_node_and_dart() {
         }
     }
 }
+
+/// A web page's `func main` sets its variables where it says, once: a page
+/// used to work them out before it ran, ahead of the lines above them.
+#[test]
+fn a_pages_main_sets_its_variables_in_order() {
+    let work = std::env::temp_dir().join(format!("ely-pagemain-{}", std::process::id()));
+    std::fs::create_dir_all(&work).unwrap();
+    let src = work.join("m.dn");
+    std::fs::write(
+        &src,
+        "let xs: [Int] = []\n\nfunc main() {\n    xs.push(7)\n    let first = xs[0]\n    game.run(\"G\", 200, 100, (dt) -> {\n        game.text(\"\" + first, 20.0, 20.0, 20.0, \"red\")\n    })\n}\n",
+    )
+    .unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web"]).arg(&src).arg("-o").arg(work.join("page")).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let app = std::fs::read_to_string(work.join("page/app.js")).unwrap();
+    assert_eq!(app.matches("first = __ely.ati(xs, 0)").count(), 1, "set once, in main");
+    let _ = std::fs::remove_dir_all(&work);
+}

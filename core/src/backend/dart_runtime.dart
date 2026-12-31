@@ -1168,10 +1168,26 @@ Task spawnTask(Function f, List<dynamic> args, Function init) {
   return Task(path, TaskMailbox(toTask.path), TaskMailbox(fromTask.path));
 }
 
+/// Stops the program with a code, once what it printed has gone out.
+Never _exitNow(int code) {
+  try {
+    io.stdout.flush();
+    io.stderr.flush();
+  } catch (_) {}
+  io.exit(code);
+}
+
+/// Async funcs still running: one called without `await` runs alongside its
+/// caller, and the program finishes it before it ends.
+int _running = 0;
+void asyncStarted() => _running++;
+void asyncEnded() => _running--;
+
 Future<void> _finish() async {
   if (!exitWhenDone) return;
-  // The program waits for its timers (timer.after), as Node does.
-  while (_timers.isNotEmpty) {
+  // The program waits for its timers (timer.after) and the async funcs still
+  // running, as Node does.
+  while (_timers.isNotEmpty || _running > 0) {
     await Future<void>.delayed(const Duration(milliseconds: 2));
   }
   try {
@@ -1321,12 +1337,12 @@ final Map<String, Map<String, Fn>> modules = {
     },
   },
   'regex': {
-    'test': (a) => RegExp(a[0]).hasMatch('${a[1]}'),
-    'match': (a) => RegExp(a[0]).firstMatch('${a[1]}')?.group(0),
-    'matchAll': (a) => <dynamic>[...RegExp(a[0]).allMatches('${a[1]}').map((m) => m.group(0))],
-    'search': (a) => RegExp(a[0]).firstMatch('${a[1]}')?.start ?? -1,
-    'replace': (a) => '${a[1]}'.replaceAll(RegExp(a[0]), '${a[2]}'),
-    'split': (a) => <dynamic>['${a[1]}'.split(RegExp(a[0]))].expand((x) => x).toList(),
+    'test': (a) => _dnRegex(a[0]).hasMatch('${a[1]}'),
+    'match': (a) => _dnRegex(a[0]).firstMatch('${a[1]}')?.group(0),
+    'matchAll': (a) => <dynamic>[..._dnRegex(a[0]).allMatches('${a[1]}').map((m) => m.group(0))],
+    'search': (a) => _dnRegex(a[0]).firstMatch('${a[1]}')?.start ?? -1,
+    'replace': (a) => '${a[1]}'.replaceAll(_dnRegex(a[0]), '${a[2]}'),
+    'split': (a) => <dynamic>['${a[1]}'.split(_dnRegex(a[0]))].expand((x) => x).toList(),
   },
   'datetime': {
     'now': (a) => DateTime.now().millisecondsSinceEpoch ~/ 1000,
@@ -1439,7 +1455,7 @@ final Map<String, Map<String, Fn>> modules = {
     },
     'keys': (a) {
       final o = _arg(a, 0);
-      if (o is Map) return <dynamic>[for (final k in o.keys) if (k != '__class') k.toString()];
+      if (o is Map) return _jsKeyOrder([for (final k in o.keys) if (k != '__class') k.toString()]);
       if (o is List) return <dynamic>[for (var i = 0; i < o.length; i++) '$i'];
       if (o is String) return <dynamic>[for (var i = 0; i < o.length; i++) '$i'];
       throw Exception('Object.keys needs an object');
@@ -1667,7 +1683,7 @@ final Map<String, Map<String, Fn>> modules = {
       final re = RegExp(_jsStr(_arg(a, 0)), caseSensitive: !flags.contains('i'), multiLine: flags.contains('m'), dotAll: flags.contains('s'), unicode: flags.contains('u') || flags.contains('v'));
       final m = re.firstMatch(_jsStr(_arg(a, 2)));
       if (m == null) return null;
-      return <dynamic>[for (var i = 0; i <= m.groupCount; i++) m.group(i)];
+      return _jsMatchList(m, _jsStr(_arg(a, 2)));
     },
     'invoke': (a) => _jsInvoke(_arg(a, 0), (_arg(a, 1) as List?) ?? const []),
     'thisFunction': (a) => _jsThisFunction(_arg(a, 0)),
@@ -1676,7 +1692,9 @@ final Map<String, Map<String, Fn>> modules = {
     'construct': (a) {
       final f = _arg(a, 0);
       if (f is! Function) _jsThrow('TypeError: ${_jsStr(f)} is not a constructor');
-      return _jsInvoke(f, (_arg(a, 1) as List?) ?? const []);
+      // A constructor that returns nothing gives a new object, as new does.
+      final made = _jsInvoke(f, (_arg(a, 1) as List?) ?? const []);
+      return made is Map || made is List || made is Function ? made : <String, dynamic>{};
     },
     'regexState': (a) => <String, dynamic>{'lastIndex': 0.0, 'index': 0.0},
     // `new Date(...)`, `Date.now()`, `Date.UTC(...)`, `Date.parse(text)`.
@@ -1706,9 +1724,12 @@ final Map<String, Map<String, Fn>> modules = {
       }
       state['lastIndex'] = m.end.toDouble();
       state['index'] = m.start.toDouble();
-      return <dynamic>[for (var i = 0; i <= m.groupCount; i++) m.group(i)];
+      return _jsMatchList(m, text);
     },
-    'replace': (a) => _jsReplace(_jsStr(_arg(a, 0)), _jsStr(_arg(a, 1)), _jsStr(_arg(a, 2)), _jsStr(_arg(a, 3))),
+    // (An object with its own `replace`, as `edit(re).replace(/x/, y)`: that.)
+    'replace': (a) => _arg(a, 0) is Map && (_arg(a, 0) as Map)['replace'] is Function
+        ? _jsCallWith((_arg(a, 0) as Map)['replace'], _arg(a, 0), [<String, dynamic>{'__re': true, 'source': _jsStr(_arg(a, 1)), 'flags': _jsStr(_arg(a, 2)), 'lastIndex': 0.0, 'index': 0.0}, _arg(a, 3)])
+        : _jsReplace(_jsStr(_arg(a, 0)), _jsStr(_arg(a, 1)), _jsStr(_arg(a, 2)), _jsStr(_arg(a, 3))),
     'toFixed': (a) {
       final x = _jsNum(_arg(a, 0));
       final d = _jsNum(_arg(a, 1));
@@ -1991,6 +2012,8 @@ final Map<String, Map<String, Fn>> modules = {
   // Run another program: {code, out, err}; code -1 when it couldn't start
   // or took longer than its time limit (seconds).
   'process': {
+    // `process.exit(code)`: what was printed goes out, then the program stops.
+    'exit': (a) => _exitNow(a.isNotEmpty && a[0] is num ? (a[0] as num).toInt() : 0),
     'run': (a) {
       final cmd = '${a[0]}';
       final args = [for (final x in (a.length > 1 && a[1] is List ? a[1] as List : const [])) x is String ? x : show(x)];
@@ -2077,10 +2100,21 @@ final Map<String, Map<String, Fn>> modules = {
       final r = math_.Random.secure();
       return List<dynamic>.generate(n, (_) => r.nextInt(256));
     },
-    'rsaKeys': (a) => panic('crypto.rsaKeys is on the native target only for now (elysium run --target native)'),
-    'certificate': (a) => panic('crypto.certificate is on the native target only for now (elysium run --target native)'),
+    'rsaKeys': (a) => panic('crypto.rsaKeys is on the native target only for now (damn run --target native)'),
+    'certificate': (a) => panic('crypto.certificate is on the native target only for now (damn run --target native)'),
+    'verify': (a) {
+      writeErr('crypto.verify failed: it is on the native target and Node only for now (damn run --target native)\n');
+      return false;
+    },
   },
   'timer': _timer,
+  // A page's passkeys: there's no page here.
+  'pagekey': <String, dynamic Function(List<dynamic>)>{
+    'available': (a) => false,
+    'create': (a) => null,
+    'get': (a) => null,
+  },
+  'pagesocket': _pagesocket,
   'nav': _nav,
   'sqlite': _sqliteMod,
   'spi': _spi,
@@ -2202,16 +2236,19 @@ final Map<String, dynamic Function(List<dynamic>)> _headlessGame = {
   // Without a screen: 0.6 of the size a letter (Flutter measures the font).
   'textWidth': (a) => show(a[0]).runes.length * (a[1] as num).toDouble() * 0.6,
   'scale': (a) => 1.0,
-  for (final n in scene3dNames) n: (a) => null,
+  // The camera's sums work without a screen (game.project in specs).
+  for (final n in scene3dNames) n: (a) => const ['viewport', 'camera', 'project'].contains(n) ? _headless3D.call(n, a, 0, 0, (_) => const [1, 1, 1, 1], (_) => null) : null,
   ...gameUi,
 };
+
+final _headless3D = Scene3D();
 
 // ---------- 3D (decision 35) ----------
 // The same sums as the native runtime (damn-rt/src/game3d.rs): each shape
 // is lit flat and put through the camera here. Flutter's canvas has no depth
 // buffer, so a frame's triangles are drawn far to near.
 
-const scene3dNames = ['viewport', 'camera', 'light', 'addLight', 'lamp', 'spot', 'shadows', 'shadowArea', 'fog', 'occlusion', 'bounce', 'skyLight', 'antialias', 'decal', 'filtering', 'grade', 'volumetric', 'probe', 'sky', 'bloom', 'tonemap', 'exposure', 'pose', 'animations', 'material', 'cube', 'box', 'sphere', 'plane', 'model', 'mesh', 'push', 'pop', 'translate', 'rotate', 'scaleBy'];
+const scene3dNames = ['viewport', 'camera', 'project', 'light', 'addLight', 'lamp', 'spot', 'shadows', 'shadowArea', 'fog', 'occlusion', 'bounce', 'skyLight', 'antialias', 'decal', 'filtering', 'grade', 'volumetric', 'probe', 'sky', 'bloom', 'tonemap', 'exposure', 'pose', 'animations', 'material', 'cube', 'box', 'sphere', 'plane', 'model', 'mesh', 'push', 'pop', 'translate', 'rotate', 'scaleBy'];
 
 /// A triangle on the screen: its corners (x, y, x, y, x, y), how far it is
 /// (0 near to 1 far), its lit colour (0–1; twelve numbers, a colour for each
@@ -2664,96 +2701,223 @@ class Scene3D {
   void emit(List<Face3> tris, List<double> c, String? image, double w, double h, [P3? mid, Ground3? ground, double? key]) {
     _w = w;
     _h = h;
-    final m = _matrix(w, h);
+    final m = _flatMatrix(w, h);
     // Faces are drawn far to near, whole (there's no depth buffer here): a
     // closed shape's big faces are cut into pieces under a metre and a half,
     // so a roof drawn over a wall's top sorts in front of it everywhere.
     if (mid != null) tris = _pieces(tris);
+    // This runs for every triangle of every frame, so it works in plain
+    // numbers and makes only the lists the triangle keeps.
+    final clip = _clip, light = _light;
+    final glossy = _surface.$1 < 1 || _surface.$2 > 0, dull = 1 - _surface.$2;
+    final f = image == null ? fog : null;
+    final c0 = c[0], c1 = c[1], c2 = c[2], c3 = c[3];
+    final ex = eye[0], ey = eye[1], ez = eye[2];
     for (final face in tris) {
       final t = face.p;
-      final n = _norm(_cross(_sub(t[1], t[0]), _sub(t[2], t[0])));
-      // A closed shape's face: which way is out of it (lit only from outside).
-      P3? outward;
-      if (mid != null) {
-        final centre = [for (var k = 0; k < 3; k++) (t[0][k] + t[1][k] + t[2][k]) / 3];
-        outward = _dot(n, _sub(centre, mid)) < 0 ? [-n[0], -n[1], -n[2]] : n;
-        if (_dot(outward, _sub(eye, centre)) <= 0) continue;
-      }
-      // Each light in its colour by how squarely it falls, up to full, in
-      // red, green and blue (game3d.rs's sums).
-      // A lamp's light at `at` fades with the square of the way to its reach.
-      // On the ground: without the main light inside its shadow, and only
-      // as much of each other light (and lamp) as reaches the corner.
-      List<double> shine(P3 d, bool flat, P3 at) {
-        double by(P3 l) => flat ? _dot(d, l).abs() : math_.max(0.0, _dot(d, l));
-        double reaches(int k) => ground?.vis?.at(at, k) ?? 1.0;
-        final main = ground != null && !ground.main ? 0.0 : by(light);
-        final near = [
-          for (var k = 0; k < lamps.length; k++)
-            (() {
-              final (p, reach, c, aim) = lamps[k];
-              final to = _sub(p, at);
-              final fade = math_.max(0.0, 1 - math_.sqrt(_dot(to, to)) / reach);
-              final l = _norm(to);
-              return (fade > 0 ? fade * fade * by(l) * _cone(aim, l) * reaches(lights.length + k) : 0.0, c);
-            })()
-        ];
-        final through = [for (var k = 0; k < lights.length; k++) by(lights[k].$1) * reaches(k)];
-        double others(int ch) {
-          var sum = 0.0;
-          for (var k = 0; k < lights.length; k++) {
-            sum += lights[k].$2 * lights[k].$3[ch] * through[k];
-          }
-          return sum;
+      // Where its corners are on the screen; one wholly behind the eye, or
+      // past one side of the screen, is left out before it's lit.
+      var near = 0, left = 0, right = 0, top = 0, bottom = 0;
+      for (var k = 0; k < 3; k++) {
+        final q = t[k], x = q[0], y = q[1], z = q[2];
+        for (var r = 0; r < 4; r++) {
+          clip[k * 4 + r] = m[r * 4] * x + m[r * 4 + 1] * y + m[r * 4 + 2] * z + m[r * 4 + 3];
         }
-
-        // The light from all around: even, or the sky's from above and the
-        // ground's from below (game.skyLight).
-        final sl = skyLight;
-        final a = sl?.$3 ?? ambient;
-        double around(int ch) => sl == null ? a : a * (sl.$2[ch] + (sl.$1[ch] - sl.$2[ch]) * (d[1] * 0.5 + 0.5));
-        return [
-          for (var ch = 0; ch < 3; ch++) around(ch) + (1 - a) * math_.min(1.0, main * tint[ch] + others(ch) + near.fold(0.0, (sum, x) => sum + x.$1 * x.$2[ch]) + _glow[ch])
-        ];
+        final cx = clip[k * 4], cy = clip[k * 4 + 1], cw = clip[k * 4 + 3];
+        if (cw < _near) near++;
+        if (cx < -cw) left++;
+        if (cx > cw) right++;
+        if (cy < -cw) bottom++;
+        if (cy > cw) top++;
+      }
+      if (near == 3 || left == 3 || right == 3 || top == 3 || bottom == 3) continue;
+      final a = t[0], b = t[1], q = t[2];
+      final ax = a[0], ay = a[1], az = a[2];
+      final ux = b[0] - ax, uy = b[1] - ay, uz = b[2] - az, vx = q[0] - ax, vy = q[1] - ay, vz = q[2] - az;
+      var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      final len = math_.sqrt(nx * nx + ny * ny + nz * nz);
+      if (len == 0) {
+        nx = 0;
+        ny = 1;
+        nz = 0;
+      } else {
+        nx /= len;
+        ny /= len;
+        nz /= len;
+      }
+      final mx = (ax + b[0] + q[0]) / 3, my = (ay + b[1] + q[1]) / 3, mz = (az + b[2] + q[2]) / 3;
+      // A closed shape's face: which way is out of it (lit only from outside).
+      var ox = nx, oy = ny, oz = nz;
+      if (mid != null) {
+        if (nx * (mx - mid[0]) + ny * (my - mid[1]) + nz * (mz - mid[2]) < 0) {
+          ox = -nx;
+          oy = -ny;
+          oz = -nz;
+        }
+        if (ox * (ex - mx) + oy * (ey - my) + oz * (ez - mz) <= 0) continue;
       }
       // Each corner is lit where it is (it matters for lamps and shadows), a
       // flat face by its own direction and a rounded one by its corner's.
-      final middle = [for (var k = 0; k < 3; k++) (t[0][k] + t[1][k] + t[2][k]) / 3];
-      final out = outward;
-      List<double> flatAt(P3 p) => out != null && ground == null ? shine(out, false, p) : shine(n, true, p);
-      final flat = flatAt(middle);
-      List<double> lit(int k) => face.n == null || ground != null ? flatAt(t[k]) : shine(face.n![k], false, t[k]);
-      final clip = [for (final p in t) [for (final row in m) row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3]]];
-      // A triangle partly behind the eye is cut at the near plane (so the
-      // floor and walls beside you stay); one wholly behind it is left out.
-      if (clip.every((q) => q[3] < _near)) continue;
-      final glossy = _surface.$1 < 1 || _surface.$2 > 0;
+      final flat = mid == null || ground != null;
+      final fn = face.n;
+      final each = fn != null || lamps.isNotEmpty || ground != null;
+      final rgba = Float64List(each ? 12 : 4);
+      if (!each) {
+        _shine(ox, oy, oz, flat, mx, my, mz, ground, light, 0);
+      } else if (fn != null && lamps.isEmpty && ground == null && _same(fn[0], fn[1]) && _same(fn[1], fn[2])) {
+        // Corners with one normal, and no lamp or shadow that differs
+        // between them: lit once.
+        final d = fn[0];
+        _shine(d[0], d[1], d[2], false, mx, my, mz, ground, light, 0);
+        for (var k = 0; k < 3; k++) {
+          light[3 + k] = light[6 + k] = light[k];
+        }
+      } else {
+        for (var k = 0; k < 3; k++) {
+          final at = t[k];
+          if (fn == null || ground != null) {
+            _shine(ox, oy, oz, flat, at[0], at[1], at[2], ground, light, k * 3);
+          } else {
+            final d = fn[k];
+            _shine(d[0], d[1], d[2], false, at[0], at[1], at[2], ground, light, k * 3);
+          }
+        }
+      }
       // A smooth or metal surface: the shine of each light and the sky in it,
       // for the whole triangle (natively the shader works it per pixel).
-      final add = glossy ? _gloss(face, n, t, c, ground) : null;
-      List<double> paint(List<double> l) => add == null ? [c[0] * l[0], c[1] * l[1], c[2] * l[2], c[3]] : [for (var k = 0; k < 3; k++) c[k] * l[k] * (1 - _surface.$2) + add[k], c[3]];
-      var rgba = face.n == null && lamps.isEmpty && ground == null ? paint(flat) : [for (var k = 0; k < 3; k++) ...paint(lit(k))];
-      // Fog over a plain colour, by each corner's distance from the eye.
-      final f = fog;
-      if (f != null && image == null) {
-        double far(P3 p) => ((math_.sqrt(_dot(_sub(eye, p), _sub(eye, p))) - f.$2) / (f.$3 - f.$2)).clamp(0.0, 1.0);
-        final ks = rgba.length >= 12 ? [far(t[0]), far(t[1]), far(t[2])] : [far([for (var k = 0; k < 3; k++) (t[0][k] + t[1][k] + t[2][k]) / 3])];
-        rgba = [
-          for (var q = 0; q < ks.length; q++)
-            for (var ch = 0; ch < 4; ch++) ch == 3 ? rgba[q * 4 + 3] : rgba[q * 4 + ch] + (f.$1[ch] - rgba[q * 4 + ch]) * ks[q]
-        ];
+      final add = glossy ? _gloss(face, [nx, ny, nz], t, c, ground) : null;
+      for (var k = 0; k < (each ? 3 : 1); k++) {
+        final o = k * 4, l = k * 3;
+        if (add == null) {
+          rgba[o] = c0 * light[l];
+          rgba[o + 1] = c1 * light[l + 1];
+          rgba[o + 2] = c2 * light[l + 2];
+        } else {
+          rgba[o] = c0 * light[l] * dull + add[0];
+          rgba[o + 1] = c1 * light[l + 1] * dull + add[1];
+          rgba[o + 2] = c2 * light[l + 2] * dull + add[2];
+        }
+        rgba[o + 3] = c3;
+        // Fog over a plain colour, by each corner's distance from the eye.
+        if (f != null) {
+          final x = ex - (each ? t[k][0] : mx), y = ey - (each ? t[k][1] : my), z = ez - (each ? t[k][2] : mz);
+          final by = ((math_.sqrt(x * x + y * y + z * z) - f.$2) / (f.$3 - f.$2)).clamp(0.0, 1.0);
+          for (var ch = 0; ch < 3; ch++) {
+            rgba[o + ch] += (f.$1[ch] - rgba[o + ch]) * by;
+          }
+        }
       }
-      final each = rgba.length >= 12;
-      final corners = [for (var k = 0; k < 3; k++) (clip[k], k < face.uv.length ? face.uv[k] : const <double>[], each ? rgba.sublist(k * 4, k * 4 + 4) : rgba)];
-      final pieces = clip.every((q) => q[3] >= _near) ? [corners] : _nearCut(corners);
-      // The pieces of a cut triangle keep its place in the far-to-near order.
+      final faceUv = face.uv;
+      if (near == 0) {
+        final pts = Float64List(6);
+        var depth = -double.infinity;
+        for (var k = 0; k < 3; k++) {
+          final cw = clip[k * 4 + 3], z = clip[k * 4 + 2] / cw;
+          pts[k * 2] = (clip[k * 4] / cw + 1) / 2 * w;
+          pts[k * 2 + 1] = (1 - clip[k * 4 + 1] / cw) / 2 * h;
+          if (z > depth) depth = z;
+        }
+        pending.add(Tri3(pts, key ?? depth, rgba, image, image == null ? const [] : _corners(faceUv)));
+        continue;
+      }
+      // A triangle partly behind the eye is cut at the near plane (so the
+      // floor and walls beside you stay). Its pieces keep its place in the
+      // far-to-near order.
+      final pieces = _nearCut([
+        for (var k = 0; k < 3; k++) (clip.sublist(k * 4, k * 4 + 4), k < faceUv.length ? faceUv[k] : const <double>[], each ? rgba.sublist(k * 4, k * 4 + 4) : rgba)
+      ]);
       final depth = key ?? pieces.expand((p) => p).map((c) => c.$1[2] / c.$1[3]).reduce(math_.max);
       for (final piece in pieces) {
         final pts = <double>[for (final c in piece) ...[(c.$1[0] / c.$1[3] + 1) / 2 * w, (1 - c.$1[1] / c.$1[3]) / 2 * h]];
-        pending.add(Tri3(pts, depth, each ? [for (final c in piece) ...c.$3] : rgba, image, [for (final c in piece) ...c.$2]));
+        pending.add(Tri3(pts, depth, each ? [for (final c in piece) ...c.$3] : rgba, image, image == null ? const [] : [for (final c in piece) ...c.$2]));
       }
     }
   }
+
+  /// emit's working numbers: a triangle's corners in clip space, and the
+  /// light at each (red, green, blue).
+  final Float64List _clip = Float64List(12), _light = Float64List(9);
+
+  static List<double> _corners(List<List<double>> uv) => uv.length == 3 && uv[0].length == 2 && uv[1].length == 2 && uv[2].length == 2
+      ? (Float64List(6)
+        ..[0] = uv[0][0]
+        ..[1] = uv[0][1]
+        ..[2] = uv[1][0]
+        ..[3] = uv[1][1]
+        ..[4] = uv[2][0]
+        ..[5] = uv[2][1])
+      : [for (var k = 0; k < 3; k++) ...(k < uv.length ? uv[k] : const <double>[])];
+
+  /// The light at (px, py, pz) on a surface facing (dx, dy, dz), into
+  /// `to[i]` on: each light in its colour by how squarely it falls, up to
+  /// full, in red, green and blue (game3d.rs's sums). A lamp's light fades
+  /// with the square of the way to its reach. On the ground: without the main
+  /// light inside its shadow, and only as much of each other light (and lamp)
+  /// as reaches the corner.
+  void _shine(double dx, double dy, double dz, bool flat, double px, double py, double pz, Ground3? ground, Float64List to, int i) {
+    double by(double lx, double ly, double lz) {
+      final d = dx * lx + dy * ly + dz * lz;
+      return d >= 0 ? d : flat ? -d : 0.0;
+    }
+
+    final vis = ground?.vis, at = vis == null ? null : [px, py, pz];
+    final main = ground != null && !ground.main ? 0.0 : by(light[0], light[1], light[2]);
+    var or = 0.0, og = 0.0, ob = 0.0;
+    for (var k = 0; k < lights.length; k++) {
+      final (l, strength, col) = lights[k];
+      final through = by(l[0], l[1], l[2]) * (vis == null ? 1.0 : vis.at(at!, k));
+      or += strength * col[0] * through;
+      og += strength * col[1] * through;
+      ob += strength * col[2] * through;
+    }
+    var nr = 0.0, ng = 0.0, nb = 0.0;
+    for (var k = 0; k < lamps.length; k++) {
+      final (p, reach, col, aim) = lamps[k];
+      final x = p[0] - px, y = p[1] - py, z = p[2] - pz, far = math_.sqrt(x * x + y * y + z * z);
+      final fade = 1 - far / reach;
+      if (!(fade > 0)) continue;
+      final lx = far == 0 ? 0.0 : x / far, ly = far == 0 ? 1.0 : y / far, lz = far == 0 ? 0.0 : z / far;
+      final s = fade * fade * by(lx, ly, lz) * (aim == null ? 1.0 : _cone(aim, [lx, ly, lz])) * (vis == null ? 1.0 : vis.at(at!, lights.length + k));
+      nr += s * col[0];
+      ng += s * col[1];
+      nb += s * col[2];
+    }
+    // The light from all around: even, or the sky's from above and the
+    // ground's from below (game.skyLight).
+    final sl = skyLight, a = sl?.$3 ?? ambient, up = dy * 0.5 + 0.5;
+    for (var ch = 0; ch < 3; ch++) {
+      final around = sl == null ? a : a * (sl.$2[ch] + (sl.$1[ch] - sl.$2[ch]) * up);
+      final sum = main * tint[ch] + (ch == 0 ? or : ch == 1 ? og : ob) + (ch == 0 ? nr : ch == 1 ? ng : nb) + _glow[ch];
+      to[i + ch] = around + (1 - a) * (sum < 1.0 ? sum : 1.0);
+    }
+  }
+
+  /// The camera's matrix, row after row, worked out again only when the
+  /// camera, the viewport or the size changes.
+  Float64List _flatMatrix(double w, double h) {
+    if (!identical(_mEye, eye) || !identical(_mLook, look) || !identical(_mView, viewport) || _mFov != fov || _mW != w || _mH != h) {
+      final m = _matrix(w, h);
+      for (var r = 0; r < 4; r++) {
+        for (var c = 0; c < 4; c++) {
+          _m[r * 4 + c] = m[r][c];
+        }
+      }
+      _mEye = eye;
+      _mLook = look;
+      _mView = viewport;
+      _mFov = fov;
+      _mW = w;
+      _mH = h;
+    }
+    return _m;
+  }
+
+  final Float64List _m = Float64List(16);
+  P3? _mEye, _mLook;
+  List<double>? _mView;
+  double _mFov = 0, _mW = -1, _mH = -1;
+
+  static bool _same(P3 a, P3 b) => a[0] == b[0] && a[1] == b[1] && a[2] == b[2];
 
   /// The shine a smooth or metal triangle adds (red, green, blue, 0–1):
   /// each light's highlight and the sky's reflection (game_window.rs's shader).
@@ -2922,13 +3086,61 @@ class Scene3D {
     return [for (final t in tris) Face3(flip([for (final p in t.p) _at3(p)]), flip(t.uv), t.n == null ? null : flip([for (final v in t.n!) turn(v)]))];
   }
 
+  /// Whether triangles all lie in one level plane (facing up or down).
+  static bool _level(List<Face3> tris) {
+    if (tris.isEmpty) return false;
+    final y = tris[0].p[0][1];
+    for (final f in tris) {
+      for (final p in f.p) {
+        if ((p[1] - y).abs() > 1e-6) return false;
+      }
+    }
+    return true;
+  }
+
+  /// The pieces of a flat, level mesh: with no lamp, fog or shine, every
+  /// piece is lit alike, so the first is lit as emit lights it and the rest
+  /// take its colour, each only put on the screen.
+  void _emitLevel(List<Face3> pieces, List<double> c, String? image, double w, double h) {
+    final glossy = _surface.$1 < 1 || _surface.$2 > 0;
+    if (pieces.isEmpty || lamps.isNotEmpty || fog != null || glossy) {
+      emit(pieces, c, image, w, h);
+      return;
+    }
+    List<double>? rgba;
+    final m = _matrix(w, h);
+    for (var i = 0; i < pieces.length; i++) {
+      final face = pieces[i];
+      final t = face.p;
+      final clip = [for (final p in t) [for (final row in m) row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3]]];
+      // The colour from the first piece emit draws whole; a piece partly
+      // behind the eye is cut there by emit as well.
+      if (rgba == null || clip.any((q) => q[3] < _near)) {
+        final before = pending.length;
+        emit([face], c, image, w, h);
+        if (rgba == null && pending.length > before && clip.every((q) => q[3] >= _near)) rgba = pending.last.rgba;
+        continue;
+      }
+      var depth = -double.infinity;
+      final pts = <double>[];
+      for (final q in clip) {
+        depth = math_.max(depth, q[2] / q[3]);
+        pts..add((q[0] / q[3] + 1) / 2 * w)..add((1 - q[1] / q[3]) / 2 * h);
+      }
+      pending.add(Tri3(pts, depth, rgba, image, image == null ? const [] : _corners(face.uv)));
+    }
+  }
+
   static List<Face3> _pieces(List<Face3> tris) {
-    double len(P3 a, P3 b) => math_.sqrt(math_.pow(a[0] - b[0], 2) + math_.pow(a[1] - b[1], 2) + math_.pow(a[2] - b[2], 2));
+    double len2(P3 a, P3 b) {
+      final x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+      return x * x + y * y + z * z;
+    }
     List<double> half(List<double> a, List<double> b) => [for (var k = 0; k < a.length; k++) (a[k] + b[k]) / 2];
     final out = <Face3>[];
     void cut(Face3 f, int depth) {
       final p = f.p;
-      if (depth == 0 || math_.max(len(p[0], p[1]), math_.max(len(p[1], p[2]), len(p[2], p[0]))) <= 1.5) {
+      if (depth == 0 || math_.max(len2(p[0], p[1]), math_.max(len2(p[1], p[2]), len2(p[2], p[0]))) <= 2.25) {
         out.add(f);
         return;
       }
@@ -3197,25 +3409,43 @@ class Scene3D {
     return out;
   }
 
-  static List<Face3> sphereTris(P3 at, double r) {
-    const rings = 12, segs = 24;
-    P3 p(int i, int j) {
-      final th = i / rings * math_.pi, ph = j / segs * math_.pi * 2;
-      return [at[0] + r * math_.sin(th) * math_.cos(ph), at[1] + r * math_.cos(th), at[2] + r * math_.sin(th) * math_.sin(ph)];
-    }
-
-    List<double> uv(int i, int j) => [1 - j / segs, i / rings];
-    final out = <Face3>[];
-    for (var i = 0; i < rings; i++) {
-      for (var j = 0; j < segs; j++) {
-        final a = p(i, j), b = p(i + 1, j), c = p(i + 1, j + 1), d = p(i, j + 1);
-        // On a sphere the surface faces straight out from the middle.
-        P3 o(P3 q) => _norm(_sub(q, at));
-        if (i > 0) out.add(Face3([a, b, d], [uv(i, j), uv(i + 1, j), uv(i, j + 1)], [o(a), o(b), o(d)]));
-        if (i < rings - 1) out.add(Face3([b, c, d], [uv(i + 1, j), uv(i + 1, j + 1), uv(i, j + 1)], [o(b), o(c), o(d)]));
+  static List<Face3> sphereTris(P3 at, double r, [int rings = 12]) {
+    final segs = rings * 2;
+    // The unit sphere's corners, normals and picture places, worked out once
+    // for each number of rings.
+    final unit = _unitSpheres[rings] ??= () {
+      List<double> p(int i, int j) {
+        final th = i / rings * math_.pi, ph = j / segs * math_.pi * 2;
+        return [math_.sin(th) * math_.cos(ph), math_.cos(th), math_.sin(th) * math_.sin(ph)];
       }
-    }
-    return out;
+
+      List<double> uv(int i, int j) => [1 - j / segs, i / rings];
+      final out = <(List<List<double>>, List<List<double>>)>[];
+      for (var i = 0; i < rings; i++) {
+        for (var j = 0; j < segs; j++) {
+          final a = p(i, j), b = p(i + 1, j), c = p(i + 1, j + 1), d = p(i, j + 1);
+          if (i > 0) out.add(([a, b, d], [uv(i, j), uv(i + 1, j), uv(i, j + 1)]));
+          if (i < rings - 1) out.add(([b, c, d], [uv(i + 1, j), uv(i + 1, j + 1), uv(i, j + 1)]));
+        }
+      }
+      return out;
+    }();
+    // On a sphere the surface faces straight out from the middle: the unit
+    // corner is its normal.
+    return [
+      for (final (ps, uvs) in unit) Face3([for (final q in ps) [at[0] + r * q[0], at[1] + r * q[1], at[2] + r * q[2]]], uvs, ps),
+    ];
+  }
+
+  static final Map<int, List<(List<List<double>>, List<List<double>>)>> _unitSpheres = {};
+
+  /// How many rings a sphere needs: 12 up close, fewer when it's small on
+  /// the screen (each ring about 6 pixels at least), never under 6.
+  int _rings(P3 at, double r, double h) {
+    final d = math_.sqrt(_dot(_sub(at, eye), _sub(at, eye)));
+    if (d <= r) return 12;
+    final px = r / (d * math_.tan(fov * math_.pi / 360)) * h / 2;
+    return (px / 3).ceil().clamp(6, 12);
   }
 
   /// A Wavefront OBJ file's faces, as triangles (fans for bigger faces), with
@@ -3457,6 +3687,9 @@ class Scene3D {
     // A lamp's pool of light needs a plane in small pieces to show.
     // (And soft shadows from other lights: 8 pieces a side.)
     int g(int i) => lamps.isNotEmpty ? 16 : shadows && lights.isNotEmpty ? 8 : pic(i) != null ? 4 : 1;
+    // A box's faces: cut about every half metre for lamps and shadows (a
+    // small box needs no more than one piece a face), at most as finely.
+    int gBox(int i, double side) => math_.max(1, math_.min(g(i), (side / 0.5).ceil()));
     switch (name) {
       case 'push' || 'pop' || 'translate' || 'rotate' || 'scaleBy':
         _transform3(name, a);
@@ -3476,17 +3709,42 @@ class Scene3D {
           final n = _norm(_cross(_sub(q[1], q[0]), _sub(q[2], q[0])));
           t.add(Face3(q, [for (final c in q) [_times(c[0], rep(2)), _times(c[2], rep(2))]], [n, n, n]));
         }
-        // (Cut in pieces, as a closed shape's faces are, to sort among them.)
-        final moved = _pieces(_placed3(t));
-        cast(moved);
+        final placed = _placed3(t);
+        // A flat, level mesh (a ground of any outline) is drawn as a plane
+        // is: whole, behind what is nearer than its far edge. Others are cut
+        // in pieces, as a closed shape's faces are, to sort among them.
+        // Cut in pieces, as a closed shape's faces are, to sort among them
+        // (a ring on the ground drawn over the ground's own pieces). A flat,
+        // level mesh casts its shadow whole: its pieces would only add work.
+        final moved = _pieces(placed);
+        final level = _level(placed);
+        cast(level ? placed : moved);
         _surface = surf(2);
-        emit(moved, col(2), pic(2), w, h);
+        if (level) {
+          _emitLevel(moved, col(2), pic(2), w, h);
+        } else {
+          emit(moved, col(2), pic(2), w, h);
+        }
       case 'viewport':
         viewport = n(2, 0) > 0 && n(3, 0) > 0 ? [n(0, 0), n(1, 0), n(2, 0), n(3, 0)] : null;
       case 'camera':
         eye = [n(0, 0), n(1, 2), n(2, 6)];
         look = [n(3, 0), n(4, 0), n(5, 0)];
         fov = n(6, 60).clamp(1, 170).toDouble();
+      case 'project':
+        final v = viewport ?? <double>[0, 0, w, h];
+        final f = _norm(_sub(look, eye));
+        final up = f[0].abs() < 1e-4 && f[2].abs() < 1e-4 ? <double>[0, 0, -1] : <double>[0, 1, 0];
+        final s = _norm(_cross(f, up)), u = _cross(s, f), d = _sub([n(0, 0), n(1, 0), n(2, 0)], eye);
+        final far = _dot(d, f);
+        var x = v[0] + v[2] / 2, y = v[1] + v[3] / 2, seen = false;
+        if (far > 0.1 && v[3] > 0) {
+          final k = v[3] / (2 * far * math_.tan(fov * math_.pi / 360));
+          x += _dot(d, s) * k;
+          y -= _dot(d, u) * k;
+          seen = x >= v[0] && x <= v[0] + v[2] && y >= v[1] && y <= v[1] + v[3];
+        }
+        return <String, dynamic>{'x': x, 'y': y, 'visible': seen};
       case 'light':
         light = _norm([n(0, 0.5), n(1, 1), n(2, 0.3)]);
         ambient = n(3, 0.35).clamp(0, 1).toDouble();
@@ -3557,20 +3815,20 @@ class Scene3D {
       case 'cube':
         final s = n(3, 1);
         final mid = [n(0, 0), n(1, 0), n(2, 0)];
-        final t = _placed3(boxTris(mid, [s, s, s], n(5, 0), g(4), rep(4))), at = _at3(mid);
+        final t = _placed3(boxTris(mid, [s, s, s], n(5, 0), gBox(4, s), rep(4))), at = _at3(mid);
         cast(t, at);
         _surface = surf(4);
         emit(t, col(4), pic(4), w, h, at);
       case 'box':
         final mid = [n(0, 0), n(1, 0), n(2, 0)];
-        final t = _placed3(boxTris(mid, [n(3, 1), n(4, 1), n(5, 1)], n(7, 0), g(6), rep(6))), at = _at3(mid);
+        final t = _placed3(boxTris(mid, [n(3, 1), n(4, 1), n(5, 1)], n(7, 0), gBox(6, math_.max(n(3, 1), math_.max(n(4, 1), n(5, 1)))), rep(6))), at = _at3(mid);
         cast(t, at);
         _surface = surf(6);
         emit(t, col(6), pic(6), w, h, at);
       case 'sphere':
         final mid = [n(0, 0), n(1, 0), n(2, 0)];
         final r = n(3, 1);
-        var t = sphereTris(mid, r);
+        var t = sphereTris(mid, r, _turned3 ? 12 : _rings(mid, r, h));
         // A repeating picture goes round it by its circumference, and over it by half that.
         if (rep(4) > 0) {
           final su = _times(2 * math_.pi * r, rep(4)), sv = _times(math_.pi * r, rep(4));
@@ -3758,6 +4016,107 @@ _UiView? _uiTree(String cls, dynamic props) {
 /// The Slider being dragged and the TextField typed into: component and
 /// place in the walk (`Menu#3`).
 String? _uiGrabbed, _uiFocused;
+
+/// The focused TextField's caret and the other end of its selection
+/// (letters from the start), and the first letter it shows.
+var _uiCaret = [0, 0, 0];
+
+/// One edit of a field's letters at the caret (as damn-rt's
+/// game_ui::edit): the letters, caret, anchor, what was copied, and
+/// whether Enter was pressed.
+(List<int>, int, int, String?, bool) _uiEdit(List<int> chars, int c, int a, int ch) {
+  final len = chars.length;
+  c = math_.min(c, len);
+  a = math_.min(a, len);
+  final lo = math_.min(c, a), hi = math_.max(c, a);
+  List<int> without() => [...chars.sublist(0, lo), ...chars.sublist(hi)];
+  bool sp(int x) => String.fromCharCode(x).trim().isEmpty;
+  int wordLeft(int i) {
+    while (i > 0 && sp(chars[i - 1])) {
+      i--;
+    }
+    while (i > 0 && !sp(chars[i - 1])) {
+      i--;
+    }
+    return i;
+  }
+  int wordRight(int i) {
+    while (i < len && sp(chars[i])) {
+      i++;
+    }
+    while (i < len && !sp(chars[i])) {
+      i++;
+    }
+    return i;
+  }
+  if (ch == 8) {
+    if (lo < hi) return (without(), lo, lo, null, false);
+    if (c > 0) return ([...chars.sublist(0, c - 1), ...chars.sublist(c)], c - 1, c - 1, null, false);
+    return (chars, c, a, null, false);
+  }
+  if (ch == 10) return (chars, c, a, null, true);
+  if (ch == 0xE004) {
+    if (lo < hi) return (without(), lo, lo, null, false);
+    return (c < len ? [...chars.sublist(0, c), ...chars.sublist(c + 1)] : chars, c, c, null, false);
+  }
+  if (ch == 0xE020) return (chars, len, 0, null, false);
+  if (ch == 0xE021) return (chars, c, a, lo < hi ? String.fromCharCodes(chars.sublist(lo, hi)) : null, false);
+  if (ch == 0xE022) return lo < hi ? (without(), lo, lo, String.fromCharCodes(chars.sublist(lo, hi)), false) : (chars, c, a, null, false);
+  if ((ch >= 0xE000 && ch <= 0xE006) || (ch >= 0xE010 && ch <= 0xE016)) {
+    final shift = ch >= 0xE010, k = ch - (shift ? 0x10 : 0);
+    final to = k == 0xE000 && !shift && lo < hi ? lo
+        : k == 0xE001 && !shift && lo < hi ? hi
+        : k == 0xE000 ? math_.max(0, c - 1)
+        : k == 0xE001 ? math_.min(len, c + 1)
+        : k == 0xE002 ? 0
+        : k == 0xE003 ? len
+        : k == 0xE005 ? wordLeft(c)
+        : k == 0xE006 ? wordRight(c) : c;
+    return (chars, to, shift ? a : to, null, false);
+  }
+  if (ch >= 0xE000 && ch <= 0xF8FF) return (chars, c, a, null, false);
+  final rest = lo < hi ? without() : chars, at = lo < hi ? lo : c;
+  return ([...rest.sublist(0, at), ch, ...rest.sublist(at)], at + 1, at + 1, null, false);
+}
+
+double _uiRoom(double w) => w - 16 - _uiWidth('M', 16) + 16 * 0.6e-6;
+double _uiWidthOf(List<int> chars, int a, int b) => _uiWidth(String.fromCharCodes(chars.sublist(a, b)), 16);
+
+/// The first letter shown with nothing chosen yet: as much before the caret as fits.
+int _uiFieldFrom(List<int> chars, int c, double w) {
+  var f = math_.min(c, chars.length);
+  while (f > 0 && _uiWidthOf(chars, f - 1, c) <= _uiRoom(w)) {
+    f--;
+  }
+  return f;
+}
+
+/// Once the caret moved: it stays in sight, and the field shows as much as it can.
+int _uiScrolled(List<int> chars, int c, int f, double w) {
+  f = math_.min(math_.min(f, chars.length), c);
+  while (f > 0 && _uiWidthOf(chars, f - 1, chars.length) <= _uiRoom(w)) {
+    f--;
+  }
+  while (f < c && _uiWidthOf(chars, f, c) > _uiRoom(w)) {
+    f++;
+  }
+  return f;
+}
+
+/// The caret's place nearest x, for letters shown from `from` at `left`.
+int _uiIndexAt(List<int> chars, int from, double left, double x) {
+  var best = from;
+  var gap = double.infinity;
+  for (var i = from; i <= chars.length; i++) {
+    final at = left + _uiWidthOf(chars, from, i);
+    if ((at - x).abs() < gap) {
+      gap = (at - x).abs();
+      best = i;
+    }
+    if (at > x) break;
+  }
+  return best;
+}
 
 /// Whether a game menu's TextField has the typing (the keyboard is wanted).
 bool get uiTyping => _uiFocused != null;
@@ -4014,8 +4373,16 @@ final Map<String, dynamic Function(List<dynamic>)> gameUi = {
         if (v.name == 'Slider') _uiGrabbed = id;
         if (v.name == 'Switch' && change is Function) calls.add((change, v.a['on'] != true));
         if (v.name == 'TextField') {
+          final before = _uiFocused == id;
           _uiFocused = id;
+          _uiGrabbed = id;
           focusHere = true;
+          // The caret goes where it's pressed (Shift: the selection grows to there).
+          final chars = (v.a['value'] == null ? '' : _uiText(v.a['value'])).runes.toList();
+          if (!before) _uiCaret = [chars.length, chars.length, _uiFieldFrom(chars, chars.length, bw)];
+          final at = _uiIndexAt(chars, math_.min(_uiCaret[2], chars.length), bx + 8, mx);
+          final shift = g['keyDown']!(['ShiftLeft']) == true || g['keyDown']!(['ShiftRight']) == true;
+          _uiCaret = [at, before && shift ? _uiCaret[1] : at, _uiCaret[2]];
         }
         // A Picker in a game steps through its options: its left half back, its right half on.
         if (v.name == 'Picker' && change is Function) {
@@ -4060,33 +4427,44 @@ final Map<String, dynamic Function(List<dynamic>)> gameUi = {
       if (v.name == 'TextField') {
         final old = v.a['value'] == null ? '' : _uiText(v.a['value']);
         final focused = _uiFocused == id;
-        var value = old;
-        if (focused && on && typed.isNotEmpty) {
-          for (final r in typed.runes) {
-            final ch = String.fromCharCode(r);
-            if (ch == '\b') {
-              final rs = value.runes.toList();
-              if (rs.isNotEmpty) value = String.fromCharCodes(rs.sublist(0, rs.length - 1));
-            } else if (ch == '\n') {
+        var chars = old.runes.toList();
+        var c = _uiCaret[0], an = _uiCaret[1], from = _uiCaret[2];
+        if (focused) {
+          // Dragged across: the selection follows the pointer.
+          if (g['mouseDown']!([]) == true && !pressed && _uiGrabbed == id) c = _uiIndexAt(chars, math_.min(from, chars.length), bx + 8, mx);
+          if (on && typed.isNotEmpty) {
+            for (final r in typed.runes) {
+              final (next, c2, a2, copied, enter) = _uiEdit(chars, c, an, r);
+              chars = next;
+              c = c2;
+              an = a2;
+              if (copied != null) copyText(copied);
               final submit = v.on['onSubmit'];
-              if (submit is Function) calls.add((submit, value));
-            } else {
-              value += ch;
+              if (enter && submit is Function) calls.add((submit, String.fromCharCodes(chars)));
             }
+            final value = String.fromCharCodes(chars);
+            if (value != old && change is Function) calls.add((change, value));
           }
-          if (value != old && change is Function) calls.add((change, value));
+          c = math_.min(c, chars.length);
+          an = math_.min(an, chars.length);
+          from = _uiScrolled(chars, c, from, bw);
+          _uiCaret = [c, an, from];
         }
         g['rect']!([bx, by, bw, bh, v.a['background'] ?? _uiThemed('surface', '#1f2230')]);
         g['rect']!([bx, by + bh - 2, bw, 2.0, focused ? _uiThemed('primary', '#3b82f6') : _uiThemed('border', '#4b5563')]);
-        // What fits: the end of the text, so the caret's side shows.
-        // (One letter's room is kept for the caret.)
-        final room = bw - 16 - _uiWidth('M', 16) + 16 * 0.6e-6;
-        final chars = value.runes.toList();
-        var from = chars.length;
-        while (from > 0 && _uiWidth(String.fromCharCodes(chars.sublist(from - 1)), 16) <= room) {
-          from--;
+        // What fits: from the first letter shown (the end of the text
+        // when it isn't being typed into), up to the box's edge.
+        final first = focused ? from : _uiFieldFrom(chars, chars.length, bw);
+        var to = first;
+        while (to < chars.length && _uiWidthOf(chars, first, to + 1) <= bw - 16 + 16 * 0.6e-6) {
+          to++;
         }
-        final shown = String.fromCharCodes(chars.sublist(from));
+        final shown = String.fromCharCodes(chars.sublist(first, to));
+        double xOf(int i) => bx + 8 + _uiWidthOf(chars, first, math_.min(to, math_.max(first, i)));
+        if (focused && c != an) {
+          final x0 = xOf(math_.min(c, an)), x1 = xOf(math_.max(c, an));
+          g['rect']!([x0, by + 6, x1 - x0, 20.0, _uiThemed('primary', '') == 'primary' ? 'primary/40' : '#3b82f666']);
+        }
         if (shown.isNotEmpty) {
           g['text']!([shown, bx + 8, by + 8, 16.0, v.a['color'] ?? _uiThemed('text', '#e8e6f0')]);
         } else if (v.a['placeholder'] != null) {
@@ -4097,7 +4475,7 @@ final Map<String, dynamic Function(List<dynamic>)> gameUi = {
           }
           g['text']!([String.fromCharCodes(all.sublist(0, n)), bx + 8, by + 8, 16.0, '#6b7280']);
         }
-        if (focused) g['rect']!([bx + 8 + _uiWidth(shown, 16), by + 7, 2.0, 18.0, '#e8e6f0']);
+        if (focused) g['rect']!([xOf(c), by + 7, 2.0, 18.0, '#e8e6f0']);
         continue;
       }
       var bg = v.a['background'] ??
@@ -4576,19 +4954,22 @@ Map<String, dynamic> _runProgram(String cmd, List<String> args, String? input, n
   try {
     io.ProcessResult r;
     if (io.Platform.isWindows) {
-      r = inFile == null ? io.Process.runSync(cmd, args) : io.Process.runSync('cmd', ['/c', '$cmd ${args.join(' ')} < "${inFile.path}"']);
+      r = inFile == null ? io.Process.runSync(cmd, args, environment: _env) : io.Process.runSync('cmd', ['/c', '$cmd ${args.join(' ')} < "${inFile.path}"'], environment: _env);
     } else if (secs > 0 || inFile != null) {
       final script = secs > 0
-          ? '"\$0" "\$@" < "\$ELY_IN" & p=\$!; ( sleep "\$ELY_SECS"; kill -9 \$p 2>/dev/null && : > "\$ELY_LATE" ) >/dev/null 2>&1 & w=\$!; wait \$p; c=\$?; kill \$w 2>/dev/null; exit \$c'
+          // The program runs in a process group of its own (set -m), so the
+          // watchdog stops the programs it started too, which would keep its
+          // output open.
+          ? 'set -m; "\$0" "\$@" < "\$ELY_IN" & p=\$!; set +m; ( sleep "\$ELY_SECS"; kill -9 -\$p 2>/dev/null && : > "\$ELY_LATE" ) >/dev/null 2>&1 & w=\$!; wait \$p; c=\$?; kill \$w 2>/dev/null; exit \$c'
           : 'exec "\$0" "\$@" < "\$ELY_IN"';
       r = io.Process.runSync('/bin/sh', ['-c', script, cmd, ...args],
-          environment: {'ELY_IN': inFile?.path ?? '/dev/null', 'ELY_SECS': '$secs', 'ELY_LATE': late.path});
+          environment: {..._env, 'ELY_IN': inFile?.path ?? '/dev/null', 'ELY_SECS': '$secs', 'ELY_LATE': late.path});
       // The shell found no such program: as if it couldn't start.
       if (r.exitCode == 127 && '${r.stderr}'.contains(cmd)) {
         throw io.ProcessException(cmd, args, 'No such file or directory', 127);
       }
     } else {
-      r = io.Process.runSync(cmd, args);
+      r = io.Process.runSync(cmd, args, environment: _env);
     }
     if (late.existsSync()) {
       return <String, dynamic>{'code': -1, 'out': '${r.stdout}', 'err': '$cmd took longer than $secs seconds and was stopped'};
@@ -4662,23 +5043,38 @@ Map<String, String> _requestHeaders(dynamic headers, dynamic body) {
   return h;
 }
 
+/// Runs curl with its address and headers in a config file only this user can
+/// read: on its command line, a token in one would show in the computer's
+/// list of running programs. A body goes in a file beside it, so its bytes
+/// arrive as they are.
+io.ProcessResult _curl(List<String> args, String url, Map<String, String> headers, [List<int>? body]) {
+  // createTempSync makes a folder only this user can open.
+  final dir = io.Directory.systemTemp.createTempSync('damn-http-');
+  try {
+    String quoted(String t) => t.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll(RegExp(r'[\r\n]'), ' ');
+    final config = StringBuffer('url = "${quoted(url)}"\n');
+    headers.forEach((k, v) => config.write('header = "${quoted(k)}: ${quoted(v)}"\n'));
+    final file = io.File('${dir.path}${io.Platform.pathSeparator}config')..writeAsStringSync('$config');
+    final all = [...args, '-K', file.path];
+    if (body != null) {
+      final b = io.File('${dir.path}${io.Platform.pathSeparator}body')..writeAsBytesSync(body);
+      all.addAll(['--data-binary', '@${b.path}']);
+    }
+    return io.Process.runSync('curl', all, stdoutEncoding: null);
+  } finally {
+    dir.deleteSync(recursive: true);
+  }
+}
+
 dynamic _httpSync(String method, dynamic url, dynamic body, dynamic headers, {bool whole = false}) {
   final dev = RegExp(r'^__([a-z]+)__/').firstMatch('$url');
   if (dev != null) panic("${dev.group(1)!.toUpperCase()} devices can't be reached from the Dart target yet");
   if (io.Platform.isIOS || io.Platform.isAndroid) {
     panic("http calls that wait for the answer aren't available on phones yet (use the native target)");
   }
-  final args = ['-sS', if (whole) ...['-D', '-'], '-X', method, _urlSafe('$url')];
-  _requestHeaders(headers, body).forEach((k, v) => args.addAll(['-H', '$k: $v']));
-  // The body goes in a file curl reads, so its bytes arrive as they are.
-  io.File? bodyFile;
-  if (body != null) {
-    bodyFile = io.File('${io.Directory.systemTemp.path}${io.Platform.pathSeparator}elysium-body-${io.pid}-${DateTime.now().microsecondsSinceEpoch}');
-    bodyFile.writeAsBytesSync(_bodyBytes(body));
-    args.addAll(['--data-binary', '@${bodyFile.path}']);
-  }
+  final args = ['-sS', if (whole) ...['-D', '-'], '-X', method];
   try {
-    final r = io.Process.runSync('curl', args, stdoutEncoding: null);
+    final r = _curl(args, _urlSafe('$url'), _requestHeaders(headers, body), body == null ? null : _bodyBytes(body));
     if (r.exitCode != 0) {
       writeErr('http $method $url failed: ${'${r.stderr}'.trim()}\n');
       return null;
@@ -4688,8 +5084,6 @@ dynamic _httpSync(String method, dynamic url, dynamic body, dynamic headers, {bo
   } catch (e) {
     writeErr('http $method $url failed: $e\n');
     return null;
-  } finally {
-    if (bodyFile != null && bodyFile.existsSync()) bodyFile.deleteSync();
   }
 }
 
@@ -4716,11 +5110,9 @@ dynamic _downloadSync(String url, String path, dynamic opts) {
   while (true) {
     final have = part.existsSync() ? part.lengthSync() : 0;
     final args = ['-sS', '-D', '-', '-o', part.path, if (have > 0) ...['-C', '-', if (tag != null) ...['-H', 'If-Range: $tag']]];
-    headers.forEach((k, v) => args.addAll(['-H', '$k: $v']));
-    args.add(_urlSafe(url));
     final io.ProcessResult r;
     try {
-      r = io.Process.runSync('curl', args, stdoutEncoding: null);
+      r = _curl(args, _urlSafe(url), headers);
     } catch (e) {
       writeErr('http GET $url failed: $e\n');
       return null;
@@ -5188,7 +5580,7 @@ dynamic _jsGet(dynamic o, dynamic k) {
   if (o is List) {
     final i = _jsIndex(k);
     if (i != null) return i < o.length ? o[i] : null;
-    return _jsStr(k) == 'length' ? o.length.toDouble() : null;
+    return _jsStr(k) == 'length' ? o.length.toDouble() : _jsListFields[o]?[_jsStr(k)];
   }
   if (o is String) {
     final i = _jsIndex(k);
@@ -5210,10 +5602,30 @@ dynamic _jsGet(dynamic o, dynamic k) {
   return null;
 }
 
+/// The named fields a port gives a list (`tokens.links`).
+final _jsListFields = Expando<Map<String, dynamic>>('fields');
+
+/// A match as `exec` gives it: its groups, with `index`, `input` and
+/// `groups` (the named ones, or null) as named fields beside them.
+List<dynamic> _jsMatchList(RegExpMatch m, String text) {
+  final items = <dynamic>[for (var i = 0; i <= m.groupCount; i++) m.group(i)];
+  final names = m.groupNames.toList();
+  _jsListFields[items] = <String, dynamic>{
+    'index': m.start.toDouble(),
+    'input': text,
+    'groups': names.isEmpty ? null : <String, dynamic>{for (final n in names) n: m.namedGroup(n)},
+  };
+  return items;
+}
+
 dynamic _jsSet(dynamic o, dynamic k, dynamic v) {
   if (o is List) {
     final i = _jsIndex(k);
-    if (i == null) throw Exception("can't set '${_jsStr(k)}' on a list");
+    if (i == null) {
+      // A named field, as `tokens.links = {}`: beside the items, as in JavaScript.
+      (_jsListFields[o] ??= <String, dynamic>{})[_jsStr(k)] = v;
+      return v;
+    }
     while (o.length <= i) {
       o.add(null);
     }
@@ -5413,6 +5825,8 @@ dynamic _jsMethod(dynamic t, String name, List a) {
   }
   final ofClass = _jsClassMethod(t, name);
   if (ofClass != null) return _jsInvoke(ofClass, [t, ...a]);
+  // An object's own function (`obj.replace(a, b)` on `{replace: ...}`).
+  if (t is Map && t[name] is Function) return _jsCallWith(t[name], t, a);
   if (t is _JsCollection) return _jsCollectionMethod(t, name, a);
   if (_isJsDate(t)) return _jsDateCall(t, name, a);
   final v = (int i) => i < a.length ? a[i] : null;
@@ -5425,7 +5839,7 @@ dynamic _jsMethod(dynamic t, String name, List a) {
       found = modules['js']!['execFrom']!(<dynamic>[t, pattern, flags, text]);
     } else {
       final m = _jsRegExp(pattern, flags).firstMatch(text);
-      found = m == null ? null : <dynamic>[for (var i = 0; i <= m.groupCount; i++) m.group(i)];
+      found = m == null ? null : _jsMatchList(m, text);
     }
     if (name == 'exec') return found;
     if (name == 'test') return found != null;
@@ -5799,9 +6213,11 @@ Future<void> _serverListen(dynamic port, Function handler, [Function? live]) asy
         ? await io.HttpServer.bindSecure(host, (port as num).toInt(), tls)
         : await io.HttpServer.bind(host, (port as num).toInt());
   } catch (e) {
-    io.stderr.writeln("can't listen on port $port: $e");
-    io.exitCode = 1;
-    return;
+    // A server that couldn't start ends the program, timers or not.
+    writeErr("can't listen on port $port: $e\n");
+    await io.stdout.flush();
+    await io.stderr.flush();
+    io.exit(1);
   }
   io.stdout.writeln('Listening on ${tls != null ? 'https' : 'http'}://localhost:${srv.port}');
   await for (final req in srv) {
@@ -5993,7 +6409,7 @@ Map<String, dynamic> envFlags(List<String> args, List<String> switches) {
 }
 
 // gpio: a board's pins. Real pins are the native target's (a Raspberry Pi)
-// or the Arduino target's; here ELYSIUM_GPIO=sim runs a program without a
+// or the Arduino target's; here DAMN_GPIO=sim runs a program without a
 // board, writing each change as the other targets do (damn-rt/src/gpio.rs).
 final Map<int, (String, bool)> _gpioPins = {};
 // gpio.simulate(pin, value) turns simulation on, and gives a pin what it reads.
@@ -6007,7 +6423,7 @@ int _gpioPin(dynamic p) {
   panic('a pin is a number from 0 up, not ${show(p)}');
 }
 
-Never _gpioReal() => panic('real pins need the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; ELYSIUM_GPIO=sim runs the program without them');
+Never _gpioReal() => panic('real pins need the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; DAMN_GPIO=sim runs the program without them');
 
 // i2c: a sensor's bus, simulated as the other targets do (damn-rt/src/i2c.rs).
 String _i2cAddress(dynamic a) {
@@ -6025,7 +6441,7 @@ int _i2cCount(dynamic n) {
   return n;
 }
 
-Never _i2cReal() => panic('real I2C needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; ELYSIUM_GPIO=sim runs the program without it');
+Never _i2cReal() => panic('real I2C needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; DAMN_GPIO=sim runs the program without it');
 
 void _i2cNote(String line) => writeErr('i2c: $line\n');
 
@@ -6645,6 +7061,107 @@ final Map<String, dynamic Function(List<dynamic>)> _tabs = {
 // The parts of the route drawn last (nav.at).
 dynamic _navParams = <String, dynamic>{};
 
+// A Flutter app's WebSocket (for the websocket module), as a web page has its
+// own: it connects while the app goes on. Messages that come before listen
+// are kept for it, and what's sent before it opens goes once it does. A Dart
+// program with no screen talks over tcp instead, where it can wait.
+class _AppSocket {
+  io.WebSocket? ws;
+  final List<dynamic> queue = [];
+  final List<String> early = [];
+  Function? onMessage, onClose;
+  bool closed = false;
+
+  void end() {
+    if (closed) return;
+    closed = true;
+    final f = onClose;
+    onClose = null;
+    if (f != null) _timerRun(f);
+  }
+}
+
+final Map<int, _AppSocket> _appSockets = {};
+var _appSocketNext = 1;
+final Map<String, dynamic Function(List<dynamic>)> _pagesocket = {
+  'available': (a) => const bool.fromEnvironment('dart.library.ui'),
+  'open': (a) {
+    final id = _appSocketNext++;
+    final p = _appSockets[id] = _AppSocket();
+    final sent = _arg(a, 1);
+    final headers = <String, dynamic>{if (sent is Map) for (final e in sent.entries) '${e.key}': show(e.value)};
+    io.WebSocket.connect(show(a[0]), headers: headers).then((ws) {
+      if (p.closed) {
+        ws.close(1000);
+        return;
+      }
+      p.ws = ws;
+      for (final m in p.queue) {
+        ws.add(m);
+      }
+      p.queue.clear();
+      ws.listen((data) {
+        final text = data is String ? data : cv.utf8.decode(data as List<int>, allowMalformed: true);
+        final f = p.onMessage;
+        if (f == null) {
+          p.early.add(text);
+        } else {
+          _timerRun(() => f(text));
+        }
+      }, onDone: p.end, onError: (_) => p.end(), cancelOnError: true);
+    }).catchError((Object e) {
+      writeErr('couldn\'t connect to ${a[0]}: $e\n');
+      p.end();
+    });
+    return id;
+  },
+  'listen': (a) {
+    final p = _appSockets[a[0]];
+    if (p == null) return null;
+    final f = a[1] as Function;
+    p.onMessage = f;
+    final early = List.of(p.early);
+    p.early.clear();
+    for (final m in early) {
+      _timerRun(() => f(m));
+    }
+    if (p.closed) {
+      _timerRun(a[2]);
+    } else {
+      p.onClose = a[2] as Function;
+    }
+    return null;
+  },
+  'send': (a) {
+    final p = _appSockets[a[0]];
+    if (p == null || p.closed) return false;
+    final m = _isByteList(a[1]) ? _bytesOf(a[1]) : show(a[1]);
+    final ws = p.ws;
+    if (ws == null) {
+      p.queue.add(m);
+    } else {
+      ws.add(m);
+    }
+    return true;
+  },
+  'state': (a) {
+    final p = _appSockets[a[0]];
+    if (p == null || p.closed) return 'closed';
+    return p.ws == null ? 'connecting' : 'open';
+  },
+  'close': (a) {
+    final p = _appSockets.remove(a[0]);
+    if (p == null) return null;
+    final ws = p.ws;
+    if (ws == null) {
+      p.end();
+    } else {
+      ws.close(1000);
+    }
+    return null;
+  },
+};
+
 // The `after` timers waiting (for settle): when each is due, and its function.
 final Map<int, List<dynamic>> _timerWaiting = {};
 final Map<String, dynamic Function(List<dynamic>)> _timer = {
@@ -7102,7 +7619,7 @@ final Map<String, dynamic Function(List<dynamic>)> _bits = {
 };
 
 // spi (damn-rt/src/spi.rs): real buses are the native target's or the
-// Arduino target's; here ELYSIUM_GPIO=sim writes each transfer and zeros come back.
+// Arduino target's; here DAMN_GPIO=sim writes each transfer and zeros come back.
 int _spiInt(dynamic v, int low, int high, String what) {
   if (v is! int || v < low || v > high) panic('$what is a number from $low to $high, not ${v == null ? 'nothing' : show(v)}');
   return v;
@@ -7116,7 +7633,7 @@ final Map<String, dynamic Function(List<dynamic>)> _spi = {
     final data = given.map(_i2cByte).toList();
     if (_arg(a, 2) != null) _spiInt(_arg(a, 2), 1000, 80000000, 'the SPI speed in Hz');
     if (_arg(a, 3) != null) _spiInt(_arg(a, 3), 0, 3, 'the SPI mode');
-    if (!_gpioSim()) panic('real SPI needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; ELYSIUM_GPIO=sim runs the program without it');
+    if (!_gpioSim()) panic('real SPI needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; DAMN_GPIO=sim runs the program without it');
     writeErr('spi: chip $chip transfer [${data.join(', ')}]\n');
     return List<dynamic>.filled(data.length, 0, growable: true);
   },
@@ -7679,4 +8196,41 @@ dynamic _jsDateCall(Map d, String name, List a) {
       return t.isNaN ? 'Invalid Date' : '${_jsDays[_dWeekDay(t).toInt()]}, ${_p(_dDateFromTime(t), 2)} ${_jsMonths[_dMonthFromTime(t).toInt()]} ${_dYearText(_dYearFromTime(t))} ${_p(_dHour(t), 2)}:${_p(_dMin(t), 2)}:${_p(_dSec(t), 2)} GMT';
   }
   _jsThrow('TypeError: date.$name is not a function');
+}
+
+/// A record's keys in JavaScript's order: array indexes ("0", "7", not "07")
+/// first, smallest first, then the others as they were added.
+List<dynamic> _jsKeyOrder(List<String> keys) {
+  final indexes = <String>[];
+  final names = <String>[];
+  for (final k in keys) {
+    final n = int.tryParse(k);
+    if (n != null && n >= 0 && n < 4294967295 && '$n' == k) {
+      indexes.add(k);
+    } else {
+      names.add(k);
+    }
+  }
+  indexes.sort((a, b) => int.parse(a).compareTo(int.parse(b)));
+  return <dynamic>[...indexes, ...names];
+}
+
+// A pattern as it means natively (Rust's regex): Unicode-aware, with inline
+// flags at the start (`(?i)`, `(?s)`, `(?m)`) turned into Dart's options.
+RegExp _dnRegex(dynamic p) {
+  var src = '$p';
+  var i = false, m = false, s = false;
+  final lead = RegExp(r'^\(\?([imsx]+)\)').firstMatch(src);
+  if (lead != null) {
+    src = src.substring(lead.group(0)!.length);
+    final f = lead.group(1)!;
+    i = f.contains('i');
+    m = f.contains('m');
+    s = f.contains('s');
+  }
+  try {
+    return RegExp(src, caseSensitive: !i, multiLine: m, dotAll: s, unicode: true);
+  } on FormatException {
+    return RegExp(src, caseSensitive: !i, multiLine: m, dotAll: s);
+  }
 }

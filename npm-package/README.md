@@ -8,13 +8,13 @@ source gives the same output on every target.
 
 - Website and docs: https://damnlang.org
 - Try the examples in your browser: https://damnlang.org/play/
-- Source: https://github.com/imstevetran/elysium
+- Source: https://github.com/imstevetran/damn
 - For AI assistants: https://damnlang.org/llms.txt
 
 ## Quick start
 
 ```bash
-npm install -g elysium-lang
+npm install -g damn-lang
 
 damn new app my-app        # or: web, game, cli, server, service
 damn run app.dn           # compile natively and run (on Node without Rust)
@@ -44,7 +44,7 @@ ports it to Damn on the spot (when its license allows).
 ## Usage as a Library
 
 ```javascript
-const elysium = require('elysium-lang');
+const elysium = require('damn-lang');
 
 // Automatic Reference Counting
 const ref = new elysium.Ref({ x: 42 });

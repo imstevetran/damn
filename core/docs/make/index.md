@@ -20,6 +20,6 @@ with the tools people usually pick for that job.
 To start, install it and make a project:
 
 ```sh
-npm install -g elysium-lang
+npm install -g damn-lang
 damn new app my-app
 ```

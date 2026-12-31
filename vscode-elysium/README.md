@@ -1,12 +1,12 @@
 # Damn Language — VS Code Extension
 
-Syntax highlighting, snippets, and language support for the [Damn programming language](https://github.com/imstevetran/elysium).
+Syntax highlighting, snippets, and language support for the [Damn programming language](https://github.com/imstevetran/damn).
 
 Damn is a human-friendly, AI-compatible language with: ARC memory management, spec-driven development, async/await, parallel blocks, declarative UI components, and more.
 
 ## Features
 
-- **Problems as you type**: the extension starts `elysium lsp`, Damn's language server, and marks each mistake where it is (in the code and in the Problems panel), before you save. The setting `elysium.languageServer` turns it off.
+- **Problems as you type**: the extension starts `damn lsp`, Damn's language server, and marks each mistake where it is (in the code and in the Problems panel), before you save. The setting `elysium.languageServer` turns it off.
 - **Completion, go to definition, hover**: a module's functions after `game.`, the program's own names, a function's signature and `///` summary.
 - **Syntax highlighting** for `.dn` and `.dnx` files (and `.ely`, `.elyx`: Damn was called Elysium until December 2026)
 - **CLI commands** — run, build, check, test, init, install, publish, update (via `Ctrl+Alt+R/B/T` or right-click menu)
@@ -50,7 +50,7 @@ Commands are also available via the right-click context menu on `.dn`/`.dnx` fil
 
 ```bash
 npx @vscode/vsce package
-code --install-extension elysium-lang-0.1.0.vsix
+code --install-extension elysium-lang-0.7.1.vsix
 ```
 
 ## Color Theme Mapping
@@ -59,14 +59,14 @@ The grammar assigns standard TextMate scopes that integrate with any VS Code col
 
 | Damn construct | TextMate scope |
 |-------------------|----------------|
-| Control flow | `keyword.control.elysium` |
-| Declarations | `keyword.declaration.elysium` |
-| Function names | `entity.name.function.elysium` |
-| Class/component names | `entity.name.type.class.elysium` |
-| Type names | `storage.type.elysium` |
-| Builtin functions | `support.function.builtin.elysium` |
-| Strings | `string.quoted.double.elysium` |
-| Numbers | `constant.numeric.elysium` |
-| Comments | `comment.line.elysium` |
-| Doc comments | `comment.line.documentation.elysium` |
-| XML tags (.dnx) | `meta.tag.elysium` |
+| Control flow | `keyword.control.damn` |
+| Declarations | `keyword.declaration.damn` |
+| Function names | `entity.name.function.damn` |
+| Class/component names | `entity.name.type.class.damn` |
+| Type names | `storage.type.damn` |
+| Builtin functions | `support.function.builtin.damn` |
+| Strings | `string.quoted.double.damn` |
+| Numbers | `constant.numeric.damn` |
+| Comments | `comment.line.damn` |
+| Doc comments | `comment.line.documentation.damn` |
+| XML tags (.dnx) | `meta.tag.damn` |

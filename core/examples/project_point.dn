@@ -1,0 +1,17 @@
+// game.project: where a place in 3D is on the screen, for a name or a damage
+// number over a character. (A viewport gives the view its size, so this needs
+// no window.)
+
+func show(x: Float, y: Float, z: Float) {
+    let p = game.project(x, y, z)
+    print("" + math.round(p.x) + ", " + math.round(p.y) + " " + p.visible)
+}
+
+func main() {
+    game.viewport(100.0, 50.0, 400.0, 200.0)
+    game.camera(0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 90.0)
+    show(0.0, 0.0, 0.0)
+    show(1.0, 1.0, 0.0)
+    show(-30.0, 0.0, 0.0)
+    show(0.0, 0.0, 20.0)
+}

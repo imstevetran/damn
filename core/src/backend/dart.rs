@@ -21,7 +21,7 @@ pub const UI_RUNTIME: &str = include_str!("dart_ui.dart");
 /// Built-in modules: `fs.readFile(p)` → `$ely.call("fs", "readFile", [p])`.
 const MODULES: &[&str] = &[
     "console", "fs", "transport", "string", "regex", "datetime", "auth", "dict", "set", "json", "js", "math", "env", "http",
-    "worker", "webworker", "exception", "process", "unique", "jsobject", "jsreflect", "langchain", "langgraph", "game", "parent", "screen", "server", "gpio", "wifi", "i2c", "tcp", "serial", "timer", "nav", "sqlite", "mqtt", "spi", "bits", "storage", "share", "clipboard", "files", "crypto", "tabs", "app",
+    "worker", "webworker", "exception", "process", "unique", "jsobject", "jsreflect", "langchain", "langgraph", "game", "parent", "screen", "server", "gpio", "wifi", "i2c", "tcp", "serial", "timer", "nav", "sqlite", "mqtt", "spi", "bits", "storage", "share", "clipboard", "files", "crypto", "tabs", "app", "pagesocket", "pagekey",
 ];
 
 /// Names Dart reserves, or that would hide something the program needs.
@@ -807,6 +807,14 @@ impl<'a> DartEmitter<'a> {
             self.line(&format!("dynamic {}({}){} {{", name, params, a));
         }
         self.indent += 1;
+        // An async func the program must finish before it ends, even one
+        // called without `await` (it runs alongside, as on the web).
+        let counted = f.is_async && f.name != "main";
+        if counted {
+            self.line("$ely.asyncStarted();");
+            self.line("try {");
+            self.indent += 1;
+        }
         let propagate = uses_propagate(&f.body);
         if propagate {
             self.line("try {");
@@ -816,6 +824,10 @@ impl<'a> DartEmitter<'a> {
         if propagate {
             self.indent -= 1;
             self.line("} on $ely.Propagate catch ($e) { return $e.result; }");
+        }
+        if counted {
+            self.indent -= 1;
+            self.line("} finally { $ely.asyncEnded(); }");
         }
         self.pop_scope();
         self.in_async = saved_async;
@@ -871,6 +883,13 @@ impl<'a> DartEmitter<'a> {
         match stmt {
             Stmt::Let(l) => {
                 let l = &l.value;
+                if l.name == "_" {
+                    if let Some(v) = l.value.as_ref() {
+                        let v = self.expr(v);
+                        self.line(&format!("({});", v));
+                    }
+                    return;
+                }
                 if self.module_lets.contains(&(l as *const Let)) {
                     let v = l.value.as_ref().map(|v| self.expr(v)).unwrap_or_else(|| "null".into());
                     self.line(&format!("{} = {};", mangle(&l.name), v));
@@ -1531,7 +1550,8 @@ impl<'a> DartEmitter<'a> {
     fn call(&mut self, callee: &Expr, args: &[Node<Expr>]) -> String {
         if let Expr::Identifier(name) = callee {
             if !self.is_local(name) {
-                match name.as_str() {
+                // The program's own function of a built-in one's name is the one called.
+                match if self.top_names.contains(name) { "" } else { name.as_str() } {
                     "print" => return format!("$ely.print({})", self.arg_list(args)),
                     "__spawn" if matches!(args.first().map(|a| &a.value), Some(Expr::Identifier(_))) => {
                         self.spawns = true;

@@ -1,5 +1,7 @@
 # How the compiler works
 
+*Abandon no hope: it's mostly Rust and good intentions.*
+
 A tour of the Damn compiler for people who want to change it. It follows
 one program from its source to each platform and says which file does each
 step. The compiler and the native runtime are Rust. The JavaScript and Dart
@@ -82,4 +84,4 @@ A difference between targets is a bug, even when one of them is "right".
 
 Questions are welcome on [Discord](https://discord.gg/b2jmJ65ep5). Bigger
 changes to the language start as an RFC (`rfcs/`), described in
-[GOVERNANCE.md](https://github.com/imstevetran/elysium/blob/main/GOVERNANCE.md).
+[GOVERNANCE.md](https://github.com/imstevetran/damn/blob/main/GOVERNANCE.md).

@@ -1,5 +1,61 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: a server on a taken port running on (with timers or schedules) and serving nobody; stopping `damn run` leaving its program running; a game on Android closing at its first sound where the device has no usable sound output.
+
+## 0.7.1
+
+- `damn bug`, for when Damn itself is wrong: `damn bug new repro.dn --expect "..."` keeps a small program that shows it, with what it should print, and writes the issue to file; `// damn-bug: <id>` marks a workaround; `damn bug check` runs the kept programs on each new Damn and names the workarounds to take out; `damn bug contribute` gives the steps to fix it in Damn. The MCP server has it as `damn_bug`, and the agent guide teaches the whole loop.
+- The last of the old name goes: the MCP tools are `damn_check`, `damn_run` and so on, saved data uses `damn:` keys and `Damn` folders, and code in hovers and guides is tagged `damn`.
+- `npm install -g damn-lang` runs nothing at install time: the compiler for your computer comes as its own package (`damn-lang-darwin-arm64`, `damn-lang-linux-x64`, `damn-lang-linux-arm64` or `damn-lang-windows-x64`), which npm picks by itself. It works with `--ignore-scripts`, and security scanners no longer flag the package for downloading at install.
+- Import names belong to the file that writes them: two files can each import their own file under the same name, a lambda parameter isn't taken for an alias of another file, and two files' `private let`s of one name are two values.
+- `"storagePrefix"` in damn.json: what a page's storage keys start with (`""` uses the keys an older site already keeps in localStorage).
+- 3D on phones (Flutter) is several times faster: a flat mesh is lit once, spheres are cached and simpler when small, and faces are lit once.
+- Code on the site's Markdown pages (the guides for Python, JavaScript and Java developers, the recipes) is coloured.
+- `http` natively and on Dart keeps addresses and headers off curl's command line, where a token in one showed in the computer's list of running programs.
+- An `async func` called without `await` runs alongside its caller natively, as it does on the web, and a program on any target finishes such calls before it ends.
+- `damn run game.dnx` runs a game natively when its file opens a game's window and has no component of its own (it went to Flutter), and a program's own function named like a built-in one (`some`, `not`, `unique`) is the one its calls reach.
+- 3D in Flutter apps draws about three to six times as fast: what's off the screen is left out before it's lit, and each triangle takes far less memory.
+- `game.project(x, y, z)` says where a place in 3D is on the screen, for names and damage numbers over characters.
+- `websocket` works in Flutter apps, phones included (`ws://` and `wss://`), connecting while the app goes on; and an app that goes online gets Android's internet permission in release builds and a Mac app's.
+- `process.run` keeps to its time limit when the program it ran leaves another one running, and that program sees what `env.set` set.
+- Fixed: a class field whose default makes another class, from another file; a web page's `func main` working out its variables before the lines above them; a class field named `wait`; a local named like a module (`let ease = 0.5`) hiding the module in other functions; `if x == nil { x = make() }` leaving `x` still maybe nil; an `if` on an operator's right side (`n >= if big { 2 } else { 9 }`); `game.preload` not loading sounds; a project's `assets` folder (where `damn new game` makes it) not found from a program in `src`; flat rings over the ground vanishing in phone 3D; lamps cutting every box into a fine grid on phones (a frame of 415 ms is 5 ms); `game.gpu()` inside a running Flutter game; Flutter games that read controllers start (no white screen); a local in a block or match arm hides a function of its name.
+
+## 0.7.0
+
+**Elysium is now Damn.** The language, its files, its command and its site take the new name: `.dn` and `.dnx` files, `damn.json`, the `damn` command, `damn_modules/`, `DAMN_*` settings, the `damn-lang` npm package and https://damnlang.org. Everything of the old name keeps working: `.ely`/`.elyx` files, `elysium.json`, the `elysium` command, `ELYSIUM_*` settings and `npm install -g elysium-lang`, which gets the same releases.
+
+**Install:** `npm install -g damn-lang`, then `damn new app my-app`.
+
+### The new name
+- Files and projects: `.dn` for logic, `.dnx` for UI, `damn.json`; an import of `./x` finds `x.dn` or `x.ely`.
+- `damn agents` replaces the guide Elysium wrote (no second copy), refreshes only the agent files a project has (`--all` writes them all), and `.mcp.json` runs `damn mcp`.
+- Built programs read `DAMN_*` settings on native, Node and Dart.
+- A new logo, animated on the site.
+- The Rust crates are `damn`, `damn-rt` and `damn-web`; the repository is github.com/imstevetran/damn (the old address sends you on).
+
+### New
+- **Several languages:** the `locale` module (messages, plurals, numbers, money and dates the way each language writes them), a web page for each language with links between them, and each region's formats.
+- **Pages for search engines:** head tags per page, the site-root files (`robots.txt`, a sitemap, `_redirects`), and splash pages that tell crawlers the screen they move on to.
+- **React components from npm in web apps** (RFC 0005): `damn add` and `damn compat` handle React packages.
+- **Windows of an app:** `screen.openWindow`, popups that report back, messages between tabs, and `<Float>`.
+- **Files:** a picker, the camera, drop and paste; HTTP with bytes, multipart, and downloads and uploads that resume; `screen.capture` and printing.
+- **Pictures:** read PNG and JPEG, change them, save them.
+- **Devices and networks:** serial ports (also on an ESP32), MIDI, radio receivers, Unix sockets, TLS on an open connection, RSA keys and certificates, `crypto.randomBytes`.
+- **Services:** `--target worker` (a server as a Cloudflare Worker), `server.page`, `app.onError`.
+- **Sign-in** through the browser on computers and Node, and the system's sign-in sheet on phones.
+
+### Porting npm packages
+- TypeScript, packages that ship only a built bundle, ES classes and classes that extend classes, JavaScript written before classes, `this` in plain functions, class statics, and methods and constructors with `...rest`.
+- Ported code gets JavaScript's `Date`, exactly, on every target.
+- Packages' own tests port from mocha, tap and chai, including tests written as tables.
+- Now ported: date-fns, semver, nanoid, papaparse, and marked's tokenizer, lexer and parser.
+
+### Faster
+- Quicker native code for loops, lists of numbers and fields; quicker JavaScript and Dart where the types are known.
+- `damn impact` runs only the tests a change touches; the test suite runs its programs side by side.
+
 ## 0.6.0
 
 Apps get real pages: screens with addresses and a router, the look of a designed site (type, shadows, gradients, Svg, themes and style sheets), forms, sheets and a template gallery. Data gets SQLite, PostgreSQL, big numbers, gzip and caching. 3D gets a modern renderer.

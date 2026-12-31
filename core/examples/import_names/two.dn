@@ -1,0 +1,4 @@
+/// Summary: Two.
+func value() -> Int {
+    2
+}

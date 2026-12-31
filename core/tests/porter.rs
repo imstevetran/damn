@@ -172,6 +172,17 @@ fn template_strings() {
 /// module too.
 /// A module whose export is a variable holding a function, picked when it
 /// loads (semver's `internal/debug.js` is one).
+/// A class whose constructor and methods take `...rest`, called with spreads.
+#[test]
+fn rest_methods_pass_their_tests() {
+    port_and_test("rest-methods", &[("restMethods_test.dn", 2)]);
+}
+
+#[test]
+fn prototypes_array_fields_and_left_out_async_pass_their_tests() {
+    port_and_test("proto-parts", &[("protoParts_test.dn", 6)]);
+}
+
 #[test]
 fn a_held_function_export_passes_its_tests() {
     port_and_test("held-export", &[("heldExport_test.dn", 1)]);
@@ -180,6 +191,34 @@ fn a_held_function_export_passes_its_tests() {
 #[test]
 fn an_es_module_package_passes_its_own_tests() {
     port_and_test("esm-words", &[("esmWords_test.dn", 2)]);
+}
+
+/// A class with a setter (set, and changed with `+=`), private fields and
+/// a private method.
+#[test]
+fn setters_pass_their_tests() {
+    port_and_test("class-setters", &[("classSetters_test.dn", 3)]);
+}
+
+/// A subclass that has its parent's statics (methods and values), read in
+/// the module and by the tests, with its own kept over the parent's.
+#[test]
+fn passed_down_statics_pass_their_tests() {
+    port_and_test("static-inherit", &[("staticInherit_test.dn", 3)]);
+}
+
+/// Methods that call their parent's (`super.m()`): one the parent has, one
+/// it has from its own parent, and a static one.
+#[test]
+fn super_methods_pass_their_tests() {
+    port_and_test("super-methods", &[("superMethods_test.dn", 3)]);
+}
+
+/// An index that passes on another module's names: `export * from` (every
+/// name) and `export { a as b } from` (some, renamed).
+#[test]
+fn passed_on_names_pass_their_tests() {
+    port_and_test("esm-reexports", &[("esmReexports_test.dn", 3)]);
 }
 
 /// How packages are shipped and written: a UMD wrapper with an object of
@@ -286,17 +325,11 @@ fn strip_ansi_passes_its_own_tests_with_its_dependency() {
 #[test]
 fn classnames_passes_its_own_tests() {
     // A function reading `arguments` called with `apply`, `o.toString !==
-    // Object.prototype.toString`, an object's own toString. Its other entries
-    // (bind.js, dedupe.js) don't port yet, so their tests are left out, not
-    // run against index.js.
-    port_and_test("classnames", &[("classnames_index_test.dn", 16)]);
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let work = std::env::temp_dir().join(format!("ely-port-classnames-entries-{}", std::process::id()));
-    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).arg("port").arg(root.join("tests/porter/classnames")).arg("-o").arg(&work).output().unwrap();
-    let said = String::from_utf8_lossy(&out.stderr);
-    assert!(said.contains("they test bind.js, which doesn't port yet"), "{}", said);
-    assert!(!work.join("classnames_dedupe_test.dn").exists(), "dedupe's tests weren't run against index.js");
-    let _ = std::fs::remove_dir_all(&work);
+    // Object.prototype.toString`, an object's own toString. dedupe.js: a
+    // module wrapped in two functions, `{}.hasOwnProperty` named inside them,
+    // `new` of an empty constructor whose prototype is `Object.create(null)`,
+    // and keys that are numbers listed first, as JavaScript lists them.
+    port_and_test("classnames", &[("classnames_index_test.dn", 16), ("classnames_dedupe_test.dn", 16)]);
 }
 
 #[test]
@@ -368,4 +401,20 @@ fn class_statics_pass_their_tests() {
 #[test]
 fn constructors_written_as_functions_pass_their_tests() {
     port_and_test("js-oldstyle", &[("jsOldstyle_test.dn", 1)]);
+}
+
+/// A sloppy-mode library in csg.js's shape: a global set without `var`,
+/// classes kept on it with `prototype = {...}` objects, statics on a plain
+/// function (qrcode.stringToBytes), a `switch` on constants, `Math.PI` and
+/// `Array(n)`.
+#[test]
+fn a_library_written_before_classes_ports() {
+    port_and_test("js-solids", &[("jsSolids_test.dn", 1)]);
+}
+
+/// A UMD bundle whose main file exports no function plainly: its ES module
+/// build (`module` in package.json) is ported instead.
+#[test]
+fn a_umd_bundle_ports_from_its_es_module_build() {
+    port_and_test("umd-module", &[("umdModule_test.dn", 1)]);
 }

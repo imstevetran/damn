@@ -1,0 +1,9 @@
+{
+  "name": "umd-module",
+  "version": "1.0.0",
+  "description": "A UMD bundle whose factory returns a function built inside another, with an ES module build beside it (as qrcode-generator ships): a fixture for the porter's tests.",
+  "main": "dist/umd.js",
+  "module": "dist/umd.mjs",
+  "license": "MIT",
+  "scripts": { "test": "tap" }
+}

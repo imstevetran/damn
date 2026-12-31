@@ -1,0 +1,81 @@
+/// Summary: Glowfall's camera: follows the player from the south, and turns places on the island
+/// into places on the screen and back, which is how a tap finds the ground.
+
+let fov = 50.0
+
+/// Summary: Where the camera is and looks, and the size of the screen it fills.
+class View {
+    var eye: [Float] = [0.0, 8.0, 11.0]
+    var look: [Float] = [0.0, 1.0, -2.0]
+    var width: Float = 480.0
+    var height: Float = 800.0
+}
+
+/// Summary: The camera's right, up and forward directions, nine numbers.
+func axes(v: View) -> [Float] {
+    let fx = v.look[0] - v.eye[0]
+    let fy = v.look[1] - v.eye[1]
+    let fz = v.look[2] - v.eye[2]
+    let long = math.max(0.0001, math.sqrt(fx * fx + fy * fy + fz * fz))
+    let f = [fx / long, fy / long, fz / long]
+    let flat = math.max(0.0001, math.sqrt(f[0] * f[0] + f[2] * f[2]))
+    let r = [-f[2] / flat, 0.0, f[0] / flat]
+    [r[0], 0.0, r[2],
+        -r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1],
+        f[0], f[1], f[2]]
+}
+
+/// Summary: Where a place in the world shows on the screen: x, y and its distance ahead, or nil behind the camera.
+func toScreen(v: View, x: Float, y: Float, z: Float) -> [Float]? {
+    let a = axes(v)
+    let dx = x - v.eye[0]
+    let dy = y - v.eye[1]
+    let dz = z - v.eye[2]
+    let ahead = dx * a[6] + dy * a[7] + dz * a[8]
+    if ahead < 0.1 {
+        return nil
+    }
+    let k = v.height / 2.0 / math.tan(fov * math.pi / 360.0) / ahead
+    [v.width / 2.0 + (dx * a[0] + dy * a[1] + dz * a[2]) * k,
+        v.height / 2.0 - (dx * a[3] + dy * a[4] + dz * a[5]) * k,
+        ahead]
+}
+
+/// Summary: The place on the ground (x, z) under a point of the screen, or nil in the sky.
+func toGround(v: View, sx: Float, sy: Float) -> [Float]? {
+    let a = axes(v)
+    let k = math.tan(fov * math.pi / 360.0) / (v.height / 2.0)
+    let r = (sx - v.width / 2.0) * k
+    let u = (v.height / 2.0 - sy) * k
+    let dx = a[6] + a[0] * r + a[3] * u
+    let dy = a[7] + a[1] * r + a[4] * u
+    let dz = a[8] + a[2] * r + a[5] * u
+    if dy > -0.01 {
+        return nil
+    }
+    let far = -v.eye[1] / dy
+    [v.eye[0] + dx * far, v.eye[2] + dz * far]
+}
+
+spec "the camera" {
+    it "finds the ground under what it shows" {
+        let v = View()
+        v.eye = [3.0, 9.0, 14.0]
+        v.look = [2.0, 1.0, 1.0]
+        let s = toScreen(v, 5.0, 0.0, -4.0) ?? [0.0, 0.0, 0.0]
+        let g = toGround(v, s[0], s[1]) ?? [0.0, 0.0]
+        expect math.abs(g[0] - 5.0) < 0.001
+        expect math.abs(g[1] + 4.0) < 0.001
+    }
+    it "shows the right on the right and the far side higher" {
+        let v = View()
+        let mid = toScreen(v, 0.0, 0.0, 0.0) ?? [0.0, 0.0, 0.0]
+        let right = toScreen(v, 2.0, 0.0, 0.0) ?? [0.0, 0.0, 0.0]
+        let far = toScreen(v, 0.0, 0.0, -5.0) ?? [0.0, 0.0, 0.0]
+        expect right[0] > mid[0]
+        expect far[1] < mid[1]
+    }
+    it "shows nothing behind it" {
+        expect toScreen(View(), 0.0, 0.0, 40.0) == nil
+    }
+}

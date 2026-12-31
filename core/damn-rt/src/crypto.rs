@@ -54,15 +54,72 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             _ => 2048,
         }),
         "certificate" => certificate(&first),
+        "verify" => {
+            let bytes = |i: usize| crate::share::bytes_of(a.get(i).unwrap_or(&V::Nil));
+            verify(&show(&first), &bytes(1), &bytes(2), &bytes(3)).map(V::Bool)
+        }
         _ => return None,
     };
     Some(Ok(match got {
         Ok(v) => v,
         Err(e) => {
             write_err(&format!("crypto.{} failed: {}\n", name, e));
-            V::Nil
+            if name == "verify" { V::Bool(false) } else { V::Nil }
         }
     }))
+}
+
+/// The key inside a SubjectPublicKeyInfo (DER): its BIT STRING's bytes
+/// (an EC point, an Ed25519 key, or a PKCS#1 RSA key).
+pub(crate) fn spki_key(der: &[u8]) -> Option<&[u8]> {
+    // One DER element at `at`: its tag, and where its content starts and ends.
+    fn element(d: &[u8], at: usize) -> Option<(u8, usize, usize)> {
+        let tag = *d.get(at)?;
+        let first = *d.get(at + 1)? as usize;
+        let (len, start) = if first < 0x80 {
+            (first, at + 2)
+        } else {
+            let n = first & 0x7f;
+            if n == 0 || n > 4 {
+                return None;
+            }
+            let mut len = 0usize;
+            for i in 0..n {
+                len = len * 256 + *d.get(at + 2 + i)? as usize;
+            }
+            (len, at + 2 + n)
+        };
+        (start + len <= d.len()).then_some((tag, start, start + len))
+    }
+    let (tag, start, end) = element(der, 0)?;
+    if tag != 0x30 || end != der.len() {
+        return None;
+    }
+    let (alg, _, after) = element(der, start)?;
+    let (bits, from, to) = element(der, after)?;
+    (alg == 0x30 && bits == 0x03 && to > from && der[from] == 0).then(|| &der[from + 1..to])
+}
+
+/// Whether `signature` is `key`'s (a SubjectPublicKeyInfo, DER) over
+/// `data`: "ES256" (ECDSA P-256 with SHA-256, the signature in DER, as
+/// WebAuthn gives it), "RS256" (RSA PKCS#1 v1.5 with SHA-256) or "EdDSA"
+/// (Ed25519).
+#[cfg(feature = "crypto")]
+fn verify(alg: &str, key: &[u8], data: &[u8], signature: &[u8]) -> Result<bool, String> {
+    use ring::signature;
+    let Some(raw) = spki_key(key) else { return Err("the key isn't a public key (SubjectPublicKeyInfo, DER)".into()) };
+    let kind: &dyn signature::VerificationAlgorithm = match alg {
+        "ES256" => &signature::ECDSA_P256_SHA256_ASN1,
+        "RS256" => &signature::RSA_PKCS1_2048_8192_SHA256,
+        "EdDSA" | "Ed25519" => &signature::ED25519,
+        other => return Err(format!("there's no algorithm {:?}: give \"ES256\", \"RS256\" or \"EdDSA\"", other)),
+    };
+    Ok(signature::UnparsedPublicKey::new(kind, raw).verify(data, signature).is_ok())
+}
+
+#[cfg(not(feature = "crypto"))]
+fn verify(_alg: &str, _key: &[u8], _data: &[u8], _signature: &[u8]) -> Result<bool, String> {
+    Err("this program was built without crypto".into())
 }
 
 /// A new RSA key: {private (PKCS#8 PEM), public (SubjectPublicKeyInfo PEM),

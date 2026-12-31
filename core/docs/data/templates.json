@@ -9,28 +9,28 @@
           "code": null,
           "demo": "demo/games-platformer/",
           "name": "platformer",
-          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/games/platformer"
+          "source": "https://github.com/imstevetran/damn/tree/main/core/templates/games/platformer"
         },
         {
           "about": "top-down: move, aim and fire at waves of enemies that close in (keyboard and mouse, or two sticks)",
           "code": null,
           "demo": "demo/games-arena/",
           "name": "arena",
-          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/games/arena"
+          "source": "https://github.com/imstevetran/damn/tree/main/core/templates/games/arena"
         },
         {
           "about": "an endless runner: jump the crates, duck the birds, faster and faster; the best distance kept",
           "code": null,
           "demo": "demo/games-runner/",
           "name": "runner",
-          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/games/runner"
+          "source": "https://github.com/imstevetran/damn/tree/main/core/templates/games/runner"
         },
         {
           "about": "a tile-matching puzzle: swap neighbours to line up three, clear, fall and refill, in 30 moves",
           "code": null,
           "demo": "demo/games-match/",
           "name": "match",
-          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/games/match"
+          "source": "https://github.com/imstevetran/damn/tree/main/core/templates/games/match"
         }
       ]
     },
@@ -43,21 +43,21 @@
           "code": null,
           "demo": "demo/apps-habits/",
           "name": "habits",
-          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/apps/habits"
+          "source": "https://github.com/imstevetran/damn/tree/main/core/templates/apps/habits"
         },
         {
           "about": "an expense tracker: spending by category against a budget, in exact decimals; kept between visits",
           "code": null,
           "demo": "demo/apps-expenses/",
           "name": "expenses",
-          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/apps/expenses"
+          "source": "https://github.com/imstevetran/damn/tree/main/core/templates/apps/expenses"
         },
         {
           "about": "a focus timer: work and break stretches that count down and switch by themselves, today's count kept",
           "code": null,
           "demo": "demo/apps-timer/",
           "name": "timer",
-          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/apps/timer"
+          "source": "https://github.com/imstevetran/damn/tree/main/core/templates/apps/timer"
         }
       ]
     },
@@ -70,14 +70,14 @@
           "code": null,
           "demo": "demo/web-landing/",
           "name": "landing",
-          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/web/landing"
+          "source": "https://github.com/imstevetran/damn/tree/main/core/templates/web/landing"
         },
         {
           "about": "a sales dashboard: figure cards, a chart by day, bars by region and the latest orders, filtered by region",
           "code": null,
           "demo": "demo/web-dashboard/",
           "name": "dashboard",
-          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/web/dashboard"
+          "source": "https://github.com/imstevetran/damn/tree/main/core/templates/web/dashboard"
         }
       ]
     },
@@ -90,21 +90,21 @@
           "code": "// The wiring: a 10 kΩ NTC thermistor and a 10 kΩ resistor as a divider on\n// the analog pin, the relay's input on `relay`, an LED on `led`.\nlet sensor = 34\nlet relay = 26\nlet led = 2\n\n// The room: the temperature to keep, and how far below it the heat comes on.\nlet target = 21.0\nlet gap = 0.5\n\nfunc celsius(reading: Int) -> Float? {\n    if reading <= 0 || reading >= 4095 {\n        return nil\n    }\n    // The divider gives the thermistor's resistance; the B equation gives its temperature.\n    let ohms = 10000.0 * reading.toFloat() / (4095.0 - reading.toFloat())\n    let kelvin = 1.0 / (1.0 / 298.15 + math.log(ohms / 10000.0) / 3950.0)\n    kelvin - 273.15\n}\n\nfunc decide(temp: Float, heating: Bool) -> Bool {\n    if temp < target - gap {",
           "demo": null,
           "name": "thermostat",
-          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/iot/thermostat"
+          "source": "https://github.com/imstevetran/damn/tree/main/core/templates/iot/thermostat"
         },
         {
           "about": "a plant waterer: soil moisture, a pump in doses with a daily limit, an empty-tank LED; Pi or ESP32",
           "code": "// The wiring: a capacitive soil sensor on the analog pin, the pump's relay\n// (or a MOSFET) on `pump`, a warning LED on `led`.\nlet sensor = 32\nlet pump = 25\nlet led = 2\n\n// Calibrate: the sensor's reading in dry air and in a glass of water.\nlet dryReading = 3300\nlet wetReading = 1400\n\n// The plant: water below `thirsty` %, a dose of `doseSeconds`, at most `dailyDoses` a day.\nlet thirsty = 35\nlet doseSeconds = 3\nlet dailyDoses = 6\n\nfunc moisture(reading: Int) -> Int {\n    let pct = (dryReading - reading) * 100 / (dryReading - wetReading)\n    if pct < 0 { 0 } else if pct > 100 { 100 } else { pct }\n}\n\nfunc shouldWater(pct: Int, dosesToday: Int) -> Bool {\n    pct < thirsty && dosesToday < dailyDoses",
           "demo": null,
           "name": "plant",
-          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/iot/plant"
+          "source": "https://github.com/imstevetran/damn/tree/main/core/templates/iot/plant"
         },
         {
           "about": "a door alarm: a debounced reed switch, an arm/disarm button, a grace period, a buzzer and an LED; Pi or ESP32",
           "code": "// The wiring: the reed switch and the button each between their pin and\n// ground (the pins pull up, so closed reads false), the buzzer on `buzzer`\n// (through a transistor), the LED on `led`.\nlet door = 4\nlet button = 5\nlet buzzer = 18\nlet led = 2\n\n// How it behaves: checks a second, how many checks a change must hold, and the seconds to disarm.\nlet checksPerSecond = 20\nlet holdChecks = 3\nlet graceSeconds = 10\n\nclass Input {\n    var level: Bool\n    var raw: Bool\n    var held: Int\n\n    init(level: Bool) {\n        self.level = level\n        self.raw = level\n        self.held = 0",
           "demo": null,
           "name": "alarm",
-          "source": "https://github.com/imstevetran/elysium/tree/main/core/templates/iot/alarm"
+          "source": "https://github.com/imstevetran/damn/tree/main/core/templates/iot/alarm"
         }
       ]
     }

@@ -2,7 +2,7 @@
 
 `damn port <package folder>` ports a JavaScript package to Damn
 exactly, with its tests, so the result runs and passes the package's own
-tests with no edits by hand, on every target.
+tests with no edits by hand, on every target. Somebody else wrote it; now it's yours, in Damn.
 
 ```
 damn port node_modules/ms -o ms_ely
@@ -53,15 +53,19 @@ without it. Destructuring (`const { a = 0, b: c } = o`,
 `f(a, ...list)` into a function's `...rest`, `Math.trunc` or `Math[name]`
 as a value, `delete o[k]`, `o[key](a)` and `Symbol.for(name)` port too.
 
-Classes port with their fields, getters and static members, and a class
+Classes port with their fields, getters, setters (`r.f = v` and `r.f += 1`
+call them), `#private` fields and methods, and static members, and a class
 can extend another of the package, in its file or another
 (`class EraParser extends _Parser.Parser`). `super(a)` in a constructor
 calls the parent's, and its fields are set after it, as JavaScript does. A
 method an object's class doesn't have is its parent's, `this.m()` in a
 parent runs the subclass's `m`, a method read as a value
 (`const check = s.check`) keeps its object, and `x instanceof Parent` is
-true for a subclass's objects. Not yet: `super.m()`, and static members
-passed down to a subclass.
+true for a subclass's objects. `super.m(a)` in a method calls the parent's
+`m` on the same object (one the parent has from its own parent too), and
+in a static method the parent's static `m`. A subclass has its parent's
+statics too (`Metre.parse`, where only `Unit` has `parse`), unless it has
+its own.
 
 Code written before classes ports too: a constructor that is a function
 (`function Parser(config) { this.parse = function (input) {...} }`), its
@@ -254,14 +258,15 @@ Tagged templates don't port yet.
 
 ES modules port as the CommonJS they mean: `import x from './y.js'`,
 `import { a, b as c } from './y.js'` (and `const { a } = require('./y')`),
-`export function`, `export const`, `export { a }` and `export default`.
+`export function`, `export const`, `export { a }` and `export default`,
+and an index that passes on another module's names: `export * from './x.js'`
+(all of them but its default) and `export { a as b } from './x.js'`. A
+test may pick a package's values by name too (`import { PI } from '../index.js'`).
 A package with only an `exports` entry (no `main`) is found through it.
 Functions held in variables (`const f = function () {}`, and arrows at a
 module's top, `const f = (a) => a + 1`) port as functions.
 
-Not yet: `export * from` and `export { a } from` written as ES modules
-(passing on another module's names; the CommonJS that TypeScript writes
-for them ports), and changes inside an `else if` or `for` test.
+Not yet: changes inside an `else if` or `for` test.
 
 ## Python packages
 

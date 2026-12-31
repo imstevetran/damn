@@ -1,0 +1,40 @@
+// A page in the chat room of examples/server/chat.dn: websocket.connect in a
+// web page goes over the browser's own WebSocket, and each message comes to
+// listen while the page goes on.
+//   PORT=8080 damn run examples/server/chat.dn
+//   damn dev examples/live_room.dnx       (then open it with #/?port=8080)
+
+component Room {
+    state lines: [String] = []
+    state socket: websocket.Socket? = nil
+
+    render {
+        <Column spacing={8} padding={16} onAppear={
+            let port = nav.query().port ?? "8080"
+            let ws = websocket.connect("ws://localhost:" + port + "/room")
+            ws.listen((text) -> {
+                lines = lines + [text]
+                }, () -> {
+                    lines = lines + ["(the room closed)"]
+            })
+            socket = ws
+        }>
+            <Text heading={1}>"Room"</Text>
+            <Button label="Say hello" onClick={
+                let ws = socket
+                if ws != nil {
+                    ws.send("hello from the page")
+                }
+            } />
+            <Button label="Leave" onClick={
+                let ws = socket
+                if ws != nil {
+                    ws.close()
+                }
+            } />
+            for l in lines {
+                <Text>{l}</Text>
+            }
+        </Column>
+    }
+}

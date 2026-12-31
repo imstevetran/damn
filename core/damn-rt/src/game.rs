@@ -1044,7 +1044,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "height" => Ok(V::Float(STATE.with(|s| s.borrow().size.1))),
         "time" => Ok(V::Float(STATE.with(|s| s.borrow().time))),
         "video" => video(a),
-        "camera" | "light" | "addLight" | "lamp" | "spot" | "shadows" | "shadowArea" | "fog" | "occlusion" | "bounce" | "skyLight" | "antialias" | "decal" | "filtering" | "grade" | "volumetric" | "probe" | "sky" | "bloom" | "tonemap" | "exposure" | "pose" | "animations" | "material" | "cube" | "box" | "sphere" | "plane" | "model" | "mesh" | "push" | "pop" | "translate" | "rotate" | "scaleBy" => return crate::game3d::call(name, a),
+        "camera" | "project" | "light" | "addLight" | "lamp" | "spot" | "shadows" | "shadowArea" | "fog" | "occlusion" | "bounce" | "skyLight" | "antialias" | "decal" | "filtering" | "grade" | "volumetric" | "probe" | "sky" | "bloom" | "tonemap" | "exposure" | "pose" | "animations" | "material" | "cube" | "box" | "sphere" | "plane" | "model" | "mesh" | "push" | "pop" | "translate" | "rotate" | "scaleBy" => return crate::game3d::call(name, a),
         "ui" => crate::game_ui::ui(a),
         "uiLayout" => crate::game_ui::ui_layout(a),
         "videoTime" => Ok(V::Float(video_clock(a).0)),
@@ -1082,11 +1082,38 @@ fn tone(_: f32, _: f32, _: f32) {}
 /// It's read the first time; a missing or unreadable file stops the game.
 #[cfg(feature = "gpu")]
 fn sound(name: &str, volume: f32) -> R {
+    let clip = sound_clip(name)?;
+    if crate::setting("ELYSIUM_GAME_CAPTURE").is_err() {
+        crate::game_window::play(&clip, volume);
+    }
+    Ok(V::Nil)
+}
+
+/// Whether `name` is a sound of the assets, by its name's ending.
+pub(crate) fn is_sound(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    [".wav", ".mp3", ".ogg", ".m4a", ".aac", ".flac"].iter().any(|e| lower.ends_with(e))
+}
+
+/// A sound read ahead (game.preload, game.loaded): whether it's there.
+#[cfg(feature = "gpu")]
+pub(crate) fn sound_ready(name: &str) -> bool {
+    sound_clip(name).is_ok()
+}
+
+#[cfg(not(feature = "gpu"))]
+pub(crate) fn sound_ready(_: &str) -> bool {
+    false
+}
+
+/// A sound of the assets, read once.
+#[cfg(feature = "gpu")]
+fn sound_clip(name: &str) -> Result<crate::game_window::Clip, Ctl> {
     thread_local! {
         static CLIPS: RefCell<std::collections::HashMap<String, crate::game_window::Clip>> = RefCell::new(Default::default());
     }
-    let clip = match CLIPS.with(|c| c.borrow().get(name).cloned()) {
-        Some(c) => c,
+    match CLIPS.with(|c| c.borrow().get(name).cloned()) {
+        Some(c) => Ok(c),
         None => {
             let path = assets().join(name);
             let fail = |e: String| Ctl::Panic(format!("can't play the sound {}: {}", path.display(), e));
@@ -1094,13 +1121,9 @@ fn sound(name: &str, volume: f32) -> R {
             let (samples, rate) = wav(&bytes).map_err(fail)?;
             let clip = crate::game_window::Clip { samples: std::sync::Arc::new(samples), rate };
             CLIPS.with(|c| c.borrow_mut().insert(name.to_string(), clip.clone()));
-            clip
+            Ok(clip)
         }
-    };
-    if crate::setting("ELYSIUM_GAME_CAPTURE").is_err() {
-        crate::game_window::play(&clip, volume);
     }
-    Ok(V::Nil)
 }
 
 #[cfg(not(feature = "gpu"))]

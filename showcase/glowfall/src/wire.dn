@@ -1,0 +1,399 @@
+/// Summary: How the shared world travels between the server and everyone's games: as JSON, only
+/// what changed since the last message. `Sender` finds the changes on the server; `apply` puts
+/// them into a game's own world. A field added to a shared class is sent by itself, and read once
+/// it has a line in this file's `set...` function.
+
+import "./shared.dn" as shared
+
+// What only the server's rules need, so it isn't sent.
+let kept = ["burnTick", "attackIn", "burnBy"]
+// What only grows older: told once, then counted on by each game itself.
+let ageing = ["age"]
+
+/// Summary: A number with two decimals, which is all the drawing needs.
+func short(v: Float) -> Float {
+    math.round(v * 100.0) / 100.0
+}
+
+/// Summary: A creature, a player, a drop or the boss as a plain record, its numbers shortened.
+func plain(thing: Any) -> Any {
+    let r: Any = json.parse(json.stringify(thing))
+    let out: Any = {}
+    for k in js.keys(r) {
+        let key: String = k
+        if !kept.contains(key) {
+            let v: Any = js.get(r, key)
+            js.set(out, key, if js.typeof(v) == "number" { short(js.number(v)) } else { v })
+        }
+    }
+    out
+}
+
+/// Summary: What changed from one plain record to the next (with its id), or nil when nothing did.
+func changes(before: Any, now: Any) -> Any {
+    let out: Any = {}
+    var any = false
+    for k in js.keys(now) {
+        let key: String = k
+        let v: Any = js.get(now, key)
+        if key != "id" && !ageing.contains(key) && json.stringify(v) != json.stringify(js.get(before, key)) {
+            js.set(out, key, v)
+            any = true
+        }
+    }
+    if !any {
+        return nil
+    }
+    if js.get(now, "id") != nil {
+        js.set(out, "id", js.get(now, "id"))
+    }
+    out
+}
+
+/// Summary: One kind of thing (players, creatures or drops), as everyone last heard of it.
+class Heard {
+    var known: Any
+
+    /// Summary: The changes since the last call, as {set: [...], gone: [ids]}, or nil when there are none.
+    func news(things: [Any]) -> Any {
+        let next: Any = {}
+        var set: [Any] = []
+        var gone: [Any] = []
+        for t in things {
+            let now = plain(t)
+            let key = "k" + js.get(now, "id")
+            let before: Any = js.get(known, key)
+            let c = if before == nil { now } else { changes(before, now) }
+            if c != nil {
+                set.push(c)
+            }
+            js.set(next, key, now)
+        }
+        for k in js.keys(known) {
+            let key: String = k
+            if js.get(next, key) == nil {
+                gone.push(js.get(js.get(known, key), "id"))
+            }
+        }
+        known = next
+        if set.length == 0 && gone.length == 0 {
+            return nil
+        }
+        {"set": set, "gone": gone}
+    }
+
+    /// Summary: Everything there is, for someone who has just come.
+    func all() -> Any {
+        var set: [Any] = []
+        for k in js.keys(known) {
+            let key: String = k
+            set.push(js.get(known, key))
+        }
+        {"set": set, "gone": []}
+    }
+}
+
+/// Summary: The server's side: remembers what everyone has been told, and gives what's new.
+class Sender {
+    let players: Heard
+    let creatures: Heard
+    let drops: Heard
+    var boss: Any
+    var sky: Any
+
+    /// Summary: The message for everyone after a tick: what changed, and what happened.
+    func news(w: shared.World) -> String {
+        let out: Any = {"t": "news"}
+        put(out, "players", players.news(w.players.map((p) -> asAny(p))))
+        put(out, "creatures", creatures.news(w.creatures.map((c) -> asAny(c))))
+        put(out, "drops", drops.news(w.drops.map((d) -> asAny(d))))
+        let b = plain(w.boss)
+        put(out, "boss", changes(boss, b))
+        boss = b
+        let s: Any = skyOf(w)
+        put(out, "sky", changes(sky, s))
+        sky = s
+        if w.events.length > 0 {
+            js.set(out, "events", w.events.map((e) -> [e.kind, short(e.x), short(e.z), e.amount, e.who, e.text]))
+        }
+        json.stringify(out)
+    }
+
+    /// Summary: The first message for a newcomer: who they are, and the whole world as everyone else knows it.
+    func welcome(id: Int, x: Float, z: Float) -> String {
+        json.stringify({"t": "welcome", "id": id, "x": short(x), "z": short(z), "players": players.all(),
+            "creatures": creatures.all(), "drops": drops.all(), "boss": boss, "sky": sky})
+    }
+}
+
+/// Summary: The same value, its type forgotten.
+func asAny(v: Any) -> Any {
+    v
+}
+
+/// Summary: The time of day, and which night it is.
+func skyOf(w: shared.World) -> Any {
+    // Finer than `short`: a night lasts a while, and the sky mustn't turn in steps.
+    {"day": math.round(w.day * 100000.0) / 100000.0, "night": w.night}
+}
+
+/// Summary: Sets a field unless there's nothing to say.
+func put(out: Any, key: String, value: Any) {
+    if value != nil {
+        js.set(out, key, value)
+    }
+}
+
+/// Summary: A server's sender, which has told no one anything yet.
+func sender() -> Sender {
+    Sender(Heard({}), Heard({}), Heard({}), {}, {})
+}
+
+/// Summary: A message as a record, or nil when it isn't one.
+func read(text: String) -> Any {
+    var got: Any = nil
+    try {
+        got = json.parse(text)
+    } catch e {
+        got = nil
+    }
+    if got == nil || js.typeof(got) != "object" || js.typeof(js.get(got, "t")) != "string" {
+        return nil
+    }
+    got
+}
+
+/// Summary: The number in a field, or `other` when it isn't there or isn't one.
+func num(r: Any, key: String, other: Float) -> Float {
+    let v: Any = js.get(r, key)
+    if v == nil || js.typeof(v) != "number" { other } else { js.number(v) }
+}
+
+/// Summary: The whole number in a field, or `other`.
+func whole(r: Any, key: String, other: Int) -> Int {
+    math.round(num(r, key, other * 1.0))
+}
+
+/// Summary: The text in a field, or `other`.
+func words(r: Any, key: String, other: String) -> String {
+    let v: Any = js.get(r, key)
+    if v == nil || js.typeof(v) != "string" { other } else { js.str(v) }
+}
+
+/// Summary: The yes or no in a field, or `other`.
+func yes(r: Any, key: String, other: Bool) -> Bool {
+    let v: Any = js.get(r, key)
+    if v == nil || js.typeof(v) != "boolean" { other } else { v == true }
+}
+
+/// Summary: A plain record's fields, put into a player. This game's own player keeps what its controls decide (where they are, what they're doing).
+func setPlayer(p: shared.Player, r: Any, mine: Bool) {
+    p.hp = whole(r, "hp", p.hp)
+    p.maxHp = whole(r, "maxHp", p.maxHp)
+    let mods: Any = js.get(r, "mods")
+    if mods != nil {
+        var list: [String] = []
+        for m in mods {
+            list.push(js.str(m))
+        }
+        p.mods = list
+    }
+    p.name = words(r, "name", p.name)
+    if mine {
+        return
+    }
+    p.x = num(r, "x", p.x)
+    p.z = num(r, "z", p.z)
+    p.facing = num(r, "facing", p.facing)
+    p.goX = num(r, "goX", p.goX)
+    p.goZ = num(r, "goZ", p.goZ)
+    p.dodge = num(r, "dodge", p.dodge)
+    p.charge = num(r, "charge", p.charge)
+    p.strike = yes(r, "strike", p.strike)
+}
+
+/// Summary: A plain record's fields, put into a creature.
+func setCreature(c: shared.Creature, r: Any) {
+    c.kind = words(r, "kind", c.kind)
+    c.x = num(r, "x", c.x)
+    c.z = num(r, "z", c.z)
+    c.hp = whole(r, "hp", c.hp)
+    c.maxHp = whole(r, "maxHp", c.maxHp)
+    c.state = words(r, "state", c.state)
+    c.facing = num(r, "facing", c.facing)
+    c.pack = whole(r, "pack", c.pack)
+    c.timer = num(r, "timer", c.timer)
+    c.aimX = num(r, "aimX", c.aimX)
+    c.aimZ = num(r, "aimZ", c.aimZ)
+    c.landed = yes(r, "landed", c.landed)
+    c.pushX = num(r, "pushX", c.pushX)
+    c.pushZ = num(r, "pushZ", c.pushZ)
+    c.slow = num(r, "slow", c.slow)
+    c.burn = num(r, "burn", c.burn)
+    c.cut = num(r, "cut", c.cut)
+}
+
+/// Summary: A plain record's fields, put into the boss.
+func setBoss(b: shared.Boss, r: Any) {
+    b.phase = words(r, "phase", b.phase)
+    b.x = num(r, "x", b.x)
+    b.z = num(r, "z", b.z)
+    b.hp = whole(r, "hp", b.hp)
+    b.maxHp = whole(r, "maxHp", b.maxHp)
+    b.night = whole(r, "night", b.night)
+    b.clock = num(r, "clock", b.clock)
+    b.facing = num(r, "facing", b.facing)
+    b.attack = words(r, "attack", b.attack)
+    b.wind = num(r, "wind", b.wind)
+    b.aimX = num(r, "aimX", b.aimX)
+    b.aimZ = num(r, "aimZ", b.aimZ)
+    b.bond = whole(r, "bond", b.bond)
+    let who: Any = js.get(r, "fighters")
+    if who != nil {
+        b.fighters = listOf(r, "fighters").map((f) -> math.round(js.number(f)))
+    }
+}
+
+/// Summary: The list in a field of a part of a message ({set, gone}), or an empty one.
+func listOf(part: Any, key: String) -> [Any] {
+    let v: Any = if part == nil { nil } else { js.get(part, key) }
+    var out: [Any] = []
+    if v != nil {
+        for x in v {
+            out.push(x)
+        }
+    }
+    out
+}
+
+/// Summary: The ids of those who are gone.
+func goneOf(part: Any) -> [Int] {
+    listOf(part, "gone").map((g) -> math.round(js.number(g)))
+}
+
+/// Summary: Puts a message's changes and events into this game's world.
+func apply(w: shared.World, m: Any) {
+    let ps: Any = js.get(m, "players")
+    for r in listOf(ps, "set") {
+        let id = whole(r, "id", 0)
+        let known = shared.playerOf(w, id)
+        if known != nil {
+            setPlayer(known, r, id == w.me)
+        } else {
+            let p = shared.Player(id, "", 0.0, 0.0)
+            setPlayer(p, r, false)
+            w.players.push(p)
+        }
+    }
+    let left = goneOf(ps)
+    if left.length > 0 {
+        w.players = w.players.filter((p) -> p.id == w.me || !left.contains(p.id))
+    }
+
+    let cs: Any = js.get(m, "creatures")
+    for r in listOf(cs, "set") {
+        let id = whole(r, "id", 0)
+        var found = false
+        for c in w.creatures {
+            if c.id == id {
+                found = true
+                setCreature(c, r)
+            }
+        }
+        if !found {
+            let c = shared.Creature(id, "", 0.0, 0.0, 0, 0)
+            setCreature(c, r)
+            w.creatures.push(c)
+        }
+    }
+    let dead = goneOf(cs)
+    if dead.length > 0 {
+        w.creatures = w.creatures.filter((c) -> !dead.contains(c.id))
+    }
+
+    let ds: Any = js.get(m, "drops")
+    for r in listOf(ds, "set") {
+        // A drop doesn't move or change, so only a new one matters.
+        let id = whole(r, "id", 0)
+        if w.drops.filter((d) -> d.id == id).length == 0 {
+            let d = shared.Drop(id, words(r, "kind", ""), num(r, "x", 0.0), num(r, "z", 0.0))
+            d.age = num(r, "age", 0.0)
+            w.drops.push(d)
+        }
+    }
+    let taken = goneOf(ds)
+    if taken.length > 0 {
+        w.drops = w.drops.filter((d) -> !taken.contains(d.id))
+    }
+
+    let b: Any = js.get(m, "boss")
+    if b != nil {
+        setBoss(w.boss, b)
+    }
+    let s: Any = js.get(m, "sky")
+    if s != nil {
+        w.day = num(s, "day", w.day)
+        w.night = whole(s, "night", w.night)
+    }
+    for e in listOf(m, "events") {
+        // A game that wasn't being drawn (a hidden tab) needn't live through all it missed.
+        if w.events.length < 80 {
+            w.events.push(shared.Event(js.str(e[0]), js.number(e[1]), js.number(e[2]), math.round(js.number(e[3])), math.round(js.number(e[4])), js.str(e[5])))
+        }
+    }
+}
+
+spec "the wire" {
+    it "carries a world to a newcomer, then only what changes" {
+        let there = shared.newWorld()
+        there.players.push(shared.Player(1, "Ada", 1.0, 2.0))
+        there.creatures.push(shared.Creature(100, "wolf", 5.0, 6.0, 30, 30))
+        there.drops.push(shared.Drop(101, "ember", 3.0, 4.0))
+        there.boss.phase = "fight"
+        there.boss.hp = 900
+        there.boss.attack = "slam"
+        there.boss.fighters = [1, 3]
+        there.creatures[0].facing = 1.25
+        there.night = 2
+        let out = sender()
+        out.news(there)
+
+        let here = shared.newWorld()
+        here.me = 7
+        apply(here, read(out.welcome(7, 0.0, 0.0)))
+        expect here.players.length == 1
+        expect here.players[0].name == "Ada"
+        expect here.creatures[0].kind == "wolf"
+        expect here.drops[0].kind == "ember"
+        expect here.boss.hp == 900
+        expect here.boss.attack == "slam"
+        expect here.boss.fighters.length == 2
+        expect here.creatures[0].facing == 1.25
+        expect here.night == 2
+
+        there.creatures[0].hp = 12
+        there.drops = []
+        there.events.push(shared.Event("hit", 5.0, 6.0, 18, 1, ""))
+        let text = out.news(there)
+        expect !text.contains("wolf")
+        expect !text.contains("Ada")
+        apply(here, read(text))
+        expect here.creatures[0].hp == 12
+        expect here.creatures[0].kind == "wolf"
+        expect here.drops.length == 0
+        expect here.events[0].amount == 18
+    }
+    it "leaves this game's own player where its controls put them" {
+        let w = shared.newWorld()
+        w.players.push(shared.Player(1, "Me", 3.0, 3.0))
+        apply(w, read("{\"t\":\"news\",\"players\":{\"set\":[{\"id\":1,\"x\":0,\"z\":0,\"hp\":40}],\"gone\":[]}}"))
+        expect w.players[0].x == 3.0
+        expect w.players[0].hp == 40
+    }
+    it "passes over what isn't a message" {
+        expect read("hello") == nil
+        expect read("[1]") == nil
+        expect read("{\"t\":4}") == nil
+        expect num({"x": "far"}, "x", 2.0) == 2.0
+    }
+}

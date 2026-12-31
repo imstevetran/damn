@@ -15,7 +15,7 @@ pub const MODULES: &[&str] = &[
     "console", "fs", "transport", "string", "regex", "datetime", "auth", "dict", "set", "json", "js", "math", "env", "http",
     "worker", "webworker", "exception", "process", "unique", "jsobject", "jsreflect", "langchain", "langgraph", "game", "screen", "parent", "server",
     "gpio", "wifi", "i2c", "mqtt", "spi", "bits", "tcp", "serial", "sqlite", "timer", "nav", "app",
- "storage", "share", "clipboard", "files", "crypto", "tabs",
+ "storage", "share", "clipboard", "files", "crypto", "tabs", "pagesocket", "pagekey",
 ];
 
 /// The runtime crate, written next to each generated program.
@@ -121,6 +121,10 @@ pub struct RustEmitter<'a> {
     current_class: Option<String>,
     /// Emitting an `async func`: its waits (`wait`, `http`) let other turns go on.
     in_async: bool,
+    /// Top-level `async func`s: one called on a line of its own runs alongside (its own turn).
+    async_fns: HashSet<String>,
+    /// The function being emitted gives nothing back (no return type), so its last line's value is dropped.
+    gives_nothing: bool,
     /// Emitting a file's top-level code: destructured names are globals.
     in_module_main: bool,
 }
@@ -278,6 +282,8 @@ pub fn emit_program(program: &Program, tc: Option<&TypeChecker>, mode: RustMode)
         tmp: 0,
         current_class: None,
         in_async: false,
+        async_fns: HashSet::new(),
+        gives_nothing: false,
         in_module_main: false,
     };
     e.emit(program, mode);
@@ -449,6 +455,9 @@ impl<'a> RustEmitter<'a> {
                 }
                 Item::Function(f) => {
                     self.fns.insert(f.name.clone(), (f.params.len(), f.params.iter().position(|p| p.is_rest)));
+                    if f.is_async {
+                        self.async_fns.insert(f.name.clone());
+                    }
                 }
                 Item::Worker(w) => {
                     self.fns.insert(w.name.clone(), (w.params.len(), None));
@@ -596,7 +605,7 @@ impl<'a> RustEmitter<'a> {
                 if !init_calls.is_empty() {
                     self.line(&init_calls);
                 }
-                if let Some(m) = root_main {
+                if let Some(m) = root_main.filter(|m| m.top_level) {
                     self.push_scope();
                     for s in &m.body.statements {
                         if matches!(s.value, Stmt::Let(_)) {
@@ -855,6 +864,7 @@ impl<'a> RustEmitter<'a> {
         let saved_fields = self.class_fields.take();
         let saved_captured = std::mem::take(&mut self.captured);
         let saved_async = std::mem::replace(&mut self.in_async, f.is_async);
+        let saved_gives = std::mem::replace(&mut self.gives_nothing, f.return_type.is_none());
         self.class_fields = class_fields.cloned();
         self.prepare_function(&f.body);
         self.push_scope();
@@ -893,6 +903,7 @@ impl<'a> RustEmitter<'a> {
         self.class_fields = saved_fields;
         self.captured = saved_captured;
         self.in_async = saved_async;
+        self.gives_nothing = saved_gives;
     }
 
     // ----- statements -----
@@ -933,6 +944,30 @@ impl<'a> RustEmitter<'a> {
             }
             _ => (if brk { "break;" } else { "continue;" }).to_string(),
         }
+    }
+
+    /// An `async func` called on a line of its own, its value unused: it runs
+    /// as its own turn, alongside its caller (as it does on the web), and the
+    /// program finishes such turns before it ends. Its arguments are taken now.
+    fn detached(&mut self, e: &Expr) -> Option<String> {
+        let Expr::Call { callee, args } = e else { return None };
+        let Expr::Identifier(name) = &callee.value else { return None };
+        if self.is_local(name) || !self.async_fns.contains(name) {
+            return None;
+        }
+        let (n, rest_at) = self.fns.get(name).copied()?;
+        if rest_at.is_some() || args.len() != n || args.iter().any(|a| matches!(a.value, Expr::Spread(_))) {
+            return None;
+        }
+        let mut binds = String::new();
+        let mut names = Vec::new();
+        for a in args {
+            let v = self.expr(&a.value);
+            let t = self.fresh("d");
+            binds.push_str(&format!("let {}: V = {}; ", t, v));
+            names.push(t);
+        }
+        Some(format!("{{ {}damn_rt::fiber::detach(move || f_{}({})) }}", binds, ident(name), names.join(", ")))
     }
 
     fn give(&mut self, tail: &Tail, v: String) {
@@ -1050,6 +1085,11 @@ impl<'a> RustEmitter<'a> {
                         self.line("}");
                     }
                     _ => {
+                        let dropped = *tail == Tail::None || (*tail == Tail::Ret && self.gives_nothing);
+                        if let Some(v) = if dropped { self.detached(e) } else { None } {
+                            self.give(tail, v);
+                            return;
+                        }
                         let v = self.expr(e);
                         self.give(tail, v);
                     }
@@ -1580,6 +1620,7 @@ impl<'a> RustEmitter<'a> {
         let saved_captured = self.captured.clone();
         // A lambda isn't async (as on the other targets), even in an async func.
         let saved_async = std::mem::replace(&mut self.in_async, false);
+        let saved_gives = std::mem::replace(&mut self.gives_nothing, false);
         let inner_body = match body {
             Expr::Block(b) => b.clone(),
             other => Block {
@@ -1611,6 +1652,7 @@ impl<'a> RustEmitter<'a> {
         self.indent = saved_indent;
         self.pop_scope();
         self.in_async = saved_async;
+        self.gives_nothing = saved_gives;
         self.captured = saved_captured;
         self.tries = saved_tries;
         self.loops = saved_loops;
@@ -2154,7 +2196,8 @@ impl<'a> RustEmitter<'a> {
     fn call(&mut self, callee: &Expr, args: &[Node<Expr>]) -> String {
         if let Expr::Identifier(name) = callee {
             if !self.is_local(name) && !self.globals.contains(name) {
-                match name.as_str() {
+                // The program's own function of a built-in one's name is the one called.
+                match if self.fns.contains_key(name) { "" } else { name.as_str() } {
                     "print" => return format!("print({})?", self.vec_of(args)),
                     "not" if args.len() == 1 => return format!("not({})", self.expr(&args[0].value)),
                     "ok" | "Ok" => {

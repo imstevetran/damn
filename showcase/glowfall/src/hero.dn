@@ -1,0 +1,164 @@
+/// Summary: How the players look: a hooded figure with a glowing blade, running, dodging, charging
+/// and striking, and the beam of light a friend drops in on. Only drawing: how players move is in world.dn.
+
+import "./shared.dn" as shared
+import "./island.dn" as island
+
+/// Summary: What's kept from frame to frame about how one player looks.
+class Look {
+    let id: Int
+    var x: Float
+    var z: Float
+    var facing: Float
+    var age: Float = 0.0
+    var pace: Float = 0.0
+    var stride: Float = 0.0
+    var swing: Float = 0.0
+    var heavy: Float = 0.0
+    var seen: Bool = true
+}
+
+/// Summary: How long a friend takes to drop in, in seconds.
+let dropIn = 1.1
+
+let hues = ["#ffb35c", "#5ce1ff", "#c79bff", "#8dffa0", "#ff8fb8", "#ffe75c"]
+let cloaks = ["#b0503c", "#3d7fb0", "#7a5cc0", "#48946c", "#b04a78", "#a88c40"]
+
+/// Summary: A player's own bright colour, by their id (for names and markers too).
+func hueOf(id: Int) -> String {
+    hues[(id - 1) % hues.length]
+}
+
+/// Summary: Makes the players' materials, once.
+func paint() {
+    for i in 0..hues.length {
+        game.material("hero" + i, {"color": hues[i], "emissive": 1.6})
+    }
+    game.material("charged", {"color": "#ffd27a", "emissive": 2.4})
+    game.material("beam", {"color": "#dffcff", "emissive": 1.6, "opacity": 0.22})
+}
+
+/// Summary: The shortest way round from one angle to another.
+func turnTo(from: Float, to: Float) -> Float {
+    var d = to - from
+    while d > math.pi {
+        d = d - math.pi * 2.0
+    }
+    while d < -math.pi {
+        d = d + math.pi * 2.0
+    }
+    d
+}
+
+/// Summary: Moves a player's look on by `dt` seconds towards where they are: at once for this game's own player (`mine`), smoothly for the others.
+func follow(l: Look, p: shared.Player, dt: Float, mine: Bool) {
+    let k = if mine { 1.0 } else { 1.0 - math.exp(-14.0 * dt) }
+    let dx = (p.x - l.x) * k
+    let dz = (p.z - l.z) * k
+    l.x = l.x + dx
+    l.z = l.z + dz
+    l.facing = l.facing + turnTo(l.facing, p.facing) * (1.0 - math.exp(-18.0 * dt))
+    l.age = l.age + dt
+    if dt > 0.0 {
+        let pace = math.min(1.0, math.sqrt(dx * dx + dz * dz) / dt / 5.0)
+        l.pace = l.pace + (pace - l.pace) * (1.0 - math.exp(-12.0 * dt))
+    }
+    l.stride = l.stride + dt * 11.0 * l.pace
+    l.swing = math.max(0.0, l.swing - dt / 0.32)
+    if p.strike {
+        l.swing = 1.0
+        l.heavy = p.charge
+    }
+}
+
+/// Summary: Draws one player.
+func draw(l: Look, p: shared.Player, t: Float, rich: Bool) {
+    let hue = (p.id - 1) % hues.length
+    let glow = "hero" + hue
+    // Dropping in: down a beam of light, faster and faster.
+    let fall = math.max(0.0, 1.0 - l.age / dropIn)
+    let y = 14.0 * fall * fall
+    if fall > 0.0 {
+        let wide = 0.25 + 0.7 * fall
+        game.box(l.x, 9.0, l.z, wide, 18.0, wide, "beam", t * 2.0)
+    } else if l.age < dropIn + 0.5 {
+        island.ringAt(l.x, 0.06, l.z, 0.5 + (l.age - dropIn) * 7.0, glow)
+    }
+    if !rich {
+        game.plane(l.x, 0.03, l.z, 0.75, 0.5, "#000000/30")
+        game.plane(l.x, 0.031, l.z, 0.5, 0.75, "#000000/30")
+    }
+    game.push()
+    game.translate(l.x, y, l.z)
+    game.rotate(0.0, l.facing, 0.0)
+    if p.hp <= 0 {
+        game.translate(0.0, 0.3, 0.0)
+        game.rotate(-1.45, 0.0, 0.0)
+    } else if p.dodge > 0.0 {
+        // Low and stretched, with streaks behind.
+        for i in 0..3 {
+            game.box((i - 1) * 0.28, 0.35 + 0.3 * (i % 2), -1.1, 0.05, 0.05, 1.3, glow)
+        }
+        game.translate(0.0, -0.15, 0.0)
+        game.rotate(0.75, 0.0, 0.0)
+    } else {
+        game.rotate(0.22 * l.pace - 0.12 * p.charge, 0.0, 0.0)
+    }
+    let step = math.sin(l.stride) * l.pace
+    let bob = 0.05 * math.abs(math.cos(l.stride)) * l.pace + 0.015 * math.sin(t * 2.2)
+    for side in [-1.0, 1.0] {
+        game.push()
+        game.translate(side * 0.13, 0.42, 0.0)
+        game.rotate(step * side * 0.9, 0.0, 0.0)
+        game.box(0.0, -0.2, 0.0, 0.14, 0.42, 0.16, "#2a2230")
+        game.pop()
+    }
+    game.translate(0.0, bob, 0.0)
+    island.cone(0.28, 0.42, 1.15, cloaks[hue], rich)
+    game.box(0.0, 0.82, 0.2, 0.3, 0.06, 0.12, glow)
+    if rich {
+        game.sphere(0.0, 1.32, 0.02, 0.2, "#e8c1a0")
+    } else {
+        game.cube(0.0, 1.27, 0.05, 0.24, "#e8c1a0")
+    }
+    island.cone(1.3, if rich { 0.27 } else { 0.31 }, 0.46, cloaks[hue], rich)
+    // The blade: held low, drawn back as it charges, then swept across.
+    let sweep = 1.0 - l.swing
+    let turn = if l.swing > 0.0 { 1.9 - 3.8 * ease.cubicOut(sweep) } else { 0.5 + 1.5 * p.charge }
+    game.push()
+    game.translate(0.0, 0.78, 0.0)
+    game.rotate(0.0, turn, 0.0)
+    game.translate(0.0, 0.0, 0.42)
+    game.rotate(if l.swing > 0.0 || p.charge > 0.0 { 0.0 } else { 0.55 }, 0.0, 0.0)
+    let long = 1.0 + 0.45 * math.max(p.charge, l.swing * l.heavy)
+    game.box(0.0, 0.0, 0.06, 0.24, 0.06, 0.06, "#cbb79a")
+    game.box(0.0, 0.0, 0.1 + long / 2.0, 0.08, 0.05, long, if p.charge >= 1.0 { "charged" } else { glow })
+    game.pop()
+    game.pop()
+    // The charge gathers in a ring at their feet.
+    if p.charge > 0.02 && !p.strike {
+        let full = p.charge >= 1.0
+        let r = if full { 0.85 + 0.08 * math.sin(t * 16.0) } else { 2.3 - 1.45 * p.charge }
+        island.ringAt(l.x, 0.05, l.z, r, if full { "charged" } else { glow })
+    }
+}
+
+spec "players' looks" {
+    it "turns the short way round" {
+        expect math.abs(turnTo(3.0, -3.0) - 0.2832) < 0.001
+    }
+    it "glides to where a friend is, and swings when they strike" {
+        let p = shared.Player(2, "Ada", 1.0, 0.0)
+        let l = Look(2, 0.0, 0.0, 0.0)
+        p.strike = true
+        follow(l, p, 0.016, false)
+        expect l.x > 0.0 && l.x < 1.0
+        expect l.swing == 1.0
+        for i in 0..60 {
+            p.strike = false
+            follow(l, p, 0.016, false)
+        }
+        expect math.abs(l.x - 1.0) < 0.01
+        expect l.swing == 0.0
+    }
+}

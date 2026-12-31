@@ -1,0 +1,51 @@
+// The page of examples/server/passkeys/server.dn: make a passkey, then sign
+// in with it. passkey.create and passkey.get ask the browser, which asks
+// the device for its fingerprint, face or PIN.
+
+var said = "No passkey yet"
+
+async func register() {
+    let options = await http.post("/register/options", "")
+    passkey.create(json.parse(options ?? "{}"), (made) -> {
+        if made.ok {
+            send("/register", json.stringify(made.response))
+        } else {
+            said = "Not made: " + made.problem
+        }
+    })
+}
+
+async func signIn() {
+    let options = await http.post("/login/options", "")
+    passkey.get(json.parse(options ?? "{}"), (got) -> {
+        if got.ok {
+            send("/login", json.stringify(got.response))
+        } else {
+            said = "Not signed in: " + got.problem
+        }
+    })
+}
+
+async func send(path: String, body: String) {
+    let reply = json.parse(await http.post(path, body) ?? "{}")
+    said = if !reply.ok {
+        "Refused: " + reply.problem
+    } else if path == "/register" {
+        "Passkey made"
+    } else {
+        "Signed in as " + reply.user
+    }
+}
+
+component App {
+    render {
+        <Column spacing={12} padding={24}>
+            <Text heading={1}>"Passkeys"</Text>
+            <Text>{said}</Text>
+            <Row spacing={8}>
+                <Button label="Make a passkey" onClick={register()} />
+                <Button label="Sign in" onClick={signIn()} />
+            </Row>
+        </Column>
+    }
+}

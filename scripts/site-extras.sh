@@ -7,6 +7,19 @@ set -euo pipefail
 SITE="${1:?the site folder}"
 BASE="https://damnlang.org"
 TODAY="$(date -u +%Y-%m-%d)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+# The changelog as a page of the site (changelog.html), from CHANGELOG.md.
+if [[ -f "$ROOT/CHANGELOG.md" ]]; then
+  {
+    echo '---'
+    echo 'title: "Damn: what changed"'
+    echo 'description: "Every release of Damn, newest first: what it added, what it fixed, and how to upgrade."'
+    echo '---'
+    echo
+    cat "$ROOT/CHANGELOG.md"
+  } > "$SITE/changelog.md"
+fi
 
 {
   echo '<?xml version="1.0" encoding="UTF-8"?>'

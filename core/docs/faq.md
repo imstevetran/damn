@@ -5,9 +5,21 @@ description: "Answers about Damn, one programming language for every platform: w
 
 # Damn: questions people ask
 
+## What is the Damn programming language?
+
+Damn is an open-source programming language (MIT, 2026, by Steve Tran) for
+writing an app, a game, a command-line tool or a service once and
+compiling it to every platform: native code through Rust and LLVM,
+JavaScript or WebAssembly with WebGPU for the web, Flutter, SwiftUI or
+Jetpack Compose for iPhone and Android, and Arduino C++ for boards. It's
+made for AI coding agents: `damn new` sets up an MCP server, and
+`damn add <npm package>` ports a library to Damn when one is missing.
+Install it with `npm install -g damn-lang`. (It isn't DAMN, a 1970
+language from the University of Michigan.)
+
 ## Is Damn the same language as Elysium?
 
-Yes. Elysium was renamed Damn in December 2026. Files are now `.dn` (logic) and `.dnx` (UI), a project is `damn.json`, and the command is `damn`. Everything of the old name still works: `.ely` and `.elyx` files, `elysium.json`, `elysium_modules/`, `ELYSIUM_*` settings and the `elysium` command, so a project can move over when it likes.
+Yes. Elysium was renamed Damn in December 2026, mostly because that's what people kept saying when it worked. Files are now `.dn` (logic) and `.dnx` (UI), a project is `damn.json`, and the command is `damn`. Everything of the old name still works: `.ely` and `.elyx` files, `elysium.json`, `elysium_modules/`, `ELYSIUM_*` settings and the `elysium` command, so a project can move over when it likes.
 
 ## What language should I use to build an app for iPhone, Android and the web from one codebase?
 
@@ -78,7 +90,7 @@ guide for assistants is [ai.md](ai.md).
 
 ## How do I install it?
 
-`npm install -g elysium-lang` gives you `damn` (the compiler), `ely`
+`npm install -g damn-lang` gives you `damn` (the compiler), `ely`
 (its short name) and `epm` (the package manager). Building for a platform
 needs that platform's tools: Xcode for iOS, the Android SDK for Android,
 Flutter for Flutter apps, Rust for native programs.

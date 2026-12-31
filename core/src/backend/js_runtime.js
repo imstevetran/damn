@@ -759,7 +759,7 @@ const __ely = (() => {
   // nothing: when one value can't be kept (a function, a socket) or put
   // back (its class is gone), none is, so the state is never half old.
   let kept = null;
-  const keepKey = () => "elysium:keep:" + (typeof location !== "undefined" ? location.pathname : "");
+  const keepKey = () => "damn:keep:" + (typeof location !== "undefined" ? location.pathname : "");
   const CLASS = "\u0000class";
   const kindOf = (v) => (v === null || v === undefined ? "nil" : Array.isArray(v) ? "list" : typeof v === "object" && Object.getPrototypeOf(v) !== Object.prototype ? "class " + v.constructor.name : typeof v);
   function encodeKept(v, classes) {
@@ -942,14 +942,26 @@ const __ely = (() => {
   };
   const string = {};
   for (const k of Object.keys(stringMethods)) string[k] = (s, ...a) => stringMethods[k](String(s), ...a);
-  // regex: the pattern comes first.
+  // regex: the pattern comes first. Patterns mean what they mean natively
+  // (Rust's regex): Unicode-aware (`\p{L}`, `.` over a whole character) and
+  // with inline flags at the start (`(?i)`, `(?s)`, `(?m)`), which JavaScript
+  // writes as flags instead.
+  const dnRegex = (p, extra) => {
+    let src = String(p), flags = extra || "";
+    const lead = /^\(\?([imsx]+)\)/.exec(src);
+    if (lead) {
+      src = src.slice(lead[0].length);
+      for (const f of lead[1]) if (f !== "x" && !flags.includes(f)) flags += f;
+    }
+    try { return new RegExp(src, flags + "u"); } catch (_) { return new RegExp(src, flags); }
+  };
   const regex = {
-    test: (p, s) => new RegExp(p).test(s),
-    match: (p, s) => { const m = String(s).match(new RegExp(p)); return m ? m[0] : null; },
-    matchAll: (p, s) => [...String(s).matchAll(new RegExp(p, "g"))].map((m) => m[0]),
-    search: (p, s) => String(s).search(new RegExp(p)),
-    replace: (p, s, r) => String(s).replace(new RegExp(p, "g"), r),
-    split: (p, s) => String(s).split(new RegExp(p)),
+    test: (p, s) => dnRegex(p).test(s),
+    match: (p, s) => { const m = String(s).match(dnRegex(p)); return m ? m[0] : null; },
+    matchAll: (p, s) => [...String(s).matchAll(dnRegex(p, "g"))].map((m) => m[0]),
+    search: (p, s) => String(s).search(dnRegex(p)),
+    replace: (p, s, r) => String(s).replace(dnRegex(p, "g"), r),
+    split: (p, s) => String(s).split(dnRegex(p)),
   };
   const pad = (n) => String(n).padStart(2, "0");
   // datetime: whole seconds since 1970 (Unix time), read in local time,
@@ -1095,9 +1107,13 @@ const __ely = (() => {
       let dir = path.join(os.homedir(), "Downloads");
       if (!nodeFs.existsSync(dir)) dir = ".";
       const dot = n.lastIndexOf("."), stem = dot > 0 ? n.slice(0, dot) : n, ext = dot > 0 ? n.slice(dot) : "";
-      let p = path.join(dir, n);
-      for (let k = 2; nodeFs.existsSync(p); k++) p = path.join(dir, `${stem} (${k})${ext}`);
-      try { nodeFs.writeFileSync(p, data); return p; } catch { return null; }
+      // "wx" creates the file only if it isn't there, so nothing written in
+      // between is overwritten: on EEXIST, the next name.
+      for (let k = 1; k < 1000; k++) {
+        const p = path.join(dir, k === 1 ? n : `${stem} (${k})${ext}`);
+        try { nodeFs.writeFileSync(p, data, { flag: "wx" }); return p; } catch (e) { if (!e || e.code !== "EEXIST") return null; }
+      }
+      return null;
     },
     // A browser with Web Share opens its share sheet (from a click); one
     // without, and Node, copy it (a link: its address).
@@ -1126,12 +1142,16 @@ const __ely = (() => {
     const copyPng = (png) => {
       if (process.platform !== "darwin" && process.platform !== "win32") return run("wl-copy", ["--type", "image/png"], png) || run("xclip", ["-selection", "clipboard", "-t", "image/png"], png);
       const path = nodeRequire("path"), os = nodeRequire("os");
-      const file = path.join(os.tmpdir(), `elysium-copy-${process.pid}.png`);
-      try { nodeFs.writeFileSync(file, png); } catch { return false; }
+      let tmp, file;
+      try {
+        tmp = nodeFs.mkdtempSync(path.join(os.tmpdir(), "damn-copy-"));
+        file = path.join(tmp, "picture.png");
+        nodeFs.writeFileSync(file, png, { flag: "wx", mode: 0o600 });
+      } catch { return false; }
       const ok = process.platform === "darwin"
-        ? run("osascript", ["-e", `set the clipboard to (read (POSIX file "${file.replace(/"/g, '\\"')}") as «class PNGf»)`], "")
+        ? run("osascript", ["-e", `set the clipboard to (read (POSIX file "${file.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}") as «class PNGf»)`], "")
         : run("powershell", ["-NoProfile", "-STA", "-Command", `Add-Type -AssemblyName System.Windows.Forms, System.Drawing; [System.Windows.Forms.Clipboard]::SetImage([System.Drawing.Image]::FromFile('${file.replace(/'/g, "''")}'))`], "");
-      try { nodeFs.unlinkSync(file); } catch {}
+      try { nodeFs.rmSync(tmp, { recursive: true, force: true }); } catch {}
       return ok;
     };
     return {
@@ -1247,7 +1267,8 @@ const __ely = (() => {
     return out;
   }
   const storage = (() => {
-    const PREFIX = "elysium:";
+    // damn.json's "storagePrefix" sets it ("" for an older site's own keys).
+    const PREFIX = typeof globalThis.__elyStoragePrefix === "string" ? globalThis.__elyStoragePrefix : "damn:";
     let kept = null, file = null;
     const local = () => { try { return globalThis.localStorage ?? null; } catch (e) { return null; } };
     const folder = () => {
@@ -1260,7 +1281,7 @@ const __ely = (() => {
       const base = process.platform === "win32" ? (process.env.APPDATA || home)
         : process.platform === "darwin" ? path.join(home, "Library", "Application Support")
         : (process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME) ? process.env.XDG_DATA_HOME : path.join(home, ".local", "share"));
-      return path.join(base, "Elysium", app);
+      return path.join(base, "Damn", app);
     };
     const load = () => {
       if (kept) return kept;
@@ -1305,6 +1326,12 @@ const __ely = (() => {
   // Run another program (Node only): `{code, out, err}`; code -1 when it
   // couldn't start or took longer than timeoutSeconds.
   const processMod = {
+    // `process.exit(code)`: what was printed goes out (it's written at once), then the program stops.
+    exit: (code) => {
+      if (!isNode) panic("process.exit stops a program on a computer: a page can't stop");
+      flush();
+      process.exit(Number(code) | 0);
+    },
     run: (cmd, args, input, timeoutSeconds) => {
       if (!isNode) panic("process.run runs programs on a computer: in a page, ask a server to");
       const cp = nodeRequire("child_process");
@@ -1461,6 +1488,16 @@ const __ely = (() => {
     if (typeof v === "object") return "[object Object]";
     return String(v);
   };
+  // A match as `exec` gives it: its groups (undefined as null), with
+  // `index`, `input` and `groups` as named fields beside them.
+  const jsMatchList = (m) => {
+    const fix = (g) => (g === undefined ? null : g);
+    const items = Array.from(m, fix);
+    items.index = m.index;
+    items.input = m.input;
+    items.groups = m.groups === undefined ? null : Object.fromEntries(Object.entries(m.groups).map(([k, v]) => [k, fix(v)]));
+    return items;
+  };
   const jsm = {
     typeof: (v) => (v === null || v === undefined ? "undefined" : typeof v === "object" ? "object" : typeof v),
     truthy: (v) => jsTruthy(v),
@@ -1498,9 +1535,12 @@ const __ely = (() => {
     set: (o, k, v) => {
       if (Array.isArray(o)) {
         const i = typeof k === "number" ? k : Number(jsStr(k));
-        if (!(Number.isInteger(i) && i >= 0)) throw new Error("can't set '" + jsStr(k) + "' on a list");
-        while (o.length < i) o.push(null);
-        o[i] = v;
+        // (A named field, as `tokens.links = {}`: beside the items, as in JavaScript.)
+        if (!(Number.isInteger(i) && i >= 0)) o[jsStr(k)] = v;
+        else {
+          while (o.length < i) o.push(null);
+          o[i] = v;
+        }
       } else if (o !== null && typeof o === "object" && !isJsNull(o)) {
         // (`__proto__` is a key like the others, as on the other targets.)
         if (jsStr(k) === "__proto__") Object.defineProperty(o, "__proto__", { value: v, writable: true, enumerable: true, configurable: true });
@@ -1621,7 +1661,7 @@ const __ely = (() => {
     round: (v) => Math.floor(jsNum(v) + 0.5),
     exec: (pattern, flags, text) => {
       const m = new RegExp(jsStr(pattern), jsStr(flags).replace(/[gy]/g, "")).exec(jsStr(text));
-      return m ? Array.from(m, (g) => (g === undefined ? null : g)) : null;
+      return m ? jsMatchList(m) : null;
     },
     invoke: (f, args) => {
       if (typeof f !== "function") throw new Error("TypeError: " + jsStr(f) + " is not a function");
@@ -1639,7 +1679,9 @@ const __ely = (() => {
     callField: (o, k, args) => jsCallWith(jsm.get(o, k), o, args),
     construct: (f, args) => {
       if (typeof f !== "function") throw new Error("TypeError: " + jsStr(f) + " is not a constructor");
-      return f(...args);
+      // A constructor that returns nothing gives a new object, as new does.
+      const made = f(...args);
+      return (made !== null && typeof made === "object") || typeof made === "function" ? made : {};
     },
     regexState: () => ({ lastIndex: 0, index: 0 }),
     // `new Date(...)`, `Date.now()`, `Date.UTC(...)`, `Date.parse(text)`.
@@ -1657,9 +1699,12 @@ const __ely = (() => {
       state.lastIndex = re.lastIndex;
       if (!m) return null;
       state.index = m.index;
-      return Array.from(m, (g) => (g === undefined ? null : g));
+      return jsMatchList(m);
     },
     replace: (text, pattern, flags, replacement) =>
+      // (An object with its own `replace`, as `edit(re).replace(/x/, y)`: that.)
+      text !== null && typeof text === "object" && typeof text.replace === "function" && Object.getPrototypeOf(text) === Object.prototype
+        ? jsCallWith(text.replace, text, [jsm.regex(pattern, flags), replacement]) :
       jsStr(text).replace(new RegExp(jsStr(pattern), jsStr(flags).replace(/y/g, "")), jsStr(replacement)),
     toFixed: (x, digits) => jsNum(x).toFixed(jsNum(digits) || 0),
     parseInt: (text, radix) => parseInt(jsStr(text), radix === null || radix === undefined ? undefined : jsNum(radix)),
@@ -1731,6 +1776,8 @@ const __ely = (() => {
       }
       const own = jsClassMethod(t, n);
       if (own !== undefined) return own(t, ...args);
+      // An object's own function (`obj.replace(a, b)` on `{replace: ...}`).
+      if (t !== null && typeof t === "object" && !Array.isArray(t) && Object.getPrototypeOf(t) === Object.prototype && typeof t[n] === "function") return jsCallWith(t[n], t, args);
       if (isJsDate(t)) return jsDateCall(t, n, args);
       if (n === "localeCompare") { const [a, b] = [jsStr(t), jsStr(args[0])]; return a < b ? -1 : a > b ? 1 : 0; }
       // A port's `new Set()` and `new Map()`: JavaScript's own.
@@ -1749,7 +1796,10 @@ const __ely = (() => {
       // nil is JavaScript's undefined (a missing argument), js.nullValue() its null.
       const given = args.map((a) => (a === null ? undefined : isJsNull(a) ? null : typeof a === "function" ? (...xs) => a(...xs.map(nil)) : a));
       const r = f.apply(t, given);
-      if (Array.isArray(r) && (n === "match" || n === "exec" || n === "split")) return Array.from(r, nil);
+      if (Array.isArray(r) && (n === "match" || n === "exec" || n === "split")) {
+        // (A match keeps its `index`, `input` and `groups`, as named fields beside its items.)
+        return r.index !== undefined ? jsMatchList(r) : Array.from(r, nil);
+      }
       return r === undefined ? null : r === null && n !== "match" && n !== "exec" ? { __js: "null" } : r;
     },
     regex: (pattern, flags) => new RegExp(jsStr(pattern), flags === null || flags === undefined ? "" : jsStr(flags)),
@@ -2269,8 +2319,13 @@ const __ely = (() => {
         const o = b || {};
         c.s.removeAllListeners("data"); c.s.removeAllListeners("end"); c.s.removeAllListeners("error");
         // A device's certificate is its own (self-signed): it isn't checked
-        // against the web's authorities.
-        const t = require("tls").connect({ socket: c.s, cert: o.cert || undefined, key: o.key || undefined, servername: o.host || undefined, rejectUnauthorized: false });
+        // against the web's authorities, unless `verify` asks (a public
+        // server's, as wss:// is: the authorities and the host's name).
+        const tls = require("tls");
+        // (DAMN_CA_FILE adds an authority to trust, as natively.)
+        const caFile = o.verify === true ? (process.env.DAMN_CA_FILE || process.env.ELYSIUM_CA_FILE) : null;
+        const ca = caFile ? [...tls.rootCertificates, require("fs").readFileSync(caFile, "utf8")] : undefined;
+        const t = tls.connect({ socket: c.s, cert: o.cert || undefined, key: o.key || undefined, servername: o.host || undefined, rejectUnauthorized: o.verify === true, ca });
         let done = false;
         t.once("secureConnect", () => { if (!done) { done = true; c.tls = true; wire(c, t); reply(null, true); } });
         t.once("error", (e) => { if (!done) { done = true; reply("tcp startTls failed: " + e.message, false); } });
@@ -2348,12 +2403,12 @@ const __ely = (() => {
     connect: (address, wait) => tcpCall("connect", String(address), wait == null ? 10000 : Math.max(1, Number(wait))),
     send: (conn, bytes) => tcpCall("send", conn, Array.from(bytes || [], Number)),
     receive: (conn, wait) => tcpCall("receive", conn, wait == null ? 10000 : Math.max(1, Number(wait))),
-    startTls: (conn, opts) => tcpCall("startTls", conn, opts == null ? {} : { cert: opts.cert == null ? null : String(opts.cert), key: opts.key == null ? null : String(opts.key), host: opts.host == null ? null : String(opts.host) }) === true,
+    startTls: (conn, opts) => tcpCall("startTls", conn, opts == null ? {} : { cert: opts.cert == null ? null : String(opts.cert), key: opts.key == null ? null : String(opts.key), host: opts.host == null ? null : String(opts.host), verify: opts.verify === true }) === true,
     close: (conn) => { if (tcpWorker) tcpCall("close", conn); return null; },
   };
 
   // crypto: RSA keys and certificates, natively only for now.
-  const cryptoNative = (f) => () => panic("crypto." + f + " is on the native target only for now (elysium run --target native)");
+  const cryptoNative = (f) => () => panic("crypto." + f + " is on the native target only for now (damn run --target native)");
   // Secure random bytes: the page's (or Node's) crypto.getRandomValues, 65536 at a time.
   const randomBytes = (n) => {
     if (!Number.isInteger(n) || n < 0 || n > 16777216) panic("crypto.randomBytes takes how many bytes, from 0 to 16777216, not " + show(n));
@@ -2361,7 +2416,23 @@ const __ely = (() => {
     for (let at = 0; at < n; at += 65536) globalThis.crypto.getRandomValues(out.subarray(at, Math.min(n, at + 65536)));
     return [...out];
   };
-  const cryptoMod = { randomBytes, rsaKeys: cryptoNative("rsaKeys"), certificate: cryptoNative("certificate") };
+  // crypto.verify: whether a signature is a public key's (SubjectPublicKeyInfo
+  // bytes): "ES256" (its signature in DER, as WebAuthn gives it), "RS256" or
+  // "EdDSA". Node's own crypto; a page's (Web Crypto) only answers later.
+  const cryptoVerify = (alg, key, data, signature) => {
+    const name = String(alg);
+    if (!["ES256", "RS256", "EdDSA", "Ed25519"].includes(name)) { writeErr(`crypto.verify failed: there's no algorithm "${name}": give "ES256", "RS256" or "EdDSA"\n`); return false; }
+    if (!isNode) { writeErr("crypto.verify failed: it isn't in a web page (check signatures on the server)\n"); return false; }
+    try {
+      const c = nodeRequire("crypto");
+      const k = c.createPublicKey({ key: Buffer.from(key.map((b) => b & 255)), format: "der", type: "spki" });
+      return c.verify(name === "EdDSA" || name === "Ed25519" ? null : "sha256", Buffer.from(data.map((b) => b & 255)), k, Buffer.from(signature.map((b) => b & 255)));
+    } catch (e) {
+      writeErr("crypto.verify failed: " + e.message + "\n");
+      return false;
+    }
+  };
+  const cryptoMod = { randomBytes, rsaKeys: cryptoNative("rsaKeys"), certificate: cryptoNative("certificate"), verify: cryptoVerify };
 
   // sqlite: node:sqlite's synchronous database (Node 22.5 and later).
   const sqliteDbs = new Map(), sqliteErrors = new Map();
@@ -2476,6 +2547,99 @@ const __ely = (() => {
       for (const t of stream.getTracks()) t.stop();
     }
   }
+  // pagekey: a page's passkeys (navigator.credentials), for the passkey
+  // module. The options come as JSON text with their bytes in base64url
+  // (WebAuthn's JSON form), and the answer goes back the same way:
+  // {ok: true, response} or {ok: false, problem}.
+  const b64u = {
+    bytes: (t) => { const s = atob(String(t).replace(/-/g, "+").replace(/_/g, "/") + "===".slice((String(t).length + 3) % 4)); const out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; },
+    text: (buf) => { const b = new Uint8Array(buf); let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); },
+  };
+  const pagekeyAnswer = (cred) => {
+    const r = cred.response, out = { id: cred.id, rawId: b64u.text(cred.rawId), type: cred.type, response: { clientDataJSON: b64u.text(r.clientDataJSON) } };
+    if (r.attestationObject) out.response.attestationObject = b64u.text(r.attestationObject);
+    if (r.authenticatorData) out.response.authenticatorData = b64u.text(r.authenticatorData);
+    if (r.signature) out.response.signature = b64u.text(r.signature);
+    if (r.userHandle) out.response.userHandle = b64u.text(r.userHandle);
+    return out;
+  };
+  const pagekeyAsk = (make, text, done) => {
+    let o;
+    try { o = JSON.parse(String(text)); } catch (e) { timerRun(() => done(JSON.stringify({ ok: false, problem: "the options aren't JSON" }))); return null; }
+    o.challenge = b64u.bytes(o.challenge);
+    if (o.user && o.user.id) o.user.id = b64u.bytes(o.user.id);
+    for (const list of [o.excludeCredentials, o.allowCredentials]) if (Array.isArray(list)) for (const c of list) c.id = b64u.bytes(c.id);
+    if (Array.isArray(o.allowCredentials) && o.allowCredentials.length === 0) delete o.allowCredentials;
+    const asked = make ? navigator.credentials.create({ publicKey: o }) : navigator.credentials.get({ publicKey: o });
+    asked.then(
+      (cred) => timerRun(() => done(JSON.stringify(cred ? { ok: true, response: pagekeyAnswer(cred) } : { ok: false, problem: "no passkey was given" }))),
+      (e) => timerRun(() => done(JSON.stringify({ ok: false, problem: (e && e.name === "NotAllowedError" ? "the passkey was turned down, or the wait ran out" : String(e && e.message || e)) }))),
+    );
+    return null;
+  };
+  const pagekey = {
+    available: () => !isNode && typeof navigator !== "undefined" && !!navigator.credentials && typeof PublicKeyCredential !== "undefined",
+    create: (text, done) => pagekeyAsk(true, text, done),
+    get: (text, done) => pagekeyAsk(false, text, done),
+  };
+  // pagesocket: a page's own WebSocket, which the websocket module uses in a
+  // browser. Messages that come before listen are kept for it, and what's
+  // sent before it opens goes once it does.
+  const pageSockets = new Map();
+  let pageSocketNext = 1;
+  const pagesocket = {
+    available: () => !isNode && typeof WebSocket !== "undefined",
+    open: (url) => {
+      const id = pageSocketNext++;
+      const p = { ws: null, early: [], queue: [], onMessage: null, onClose: null, closed: false };
+      pageSockets.set(id, p);
+      try {
+        p.ws = new WebSocket(String(url));
+      } catch (e) {
+        p.closed = true;
+        return id;
+      }
+      p.ws.binaryType = "arraybuffer";
+      p.ws.onopen = () => { for (const m of p.queue) p.ws.send(m); p.queue = []; };
+      p.ws.onmessage = (e) => {
+        const text = typeof e.data === "string" ? e.data : new TextDecoder().decode(new Uint8Array(e.data));
+        if (p.onMessage) timerRun(() => p.onMessage(text)); else p.early.push(text);
+      };
+      p.ws.onclose = () => {
+        p.closed = true;
+        if (p.onClose) { const f = p.onClose; p.onClose = null; timerRun(() => f()); }
+      };
+      return id;
+    },
+    listen: (id, onMessage, onClose) => {
+      const p = pageSockets.get(id);
+      if (!p) return null;
+      p.onMessage = onMessage;
+      p.onClose = onClose;
+      const early = p.early;
+      p.early = [];
+      for (const m of early) timerRun(() => onMessage(m));
+      if (p.closed && p.onClose) { const f = p.onClose; p.onClose = null; timerRun(() => f()); }
+      return null;
+    },
+    send: (id, data) => {
+      const p = pageSockets.get(id);
+      if (!p || p.closed || !p.ws) return false;
+      const m = Array.isArray(data) ? new Uint8Array(data.map((b) => Number(b) & 255)) : String(data);
+      if (p.ws.readyState === 0) p.queue.push(m); else p.ws.send(m);
+      return true;
+    },
+    state: (id) => {
+      const p = pageSockets.get(id);
+      if (!p || p.closed || !p.ws) return "closed";
+      return p.ws.readyState === 0 ? "connecting" : p.ws.readyState === 1 ? "open" : "closed";
+    },
+    close: (id) => {
+      const p = pageSockets.get(id);
+      if (p && p.ws && !p.closed) p.ws.close(1000);
+      return null;
+    },
+  };
   // The `after` timers waiting (for settle): when each is due, and its function.
   const timerWaiting = new Map();
   const timer = {
@@ -2569,7 +2733,7 @@ const __ely = (() => {
     for (const part of String(q || "").replace(/^\?/, "").split("&")) {
       if (!part) continue;
       const i = part.indexOf("=");
-      out[dec(i < 0 ? part : part.slice(0, i))] = dec(i < 0 ? "" : part.slice(i + 1));
+      Object.defineProperty(out, dec(i < 0 ? part : part.slice(0, i)), { value: dec(i < 0 ? "" : part.slice(i + 1)), enumerable: true, writable: true, configurable: true });
     }
     return out;
   };
@@ -2759,9 +2923,13 @@ const __ely = (() => {
     tabChannel = new BroadcastChannel("ely:" + location.origin + (navBase || ""));
     tabChannel.onmessage = (e) => {
       const m = e.data || {};
-      if (m.$hello) { tabPeers.add(m.$hello); tabChannel.postMessage({ $here: tabId }); return; }
-      if (m.$here) { tabPeers.add(m.$here); return; }
-      if (m.$bye) { tabPeers.delete(m.$bye); return; }
+      // A tab that comes or goes changes tabs.count(): draw again, or a
+      // count on screen stays as it was until something else redraws.
+      const before = tabPeers.size;
+      if (m.$hello) { tabPeers.add(m.$hello); tabChannel.postMessage({ $here: tabId }); }
+      else if (m.$here) tabPeers.add(m.$here);
+      else if (m.$bye) tabPeers.delete(m.$bye);
+      if (m.$hello || m.$here || m.$bye) { if (tabPeers.size !== before && uiRedraw) uiRedraw(); return; }
       if ("$value" in m) tabRun(m.$value);
     };
     tabChannel.postMessage({ $hello: tabId });
@@ -2936,7 +3104,7 @@ const __ely = (() => {
   };
 
   // i2c: a sensor's bus. Real buses are the native target's (a Raspberry Pi)
-  // or the Arduino target's; here ELYSIUM_GPIO=sim writes each transfer as
+  // or the Arduino target's; here DAMN_GPIO=sim writes each transfer as
   // the other targets do (damn-rt/src/i2c.rs) and reads give zeros.
   const i2cAddress = (a) => {
     if (!Number.isInteger(a) || a < 0 || a > 0x7f) panic("an I2C address is a number from 0 to 127 (0x00 to 0x7f), not " + show(a));
@@ -2950,7 +3118,7 @@ const __ely = (() => {
     if (!Number.isInteger(n) || n < 0 || n > 4096) panic("how many bytes to read is a number from 0 up, not " + show(n));
     return n;
   };
-  const i2cReal = () => panic("real I2C needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; ELYSIUM_GPIO=sim runs the program without it");
+  const i2cReal = () => panic("real I2C needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; DAMN_GPIO=sim runs the program without it");
   const i2cNote = (line) => writeErr("i2c: " + line + "\n");
   const i2c = {
     write(a, bytes) {
@@ -3003,7 +3171,7 @@ const __ely = (() => {
   };
 
   // spi (damn-rt/src/spi.rs): real buses are the native target's or the
-  // Arduino target's; here ELYSIUM_GPIO=sim writes each transfer and zeros come back.
+  // Arduino target's; here DAMN_GPIO=sim writes each transfer and zeros come back.
   const spiInt = (v, low, high, what) => {
     if (!Number.isInteger(v) || v < low || v > high) panic(what + " is a number from " + low + " to " + high + ", not " + (v === undefined ? "nothing" : show(v)));
     return v;
@@ -3015,14 +3183,14 @@ const __ely = (() => {
       const data = bytes.map(i2cByte);
       if (speed != null) spiInt(speed, 1000, 80000000, "the SPI speed in Hz");
       if (mode != null) spiInt(mode, 0, 3, "the SPI mode");
-      if (!gpioSim()) panic("real SPI needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; ELYSIUM_GPIO=sim runs the program without it");
+      if (!gpioSim()) panic("real SPI needs the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; DAMN_GPIO=sim runs the program without it");
       writeErr("spi: chip " + chip + " transfer [" + data.join(", ") + "]\n");
       return new Array(data.length).fill(0);
     },
   };
 
   // gpio: a board's pins. Real pins are the native target's (a Raspberry
-  // Pi) or the Arduino target's; here ELYSIUM_GPIO=sim runs a program
+  // Pi) or the Arduino target's; here DAMN_GPIO=sim runs a program
   // without a board, writing each change as the other targets do
   // (damn-rt/src/gpio.rs).
   const gpioPins = new Map();
@@ -3035,7 +3203,7 @@ const __ely = (() => {
     if (typeof p !== "number" || p < 0 || !Number.isInteger(p)) panic("a pin is a number from 0 up, not " + show(p));
     return p;
   };
-  const gpioReal = () => panic("real pins need the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; ELYSIUM_GPIO=sim runs the program without them");
+  const gpioReal = () => panic("real pins need the native target on a Raspberry Pi, or --target arduino for an Arduino or ESP32; DAMN_GPIO=sim runs the program without them");
   const gpio = {
     output(p) { gpioPin(p); gpioPins.set(p, ["out", false]); if (!gpioSim()) gpioReal(); gpioNote("pin " + p + " output"); return null; },
     input(p, pull) {
@@ -3103,7 +3271,7 @@ const __ely = (() => {
   function serverRanged(range, ifRange, [status, h, body]) {
     if (status !== 200 || !range || h["content-range"] || h["content-encoding"]) return [status, h, body];
     if (ifRange && h.etag !== ifRange && h["last-modified"] !== ifRange) return [status, h, body];
-    const m = /^\s*bytes=\s*(\d*)\s*-\s*(\d*)\s*$/.exec(range);
+    const m = range.length > 200 ? null : /^bytes=(\d*)-(\d*)$/.exec(range.replace(/\s+/g, ""));
     if (!m || (m[1] === "" && m[2] === "")) return [status, h, body];
     const buf = typeof body === "string" ? Buffer.from(body) : body, len = buf.length;
     let a, b;
@@ -3320,7 +3488,7 @@ const __ely = (() => {
         const tooLarge = () => {
           refused = true;
           const text = "The request is larger than this server takes (" + maxBody + " bytes)";
-          res.writeHead(413, { "content-type": "text/plain; charset=utf-8", "content-length": Buffer.byteLength(text), connection: "close" });
+          res.writeHead(413, Object.assign({ "content-type": "text/plain; charset=utf-8", "content-length": Buffer.byteLength(text) }, req.httpVersionMajor >= 2 ? {} : { connection: "close" }));
           res.end(text);
           req.resume();
         };
@@ -3334,7 +3502,10 @@ const __ely = (() => {
           const query = {};
           for (const p of q.split("&")) if (p) { const i = p.indexOf("="); own(query, serverDecode(i < 0 ? p : p.slice(0, i)), i < 0 ? "" : serverDecode(p.slice(i + 1))); }
           const headers = {};
-          for (const [k, x] of Object.entries(req.headers)) own(headers, k, Array.isArray(x) ? x.join(", ") : String(x));
+          // (HTTP/2's own fields, `:path` and the rest, aren't headers: its
+          // `:authority` is the host.)
+          for (const [k, x] of Object.entries(req.headers)) if (k[0] !== ":") own(headers, k, Array.isArray(x) ? x.join(", ") : String(x));
+          if (headers.host == null && req.headers[":authority"] != null) own(headers, "host", String(req.headers[":authority"]));
           const whole = Buffer.concat(chunks);
           // The body as text, and its exact bytes (an upload, a picture).
           const record = { method: req.method, path: serverDecode(path), query, headers, body: whole.toString("utf8"), bytes: Array.from(whole) };
@@ -3348,12 +3519,12 @@ const __ely = (() => {
             try { out = serverToReply(got); } catch (e) { out = fail(e); }
             if (req.method === "GET") out = serverRanged(String(req.headers.range || ""), String(req.headers["if-range"] || ""), out);
             const [status, h, body] = out;
-            res.writeHead(status, Object.assign(h, { "content-length": Buffer.byteLength(body), connection: "close" }));
+            res.writeHead(status, Object.assign(h, { "content-length": Buffer.byteLength(body) }, req.httpVersionMajor >= 2 ? {} : { connection: "close" }));
             res.end(req.method === "HEAD" ? undefined : body);
           };
           const failed = (e) => {
             const [status, h, body] = fail(e);
-            res.writeHead(status, Object.assign(h, { "content-length": Buffer.byteLength(body), connection: "close" }));
+            res.writeHead(status, Object.assign(h, { "content-length": Buffer.byteLength(body) }, req.httpVersionMajor >= 2 ? {} : { connection: "close" }));
             res.end(req.method === "HEAD" ? undefined : body);
           };
           let got;
@@ -3364,12 +3535,18 @@ const __ely = (() => {
           else send(got);
         });
       };
-      const srv = tls ? nodeRequire("https").createServer(tls, onRequest) : nodeRequire("http").createServer(onRequest);
+      // HTTPS speaks HTTP/2 to a client that offers it (every browser), and
+      // HTTP/1.1 to the rest.
+      const srv = tls ? nodeRequire("http2").createSecureServer(Object.assign({ allowHTTP1: true }, tls), onRequest) : nodeRequire("http").createServer(onRequest);
       srv.on("upgrade", (req, socket) => {
         if (live == null || String(req.headers.upgrade || "").toLowerCase() !== "websocket") { socket.end("HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n"); return; }
         wsOpen(live, req, socket);
       });
-      srv.on("error", (e) => { writeErr("can't listen on port " + port + ": " + e.message + "\n"); process.exitCode = 1; });
+      srv.on("error", (e) => { writeErr("can't listen on port " + port + ": " + e.message + "\n");
+        // A server that couldn't start ends the program, timers or not.
+        if (srv.listening) process.exitCode = 1;
+        else process.exit(1);
+      });
       srv.listen(Number(port), host, () => write("Listening on " + (tls ? "https" : "http") + "://localhost:" + srv.address().port + "\n"));
       return null;
     },
@@ -3503,6 +3680,17 @@ const __ely = (() => {
     let fields = [], typing = false, typist = null;
     // Pasted text in a TextField: one line (line breaks and tabs become spaces).
     const oneLine = (t) => String(t ?? "").replace(/\r\n|[\r\n\t]/g, " ").replace(/[\u0000-\u001f\u007f]/g, "");
+    // The editing keys while a TextField has the typing, as letters of
+    // Unicode's private use area (the native game's game_ui::keys; Shift's
+    // own are 0x10 on): arrows, Home, End, Delete, select all, copy, cut.
+    const editKey = (e) => {
+      const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || ""), sh = e.shiftKey ? 16 : 0;
+      const word = e.altKey || (e.ctrlKey && !mac), toEnd = e.metaKey && mac, cmd = (e.ctrlKey || e.metaKey) && !e.altKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const code = k === "ArrowLeft" ? (toEnd ? 0xE002 : word ? 0xE005 : 0xE000) + sh : k === "ArrowRight" ? (toEnd ? 0xE003 : word ? 0xE006 : 0xE001) + sh
+        : k === "Home" ? 0xE002 + sh : k === "End" ? 0xE003 + sh : k === "Delete" ? 0xE004
+        : cmd && k === "a" ? 0xE020 : cmd && k === "c" ? 0xE021 : cmd && k === "x" ? 0xE022 : 0;
+      return code ? String.fromCharCode(code) : null;
+    };
     // A hidden text box that has the keyboard while a game menu's TextField
     // has the typing: a phone shows its keyboard for it, and what phone
     // keyboards and IMEs send without key presses arrives through it. It
@@ -3704,7 +3892,9 @@ const __ely = (() => {
       addEventListener("keydown", (e) => {
         // (In the hidden text box, letters and Backspace come as its input.)
         const inField = typist && typist.has(e);
-        if (e.isComposing || e.keyCode === 229) {}
+        const edit = typing && !e.isComposing ? editKey(e) : null;
+        if (edit) { typed += edit; e.preventDefault(); }
+        else if (e.isComposing || e.keyCode === 229) {}
         else if (e.key === "Enter") typed += "\n";
         else if (inField) {}
         else if (e.key === "Backspace") typed += "\b";
@@ -3848,7 +4038,9 @@ const __ely = (() => {
       const key = (e) => e.code || e.key;
       const keyDown = (e) => {
         const inField = st.typist && st.typist.has(e);
-        if (e.isComposing || e.keyCode === 229) {}
+        const edit = st.typing && !e.isComposing ? editKey(e) : null;
+        if (edit) { st.typed += edit; e.preventDefault(); }
+        else if (e.isComposing || e.keyCode === 229) {}
         else if (e.key === "Enter") st.typed += "\n";
         else if (inField) {}
         else if (e.key === "Backspace") st.typed += "\b";
@@ -4108,6 +4300,16 @@ const __ely = (() => {
         m[1] = m[1].map((v, k) => sy * v + ty * m[3][k]);
       }
       return m;
+    }
+    // Where a place in 3D is on the screen (game.project), in game pixels.
+    function project3(p) {
+      const { eye, look, fov } = scene, f = norm3(sub3(look, eye));
+      const up = Math.abs(f[0]) < 1e-4 && Math.abs(f[2]) < 1e-4 ? [0, 0, -1] : [0, 1, 0];
+      const s = norm3(cross3(f, up)), u = cross3(s, f), d = sub3(p, eye), far = dot3(d, f);
+      const [vx, vy, vw, vh] = viewport3 || [0, 0, W, H], t = 1 / Math.tan((fov * Math.PI) / 360);
+      if (!(far > 0.1) || !(vh > 0)) return { x: vx + vw / 2, y: vy + vh / 2, visible: false };
+      const x = vx + vw / 2 + (dot3(d, s) * t * vh) / (2 * far), y = vy + vh / 2 - (dot3(d, u) * t * vh) / (2 * far);
+      return { x, y, visible: x >= vx && x <= vx + vw && y >= vy && y <= vy + vh };
     }
     // Where 3D goes (game.viewport): x, y, w, h in game pixels, or null for all of the game.
     let viewport3 = null;
@@ -5147,7 +5349,25 @@ const __ely = (() => {
       // (Off the page, on Node, nothing loads: there's nowhere to draw it.)
       if (typeof document === "undefined") return false;
       if (/\.(obj|gltf|glb)$/i.test(name)) { loadModel(name); return !!models.get(name); }
+      if (/\.(wav|mp3|ogg|m4a|aac|flac)$/i.test(name)) {
+        if (typeof AudioContext === "undefined") return true;
+        return !!soundClip(name).done;
+      }
       return picture(name) != null;
+    }
+    // A sound of the assets, fetched and decoded once; `done` once it's in.
+    function soundClip(name) {
+      audio = audio || new AudioContext();
+      let clip = sounds.get(name);
+      if (!clip) {
+        clip = fetch(assetUrl("assets/" + name))
+          .then((r) => { if (!r.ok) throw new Error(r.status + " " + r.statusText); return r.arrayBuffer(); })
+          .then((b) => audio.decodeAudioData(b))
+          .catch((e) => { writeErr(`can't play the sound assets/${name}: ${e.message}\n`); return null; });
+        clip.then(() => { clip.done = true; });
+        sounds.set(name, clip);
+      }
+      return clip;
     }
     function loadModel(name) {
       if (!models.has(name)) {
@@ -5197,6 +5417,7 @@ const __ely = (() => {
     };
     const three = {
       viewport: (x, y, w, h) => { viewport3 = Number(w) > 0 && Number(h) > 0 ? [Number(x) || 0, Number(y) || 0, Number(w), Number(h)] : null; return null; },
+      project: (x, y, z) => project3([num(x, 0), num(y, 0), num(z, 0)]),
       camera: (x, y, z, lx, ly, lz, fov) => { scene.eye = [x, y, z]; scene.look = [lx, ly, lz]; scene.fov = Math.min(170, Math.max(1, num(fov, 60))); return null; },
       light: (x, y, z, ambient, color) => { scene.light = norm3([x, y, z]); scene.ambient = Math.min(1, Math.max(0, num(ambient, 0.35))); scene.tint = tint(color); scene.lights = []; scene.lamps = []; return null; },
       // A spot: a lamp that shines towards a point, in a cone `angle` degrees across.
@@ -5421,16 +5642,8 @@ const __ely = (() => {
       // A WAV (or any file the browser decodes) from the assets, played once.
       sound: (name, volume) => {
         if (!ctx || typeof AudioContext === "undefined") return null;
-        audio = audio || new AudioContext();
+        const clip = soundClip(name);
         const on = audio.state === "running";
-        let clip = sounds.get(name);
-        if (!clip) {
-          clip = fetch(assetUrl("assets/" + name))
-            .then((r) => { if (!r.ok) throw new Error(r.status + " " + r.statusText); return r.arrayBuffer(); })
-            .then((b) => audio.decodeAudioData(b))
-            .catch((e) => { writeErr(`can't play the sound assets/${name}: ${e.message}\n`); return null; });
-          sounds.set(name, clip);
-        }
         clip.then((buf) => {
           if (!buf || !on) return;
           const src = audio.createBufferSource(), gain = audio.createGain();
@@ -5509,7 +5722,7 @@ const __ely = (() => {
         for (const [k, a] of Array.isArray(list) ? list : []) if (k === "material" || k === "preload") api[k](...a);
         return null;
       },
-      _draw: () => ({ ctx, picture, shade, col, role, themeValue, wantCursor: (c) => { cursorUi = c; }, mouse: () => [mx, my, mpressed, mdown], used: () => { mpressed = false; }, typed: () => { const t = typed; typed = ""; return t; }, field: (x, y, w, h) => { fields.push([x, y, w, h]); }, typing: (on) => { typing = on; } }),
+      _draw: () => ({ ctx, picture, shade, col, role, themeValue, wantCursor: (c) => { cursorUi = c; }, mouse: () => [mx, my, mpressed, mdown], used: () => { mpressed = false; }, typed: () => { const t = typed; typed = ""; return t; }, field: (x, y, w, h) => { fields.push([x, y, w, h]); }, typing: (on) => { typing = on; }, shift: () => down.has("ShiftLeft") || down.has("ShiftRight") }),
       ...three,
     };
     // 3D goes under 2D: the triangles so far are drawn before any 2D drawing.
@@ -5532,6 +5745,8 @@ const __ely = (() => {
         api[k] = (...a) => {
           const key = k === "material" ? k + ":" + String(a[0]) : k + ":" + JSON.stringify(a[0]);
           try { setupMade.set(key, [k, JSON.parse(JSON.stringify(a))]); } catch {}
+          // (Sounds are played by the page here too, so it loads them.)
+          if (gpuOn && k === "preload") f((Array.isArray(a[0]) ? a[0] : []).filter((n) => /\.(wav|mp3|ogg|m4a|aac|flac)$/i.test(String(n))));
           return gpuOn ? gpuCall(k, a) : f(...a);
         };
         continue;
@@ -5725,6 +5940,64 @@ const __ely = (() => {
     // The control being dragged (a Slider) and the TextField typed into, by
     // component and place in the walk.
     let grabbed = null, focused = null;
+    // The focused TextField's caret and the other end of its selection
+    // (letters from the start), and the first letter it shows.
+    let caret = [0, 0, 0];
+    // One edit of a field's letters at the caret (as damn-rt's
+    // game_ui::edit): gives [letters, caret, anchor, copied, enter].
+    const edit = (chars, c, a, ch) => {
+      const len = chars.length;
+      c = Math.min(c, len); a = Math.min(a, len);
+      const lo = Math.min(c, a), hi = Math.max(c, a), code = ch.codePointAt(0);
+      const cut = () => [chars.slice(0, lo).concat(chars.slice(hi)), lo, lo];
+      const sp = (x) => /\s/.test(x);
+      const wordLeft = (i) => { while (i > 0 && sp(chars[i - 1])) i--; while (i > 0 && !sp(chars[i - 1])) i--; return i; };
+      const wordRight = (i) => { while (i < len && sp(chars[i])) i++; while (i < len && !sp(chars[i])) i++; return i; };
+      if (ch === "\b") {
+        if (lo < hi) return [...cut(), null, false];
+        if (c > 0) return [chars.slice(0, c - 1).concat(chars.slice(c)), c - 1, c - 1, null, false];
+        return [chars, c, a, null, false];
+      }
+      if (ch === "\n") return [chars, c, a, null, true];
+      if (code === 0xE004) {
+        if (lo < hi) return [...cut(), null, false];
+        return [c < len ? chars.slice(0, c).concat(chars.slice(c + 1)) : chars, c, c, null, false];
+      }
+      if (code === 0xE020) return [chars, len, 0, null, false];
+      if (code === 0xE021) return [chars, c, a, lo < hi ? chars.slice(lo, hi).join("") : null, false];
+      if (code === 0xE022) return lo < hi ? [...cut(), chars.slice(lo, hi).join(""), false] : [chars, c, a, null, false];
+      if ((code >= 0xE000 && code <= 0xE006) || (code >= 0xE010 && code <= 0xE016)) {
+        const shift = code >= 0xE010, k = code - (shift ? 0x10 : 0);
+        const to = k === 0xE000 && !shift && lo < hi ? lo : k === 0xE001 && !shift && lo < hi ? hi
+          : k === 0xE000 ? Math.max(0, c - 1) : k === 0xE001 ? Math.min(len, c + 1) : k === 0xE002 ? 0 : k === 0xE003 ? len
+          : k === 0xE005 ? wordLeft(c) : k === 0xE006 ? wordRight(c) : c;
+        return [chars, to, shift ? a : to, null, false];
+      }
+      if (code >= 0xE000 && code <= 0xF8FF) return [chars, c, a, null, false];
+      const [rest, at] = lo < hi ? [chars.slice(0, lo).concat(chars.slice(hi)), lo] : [chars, c];
+      return [rest.slice(0, at).concat([ch], rest.slice(at)), at + 1, at + 1, null, false];
+    };
+    const fieldRoom = (w) => w - 16 - game.textWidth("M", 16) + 16 * 0.6e-6;
+    const widthOf = (chars, a, b) => game.textWidth(chars.slice(a, b).join(""), 16);
+    // The first letter shown with nothing chosen yet: as much before the caret as fits.
+    const fieldFrom = (chars, c, w) => { let f = Math.min(c, chars.length); while (f > 0 && widthOf(chars, f - 1, c) <= fieldRoom(w)) f--; return f; };
+    // Once the caret moved: it stays in sight, and the field shows as much as it can.
+    const scrolled = (chars, c, f, w) => {
+      f = Math.min(f, chars.length, c);
+      while (f > 0 && widthOf(chars, f - 1, chars.length) <= fieldRoom(w)) f--;
+      while (f < c && widthOf(chars, f, c) > fieldRoom(w)) f++;
+      return f;
+    };
+    // The caret's place nearest x, for letters shown from `from` at `left`.
+    const indexAt = (chars, from, left, x) => {
+      let best = from, gap = Infinity;
+      for (let i = from; i <= chars.length; i++) {
+        const at = left + widthOf(chars, from, i);
+        if (Math.abs(at - x) < gap) { gap = Math.abs(at - x); best = i; }
+        if (at > x) break;
+      }
+      return best;
+    };
     const controls = new Set(["Slider", "Switch", "TextField", "Picker"]);
     function ui(name, x, y, w, h, props) {
       const view = render(name, props && typeof props === "object" ? props : {});
@@ -5749,7 +6022,15 @@ const __ely = (() => {
           used = true;
           if (v.name === "Slider") grabbed = id;
           if (v.name === "Switch" && typeof v.on.onChange === "function") calls.push([v.on.onChange, v.a.on !== true]);
-          if (v.name === "TextField") { focused = id; focusHere = true; }
+          if (v.name === "TextField") {
+            const before = focused === id;
+            focused = id; grabbed = id; focusHere = true;
+            // The caret goes where it's pressed (Shift: the selection grows to there).
+            const chars = [...(v.a.value === null || v.a.value === undefined ? "" : txt(v.a.value))];
+            if (!before) caret = [chars.length, chars.length, fieldFrom(chars, chars.length, bw)];
+            const at = indexAt(chars, Math.min(caret[2], chars.length), bx + 8, mx);
+            caret = [at, before && d.shift() ? caret[1] : at, caret[2]];
+          }
           // A Picker in a game steps through its options: its left half back, its right half on.
           if (v.name === "Picker" && typeof v.on.onChange === "function") {
             const opts = pickerOptions(v);
@@ -5791,23 +6072,37 @@ const __ely = (() => {
         }
         if (v.name === "TextField") {
           if (on) d.field(bx, by, bw, bh);
-          let value = v.a.value === null || v.a.value === undefined ? "" : txt(v.a.value);
-          if (focused === id && typed && on) {
-            for (const ch of typed) {
-              if (ch === "\b") value = [...value].slice(0, -1).join("");
-              else if (ch === "\n") { if (typeof v.on.onSubmit === "function") calls.push([v.on.onSubmit, value]); }
-              else value += ch;
+          const old = v.a.value === null || v.a.value === undefined ? "" : txt(v.a.value);
+          let chars = [...old], [c, a, from] = caret;
+          if (focused === id) {
+            // Dragged across: the selection follows the pointer.
+            if (held && !pressed && grabbed === id) c = indexAt(chars, Math.min(from, chars.length), bx + 8, mx);
+            if (typed && on) {
+              for (const ch of typed) {
+                let copied, enter;
+                [chars, c, a, copied, enter] = edit(chars, c, a, ch);
+                if (copied !== null) clipboard.copy(copied);
+                if (enter && typeof v.on.onSubmit === "function") calls.push([v.on.onSubmit, chars.join("")]);
+              }
+              if (typeof v.on.onChange === "function" && chars.join("") !== old) calls.push([v.on.onChange, chars.join("")]);
             }
-            if (typeof v.on.onChange === "function" && value !== (v.a.value ?? "")) calls.push([v.on.onChange, value]);
+            c = Math.min(c, chars.length); a = Math.min(a, chars.length);
+            from = scrolled(chars, c, from, bw);
+            caret = [c, a, from];
           }
           game.rect(bx, by, bw, bh, colour(v.a.background) ?? themed("surface", "#1f2230"));
           game.rect(bx, by + bh - 2, bw, 2, focused === id ? themed("primary", "#3b82f6") : themed("border", "#4b5563"));
-          // What fits: the end of the text, so the caret's side shows.
-          // (One letter's room is kept for the caret.)
-          const room = bw - 16 - game.textWidth("M", 16) + 16 * 0.6e-6, chars = [...value];
-          let from = chars.length;
-          while (from > 0 && game.textWidth(chars.slice(from - 1).join(""), 16) <= room) from--;
-          const shown = chars.slice(from).join("");
+          // What fits: from the first letter shown (the end of the text
+          // when it isn't being typed into), up to the box's edge.
+          const first = focused === id ? from : fieldFrom(chars, chars.length, bw);
+          let to = first;
+          while (to < chars.length && widthOf(chars, first, to + 1) <= bw - 16 + 16 * 0.6e-6) to++;
+          const shown = chars.slice(first, to).join("");
+          const xOf = (i) => bx + 8 + widthOf(chars, first, Math.min(to, Math.max(first, i)));
+          if (focused === id && c !== a) {
+            const x0 = xOf(Math.min(c, a)), x1 = xOf(Math.max(c, a));
+            game.rect(x0, by + 6, x1 - x0, 20, d.role("primary") ? "primary/40" : "#3b82f666");
+          }
           if (shown) game.text(shown, bx + 8, by + 8, 16, colour(v.a.color) ?? themed("text", "#e8e6f0"));
           else if (v.a.placeholder !== undefined && v.a.placeholder !== null) {
             const all = [...txt(v.a.placeholder)];
@@ -5815,7 +6110,7 @@ const __ely = (() => {
             while (n < all.length && game.textWidth(all.slice(0, n + 1).join(""), 16) <= bw - 16 + 16 * 0.6e-6) n++;
             game.text(all.slice(0, n).join(""), bx + 8, by + 8, 16, "#6b7280");
           }
-          if (focused === id) game.rect(bx + 8 + game.textWidth(shown, 16), by + 7, 2, 18, "#e8e6f0");
+          if (focused === id) game.rect(xOf(c), by + 7, 2, 18, "#e8e6f0");
           return;
         }
         let bg = colour(v.a.background) ??
@@ -5983,7 +6278,7 @@ const __ely = (() => {
     sum: (...xs) => (xs.length === 1 && Array.isArray(xs[0]) ? xs[0] : xs).reduce((a, b) => a + b, 0),
     assert: (c, m) => { if (c !== true) panic("assertion failed" + (m ? ": " + m : "")); return null; },
     console: console_, process: processMod, fs, string, regex, datetime, math, json, js: jsm, set, dict, env, exception, unique, jsobject, jsreflect, auth, screen, storage, share, clipboard, files, filesOfList,
-    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, app, workerFetch, sqlite, timer, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
+    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, app, workerFetch, sqlite, timer, pagesocket, pagekey, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
     langchain: notYet("langchain"), langgraph: notYet("langgraph"),
   };
 })();

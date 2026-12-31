@@ -1,6 +1,6 @@
 {
-  "name": "elysium-lang",
-  "version": "0.6.0",
+  "name": "damn-lang",
+  "version": "0.7.1",
   "description": "Damn: one programming language for every platform. Write an app, a game or a tool once; compile it to native code, the web (JS, WebGPU), Flutter, SwiftUI and Jetpack Compose. Start with: damn new app my-app",
   "keywords": [
     "damn-lang",
@@ -28,11 +28,11 @@
     "mcp-server",
     "ai-coding-agent"
   ],
-  "mcpName": "io.github.imstevetran/elysium",
+  "mcpName": "io.github.imstevetran/damn",
   "homepage": "https://damnlang.org",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/imstevetran/elysium.git"
+    "url": "git+https://github.com/imstevetran/damn.git"
   },
   "license": "MIT",
   "author": "Steve Tran",
@@ -40,6 +40,7 @@
     "damn": "./bin/damn.js",
     "elysium": "./bin/elysium.js",
     "ely": "./bin/ely.js",
+    "dpm": "./bin/dpm.js",
     "epm": "./bin/epm.js"
   },
   "main": "./runtime/index.js",
@@ -59,9 +60,15 @@
     "LICENSE"
   ],
   "scripts": {
-    "postinstall": "node scripts/install.js",
     "build-binaries": "node scripts/build-binaries.js",
-    "release": "bash ../scripts/release.sh"
+    "release": "bash ../scripts/release.sh",
+    "platform-packages": "node scripts/platform-packages.js"
+  },
+  "optionalDependencies": {
+    "damn-lang-darwin-arm64": "0.7.1",
+    "damn-lang-linux-x64": "0.7.1",
+    "damn-lang-linux-arm64": "0.7.1",
+    "damn-lang-windows-x64": "0.7.1"
   },
   "engines": {
     "node": ">=16.0.0"

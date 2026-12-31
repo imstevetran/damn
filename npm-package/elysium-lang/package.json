@@ -1,0 +1,36 @@
+{
+  "name": "elysium-lang",
+  "version": "0.0.0",
+  "description": "Renamed to damn-lang: install that instead (npm install -g damn-lang). This package installs damn-lang and keeps the elysium, ely and epm commands working.",
+  "keywords": ["damn-lang", "damn", "elysium"],
+  "homepage": "https://damnlang.org",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/imstevetran/damn.git"
+  },
+  "license": "MIT",
+  "author": "Steve Tran",
+  "bin": {
+    "elysium": "./bin/elysium.js",
+    "ely": "./bin/ely.js",
+    "epm": "./bin/epm.js"
+  },
+  "main": "./runtime/index.js",
+  "exports": {
+    ".": "./runtime/index.js",
+    "./runtime": "./runtime/index.js",
+    "./runtime/arc": "./runtime/arc.js",
+    "./runtime/task": "./runtime/task.js",
+    "./runtime/channel": "./runtime/channel.js",
+    "./runtime/ui": "./runtime/ui.js"
+  },
+  "dependencies": {
+    "damn-lang": "0.0.0"
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

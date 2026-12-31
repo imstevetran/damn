@@ -5,7 +5,7 @@
  * Client-side / Node: uses native fetch.
  *
  * Usage:
- *   const http = require('elysium-lang/runtime/http');
+ *   const http = require('damn-lang/runtime/http');
  *   let resp = http.request("POST", "https://api.example.com/data",
  *     '{"Content-Type":"application/json","Authorization":"Bearer key"}',
  *     '{"key":"value"}');

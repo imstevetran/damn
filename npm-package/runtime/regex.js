@@ -5,7 +5,7 @@
  * Client-side / Node: wraps native JavaScript RegExp.
  *
  * Usage:
- *   const regex = require('elysium-lang/runtime/regex');
+ *   const regex = require('damn-lang/runtime/regex');
  *   regex.test('\\d+', 'abc123');   // true
  *   regex.match('\\d+', 'abc123');  // "123"
  *   regex.replace('foo', 'hello foo world', 'bar');  // "hello bar world"

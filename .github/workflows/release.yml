@@ -38,7 +38,10 @@ jobs:
 
       - name: Check the tag matches the package version
         shell: bash
-        run: test "v$(node -p "require('./npm-package/package.json').version")" = "$GITHUB_REF_NAME"
+        run: |
+          test "v$(node -p "require('./npm-package/package.json').version")" = "$GITHUB_REF_NAME"
+          # The binaries come in the platform packages, at the same version.
+          node -e "const p = require('./npm-package/package.json'); for (const [n, v] of Object.entries(p.optionalDependencies)) if (v !== p.version) { console.error(n + ' is ' + v + ', not ' + p.version); process.exit(1) }"
 
       - name: Install ALSA (Linux)
         if: runner.os == 'Linux'
@@ -79,10 +82,17 @@ jobs:
           awk -v v="$v" '$0 ~ "^## " v "( |$)" {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           test -s notes.md
 
+      # The install scripts (damnlang.org/install.sh and install.ps1) check
+      # each binary against this list.
+      - name: Checksums
+        run: sha256sum *.gz > checksums.txt && cat checksums.txt
+
       - name: Create Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          files: '*.gz'
+          files: |
+            *.gz
+            checksums.txt
           body_path: notes.md
 
   # What a new user does first, from the package npm would get.
@@ -104,11 +114,27 @@ jobs:
         with:
           node-version: '22'
 
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: binary-*
+          merge-multiple: true
+          path: binaries
+
+      # As npm would install it: damn-lang, and the platform package for this
+      # system (before they're published, from their packed files), with no
+      # install scripts allowed to run.
       - name: Install the package
         run: |
+          node npm-package/scripts/platform-packages.js binaries platforms
+          own=$(node -e "console.log(require('./npm-package/bin/find').PLATFORM_PACKAGES[process.platform + ' ' + process.arch])")
+          (cd "platforms/$own" && npm pack --pack-destination ..)
+          tgz=$(node -e "console.log(require('path').resolve(process.argv[1]).replace(/\\\\/g, '/'))" platforms/$own-*.tgz)
+          node -e "const fs = require('fs'); const f = 'npm-package/package.json'; const p = JSON.parse(fs.readFileSync(f, 'utf8')); p.optionalDependencies = { [process.argv[1]]: 'file:' + process.argv[2] }; fs.writeFileSync(f, JSON.stringify(p, null, 2))" "$own" "$tgz"
           cd npm-package && npm pack && cd ..
-          npm install -g ./npm-package/elysium-lang-*.tgz
+          npm install -g --ignore-scripts ./npm-package/damn-lang-*.tgz
+          git checkout npm-package/package.json
           damn --version
+          elysium --version
 
       - name: A new project
         run: |
@@ -125,7 +151,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/demo"
           damn add ms --private
-          test -d elysium_modules
+          test -d damn_modules
 
   publish-npm:
     name: Publish to npm
@@ -146,16 +172,45 @@ jobs:
       # Needs npm 11.5 or later.
       - run: npm install -g npm@latest
 
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: binary-*
+          merge-multiple: true
+          path: binaries
+
+      # The binaries first, one package per system, so damn-lang's optional
+      # dependencies are there when it goes out.
+      - name: Publish the platform packages
+        run: |
+          node npm-package/scripts/platform-packages.js binaries platforms
+          for d in platforms/*/; do (cd "$d" && "$GITHUB_WORKSPACE/scripts/npm-publish.sh"); done
+
       - name: Publish package
         working-directory: npm-package
-        run: npm publish --provenance
+        run: ../scripts/npm-publish.sh
+
+      # elysium-lang, the language's name until December 2026: a package
+      # that installs this release of damn-lang and passes the old commands
+      # and runtime imports on to it, so `npm install -g elysium-lang`
+      # keeps working and getting updates, and its page says to move.
+      - name: Publish elysium-lang, which points to damn-lang
+        working-directory: npm-package/elysium-lang
+        run: |
+          cp ../LICENSE .
+          node -e "const fs = require('fs'); const v = require('../package.json').version; const p = JSON.parse(fs.readFileSync('package.json', 'utf8')); p.version = v; p.dependencies['damn-lang'] = v; fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n')"
+          ../../scripts/npm-publish.sh
 
   publish-extension:
     name: Publish the VS Code extension
     needs: check-install
     runs-on: ubuntu-latest
+    # The Marketplace takes it by Trusted Publishing: this workflow's GitHub
+    # token, with no stored secret (the publisher's policy names
+    # imstevetran/damn and release.yml).
+    permissions:
+      contents: read
+      id-token: write
     env:
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
       OVSX_PAT: ${{ secrets.OVSX_PAT }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -166,7 +221,7 @@ jobs:
 
       - name: Package
         working-directory: vscode-elysium
-        run: npx --yes @vscode/vsce@3 package -o elysium.vsix
+        run: npx --yes @vscode/vsce@4 package -o elysium.vsix
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -174,9 +229,8 @@ jobs:
           path: vscode-elysium/elysium.vsix
 
       - name: VS Code Marketplace
-        if: env.VSCE_PAT != ''
         working-directory: vscode-elysium
-        run: npx --yes @vscode/vsce@3 publish --packagePath elysium.vsix
+        run: npx --yes @vscode/vsce@4 publish --oidc --packagePath elysium.vsix --skip-duplicate
 
       - name: Open VSX
         if: env.OVSX_PAT != ''

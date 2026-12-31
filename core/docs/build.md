@@ -1,13 +1,14 @@
 # What do you want to make?
 
 Damn is one language for apps, games, web pages and tools. Pick what you
-want to make, run one command, and you have a project that already works.
+want to make, run one command, and you have a project that already works. The rest is
+your fault (in the good way).
 The same code then builds for the other platforms when you want them.
 
 First install it (once):
 
 ```sh
-npm install -g elysium-lang
+npm install -g damn-lang
 ```
 
 Or start further along, from a [template](templates/): a platformer, an
@@ -204,8 +205,10 @@ guide (the syntax and the mistakes models often make), a Damn skill
 for agents that load skills, and each agent's own rules file pointing to
 it. Together they tell Codex, Cursor, Claude Code, Copilot, Gemini, Windsurf, Cline, Kiro, Amazon Q, Continue, JetBrains Junie, Zed, Amp and Aider to write Damn. All of them come
 from one guide, so they say the same thing. For a project you already
-have, run `damn agents` in it; run it again after an upgrade to bring
-them up to date (what you wrote in them yourself stays).
+have, run `damn agents` in it: it writes `AGENTS.md` and `CLAUDE.md`, and
+brings up to date the other agents' files the project already has
+(`damn agents --all` writes every agent's file). Run it again after an
+upgrade; what you wrote in them yourself stays.
 
 ## When Damn isn't the right choice (yet)
 

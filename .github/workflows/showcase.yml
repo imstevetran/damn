@@ -1,0 +1,28 @@
+# The projects on damnlang.org/built-with/ (core/docs/data/showcase.json):
+# each entry has what the page needs, and its links answer.
+name: Showcase
+
+on:
+  pull_request:
+    paths:
+      - core/docs/data/showcase.json
+  push:
+    branches: [main]
+    paths:
+      - core/docs/data/showcase.json
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # The checker is a Damn program: install the latest release, then run it.
+      - name: Install Damn
+        run: |
+          curl -fsSL https://damnlang.org/install.sh | sh
+          echo "$HOME/.damn/bin" >> "$GITHUB_PATH"
+      - name: Check the entries and their links
+        run: damn run --target js scripts/check-showcase.dn -- --online

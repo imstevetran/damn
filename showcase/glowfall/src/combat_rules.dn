@@ -1,0 +1,712 @@
+/// Summary: The fighting's rules, run by the game alone and by the server for everyone: packs that
+/// hunt at night and scatter at dawn, strikes and what the drops do to them, players hurt, down
+/// and up again. No drawing here. What happens is told as events (see combat.dn).
+
+import "./shared.dn" as shared
+
+// How far from the island's centre a creature may go, and where a pack comes from.
+let ISLAND = 24.0
+let PACK_FROM = 15.0
+// Strikes: a tap's damage and reach, and what a full charge adds.
+let QUICK = 12.0
+let CHARGED = 28.0
+let REACH = 2.6
+let CHARGED_REACH = 1.6
+let MAX_MODS = 3
+
+/// Summary: What the rules remember about a player from tick to tick.
+class Fighter {
+    let id: Int
+    var charge: Float = 0.0
+    var cooldown: Float = 0.0
+    var safe: Float = 0.0
+    var down: Float = 0.0
+    var calm: Float = 0.0
+    var heal: Float = 0.0
+}
+
+/// Summary: The numbers of a creature kind.
+class Kind {
+    let hp: Int
+    let speed: Float
+    let damage: Int
+    // How far it keeps while it waits its turn, and how near it attacks from.
+    let keep: Float
+    let from: Float
+    // Seconds it winds up, attacks, and rests; how wide its attack lands.
+    let windup: Float
+    let attack: Float
+    let rest: Float
+    let radius: Float
+    // How little a hit moves it.
+    let weight: Float
+}
+
+let SHADE = Kind(42, 4.3, 9, 4.2, 5.2, 0.55, 0.28, 0.9, 1.15, 1.0)
+let BRUTE = Kind(130, 2.7, 22, 3.6, 3.4, 1.0, 0.2, 1.4, 2.5, 3.2)
+let WISP = Kind(26, 3.6, 13, 7.5, 9.0, 1.15, 0.2, 1.3, 1.7, 0.7)
+
+var fighters: [Fighter] = []
+var nextPack = 1.5
+var packs = 0
+
+/// Summary: Forgets everything about the last world: for a new one, and for specs.
+func reset() {
+    fighters = []
+    nextPack = 1.5
+    packs = 0
+}
+
+/// Summary: The numbers of this kind.
+func kindOf(name: String) -> Kind {
+    if name == "brute" {
+        return BRUTE
+    }
+    if name == "wisp" {
+        return WISP
+    }
+    SHADE
+}
+
+/// Summary: Every kind of drop.
+func dropKinds() -> [String] {
+    ["ember", "frost", "volt", "gale", "moon"]
+}
+
+/// Summary: Whether the creatures hunt now.
+func isNight(w: shared.World) -> Bool {
+    w.day >= 0.5
+}
+
+/// Summary: How hard a strike with this charge (0 to 1) hits.
+func strikeDamage(charge: Float) -> Int {
+    math.round(QUICK + CHARGED * charge * charge)
+}
+
+/// Summary: How far a strike with this charge reaches, longer with gale.
+func strikeReach(p: shared.Player, charge: Float) -> Float {
+    let gale = if has(p, "gale") { 0.5 } else { 0.0 }
+    REACH + CHARGED_REACH * charge + gale
+}
+
+/// Summary: Whether a player fights with this drop.
+func has(p: shared.Player, mod: String) -> Bool {
+    p.mods.contains(mod)
+}
+
+/// Summary: An angle brought to between minus pi and pi.
+func turn(a: Float) -> Float {
+    var r = a
+    while r > math.pi {
+        r = r - 2.0 * math.pi
+    }
+    while r < 0.0 - math.pi {
+        r = r + 2.0 * math.pi
+    }
+    r
+}
+
+func tell(w: shared.World, kind: String, x: Float, z: Float, amount: Int, who: Int, text: String) {
+    w.events.push(shared.Event(kind, x, z, amount, who, text))
+}
+
+func fighter(id: Int) -> Fighter {
+    for f in fighters {
+        if f.id == id {
+            return f
+        }
+    }
+    let f = Fighter(id)
+    fighters.push(f)
+    f
+}
+
+/// Summary: One tick of the fighting's rules.
+func step(w: shared.World, seconds: Float) {
+    // A long pause (a tab in the background) mustn't throw anyone across the island.
+    let dt = math.min(seconds, 0.1)
+    movePlayers(w, dt)
+    callPacks(w, dt)
+    for c in w.creatures {
+        moveCreature(w, c, dt)
+    }
+    keepApart(w)
+    scatter(w)
+    moveDrops(w, dt)
+    // The fallen, and those that fled out of sight.
+    w.creatures = w.creatures.filter((c) -> c.hp > 0 && !(c.state == "flee" && c.timer <= 0.0))
+}
+
+// ---- Players ----
+
+func movePlayers(w: shared.World, dt: Float) {
+    for p in w.players {
+        let f = fighter(p.id)
+        f.cooldown = f.cooldown - dt
+        f.safe = f.safe - dt
+        f.calm = f.calm + dt
+        if p.hp <= 0 {
+            knockedDown(w, p, f, dt)
+        } else {
+            if p.strike && f.cooldown <= 0.0 {
+                // The controls may clear the charge on the tick they strike.
+                strike(w, p, math.min(1.0, math.max(p.charge, f.charge)))
+                f.cooldown = 0.3
+            }
+            if p.dodge > 0.0 && has(p, "gale") {
+                cutThrough(w, p)
+            }
+            // Out of danger, wounds close slowly.
+            if f.calm > 5.0 && p.hp < p.maxHp {
+                f.heal = f.heal + 5.0 * dt
+                while f.heal >= 1.0 {
+                    f.heal = f.heal - 1.0
+                    heal(p, 1)
+                }
+            }
+        }
+        f.charge = p.charge
+    }
+}
+
+func knockedDown(w: shared.World, p: shared.Player, f: Fighter, dt: Float) {
+    if f.down <= 0.0 {
+        p.hp = 0
+        f.down = 4.0
+        tell(w, "down", p.x, p.z, 0, p.id, "")
+        return
+    }
+    f.down = f.down - dt
+    if f.down <= 0.0 {
+        p.hp = p.maxHp
+        p.x = 0.0
+        p.z = 0.0
+        p.goX = 0.0
+        p.goZ = 0.0
+        f.safe = 2.5
+        tell(w, "rise", p.x, p.z, 0, p.id, "")
+    }
+}
+
+func heal(p: shared.Player, amount: Int) {
+    p.hp = math.min(p.maxHp, p.hp + amount)
+}
+
+/// Summary: Hurts a player, unless they're dodging, just hurt or down. Says whether it did.
+func hurtPlayer(w: shared.World, p: shared.Player, amount: Int, by: String) -> Bool {
+    let f = fighter(p.id)
+    if p.hp <= 0 || p.dodge > 0.0 || f.safe > 0.0 {
+        return false
+    }
+    p.hp = math.max(0, p.hp - amount)
+    f.safe = 0.5
+    f.calm = 0.0
+    tell(w, "hurt", p.x, p.z, amount, p.id, by)
+    true
+}
+
+/// Summary: A player's strike: a tap cuts in front, a full charge hits all around, further and much harder.
+func strike(w: shared.World, p: shared.Player, charge: Float) {
+    let full = charge >= 0.8
+    let how = if full { "charged" } else { "quick" }
+    let reach = strikeReach(p, charge)
+    let damage = strikeDamage(charge)
+    // On a phone nobody aims to the degree: turn to the nearest creature in reach.
+    let near = nearestCreature(w, p.x, p.z, reach + 0.8)
+    if near != nil {
+        p.facing = math.atan2(near.x - p.x, near.z - p.z)
+    }
+    tell(w, "strike", p.x, p.z, damage, p.id, how)
+    var hits: [shared.Creature] = []
+    for c in w.creatures {
+        let dx = c.x - p.x
+        let dz = c.z - p.z
+        let far = math.hypot(dx, dz)
+        let aside = math.abs(turn(math.atan2(dx, dz) - p.facing))
+        if c.hp > 0 && far <= reach + bulk(c) && (full || far < 0.9 || aside < 1.15) {
+            hits.push(c)
+        }
+    }
+    let push = 5.0 + 9.0 * charge
+    for c in hits {
+        hit(w, c, damage, p, how, push)
+        modsOnHit(w, c, p, full)
+    }
+    if hits.length > 0 && has(p, "volt") {
+        jump(w, hits, p, math.max(4, damage / 2), if full { 4 } else { 2 })
+    }
+    if full && hits.length > 0 && has(p, "moon") {
+        heal(p, 4)
+    }
+}
+
+func bulk(c: shared.Creature) -> Float {
+    if c.kind == "brute" { 0.8 } else { 0.35 }
+}
+
+func modsOnHit(w: shared.World, c: shared.Creature, p: shared.Player, full: Bool) {
+    if has(p, "ember") {
+        c.burn = if full { 4.0 } else { 2.5 }
+        c.burnBy = p.id
+        c.burnTick = 0.5
+    }
+    if has(p, "frost") {
+        c.slow = if full { 4.0 } else { 2.0 }
+    }
+}
+
+/// Summary: Volt: the strike jumps from the creatures it hit to others near them.
+func jump(w: shared.World, struck: [shared.Creature], p: shared.Player, damage: Int, times: Int) {
+    var done = struck.map((c) -> c.id)
+    var x = struck[0].x
+    var z = struck[0].z
+    var left = times
+    while left > 0 {
+        var next: shared.Creature? = nil
+        var best = 5.0
+        for c in w.creatures {
+            let far = math.hypot(c.x - x, c.z - z)
+            if c.hp > 0 && far < best && !done.contains(c.id) {
+                next = c
+                best = far
+            }
+        }
+        if next == nil {
+            return
+        }
+        hit(w, next, damage, p, "volt", 2.0)
+        done.push(next.id)
+        x = next.x
+        z = next.z
+        left = left - 1
+    }
+}
+
+/// Summary: Gale: a dodge cuts whatever it goes through, once a dodge.
+func cutThrough(w: shared.World, p: shared.Player) {
+    for c in w.creatures {
+        if c.hp > 0 && c.cut <= 0.0 && math.hypot(c.x - p.x, c.z - p.z) < 1.5 + bulk(c) {
+            c.cut = 0.6
+            hit(w, c, 14, p, "gale", 6.0)
+        }
+    }
+}
+
+/// Summary: A creature takes a hit from a player: hurt, pushed back, its attack broken by a hard one; and it falls when its health is gone.
+func hit(w: shared.World, c: shared.Creature, damage: Int, p: shared.Player, how: String, push: Float) {
+    if c.hp <= 0 {
+        return
+    }
+    c.hp = math.max(0, c.hp - damage)
+    tell(w, "hit", c.x, c.z, damage, p.id, how)
+    let weight = kindOf(c.kind).weight
+    let far = math.max(0.1, math.hypot(c.x - p.x, c.z - p.z))
+    c.pushX = c.pushX + (c.x - p.x) / far * push / weight
+    c.pushZ = c.pushZ + (c.z - p.z) / far * push / weight
+    // A brute only staggers from a charged strike; the others from any.
+    if push > 0.0 && c.state != "flee" && (c.kind != "brute" || how == "charged") {
+        c.state = "stagger"
+        c.timer = if how == "charged" { 0.75 } else { 0.3 }
+    }
+    if c.hp <= 0 {
+        fell(w, c, p)
+    }
+}
+
+func fell(w: shared.World, c: shared.Creature, p: shared.Player) {
+    tell(w, "fall", c.x, c.z, 0, p.id, c.kind)
+    if has(p, "moon") {
+        heal(p, 10)
+    }
+    // The last of a pack always leaves something, so no hunt ends with nothing.
+    var alone = true
+    for o in w.creatures {
+        if o.pack == c.pack && o.hp > 0 {
+            alone = false
+        }
+    }
+    let chance = if c.kind == "brute" { 1.0 } else if c.kind == "wisp" { 0.4 } else { 0.18 }
+    if alone || math.random() < chance {
+        let kinds = dropKinds()
+        // What the one who earned it doesn't have yet comes first.
+        let new = kinds.filter((k) -> !has(p, k))
+        let from = if new.length > 0 { new } else { kinds }
+        dropAt(w, from[math.floor(math.random() * from.length) % from.length], c.x, c.z)
+    }
+}
+
+// ---- Drops ----
+
+/// Summary: Lays a drop on the ground.
+func dropAt(w: shared.World, kind: String, x: Float, z: Float) {
+    w.nextId = w.nextId + 1
+    w.drops.push(shared.Drop(w.nextId, kind, x, z))
+    tell(w, "drop", x, z, 0, 0, kind)
+}
+
+func moveDrops(w: shared.World, dt: Float) {
+    var left: [shared.Drop] = []
+    for d in w.drops {
+        d.age = d.age + dt
+        var taken = false
+        for p in w.players {
+            // It lies a moment first, so it's seen before it's taken.
+            if !taken && d.age > 0.5 && p.hp > 0 && math.hypot(p.x - d.x, p.z - d.z) < 1.3 {
+                taken = true
+                take(p, d.kind)
+                tell(w, "pickup", d.x, d.z, 0, p.id, d.kind)
+            }
+        }
+        if !taken && d.age < 60.0 {
+            left.push(d)
+        }
+    }
+    w.drops = left
+}
+
+/// Summary: A player takes a drop: the newest three count, and each heals a little.
+func take(p: shared.Player, kind: String) {
+    var mods = p.mods.filter((m) -> m != kind)
+    mods.push(kind)
+    if mods.length > MAX_MODS {
+        mods = mods.slice(mods.length - MAX_MODS, mods.length)
+    }
+    p.mods = mods
+    heal(p, 8)
+}
+
+// ---- Creatures ----
+
+func nearestCreature(w: shared.World, x: Float, z: Float, within: Float) -> shared.Creature? {
+    var found: shared.Creature? = nil
+    var best = within
+    for c in w.creatures {
+        let far = math.hypot(c.x - x, c.z - z)
+        if c.hp > 0 && far < best {
+            found = c
+            best = far
+        }
+    }
+    found
+}
+
+func nearestPlayer(w: shared.World, x: Float, z: Float) -> shared.Player? {
+    var found: shared.Player? = nil
+    var best = 1000.0
+    for p in w.players {
+        let far = math.hypot(p.x - x, p.z - z)
+        if p.hp > 0 && far < best {
+            found = p
+            best = far
+        }
+    }
+    found
+}
+
+/// Summary: At night, sends another pack while there's room for one.
+func callPacks(w: shared.World, dt: Float) {
+    if !isNight(w) || w.players.length == 0 {
+        nextPack = 1.5
+        return
+    }
+    nextPack = nextPack - dt
+    if nextPack > 0.0 {
+        return
+    }
+    // While the boss is up it has the stage: one pack at most.
+    let bossUp = w.boss.phase == "entrance" || w.boss.phase == "fight"
+    let most = if bossUp { 1 } else { math.min(4, 1 + w.players.length) }
+    var ids: [Int] = []
+    for c in w.creatures {
+        if !ids.contains(c.pack) {
+            ids.push(c.pack)
+        }
+    }
+    if ids.length < most {
+        sendPack(w)
+        nextPack = 7.0
+    }
+}
+
+/// Summary: A pack comes out of the dark, away from a player: shades, with a wisp or a brute among them as it goes on.
+func sendPack(w: shared.World) {
+    packs = packs + 1
+    let p = w.players[math.floor(math.random() * w.players.length) % w.players.length]
+    var a = math.random() * 2.0 * math.pi
+    // Towards the middle from someone at the shore, so the pack is on the island.
+    if math.hypot(p.x, p.z) > ISLAND - PACK_FROM {
+        a = math.atan2(0.0 - p.x, 0.0 - p.z) + (math.random() - 0.5) * 2.0
+    }
+    let x = p.x + math.sin(a) * PACK_FROM
+    let z = p.z + math.cos(a) * PACK_FROM
+    let nights = math.min(3, w.night)
+    var kinds = ["shade", "shade", "shade"]
+    if packs % 2 == 0 || nights > 1 {
+        kinds.push("wisp")
+    }
+    if packs % 3 == 0 {
+        kinds.push("brute")
+    }
+    if nights > 2 {
+        kinds.push("shade")
+    }
+    var i = 0
+    for k in kinds {
+        let c = addCreature(w, k, x + math.sin(2.1 * i) * 1.8, z + math.cos(2.1 * i) * 1.8)
+        c.pack = packs
+        c.facing = a + math.pi
+        c.attackIn = 1.0 + 0.7 * i
+        c.hp = c.hp * (10 + nights) / 10
+        c.maxHp = c.hp
+        i = i + 1
+    }
+}
+
+/// Summary: Adds one creature to the world.
+func addCreature(w: shared.World, kind: String, x: Float, z: Float) -> shared.Creature {
+    w.nextId = w.nextId + 1
+    let hp = kindOf(kind).hp
+    let c = shared.Creature(w.nextId, kind, x, z, hp, hp)
+    c.state = "prowl"
+    w.creatures.push(c)
+    c
+}
+
+/// Summary: At dawn every creature drops what it's doing and runs.
+func scatter(w: shared.World) {
+    if isNight(w) {
+        return
+    }
+    var ran = 0
+    var x = 0.0
+    var z = 0.0
+    for c in w.creatures {
+        if c.hp > 0 && c.state != "flee" {
+            c.state = "flee"
+            c.timer = 4.0
+            ran = ran + 1
+            x = x + c.x
+            z = z + c.z
+        }
+    }
+    if ran > 0 {
+        tell(w, "scatter", x / ran, z / ran, ran, 0, "")
+    }
+}
+
+func moveCreature(w: shared.World, c: shared.Creature, dt: Float) {
+    if c.hp <= 0 {
+        return
+    }
+    let k = kindOf(c.kind)
+    c.slow = math.max(0.0, c.slow - dt)
+    c.cut = c.cut - dt
+    burn(w, c, dt)
+    if c.hp <= 0 {
+        return
+    }
+    // Frost slows its steps and its attacks alike.
+    let pace = if c.slow > 0.0 { 0.45 } else { 1.0 }
+    c.timer = c.timer - dt * pace
+    c.attackIn = c.attackIn - dt * pace
+    c.x = c.x + c.pushX * dt
+    c.z = c.z + c.pushZ * dt
+    let drag = math.exp(0.0 - 7.0 * dt)
+    c.pushX = c.pushX * drag
+    c.pushZ = c.pushZ * drag
+    let speed = k.speed * pace * dt
+    let p = nearestPlayer(w, c.x, c.z)
+    match c.state {
+        case "flee" => flee(c, p, speed * 1.9)
+        case "stagger" => {
+            if c.timer <= 0.0 {
+                c.state = "chase"
+                c.attackIn = math.max(c.attackIn, 0.3)
+            }
+        }
+        case "windup" => windup(w, c, k, dt)
+        case "strike" => attack(w, c, k, dt * pace)
+        case "recover" => {
+            if c.timer <= 0.0 {
+                c.state = "chase"
+            }
+        }
+        case _ => {
+            if p == nil {
+                c.state = "prowl"
+            } else {
+                hunt(w, c, k, p, speed)
+            }
+        }
+    }
+    let out = math.hypot(c.x, c.z)
+    if out > ISLAND && c.state != "flee" {
+        c.x = c.x / out * ISLAND
+        c.z = c.z / out * ISLAND
+    }
+}
+
+func burn(w: shared.World, c: shared.Creature, dt: Float) {
+    if c.burn <= 0.0 {
+        return
+    }
+    c.burn = c.burn - dt
+    c.burnTick = c.burnTick - dt
+    if c.burnTick <= 0.0 {
+        c.burnTick = 0.5
+        let by = shared.playerOf(w, c.burnBy)
+        if by != nil {
+            hit(w, c, 3, by, "burn", 0.0)
+        }
+    }
+}
+
+func flee(c: shared.Creature, p: shared.Player?, step: Float) {
+    var a = math.atan2(c.x, c.z)
+    if p != nil {
+        // Away from the player, and each its own way, so the pack comes apart.
+        let apart = ((c.id % 5).toFloat() - 2.0) * 0.4
+        a = math.atan2(c.x - p.x, c.z - p.z) + apart
+    }
+    go(c, a, step)
+}
+
+func go(c: shared.Creature, a: Float, step: Float) {
+    c.facing = a
+    c.x = c.x + math.sin(a) * step
+    c.z = c.z + math.cos(a) * step
+}
+
+/// Summary: Hunting: the pack closes in, spreads around its prey, and one or two at a time go for it.
+func hunt(w: shared.World, c: shared.Creature, k: Kind, p: shared.Player, step: Float) {
+    let far = math.hypot(p.x - c.x, p.z - c.z)
+    let toward = math.atan2(p.x - c.x, p.z - c.z)
+    // The pack's place in the ring, and how many of it attack now.
+    var place = 0
+    var size = 0
+    var busy = 0
+    for o in w.creatures {
+        if o.pack == c.pack && o.hp > 0 {
+            if o.id < c.id {
+                place = place + 1
+            }
+            size = size + 1
+            if o.state == "windup" || o.state == "strike" {
+                busy = busy + 1
+            }
+        }
+    }
+    if c.state != "chase" {
+        if far > 13.0 {
+            // Not yet seen: it prowls nearer, slowly.
+            go(c, toward + math.sin(w.time * 0.7 + place) * 0.5, step * 0.7)
+            return
+        }
+        wake(w, c, size)
+    }
+    // Nobody can fight back while the boss makes its entrance, so the packs only circle.
+    if c.attackIn <= 0.0 && far <= k.from && busy < 2 && w.boss.phase != "entrance" {
+        begin(w, c, k, p, far, toward)
+        return
+    }
+    if far > k.keep + 3.5 {
+        go(c, toward, step)
+        return
+    }
+    let slot = c.pack * 1.3 + w.time * 0.35 + place * 2.0 * math.pi / math.max(1, size)
+    let sx = p.x + math.sin(slot) * k.keep
+    let sz = p.z + math.cos(slot) * k.keep
+    let left = math.hypot(sx - c.x, sz - c.z)
+    if left > 0.25 {
+        go(c, math.atan2(sx - c.x, sz - c.z), math.min(left, step * 0.8))
+    }
+    c.facing = toward
+}
+
+/// Summary: One creature saw a player: its whole pack knows.
+func wake(w: shared.World, c: shared.Creature, size: Int) {
+    for o in w.creatures {
+        if o.pack == c.pack && (o.state == "prowl" || o.state == "idle") {
+            o.state = "chase"
+        }
+    }
+    c.state = "chase"
+    tell(w, "howl", c.x, c.z, size, 0, c.kind)
+}
+
+func begin(w: shared.World, c: shared.Creature, k: Kind, p: shared.Player, far: Float, toward: Float) {
+    c.state = "windup"
+    c.timer = k.windup
+    c.facing = toward
+    c.landed = false
+    // A shade leaps past where the player stood, a brute slams the ground before it, a wisp calls it down on them.
+    let reach = if c.kind == "wisp" { far } else if c.kind == "brute" { math.min(far, 2.2) } else { far + 0.8 }
+    c.aimX = c.x + math.sin(toward) * reach
+    c.aimZ = c.z + math.cos(toward) * reach
+    tell(w, "mark", c.aimX, c.aimZ, 0, c.id, c.kind)
+}
+
+func windup(w: shared.World, c: shared.Creature, k: Kind, dt: Float) {
+    if c.kind == "shade" {
+        // It leans back before the leap.
+        c.x = c.x - math.sin(c.facing) * dt * 0.8
+        c.z = c.z - math.cos(c.facing) * dt * 0.8
+    }
+    if c.timer <= 0.0 {
+        c.state = "strike"
+        c.timer = k.attack
+    }
+}
+
+func attack(w: shared.World, c: shared.Creature, k: Kind, dt: Float) {
+    if c.kind == "shade" {
+        let left = math.hypot(c.aimX - c.x, c.aimZ - c.z)
+        if left > 0.05 {
+            // It lands as its attack ends, however far it leaps.
+            let share = math.min(1.0, dt / math.max(dt, c.timer + dt))
+            c.x = c.x + (c.aimX - c.x) * share
+            c.z = c.z + (c.aimZ - c.z) * share
+        }
+        if !c.landed {
+            for p in w.players {
+                if math.hypot(p.x - c.x, p.z - c.z) < k.radius && hurtPlayer(w, p, k.damage, c.kind) {
+                    c.landed = true
+                }
+            }
+        }
+    } else if !c.landed {
+        c.landed = true
+        tell(w, "burst", c.aimX, c.aimZ, math.round(k.radius), c.id, c.kind)
+        for p in w.players {
+            if math.hypot(p.x - c.aimX, p.z - c.aimZ) < k.radius {
+                hurtPlayer(w, p, k.damage, c.kind)
+            }
+        }
+    }
+    if c.timer <= 0.0 {
+        c.state = "recover"
+        c.timer = k.rest
+        c.attackIn = k.rest + 0.8 + math.random() * 1.6
+    }
+}
+
+func keepApart(w: shared.World) {
+    let all = w.creatures
+    for i in 0..all.length {
+        for j in (i + 1)..all.length {
+            let a = all[i]
+            let b = all[j]
+            let room = 0.65 + bulk(a) + bulk(b)
+            let dx = b.x - a.x
+            let dz = b.z - a.z
+            let far = math.hypot(dx, dz)
+            if far < room && far > 0.001 {
+                let push = (room - far) * 0.25 / far
+                a.x = a.x - dx * push
+                a.z = a.z - dz * push
+                b.x = b.x + dx * push
+                b.z = b.z + dz * push
+            }
+        }
+    }
+}

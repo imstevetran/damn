@@ -49,7 +49,7 @@ fn example_apps_pass_analyze_and_widget_tests() {
     std::fs::create_dir_all(&work).unwrap();
     let mut failures = Vec::new();
     // `shop` has a core module (decision 24): its build hook compiles Rust.
-    let apps = [("todo_app", "todo_app.dnx"), ("counter", "counter.dnx"), ("shop", "shop/app.dnx"), ("paddle", "game/paddle.dn"), ("rocket", "game/rocket.dn"), ("fingers", "game/fingers.dn"), ("menu", "game/menu.dnx"), ("cubes", "game3d/cubes.dn"), ("arm", "game3d/arm.dn"), ("lights", "game3d/lights.dn"), ("lamp", "game3d/lamp.dn"), ("morph", "game3d/morph.dn"), ("roof", "game3d/roof.dn"), ("movie", "game/movie.dn"), ("starminer", "starminer/starminer.dn"), ("sprites", "sprites/sprites.dn"), ("lazy_panel", "../tests/screens/lazy_panel.dnx"), ("long_list", "../tests/screens/long_list.dnx"), ("kept_note", "kept_note.dnx"), ("children", "../tests/screens/children.dnx"), ("theme", "theme.dnx"), ("themed_menu", "game/themed_menu.dnx"), ("game_view", "game_view.dnx"), ("layout", "layout.dnx"), ("name_entry", "game/name_entry.dnx"), ("told_errors", "../tests/screens/told_errors.dnx"), ("captured", "../tests/screens/captured.dnx")];
+    let apps = [("todo_app", "todo_app.dnx"), ("counter", "counter.dnx"), ("shop", "shop/app.dnx"), ("paddle", "game/paddle.dn"), ("rocket", "game/rocket.dn"), ("fingers", "game/fingers.dn"), ("menu", "game/menu.dnx"), ("cubes", "game3d/cubes.dn"), ("arm", "game3d/arm.dn"), ("lights", "game3d/lights.dn"), ("lamp", "game3d/lamp.dn"), ("morph", "game3d/morph.dn"), ("roof", "game3d/roof.dn"), ("movie", "game/movie.dn"), ("starminer", "starminer/starminer.dn"), ("sprites", "sprites/sprites.dn"), ("lazy_panel", "../tests/screens/lazy_panel.dnx"), ("long_list", "../tests/screens/long_list.dnx"), ("kept_note", "kept_note.dnx"), ("children", "../tests/screens/children.dnx"), ("theme", "theme.dnx"), ("themed_menu", "game/themed_menu.dnx"), ("game_view", "game_view.dnx"), ("layout", "layout.dnx"), ("name_entry", "game/name_entry.dnx"), ("told_errors", "../tests/screens/told_errors.dnx"), ("captured", "../tests/screens/captured.dnx"), ("live_room", "live_room.dnx")];
     // Each app is a project of its own, built and tested by its own processes, so several go at once.
     let failed = at_once(&apps, 4, |&(app, source)| -> Vec<String> {
         let mut failed_here: Vec<String> = Vec::new();
@@ -99,4 +99,27 @@ fn example_apps_pass_analyze_and_widget_tests() {
     failures.extend(failed.into_iter().flatten());
     let _ = std::fs::remove_dir_all(&work);
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// A game that reads controllers starts Flutter's binding before the
+/// gamepads plugin listens: the app's main() makes the controllers first,
+/// and the plugin asserted there, leaving a white screen (on iOS and Android).
+#[test]
+fn a_game_with_controllers_starts_flutter_first() {
+    if Command::new("flutter").arg("--version").output().is_err() {
+        eprintln!("flutter isn't installed; skipping the controllers test");
+        return;
+    }
+    let work = std::env::temp_dir().join(format!("ely-flutter-pads-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    let src = work.join("pads.dn");
+    std::fs::write(&src, "func main() {\n    input.bind(\"jump\", [\"Space\", \"pad:A\"])\n    game.run(\"Pads\", 320, 240, (dt) -> {\n        game.clear(if input.down(\"jump\") { \"#ff2d6f\" } else { \"#111111\" })\n    })\n}\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "flutter"]).arg(&src).arg("-o").arg(work.join("app")).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let pads = std::fs::read_to_string(work.join("app/lib/elysium_pads.dart")).unwrap();
+    let binding = pads.find("WidgetsFlutterBinding.ensureInitialized()").expect("the binding is started");
+    let listen = pads.find("Gamepads.list()").unwrap();
+    assert!(binding < listen, "the binding starts before the plugin listens");
+    let _ = std::fs::remove_dir_all(&work);
 }

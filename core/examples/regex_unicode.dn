@@ -1,0 +1,9 @@
+// Patterns mean the same on every target: Unicode letters, and flags
+// written at the start of the pattern.
+func main() {
+    print(regex.replace("[^\\p{L}]", "ab-cd é", ""))
+    print(regex.test("(?i)HELLO", "hello"))
+    print(regex.test("^.$", "é"))
+    print(regex.matchAll("\\p{Lu}", "Đẹp Ổ cứng"))
+    print(regex.test("(?s)a.b", "a\nb"))
+}

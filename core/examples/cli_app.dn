@@ -1,0 +1,58 @@
+// A command-line program with subcommands, flags, options and arguments,
+// help written from them, and shell completion: the `cli` module, the
+// same on every target.
+
+/// Summary: The command line of a small to-do tool.
+func todoApp() -> cli.Command {
+    let app = cli.app("todo", "Keep a to-do list")
+    app.flag("verbose", "v", "Say what it does")
+    app.option("file", "f", "The list's file", "todo.txt")
+    app.command("add", "Add an item").arg("text", "What to do").option("due", "d", "When it's due", nil)
+    app.command("done", "Tick items off").restArgs("ids", "Their numbers")
+    let remote = app.command("remote", "Share the list")
+    remote.command("add", "Add a place to share it").arg("name", "Its name").optionalArg("url", "Its address")
+    app
+}
+
+/// Summary: What one command line reads as, printed.
+func show(app: cli.Command, words: [String]) {
+    let p = app.parse(words)
+    print("> todo " + words.join(" "))
+    if p.problem != nil {
+        print("  problem: " + (p.problem ?? ""))
+    } else if p.wantsHelp {
+        print("  help for '" + p.command + "'")
+    } else {
+        print("  command '" + p.command + "' verbose " + p.flag("verbose") + " file " + (p.option("file") ?? "-"))
+        if p.command == "add" {
+            print("  text " + (p.arg("text") ?? "-") + ", due " + (p.option("due") ?? "-"))
+        }
+        if p.command == "done" {
+            print("  ids " + p.rest("ids").join(","))
+        }
+        if p.command == "remote add" {
+            print("  name " + (p.arg("name") ?? "-") + ", url " + (p.arg("url") ?? "-"))
+        }
+    }
+}
+
+func main() {
+    let app = todoApp()
+    show(app, ["add", "Buy milk", "--due=friday", "-v"])
+    show(app, ["-vf", "work.txt", "add", "Call Ann", "-d", "monday"])
+    show(app, ["done", "3", "4", "--", "-7"])
+    show(app, ["remote", "add", "home"])
+    show(app, ["--no-verbose", "remote", "add", "home", "https://example.com/list"])
+    show(app, ["ad", "x"])
+    show(app, ["add"])
+    show(app, ["add", "x", "--colour"])
+    show(app, ["add", "x", "--verbos"])
+    show(app, ["add", "x", "y"])
+    show(app, ["remote", "--help"])
+    print(app.help())
+    print(app.command("list", "Show the items").flag("all", "a", "Done ones too").help())
+    let bash = app.completion("bash")
+    print("bash: " + bash.split("\n").length + " lines, completes " + bash.contains("\"todo remote\") words=\"add --verbose --file --help\""))
+    let fish = app.completion("fish")
+    print(fish)
+}

@@ -5,7 +5,7 @@
  * Client-side / Node: wraps process.env.
  *
  * Usage:
- *   const env = require('elysium-lang/runtime/env');
+ *   const env = require('damn-lang/runtime/env');
  *   env.get("OPENAI_API_KEY");   // "sk-..." or ""
  *   env.set("MY_VAR", "value");
  */

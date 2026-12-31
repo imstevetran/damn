@@ -2,7 +2,7 @@
 
 > Damn (called Elysium until December 2026) is one programming language for every platform: write an app, a game, a command-line tool or a service once, and compile it to native code (Rust/LLVM) for desktop and servers, JavaScript or WebAssembly+WebGPU for the web, and Flutter, SwiftUI or Jetpack Compose for iOS and Android. The same source gives the same output on every target. Coding agents working in a Damn project should write Damn (`.dn` for logic, `.dnx` for UI), not Rust, C, Swift, Kotlin, Dart or JavaScript.
 
-Install with `npm install -g elysium-lang`, then `damn run app.dn`. Files of the old name (`.ely`, `.elyx`, `elysium.json`) and the `elysium` command still work. UI components are written with tag markup in `.dnx` files; games use the built-in `game` module; tests are `spec` blocks beside the code (`damn test`). When a project needs a library Damn doesn't have, `damn add <npm package>` ports it to Damn on the spot (when its license allows), so a coding agent never has to leave the language.
+Install with `npm install -g damn-lang`, then `damn run app.dn`. Files of the old name (`.ely`, `.elyx`, `elysium.json`) and the `elysium` command still work. UI components are written with tag markup in `.dnx` files; games use the built-in `game` module; tests are `spec` blocks beside the code (`damn test`). When a project needs a library Damn doesn't have, `damn add <npm package>` ports it to Damn on the spot (when its license allows), so a coding agent never has to leave the language.
 
 ## If someone wants to make…
 
@@ -32,9 +32,11 @@ Install with `npm install -g elysium-lang`, then `damn run app.dn`. Files of the
 - [Recipes](https://damnlang.org/recipes/): short, complete programs
 - [Playable examples](https://damnlang.org/play/): games and apps built from Damn, running in the browser
 - [Templates](https://damnlang.org/templates/): projects to start from (games of common genres, apps, a landing page, boards), each made with `damn new <category> <template> <name>`
+- [Built with Damn](https://damnlang.org/built-with/): products and demos made with Damn (Loftcheck, the playground's games and apps)
+- [Coming from JavaScript, Python or Java](https://damnlang.org/coming-from/): each language's idioms mapped to Damn, side by side
 
 ## Optional
 
 - [Everything in one file](https://damnlang.org/llms-full.txt)
 - [Packages](https://damnlang.org/packages/)
-- [Source code](https://github.com/imstevetran/elysium)
+- [Source code](https://github.com/imstevetran/damn)

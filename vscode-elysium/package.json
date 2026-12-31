@@ -2,9 +2,15 @@
   "name": "elysium-lang",
   "displayName": "Damn Language",
   "description": "Problems marked as you type, syntax highlighting, CLI commands, and snippets for Damn — a human-friendly, AI-compatible programming language",
-  "version": "0.6.0",
+  "version": "0.7.1",
   "publisher": "SteveTran",
   "license": "MIT",
+  "icon": "images/icon.png",
+  "homepage": "https://damnlang.org",
+  "bugs": {
+    "url": "https://github.com/imstevetran/damn/issues"
+  },
+  "qna": "https://github.com/imstevetran/damn/discussions/categories/q-a",
   "engines": {
     "vscode": "^1.75.0"
   },
@@ -23,68 +29,68 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/imstevetran/elysium.git"
+    "url": "https://github.com/imstevetran/damn.git"
   },
   "main": "./src/extension.js",
   "activationEvents": [
-    "onLanguage:elysium",
-    "onCommand:elysium.run",
-    "onCommand:elysium.build",
-    "onCommand:elysium.check",
-    "onCommand:elysium.test",
-    "onCommand:elysium.init",
-    "onCommand:elysium.install",
-    "onCommand:elysium.publish",
-    "onCommand:elysium.update"
+    "onLanguage:damn",
+    "onCommand:damn.run",
+    "onCommand:damn.build",
+    "onCommand:damn.check",
+    "onCommand:damn.test",
+    "onCommand:damn.init",
+    "onCommand:damn.install",
+    "onCommand:damn.publish",
+    "onCommand:damn.update"
   ],
   "contributes": {
     "configuration": {
       "title": "Damn",
       "properties": {
-        "elysium.languageServer": {
+        "damn.languageServer": {
           "type": "boolean",
           "default": true,
-          "description": "Mark problems as you type, with the Damn language server (`elysium lsp`)."
+          "description": "Mark problems as you type, with the Damn language server (`damn lsp`)."
         }
       }
     },
     "commands": [
       {
-        "command": "elysium.run",
+        "command": "damn.run",
         "title": "Damn: Run active file"
       },
       {
-        "command": "elysium.build",
+        "command": "damn.build",
         "title": "Damn: Build active file"
       },
       {
-        "command": "elysium.check",
+        "command": "damn.check",
         "title": "Damn: Check (type-check) active file"
       },
       {
-        "command": "elysium.test",
+        "command": "damn.test",
         "title": "Damn: Run tests"
       },
       {
-        "command": "elysium.init",
+        "command": "damn.init",
         "title": "Damn: Initialize a new package"
       },
       {
-        "command": "elysium.install",
+        "command": "damn.install",
         "title": "Damn: Install a package from registry"
       },
       {
-        "command": "elysium.publish",
+        "command": "damn.publish",
         "title": "Damn: Publish current package"
       },
       {
-        "command": "elysium.update",
+        "command": "damn.update",
         "title": "Damn: Update all packages"
       }
     ],
     "languages": [
       {
-        "id": "elysium",
+        "id": "damn",
         "aliases": [
           "Damn",
           "damn",
@@ -102,58 +108,57 @@
     ],
     "grammars": [
       {
-        "language": "elysium",
-        "scopeName": "source.elysium",
-        "path": "./syntaxes/elysium.tmLanguage.json"
+        "language": "damn",
+        "scopeName": "source.damn",
+        "path": "./syntaxes/damn.tmLanguage.json"
       }
     ],
     "snippets": [
       {
-        "language": "elysium",
-        "path": "./snippets/elysium.json"
+        "language": "damn",
+        "path": "./snippets/damn.json"
       }
     ],
     "menus": {
       "editor/context": [
         {
-          "command": "elysium.run",
-          "group": "elysium@1",
-          "when": "editorLangId == elysium"
+          "command": "damn.run",
+          "group": "damn@1",
+          "when": "editorLangId == damn"
         },
         {
-          "command": "elysium.build",
-          "group": "elysium@2",
-          "when": "editorLangId == elysium"
+          "command": "damn.build",
+          "group": "damn@2",
+          "when": "editorLangId == damn"
         },
         {
-          "command": "elysium.check",
-          "group": "elysium@3",
-          "when": "editorLangId == elysium"
+          "command": "damn.check",
+          "group": "damn@3",
+          "when": "editorLangId == damn"
         },
         {
-          "command": "elysium.test",
-          "group": "elysium@4",
-          "when": "editorLangId == elysium"
+          "command": "damn.test",
+          "group": "damn@4",
+          "when": "editorLangId == damn"
         }
       ]
     },
     "keybindings": [
       {
-        "command": "elysium.run",
+        "command": "damn.run",
         "key": "ctrl+alt+r",
-        "when": "editorLangId == elysium"
+        "when": "editorLangId == damn"
       },
       {
-        "command": "elysium.build",
+        "command": "damn.build",
         "key": "ctrl+alt+b",
-        "when": "editorLangId == elysium"
+        "when": "editorLangId == damn"
       },
       {
-        "command": "elysium.test",
+        "command": "damn.test",
         "key": "ctrl+alt+t",
-        "when": "editorLangId == elysium"
+        "when": "editorLangId == damn"
       }
     ]
-  },
-  "icon": "images/icon.png"
+  }
 }
