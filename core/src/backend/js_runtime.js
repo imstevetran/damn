@@ -1548,7 +1548,14 @@ const __ely = (() => {
         if (Object.prototype.hasOwnProperty.call(o, key)) return o[key];
         // A method of its class, read as a value: it keeps the object.
         const m = jsClassMethod(o, key);
-        return m === undefined ? null : (...args) => m(o, ...args);
+        if (m !== undefined) return (...args) => m(o, ...args);
+        // An object of a Damn class: what a getter gives, or a method.
+        const proto = Object.getPrototypeOf(o);
+        if (proto && proto !== Object.prototype && key !== "constructor" && Object.prototype.hasOwnProperty.call(proto, key)) {
+          const v = o[key];
+          return typeof v === "function" ? (...args) => o[key](...args) : v ?? null;
+        }
+        return null;
       }
       return null;
     },

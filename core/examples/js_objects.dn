@@ -1,0 +1,28 @@
+// The `js` module on objects of a class: their fields, getters, setters
+// and methods, by name.
+class P {
+    var a: Int = 1
+    var b: String = "x"
+    get twice { a * 2 }
+    set half(v: Int) { a = v / 2 }
+    func plus(n: Int) -> Int { a + n }
+}
+func main() {
+    let p: Any = P()
+    print(js.keys(p))
+    js.set(p, "a", 5)
+    print(p.a)
+    print(js.get(p, "b"))
+    print(js.get(p, "twice"))
+    print(js.get(p, "nope"))
+    print(js.invoke(js.get(p, "plus"), [2]))
+    js.set(p, "half", 8)
+    print(js.get(p, "a"))
+    print(js.hasKey(p, "a"))
+    print(js.hasKey(p, "plus"))
+    print(js.merge([p, {"c": 3}]))
+    let r: Any = {"k": 1}
+    js.set(r, "z", 2)
+    print(js.keys(r))
+    for k in js.keys(p) { print(k + "=" + js.get(p, k)) }
+}

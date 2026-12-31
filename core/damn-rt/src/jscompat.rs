@@ -148,6 +148,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         },
         "keys" => match v(0) {
             V::Rec(r) => list(key_order(r.borrow().iter().map(|(k, _)| k).filter(|k| &***k != "__class")).into_iter().map(|k| s(&k)).collect()),
+            V::Obj(o) => list(o.fields.borrow().iter().map(|(k, _)| s(k)).collect()),
             V::List(items) => list((0..items.borrow().len()).map(|i| string(i.to_string())).collect()),
             V::Str(t) => list((0..t.encode_utf16().count()).map(|i| string(i.to_string())).collect()),
             other => return Some(panic(format!("Object.keys needs an object, got {}", type_of(&other)))),
@@ -183,6 +184,14 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                             }
                         }
                     }
+                    V::Obj(o) => {
+                        let fields: Vec<(&'static str, V)> = o.fields.borrow().clone();
+                        for (k, v) in fields {
+                            if let Err(e) = set(&out, &s(k), v) {
+                                return Some(Err(e));
+                            }
+                        }
+                    }
                     V::List(items) => {
                         let items: Vec<V> = items.borrow().clone();
                         for (i, v) in items.into_iter().enumerate() {
@@ -208,6 +217,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             let k = to_str(&v(1));
             match v(0) {
                 V::Rec(r) => V::Bool(k != "__class" && r.borrow().iter().any(|(n, _)| **n == *k)),
+                V::Obj(o) => V::Bool(o.fields.borrow().iter().any(|(n, _)| **n == *k)),
                 V::List(items) => V::Bool(k == "length" || k.parse::<usize>().is_ok_and(|i| i < items.borrow().len() && i.to_string() == k)),
                 other => return Some(thrown(format!("TypeError: Cannot use 'in' operator to search for '{}' in {}", k, to_str(&other)))),
             }
@@ -1042,6 +1052,27 @@ pub fn get(obj: &V, key: &V) -> R {
                 },
             }
         }
+        // An object of a Damn class: its field, what a getter gives, or a
+        // method (which keeps the object).
+        V::Obj(o) => {
+            let k = to_str(key);
+            let own = o.fields.borrow().iter().find(|(n, _)| **n == *k).map(|(_, x)| x.clone());
+            match own {
+                Some(x) => x,
+                None => {
+                    if let Some(m) = crate::value::find_method(o.ty, &format!("get:{}", k)) {
+                        return (m.0)(obj.clone(), vec![]);
+                    }
+                    match crate::value::find_method(o.ty, &k) {
+                        Some(m) => {
+                            let this = obj.clone();
+                            crate::value::fun(move |args| (m.0)(this.clone(), args))
+                        }
+                        None => V::Nil,
+                    }
+                }
+            }
+        }
         V::Nil => return panic(format!("Cannot read properties of undefined (reading '{}')", to_str(key))),
         other if is_null(other) => return panic(format!("Cannot read properties of null (reading '{}')", to_str(key))),
         _ => V::Nil,
@@ -1102,6 +1133,7 @@ pub fn set(obj: &V, key: &V, value: V) -> R {
                 None => r.push((std::rc::Rc::from(k.as_str()), value.clone())),
             }
         }
+        V::Obj(_) => return crate::value::set_field_r(obj, &to_str(key), value),
         other => return panic(format!("Cannot set properties of {} (setting '{}')", type_of(other), to_str(key))),
     }
     Ok(value)

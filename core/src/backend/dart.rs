@@ -40,7 +40,7 @@ const DART_RESERVED: &[&str] = &[
 
 /// Members every Dart object has: a Damn method or field with one of
 /// these names gets another name.
-const OBJECT_MEMBERS: &[&str] = &["toString", "hashCode", "runtimeType", "noSuchMethod", "$type", "$fields"];
+const OBJECT_MEMBERS: &[&str] = &["toString", "hashCode", "runtimeType", "noSuchMethod", "$type", "$fields", "$get", "$set"];
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum DartMode {
@@ -756,6 +756,25 @@ impl<'a> DartEmitter<'a> {
             .map(|f| format!("{}: {}", dart_string(&f.name), member_name(&f.name)))
             .collect();
         self.line(&format!("Map<String, dynamic> $fields() => <String, dynamic>{{{}}};", fs.join(", ")));
+        // By name, for the `js` module: a getter's or a method's value, and a
+        // field or setter given one.
+        let mut named: Vec<String> = Vec::new();
+        let mut settable: Vec<String> = c.fields.iter().map(|f| format!("case {}: {} = v; return true;", dart_string(&f.name), member_name(&f.name))).collect();
+        for m in c.methods.iter().filter(|m| m.name != "init") {
+            if m.is_setter {
+                settable.push(format!("case {}: {} = v; return true;", dart_string(&m.name), member_name(&m.name)));
+            } else {
+                named.push(format!("case {}: return {};", dart_string(&m.name), member_name(&m.name)));
+            }
+        }
+        for (head, cases, end) in [("dynamic $get(String n)", named, "null"), ("bool $set(String n, dynamic v)", settable, "false")] {
+            self.line("@override");
+            if cases.is_empty() {
+                self.line(&format!("{} => {};", head, end));
+            } else {
+                self.line(&format!("{} {{ switch (n) {{ {} }} return {}; }}", head, cases.join(" "), end));
+            }
+        }
         // For time-travel snapshots: a copy made without running `init`.
         self.line(&format!("{}.$blank();", name));
         self.line("@override");

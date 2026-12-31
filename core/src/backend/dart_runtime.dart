@@ -79,6 +79,12 @@ abstract class Obj {
   String get $type;
   Map<String, dynamic> $fields();
 
+  /// A getter's value or a method, by name; null for another name.
+  dynamic $get(String n);
+
+  /// Sets a field (or calls a setter) by name; false when there's none.
+  bool $set(String n, dynamic v);
+
   /// A deep copy, for time-travel snapshots. `seen` keeps shared values shared.
   Obj $copy(Map<Object, Object> seen);
 
@@ -1456,6 +1462,7 @@ final Map<String, Map<String, Fn>> modules = {
     'keys': (a) {
       final o = _arg(a, 0);
       if (o is Map) return _jsKeyOrder([for (final k in o.keys) if (k != '__class') k.toString()]);
+      if (o is Obj) return <dynamic>[...o.$fields().keys];
       if (o is List) return <dynamic>[for (var i = 0; i < o.length; i++) '$i'];
       if (o is String) return <dynamic>[for (var i = 0; i < o.length; i++) '$i'];
       throw Exception('Object.keys needs an object');
@@ -1481,6 +1488,8 @@ final Map<String, Map<String, Fn>> modules = {
           p.forEach((k, v) {
             if (k != '__class') out['$k'] = v;
           });
+        } else if (p is Obj) {
+          out.addAll(p.$fields());
         } else if (p is List) {
           for (var i = 0; i < p.length; i++) {
             out['$i'] = p[i];
@@ -1509,6 +1518,7 @@ final Map<String, Map<String, Fn>> modules = {
       final o = _arg(a, 0);
       final k = _jsStr(_arg(a, 1));
       if (o is Map && !_isJsNull(o)) return k != '__class' && o.containsKey(k);
+      if (o is Obj) return o.$fields().containsKey(k);
       if (o is List) return k == 'length' || (int.tryParse(k) != null && '${int.parse(k)}' == k && int.parse(k) >= 0 && int.parse(k) < o.length);
       throw Exception("TypeError: Cannot use 'in' operator to search for '$k' in ${_jsStr(o)}");
     },
@@ -5601,6 +5611,10 @@ dynamic _jsGet(dynamic o, dynamic k) {
     final m = _jsClassMethod(o, key);
     return m == null ? null : _JsBound(m, o);
   }
+  if (o is Obj) {
+    final f = o.$fields();
+    return f.containsKey(_jsStr(k)) ? f[_jsStr(k)] : o.$get(_jsStr(k));
+  }
   return null;
 }
 
@@ -5634,6 +5648,8 @@ dynamic _jsSet(dynamic o, dynamic k, dynamic v) {
     o[i] = v;
   } else if (o is Map && !_isJsNull(o)) {
     o[_jsStr(k)] = v;
+  } else if (o is Obj) {
+    if (!o.$set(_jsStr(k), v)) panic('a ${o.$type} has no `${_jsStr(k)}`');
   } else {
     throw Exception("Cannot set properties of ${_isJsNull(o) ? 'null' : 'undefined'} (setting '${_jsStr(k)}')");
   }
