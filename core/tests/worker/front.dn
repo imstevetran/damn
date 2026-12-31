@@ -1,0 +1,13 @@
+// A Worker in front of a site: Markdown for the agents that ask for it, the
+// site's own reply for the rest (tests/worker.rs).
+
+import "../../../packages/@damn/agent-pages/agent-pages" as agent
+
+/// Summary: The site's reply, or the page as Markdown.
+async func handle(req: Any) -> Any {
+    await agent.answer(req, {"name": "a test site", "origin": "https://site.test", "assets": env.get("OWN_FILES") == "yes", "links": [{"name": "Sitemap", "to": "/sitemap.xml"}]})
+}
+
+func main() {
+    server.listen(8080, handle)
+}

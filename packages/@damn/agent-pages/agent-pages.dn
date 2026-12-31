@@ -1,0 +1,500 @@
+/// Summary: Markdown for AI agents, for any site. A Cloudflare Worker in
+/// front of the site calls `answer`: a request that asks for Markdown
+/// (`Accept: text/markdown`) gets the page as Markdown, made from its HTML,
+/// and a page that isn't there gets a 404 in Markdown that says where to
+/// look. Every other request goes to the site as it came.
+///
+///     import "#/@damn/agent-pages" as agent
+///
+///     async func handle(req: Any) -> Any {
+///         await agent.answer(req, {"name": "My site", "origin": "https://example.com"})
+///     }
+///
+///     func main() { server.listen(8080, handle) }
+///
+/// Build it with `damn build --target worker`. The site's record has:
+/// `name`; `origin`, the site's address; `pages`, an address to give in
+/// place of a page's own HTML (`{"/": "/llms.txt"}`); `links`, what a 404
+/// points to (`[{"name": "Sitemap", "to": "/sitemap.xml"}]`); and `"assets": true` when the
+/// Worker was deployed with the site's files, in place of standing in front
+/// of another server.
+
+// ---------- which form a request asks for ----------
+
+// The weight an Accept header gives a type: its own entry, else
+// `text/*`, else `*/*`; -1 when none names it.
+private func weight(accept: String, type: String) -> Float {
+    var best = -1.0
+    var exact = 0
+    for part in accept.toLower().split(",") {
+        let bits = part.split(";")
+        let named = bits[0].trim()
+        let how = if named == type { 3 } else if named == "text/*" { 2 } else if named == "*/*" { 1 } else { 0 }
+        if how > exact {
+            exact = how
+            best = 1.0
+            for p in bits {
+                let q = p.trim()
+                if q.startsWith("q=") {
+                    best = q.slice(2).toFloat() ?? 0.0
+                }
+            }
+        }
+    }
+    best
+}
+
+/// Summary: Does this Accept header ask for Markdown? It must name `text/markdown`, and not like HTML better.
+func wantsMarkdown(accept: String) -> Bool {
+    if !accept.toLower().contains("text/markdown") {
+        return false
+    }
+    let md = weight(accept, "text/markdown")
+    md > 0.0 && md >= weight(accept, "text/html")
+}
+
+// ---------- HTML to Markdown ----------
+
+private let SKIPPED = ["script", "style", "svg", "noscript", "template", "nav", "footer", "button", "iframe", "canvas", "select", "form"]
+private let BLOCKS = ["p", "div", "section", "article", "main", "header", "aside", "ul", "ol", "li", "dl", "dt", "dd", "table", "thead", "tbody", "tr", "figure", "figcaption", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "hr", "details", "summary", "video"]
+
+private func codeOf(name: String) -> Int? {
+    if name.startsWith("#x") || name.startsWith("#X") {
+        var n = 0
+        for c in name.slice(2).toLower().split("") {
+            let d = "0123456789abcdef".indexOf(c)
+            if d < 0 {
+                return nil
+            }
+            n = n * 16 + d
+        }
+        return n
+    }
+    if name.startsWith("#") {
+        return name.slice(1).toInt()
+    }
+    nil
+}
+
+private func utf8(n: Int) -> String {
+    if n <= 0 || n > 1114111 {
+        return ""
+    }
+    let bytes = if n < 128 {
+        [n]
+    } else if n < 2048 {
+        [192 + bits.shiftRight(n, 6), 128 + n % 64]
+    } else if n < 65536 {
+        [224 + bits.shiftRight(n, 12), 128 + bits.shiftRight(n, 6) % 64, 128 + n % 64]
+    } else {
+        [240 + bits.shiftRight(n, 18), 128 + bits.shiftRight(n, 12) % 64, 128 + bits.shiftRight(n, 6) % 64, 128 + n % 64]
+    }
+    string.fromBytes(bytes) ?? ""
+}
+
+/// Summary: Text with its HTML entities (`&amp;`, `&#8217;`) as the characters they stand for.
+func decodeEntities(text: String) -> String {
+    if !text.contains("&") {
+        return text
+    }
+    let parts = text.split("&")
+    var out = [parts[0]]
+    for i in 1..parts.length {
+        let part = parts[i]
+        let end = part.indexOf(";")
+        if end < 1 || end > 9 {
+            out.push("&" + part)
+            continue
+        }
+        let name = part.slice(0, end)
+        let known = {"amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ", "middot": "·", "mdash": "—", "ndash": "–", "hellip": "…", "copy": "©", "larr": "←", "rarr": "→", "uarr": "↑", "darr": "↓", "times": "×", "rsquo": "’", "lsquo": "‘", "ldquo": "“", "rdquo": "”"}
+        let plain: Any = known[name]
+        let code = codeOf(name)
+        let said = if plain is String { plain } else if code != nil { utf8(code ?? 0) } else { "&" + name + ";" }
+        out.push(said + part.slice(end + 1))
+    }
+    out.join("")
+}
+
+// An attribute of a tag's inside (`a href="/x" class=y`), or nil.
+private func attribute(tag: String, name: String) -> String? {
+    let at = tag.toLower().indexOf(" " + name + "=")
+    if at < 0 {
+        return nil
+    }
+    let rest = tag.slice(at + name.length + 2)
+    let quote = rest.slice(0, 1)
+    if quote == "\"" || quote == "'" {
+        let end = rest.slice(1).indexOf(quote)
+        return decodeEntities(if end < 0 { rest.slice(1) } else { rest.slice(1, end + 1) })
+    }
+    rest.split(" ")[0]
+}
+
+/// Summary: An address on a page as a whole one: `absolute("https://a.com/x/y.html", "../z")` is "https://a.com/z".
+func absolute(page: String, link: String) -> String {
+    let to = link.trim()
+    if to == "" || regex.test("^[a-zA-Z][a-zA-Z0-9+.-]*:", to) {
+        return to
+    }
+    let start = page.indexOf("//") + 2
+    let host = page.slice(start).split("/")[0]
+    let origin = page.slice(0, start) + host
+    if to.startsWith("//") {
+        return page.split("//")[0] + to
+    }
+    if to.startsWith("/") {
+        return origin + to
+    }
+    let path = page.slice(origin.length).split("#")[0].split("?")[0]
+    if to.startsWith("#") || to.startsWith("?") {
+        return origin + path + to
+    }
+    let folders = path.split("/")
+    var stack = folders.slice(1, folders.length - 1)
+    let steps = to.split("/")
+    for i in 0..steps.length {
+        if steps[i] == ".." {
+            stack = stack.slice(0, if stack.length > 0 { stack.length - 1 } else { 0 })
+            if i == steps.length - 1 { stack.push("") }
+        } else if steps[i] == "." {
+            if i == steps.length - 1 { stack.push("") }
+        } else {
+            stack.push(steps[i])
+        }
+    }
+    origin + "/" + stack.join("/")
+}
+
+// The part of a page worth reading: its <main>, else its <body>.
+private func contentOf(html: String) -> String {
+    for name in ["main", "body"] {
+        let at = html.indexOf("<" + name)
+        if at >= 0 {
+            let from = html.slice(at)
+            let end = from.lastIndexOf("</" + name)
+            return if end < 0 { from } else { from.slice(0, end) }
+        }
+    }
+    html
+}
+
+private class Writer {
+    var blocks: [String] = []
+    var kinds: [String] = []
+    var line: [String] = []
+    var prefix = ""
+    var kind = "text"
+
+    // The block being written ends here.
+    func end() {
+        let text = regex.replace("[ \\t\\r\\n]+", this.line.join(""), " ").trim()
+        this.line = []
+        if text != "" {
+            this.blocks.push(this.prefix + text)
+            this.kinds.push(this.kind)
+            // (A second paragraph of a list item isn't a new item.)
+            if this.kind.startsWith("item") {
+                this.prefix = "  "
+            }
+        }
+    }
+
+    func whole(kind: String, text: String) {
+        this.blocks.push(text)
+        this.kinds.push(kind)
+    }
+
+    func text() -> String {
+        var out: [String] = []
+        for i in 0..this.blocks.length {
+            if i > 0 {
+                let near = this.kinds[i] != "text" && this.kinds[i] == this.kinds[i - 1]
+                out.push(if near { "\n" } else { "\n\n" })
+            }
+            out.push(this.blocks[i])
+        }
+        out.join("")
+    }
+}
+
+/// Summary: A web page's content as Markdown: its headings, paragraphs, lists, tables, code and links (made whole with the page's address).
+func toMarkdown(html: String, page: String) -> String {
+    let w = Writer()
+    var skip = ""
+    var deep = 0
+    var pre = false
+    var code: [String] = []
+    var language = ""
+    // The links open here: where each goes, and where its "[" would stand
+    // (its place in the line, and how many blocks there were).
+    var links: [{to: String, at: Int, block: Int}] = []
+    // The lists open here (an ordered one's next number, else 0), and which
+    // outer list this is: a blank line goes between two.
+    var lists: [Int] = []
+    var list = 0
+    var cells: [String] = []
+    var heads = false
+    var inTable = false
+    let parts = contentOf(html).split("<")
+    for i in 1..parts.length {
+        let part = parts[i]
+        if skip == "!--" {
+            if part.contains("-->") {
+                skip = ""
+                w.line.push(decodeEntities(part.slice(part.indexOf("-->") + 3)))
+            }
+            continue
+        }
+        if part.startsWith("!--") {
+            if part.contains("-->") {
+                w.line.push(decodeEntities(part.slice(part.indexOf("-->") + 3)))
+            } else {
+                skip = "!--"
+            }
+            continue
+        }
+        let close = part.indexOf(">")
+        if close < 0 {
+            continue
+        }
+        let tag = part.slice(0, close)
+        let closing = tag.startsWith("/")
+        let name = regex.split("[ \\t\\r\\n/]", if closing { tag.slice(1) } else { tag })[0].toLower()
+        let text = part.slice(close + 1)
+        if skip != "" {
+            if name == skip {
+                deep = deep + if closing { -1 } else { 1 }
+                if deep == 0 {
+                    skip = ""
+                    w.line.push(decodeEntities(text))
+                }
+            }
+            continue
+        }
+        if SKIPPED.contains(name) && !closing {
+            if !tag.endsWith("/") {
+                skip = name
+                deep = 1
+            }
+            continue
+        }
+        if pre {
+            if name == "pre" && closing {
+                pre = false
+                let body = decodeEntities(code.join(""))
+                w.whole("text", "```" + language + "\n" + regex.replace("^\\n+|\\s+$", body, "") + "\n```")
+                w.line = [decodeEntities(text)]
+                continue
+            }
+            if name == "br" {
+                code.push("\n")
+            }
+            if name == "code" && !closing && language == "" {
+                language = regex.match("language-[a-z0-9+#-]+", attribute(tag, "class") ?? "") ?? ""
+                language = language.replace("language-", "")
+            }
+            code.push(text)
+            continue
+        }
+        if name == "pre" && !closing {
+            w.end()
+            pre = true
+            language = (regex.match("language-[a-z0-9+#-]+", attribute(tag, "class") ?? "") ?? "").replace("language-", "")
+            code = [text]
+            continue
+        }
+        if name == "td" || name == "th" {
+            if closing {
+                cells.push(regex.replace("\\s+", w.line.join(""), " ").trim().replace("|", "\\|"))
+                heads = heads || name == "th"
+            }
+            w.line = [if closing { "" } else { decodeEntities(text) }]
+            continue
+        }
+        if inTable && BLOCKS.contains(name) && name != "tr" && name != "table" {
+            w.line.push(" " + decodeEntities(text))
+            continue
+        }
+        if BLOCKS.contains(name) {
+            w.end()
+            // (A paragraph in a list item is still the item.)
+            if lists.length == 0 || name != "p" && name != "div" {
+                w.prefix = ""
+                w.kind = "text"
+            }
+            if name == "table" {
+                inTable = !closing
+                heads = false
+            }
+            if name == "tr" && closing && cells.length > 0 {
+                // (Markdown's tables begin with a row of names.)
+                let first = w.kinds.length == 0 || w.kinds[w.kinds.length - 1] != "row"
+                if first && !heads {
+                    w.whole("row", "|" + cells.map((c) -> "  |").join(""))
+                    w.whole("row", "|" + cells.map((c) -> " --- |").join(""))
+                }
+                w.whole("row", "| " + cells.join(" | ") + " |")
+                if first && heads {
+                    w.whole("row", "|" + cells.map((c) -> " --- |").join(""))
+                }
+                cells = []
+            }
+            if name == "ul" || name == "ol" {
+                if closing {
+                    lists = lists.slice(0, if lists.length > 0 { lists.length - 1 } else { 0 })
+                } else {
+                    if lists.length == 0 {
+                        list = list + 1
+                    }
+                    lists.push(if name == "ol" { 1 } else { 0 })
+                }
+            }
+            if !closing {
+                if regex.test("^h[1-6]$", name) {
+                    w.prefix = "#".repeat(name.slice(1).toInt() ?? 1) + " "
+                } else if name == "li" || name == "dt" {
+                    let depth = if lists.length > 1 { lists.length - 1 } else { 0 }
+                    let n = if lists.length > 0 { lists[lists.length - 1] } else { 0 }
+                    w.prefix = "  ".repeat(depth) + if n > 0 { n + ". " } else { "- " }
+                    w.kind = "item" + list
+                    if n > 0 {
+                        lists[lists.length - 1] = n + 1
+                    }
+                } else if name == "blockquote" {
+                    w.prefix = "> "
+                } else if name == "hr" {
+                    w.whole("text", "---")
+                }
+            }
+        } else if name == "a" {
+            if closing {
+                if links.length > 0 {
+                    let link = links[links.length - 1]
+                    links = links.slice(0, links.length - 1)
+                    if link.to != "" {
+                        if link.block == w.blocks.length && link.at < w.line.length {
+                            w.line[link.at] = "["
+                            w.line.push("](" + link.to + ")")
+                        } else {
+                            // (A link around a whole card: its address goes after it.)
+                            w.line.push(" <" + link.to + ">")
+                        }
+                    }
+                }
+            } else {
+                let to = absolute(page, attribute(tag, "href") ?? "")
+                // (Two buttons side by side aren't one word.)
+                if w.line.length > 0 && w.line[w.line.length - 1] == "" {
+                    w.line.push(" ")
+                }
+                links.push({"to": to, "at": w.line.length, "block": w.blocks.length})
+                w.line.push("")
+            }
+        } else if name == "code" || name == "kbd" {
+            w.line.push("`")
+        } else if name == "strong" || name == "b" {
+            w.line.push("**")
+        } else if name == "br" {
+            w.line.push(" ")
+        } else if name == "img" {
+            let alt = attribute(tag, "alt") ?? ""
+            if alt != "" {
+                w.line.push("![" + alt + "](" + absolute(page, attribute(tag, "src") ?? "") + ")")
+            }
+        }
+        w.line.push(decodeEntities(text))
+    }
+    w.end()
+    w.text() + "\n"
+}
+
+// ---------- the answer ----------
+
+private func reply(status: Int, text: String) -> Any {
+    server.response(status, text, {"content-type": "text/markdown; charset=utf-8", "vary": "Accept", "cache-control": "max-age=600"})
+}
+
+/// Summary: The Markdown a missing page answers with: what's missing, and the site's links to look in.
+func missing(path: String, site: Any) -> String {
+    let origin: String = site.origin
+    var out = ["# 404: page not found", "`" + path.replace("`", "") + "` isn't a page of " + (site.name ?? origin) + ". It may have moved."]
+    let links: [Any] = site.links ?? [{"name": "Home", "to": "/"}]
+    out.push(links.map((l) -> "- [" + l.name + "](" + absolute(origin + "/", l.to) + ")").join("\n"))
+    out.join("\n\n") + "\n"
+}
+
+// A file that isn't a page (`/app.js`, `/logo.png`) is only ever itself.
+private func isPage(path: String) -> Bool {
+    let last = path.split("/").pop() ?? ""
+    !last.contains(".") || last.endsWith(".html") || last.endsWith(".htm")
+}
+
+/// Summary: The reply to a request at a site's front door: Markdown for one that asks for it, and the site's own answer for the rest.
+async func answer(req: Any, site: Any) -> Any {
+    let path: String = req.path
+    let method: String = req.method
+    if method != "GET" && method != "HEAD" || !isPage(path) {
+        return server.pass()
+    }
+    let headers: Any = req.headers
+    if !wantsMarkdown(headers["accept"] ?? "") {
+        return server.pass({"vary": "Accept"})
+    }
+    let origin: String = site.origin
+    let pages: Any = site.pages ?? {}
+    let chosen: Any = pages[path]
+    let from = url.safe(if chosen is String { chosen } else { path })
+    let got = http.fetch("GET", if site.assets == true { "assets:" + from } else { origin + from }, nil, {"accept": "text/html"})
+    if got == nil {
+        return server.pass({"vary": "Accept"})
+    }
+    if got.status == 404 {
+        return reply(404, missing(path, site))
+    }
+    // A move to another address, or a page the site won't give: as it says.
+    if got.status != 200 {
+        return server.pass({"vary": "Accept"})
+    }
+    let type: String = got.headers["content-type"] ?? ""
+    if type.contains("text/html") {
+        return reply(200, toMarkdown(got.body, origin + path))
+    }
+    if type.startsWith("text/") {
+        return reply(200, got.body)
+    }
+    server.pass({"vary": "Accept"})
+}
+
+spec "agent-pages" {
+    it "asks for Markdown only when the header names it" {
+        expect wantsMarkdown("text/markdown") == true
+        expect wantsMarkdown("text/markdown, text/html, */*") == true
+        expect wantsMarkdown("text/html;q=0.5, text/markdown;q=0.9") == true
+        expect wantsMarkdown("text/html, text/markdown;q=0.5") == false
+        expect wantsMarkdown("text/markdown;q=0") == false
+        expect wantsMarkdown("text/html,application/xhtml+xml,*/*;q=0.8") == false
+        expect wantsMarkdown("") == false
+    }
+    it "makes a page's addresses whole" {
+        expect absolute("https://a.com/x/y.html", "../z") == "https://a.com/z"
+        expect absolute("https://a.com/x/y.html", "z/") == "https://a.com/x/z/"
+        expect absolute("https://a.com/x/", "#top") == "https://a.com/x/#top"
+        expect absolute("https://a.com/x/", "/b") == "https://a.com/b"
+        expect absolute("https://a.com/x/", "..") == "https://a.com/"
+        expect absolute("https://a.com/", "https://b.com/c") == "https://b.com/c"
+    }
+    it "writes headings, links, lists and code" {
+        let html = "<html><body><nav><a href='/'>Home</a></nav><main><h1 id=\"a\">Tom &amp; Jerry&#8217;s</h1>\n<p>A <a href=\"guide/\">guide</a> to\n <code>let</code> and <strong>var</strong>.</p><ul><li>one</li><li><p>two</p></li></ul><ol><li>first</li><li>second</li></ol><pre><code class=\"language-damn\"><span>func</span> main() {\n    print(1 &lt; 2)\n}\n</code><button>Run</button></pre><script>if (a < b) {}</script><!-- <p>no</p> --></main><footer>end</footer></body></html>"
+        expect toMarkdown(html, "https://a.com/x/") == "# Tom & Jerry’s\n\nA [guide](https://a.com/x/guide/) to `let` and **var**.\n\n- one\n- two\n\n1. first\n2. second\n\n```damn\nfunc main() {\n    print(1 < 2)\n}\n```\n"
+    }
+    it "keeps links apart, and a card's link after the card" {
+        expect toMarkdown("<p><a href='/a'>A</a><a href='/b'>B</a></p><a href='/c'><h3>C</h3><p>card</p></a>", "https://a.com/") == "[A](https://a.com/a) [B](https://a.com/b)\n\n### C\n\ncard\n\n<https://a.com/c>\n"
+    }
+    it "writes tables" {
+        expect toMarkdown("<table><tr><th>A</th><th>B</th></tr><tr><td><p>1</p></td><td>x|y</td></tr></table>", "https://a.com/") == "| A | B |\n| --- | --- |\n| 1 | x\\|y |\n"
+    }
+    it "says where to look when a page is missing" {
+        expect missing("/nope", {"name": "A", "origin": "https://a.com", "links": [{"name": "Sitemap", "to": "/sitemap.xml"}]}) == "# 404: page not found\n\n`/nope` isn't a page of A. It may have moved.\n\n- [Sitemap](https://a.com/sitemap.xml)\n"
+    }
+}

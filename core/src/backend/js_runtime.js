@@ -2172,7 +2172,10 @@ const __ely = (() => {
     if (name === "fetch") {
       const [method, url, body, headers] = [String(a[0]).toUpperCase(), a[1], a[2], a[3]];
       try {
-        const r = await fetch(httpSafe(url), { method, body: bodyOut(body), headers: httpHeaders(headers, body), redirect: typeof window === "undefined" ? "manual" : "follow" });
+        // "assets:/about.html" in a Worker: a file it was deployed with.
+        const own = workerEnv && workerEnv.ASSETS && /^assets:/.test(String(url));
+        const get = own ? (u, o) => workerEnv.ASSETS.fetch(new Request(u, o)) : fetch;
+        const r = await get(httpSafe(own ? "https://assets.local/" + String(url).slice(7).replace(/^\/+/, "") : url), { method, body: bodyOut(body), headers: httpHeaders(headers, body), redirect: typeof window === "undefined" ? "manual" : "follow" });
         return replyOf(r.status, r.headers, new Uint8Array(await r.arrayBuffer()));
       } catch (e) {
         writeErr("http " + method + " " + url + " failed: " + String(e && e.cause ? e.cause.message || e.cause : e) + "\n");
@@ -3435,6 +3438,24 @@ const __ely = (() => {
   // A Worker's fetch(request, env): the program's main runs on the first
   // request; each request becomes the same record as on Node, and the
   // handler's reply a Response.
+  // server.pass(headers): the site behind the Worker answers, its reply sent
+  // on as it comes (a large file, a part of one, a WebSocket), with these
+  // headers added.
+  class Passed { constructor(headers) { this.headers = headers; } }
+  const workerSite = (request) => (workerEnv && workerEnv.ASSETS ? workerEnv.ASSETS.fetch(request) : fetch(request));
+  async function workerPass(request, whole, headers) {
+    const r = await workerSite(whole.length ? new Request(request, { body: whole }) : request);
+    const more = Object.entries(headers || {});
+    if (r.webSocket || !more.length) return r;
+    const h = new Headers(r.headers);
+    for (const [k, v] of more) {
+      const had = h.get(k);
+      // (`vary` lists what a reply depends on: the site's own stays.)
+      if (k.toLowerCase() !== "vary" || !had) h.set(k, String(v));
+      else if (!had.split(",").some((x) => x.trim().toLowerCase() === String(v).toLowerCase())) h.set(k, had + ", " + v);
+    }
+    return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+  }
   async function workerFetch(request, env) {
     workerEnv = env || {};
     if (!workerStarted) {
@@ -3465,6 +3486,7 @@ const __ely = (() => {
     try {
       let got = workerServer.table ? workerServer.table(record, url.pathname) : workerServer.handler(record);
       if (got != null && typeof got.then === "function") got = await got;
+      if (got instanceof Passed) { flush(); return await workerPass(request, whole, got.headers); }
       out = serverToReply(got);
       if (request.method === "GET" && typeof Buffer !== "undefined") out = serverRanged(String(headers.range || ""), String(headers["if-range"] || ""), out);
     } catch (e) {
@@ -3573,6 +3595,7 @@ const __ely = (() => {
     text: (body, status) => serverReply(status ?? 200, typeof body === "string" ? body : show(body), "text/plain; charset=utf-8"),
     html: (body, status) => serverReply(status ?? 200, String(body), "text/html; charset=utf-8"),
     json: (v, status) => serverReply(status ?? 200, JSON.stringify(v), "application/json"),
+    pass: (headers) => (globalThis.__elyWorker ? new Passed(headers) : null),
     response: (status, body, headers) => { const h = {}; for (const [k, x] of Object.entries(headers || {})) h[k] = String(x); return { status, headers: h, body: body ?? null }; },
     file(path) {
       needNode("server.file");

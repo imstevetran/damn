@@ -246,6 +246,10 @@
         <p>A file, with its type from the extension; <code>nil</code> (so a 404) when it isn&#8217;t there or the path has <code>..</code>.</p>
       </div>
       <div class="api-item">
+        <div class="signature">server.pass(headers: Record = {}) -> Reply?</div>
+        <p>In a Cloudflare Worker, the site behind it answers, with these headers added; <code>nil</code> elsewhere.</p>
+      </div>
+      <div class="api-item">
         <div class="signature">server.route(pattern: String, path: String) -> Record?</div>
         <p><code>server.route("/users/:id", "/users/42")</code> gives <code>{"id": "42"}</code>; <code>nil</code> when the path doesn&#8217;t match. A last <code>*</code> takes the rest of the path.</p>
       </div>

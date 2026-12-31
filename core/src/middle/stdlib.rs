@@ -566,6 +566,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("server", "json", "(Any, Int=) -> Any"),
     ("server", "response", "(Int, Any, Any=) -> Any"),
     ("server", "file", "(String) -> Any"),
+    // On Cloudflare: the site this Worker stands in front of answers.
+    ("server", "pass", "(Any=) -> Any"),
     ("server", "page", "(String, Any) -> Any"),
     ("server", "_page", "(Any, Any) -> Any"),
     ("server", "route", "(String, String) -> Any"),

@@ -1001,6 +1001,8 @@ pub fn call_module(name: &str, a: &[V]) -> Option<R> {
             }
             Ok(rec(vec![("status", V::Int(status_arg(a, 0, 200))), ("headers", dyn_rec(headers)), ("body", a.get(1).cloned().unwrap_or(V::Nil))]))
         }
+        // (Only a Cloudflare Worker has a site behind it.)
+        "pass" => Ok(V::Nil),
         "file" => {
             let path = a.first().map(text_of).unwrap_or_default();
             Ok(match std::fs::read(&path) {

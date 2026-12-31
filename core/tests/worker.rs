@@ -50,6 +50,48 @@ fn a_server_answers_as_a_worker() {
     assert!(String::from_utf8_lossy(&ran.stderr).contains("error in the handler: position 4"), "{}", String::from_utf8_lossy(&ran.stderr));
 }
 
+/// A Worker in front of a site (`server.pass`): packages/@damn/agent-pages
+/// gives Markdown to who asks for it, and the site's own reply, bytes and
+/// headers, to everyone else.
+#[test]
+fn a_worker_in_front_of_a_site() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let package = root.parent().unwrap().join("packages/@damn/agent-pages/agent-pages.dn");
+    let specs = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["test", "--target", "js"]).arg(&package).output().unwrap();
+    let said = String::from_utf8_lossy(&specs.stdout).to_string() + &String::from_utf8_lossy(&specs.stderr);
+    assert!(specs.status.success() && said.contains("ALL TESTS PASSED"), "{}", said);
+    let dir = root.join("tests/worker");
+    let out = dir.join("front-out");
+    let _ = std::fs::remove_dir_all(&out);
+    let built = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "worker"]).arg(dir.join("front.dn")).arg("-o").arg(&out).output().unwrap();
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    std::fs::write(out.join("package.json"), "{\"type\": \"module\"}\n").unwrap();
+    let ran = Command::new("node").arg(dir.join("front.mjs")).current_dir(&dir).output().expect("run node");
+    let said = String::from_utf8_lossy(&ran.stdout).to_string();
+    let _ = std::fs::remove_dir_all(&out);
+    assert!(ran.status.success(), "{}{}", said, String::from_utf8_lossy(&ran.stderr));
+    let missing = "\"# 404: page not found\\n\\n`/nope` isn't a page of a test site. It may have moved.\\n\\n- [Sitemap](https://site.test/sitemap.xml)\\n\"";
+    let page = "\"# Hello\\n\\nTo [B](https://site.test/b/).\\n\"";
+    let html = "\"<html><body><nav>menu</nav><main><h1>Hello</h1><p>To <a href='b/'>B</a>.</p></main></body></html>\"";
+    let md = "text/markdown; charset=utf-8 vary=Accept etag=null to=null";
+    let site = "text/html; charset=utf-8 vary=Accept-Encoding, Accept etag=\"1\" to=null";
+    assert_eq!(
+        said,
+        format!(
+            "GET / text/html -> 200 {site} {html}\n\
+             GET / text/markdown -> 200 {md} {page}\n\
+             HEAD / text/markdown -> 200 {md} \"\"\n\
+             GET /nope text/markdown -> 404 {md} {missing}\n\
+             GET /nope text/html -> 404 {site} \"<h1>no such page</h1>\"\n\
+             GET /old/ text/markdown -> 301  vary=Accept etag=null to=/new/ \"\"\n\
+             GET /logo.png text/markdown -> 200 image/png vary=null etag=null to=null 137,0,255\n\
+             POST /send text/markdown -> 200 text/plain;charset=UTF-8 vary=null etag=null to=null \"POST a body\"\n\
+             GET / text/markdown -> 200 {md} {page}\n\
+             GET / text/html -> 200 {site} {html}\n"
+        )
+    );
+}
+
 #[test]
 fn a_request_that_waits_is_refused() {
     let dir = std::env::temp_dir().join(format!("ely-worker-wait-{}", std::process::id()));

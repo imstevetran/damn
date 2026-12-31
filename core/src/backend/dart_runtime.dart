@@ -7768,6 +7768,7 @@ final Map<String, dynamic Function(List<dynamic>)> _server = {
     if (given is Map) given.forEach((k, x) => h['$k'] = x is String ? x : show(x));
     return <String, dynamic>{'status': a[0], 'headers': h, 'body': _arg(a, 1)};
   },
+  'pass': (a) => null,
   'file': (a) {
     final path = '${a[0]}';
     if (path.split('/').contains('..')) return null;

@@ -1,0 +1,42 @@
+// The program in front of damnlang.org, a Cloudflare Worker: an agent that
+// asks for Markdown gets the page as Markdown (packages/@damn/agent-pages),
+// and everyone else gets the site as GitHub Pages serves it.
+//
+//   damn build --target worker site/agent-pages/damnlang.dn -o site/agent-pages/out
+//   wrangler deploy --config site/agent-pages/wrangler.toml
+//
+// To take it out of the way: delete its route, or run
+// `wrangler rollback` to go back to the version before.
+
+import "../../packages/@damn/agent-pages/agent-pages" as agent
+
+let SITE = {
+    "name": "damnlang.org",
+    "origin": "https://damnlang.org",
+    // Pages written in Markdown: their own text, as it was written.
+    "pages": {
+        "/COMPAT.html": "/COMPAT.md",
+        "/PORT.html": "/PORT.md",
+        "/SYNTAX.html": "/SYNTAX.md",
+        "/UI.html": "/UI.md",
+        "/ai.html": "/ai.md",
+        "/architecture.html": "/architecture.md",
+        "/build.html": "/build.md",
+        "/limitations.html": "/limitations.md"
+    },
+    "links": [
+        {"name": "Everything about Damn, for AI agents", "to": "/llms.txt"},
+        {"name": "The guide", "to": "/guide/"},
+        {"name": "Every module and function", "to": "/std/"},
+        {"name": "Sitemap", "to": "/sitemap.xml"},
+        {"name": "Home", "to": "/"}
+    ]
+}
+
+async func handle(req: Any) -> Any {
+    await agent.answer(req, SITE)
+}
+
+func main() {
+    server.listen(8080, handle)
+}

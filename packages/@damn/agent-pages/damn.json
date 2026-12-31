@@ -1,0 +1,10 @@
+{
+  "name": "@damn/agent-pages",
+  "version": "0.1.0",
+  "description": "Markdown for AI agents: a Cloudflare Worker in front of any site that answers `Accept: text/markdown` with the page as Markdown",
+  "entry": "agent-pages.dn",
+  "license": "MIT",
+  "author": "Damn Team",
+  "repository": "https://github.com/imstevetran/damn",
+  "dependencies": {}
+}

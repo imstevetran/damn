@@ -44,6 +44,7 @@ func main() {
   - The handler answers each request as before, and `server.page` serves the page from the same Worker.
   - `env.get` reads the Worker's variables and secrets.
   - A handler that makes requests is an `async func`, so `http` goes through fetch; the build refuses one that would wait.
+  - `server.pass(headers)` lets the site behind the Worker answer (the server its route is in front of, or the files deployed with it). The package `@damn/agent-pages` uses it to give AI agents any site's pages as Markdown.
   - `damn run --target worker server.dn` runs it on this computer.
 - A server listens only on this computer. To serve other machines, use `server.listen({"port": 8080, "host": "0.0.0.0"}, handle)`, or set `HOST=0.0.0.0`.
 - `damn new server my-api` starts a project. For jobs on a schedule, see `damn guide service`.

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `server.pass(headers)`: a Cloudflare Worker (`--target worker`) that stands in front of a site lets the site answer, its reply sent on as it comes with these headers added. `http` in a Worker reads the files it was deployed with (`"assets:/about.html"`).
+- The package `@damn/agent-pages`: Markdown for AI agents, for any site. A request with `Accept: text/markdown` gets the page as Markdown, and a missing page a 404 that says where to look. damnlang.org uses it.
+
 ## 0.7.2
 
 - A site in several languages downloads only the reader's: a release web build puts each language but the default in its own file (`text-es.js`), so `app.js` no longer carries them all. A site in 11 languages went from 1.46 MB to 0.39 MB, compressed.
