@@ -3161,6 +3161,13 @@ fn as_bytes(data: &[f32]) -> &[u8] {
 fn capture(path: &str, frames: u32, w: f64, h: f64, frame: &V) -> R {
     let start = std::time::Instant::now();
     for i in 0..frames.max(1) {
+        // With timers or connections, frames come at their real times, so
+        // timers run and messages arrive between them as in a window.
+        if i > 0 && crate::modules::waiting() {
+            let due = std::time::Duration::from_secs_f64(i as f64 / 60.0);
+            std::thread::sleep(due.saturating_sub(start.elapsed()));
+        }
+        crate::modules::run_due();
         STATE.with(|s| {
             let mut s = s.borrow_mut();
             s.time = i as f64 / 60.0;

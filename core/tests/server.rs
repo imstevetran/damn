@@ -285,6 +285,39 @@ fn a_websocket_client_on_dart() {
     }
 }
 
+/// A game captured with no window (`DAMN_GAME_CAPTURE`) is online too: its
+/// timers run and the room's messages arrive between its frames. Skipped
+/// without a GPU.
+#[test]
+fn a_captured_game_hears_the_room() {
+    if !have("cargo") || !have("node") {
+        return;
+    }
+    let work = std::env::temp_dir().join(format!("damn-online-{}", std::process::id()));
+    std::fs::create_dir_all(&work).unwrap();
+    let (mut child, port) = start_with("js", "examples/server/chat.dn", &[]);
+    let source = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/screens/online_game.dn")).unwrap();
+    std::fs::write(work.join("online.dn"), source.replace("localhost:8080", &format!("localhost:{port}"))).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium"))
+        .args(["run", "--target", "native"])
+        .arg(work.join("online.dn"))
+        .env("DAMN_GAME_CAPTURE", work.join("shot.bmp"))
+        .env("DAMN_GAME_FRAMES", "60")
+        .output();
+    stop(&mut child);
+    let out = out.unwrap();
+    let (text, err) = (String::from_utf8_lossy(&out.stdout).to_string(), String::from_utf8_lossy(&out.stderr).to_string());
+    let shot = std::fs::read(work.join("shot.bmp"));
+    let _ = std::fs::remove_dir_all(&work);
+    if err.contains("no GPU") || err.contains("no device") {
+        eprintln!("no GPU here; skipping the captured online game");
+        return;
+    }
+    assert!(text.starts_with("open: true\nheard welcome, you are #1\nheard #1 joined (1 here)\nheard #1: hello from a game\na timer ran between frames: true\n"), "{text}{err}");
+    // The first pixel (blue, green, red): the game drew what it had heard.
+    assert_eq!(&shot.unwrap()[54..57], &[0, 255, 0]);
+}
+
 /// In a web page, `websocket` goes over the browser's own WebSocket:
 /// examples/live_room.dnx joins the chat room in headless Chrome, gets the
 /// room's messages through listen, sends one, and leaves. Skipped without

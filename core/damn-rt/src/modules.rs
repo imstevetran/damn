@@ -2197,6 +2197,12 @@ pub fn schedule(spec: &str, f: fn() -> R) {
     SCHEDULED.with(|s| s.borrow_mut().push((every, now + every as f64, f, None)));
 }
 
+/// Whether anything is left to run later: a timer, a schedule or a turn
+/// running alongside.
+pub fn waiting() -> bool {
+    crate::timer::next_wait().is_some() || SCHEDULED.with(|s| !s.borrow().is_empty()) || crate::fiber::any_alongside()
+}
+
 /// Run the scheduled functions that are due; whether any ran.
 pub fn run_due() -> bool {
     let timers = crate::timer::run_due();
