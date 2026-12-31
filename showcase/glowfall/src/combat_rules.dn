@@ -5,8 +5,8 @@
 import "./shared.dn" as shared
 
 // How far from the island's centre a creature may go, and where a pack comes from.
-let ISLAND = 30.0
-let PACK_FROM = 17.0
+let ISLAND = 24.0
+let PACK_FROM = 15.0
 // Strikes: a tap's damage and reach, and what a full charge adds.
 let QUICK = 12.0
 let CHARGED = 28.0
