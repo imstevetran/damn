@@ -287,7 +287,9 @@ func draw(w: shared.World) {
     }
     let age = w.time - clock
     if age < hintFor {
-        let hint = if s.w < 500.0 { "Tap: move   Swipe: dodge   Hold: charge" } else { "Tap to move, swipe to dodge, hold to charge a strike" }
+        let whole = "Tap to move, swipe to dodge, hold to charge a strike"
+        // The short one where the whole one wouldn't fit.
+        let hint = if game.textWidth(whole, at.size) > at.hint.w { "Tap: move   Swipe: dodge   Hold: charge" } else { whole }
         let see = math.round(math.min(1.0, (hintFor - age) / 1.5) * 100.0)
         let text = fit(hint, at.hint.w, at.size)
         game.text(text, at.hint.x + (at.hint.w - game.textWidth(text, at.size)) / 2.0, at.hint.y, at.size, "#f3ecff/" + see)
