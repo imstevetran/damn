@@ -807,6 +807,8 @@ same on every target:
 - It runs a **top-level function**, not a lambda or a method.
 - It has its **own copy** of the program's top-level values: nothing is
   shared, so nothing needs a lock, and a change it makes is its own.
+  (In a program without a `func main`, a task sets up the values its
+  function reads, and doesn't repeat the rest of the program.)
 - Only **plain data** goes in and comes out: nil, booleans, numbers,
   strings, lists, sets and records. Functions, class objects, enums and
   Results can't cross.

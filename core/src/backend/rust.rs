@@ -95,6 +95,8 @@ pub struct RustEmitter<'a> {
     indent: usize,
     /// variant name → (enum name, field names)
     variants: HashMap<String, (String, Vec<String>)>,
+    /// Whether the program starts background tasks (`spawn`).
+    spawns: bool,
     /// class name → field names
     classes: HashMap<String, Vec<String>>,
     /// class name → method name → param count
@@ -266,6 +268,7 @@ pub fn emit_program(program: &Program, tc: Option<&TypeChecker>, mode: RustMode)
         out: String::new(),
         indent: 0,
         variants: HashMap::new(),
+        spawns: false,
         classes: HashMap::new(),
         methods: HashMap::new(),
         fns: HashMap::new(),
@@ -586,6 +589,26 @@ impl<'a> RustEmitter<'a> {
         if matches!(mode, RustMode::Run) && (light || dark) {
             let call = |has: bool, n: &str| if has { format!("f_{}()?", n) } else { "V::Nil".into() };
             init_calls.push_str(&format!(" damn_rt::theme::set({}, {});", call(light, "theme_light"), call(dark, "theme_dark")));
+        }
+        if self.spawns {
+            // A task's thread starts with empty top-level variables (its
+            // imported files' too) and no methods: it sets them up first.
+            self.line("fn __task_init() -> R {");
+            self.indent += 1;
+            self.line("__register();");
+            if !inits.is_empty() {
+                self.line(&inits.join(" "));
+            }
+            if let Some(m) = root_main.filter(|m| m.top_level) {
+                self.push_scope();
+                for s in super::task_values(program, m) {
+                    self.emit_stmt(&s.value, &Tail::None);
+                }
+                self.pop_scope();
+            }
+            self.line("Ok(V::Nil)");
+            self.indent -= 1;
+            self.line("}");
         }
         match mode {
             RustMode::Run => {
@@ -2182,11 +2205,10 @@ impl<'a> RustEmitter<'a> {
             return "panic(\"`spawn` needs a function call\")?".into();
         };
         let given: Vec<String> = (0..args.len() - 1).map(|i| format!("__a[{}].clone()", i)).collect();
-        let init = if self.fns.contains_key("__init_main") { "f___init_main" } else { "|| -> R { Ok(V::Nil) }" };
+        self.spawns = true;
         let values = self.vec_of(&args[1..]);
         format!(
-            "spawn_task({}, |__a: Vec<V>| f_{}({}), {})?",
-            init,
+            "spawn_task(__task_init, |__a: Vec<V>| f_{}({}), {})?",
             ident(name),
             given.join(", "),
             values

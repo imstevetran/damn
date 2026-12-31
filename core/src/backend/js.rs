@@ -670,8 +670,23 @@ impl<'a> JsEmitter<'a> {
         if !self.spawned.is_empty() {
             let mut table: Vec<String> =
                 self.spawned.iter().map(|n| format!("{}: {}", js_string(n), mangle(n))).collect();
-            if mode == JsMode::Run && !inits.is_empty() {
-                table.push(format!("__init: () => {{ {} }}", init_call(&inits)));
+            if mode == JsMode::Run {
+                self.line("function __taskInit() {");
+                self.indent += 1;
+                if !inits.is_empty() {
+                    let calls = init_call(&inits);
+                    self.line(&calls);
+                }
+                if let Some(m) = root_main.filter(|m| m.top_level) {
+                    self.push_scope();
+                    for s in super::task_values(program, m) {
+                        self.emit_stmt(&s.value, false);
+                    }
+                    self.pop_scope();
+                }
+                self.indent -= 1;
+                self.line("}");
+                table.push("__init: __taskInit".to_string());
             }
             self.line(&format!("__ely.tasks({{ {} }});", table.join(", ")));
         }

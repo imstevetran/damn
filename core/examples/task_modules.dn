@@ -1,0 +1,25 @@
+// A background task has its own copy of the top-level values, those of the
+// modules it uses among them (plist, compress and big keep tables of theirs),
+// and the classes. A program with no `func main` starts tasks the same way.
+let table = [1, 2]
+
+class Box {
+    var n: Int = 3
+    func twice() -> Int {
+        n * 2
+    }
+}
+
+func work(n: Int) -> String {
+    let p = plist.parse("<plist><dict><key>a</key><data>AQID</data></dict></plist>")
+    let product = big.of(n).times(big.of(5)).toString()
+    let digest = hash.sha256([97]).length + compress.gzipText("hi").length
+    json.stringify(p) + " " + Box().twice() + " " + table.length + " " + product + " " + digest + " " + url.encode("a b")
+}
+
+let t = spawn work(3)
+while !t.done() {
+    wait 10
+}
+print(t.result())
+print(t.result() == work(3))

@@ -563,7 +563,20 @@ impl<'a> DartEmitter<'a> {
         if self.spawns {
             // A task's isolate starts with empty top-level variables: it sets
             // them up with this first.
-            self.line(&format!("dynamic __task_init() {{ {}}}", init_calls));
+            self.line("dynamic __task_init() {");
+            self.indent += 1;
+            if !init_calls.is_empty() {
+                self.line(init_calls.trim());
+            }
+            if let Some(m) = root_main.filter(|m| m.top_level) {
+                self.push_scope();
+                for s in super::task_values(program, m) {
+                    self.emit_stmt(&s.value, false);
+                }
+                self.pop_scope();
+            }
+            self.indent -= 1;
+            self.line("}");
         }
         let sched: String = schedules.iter().map(|s| format!("{} ", s)).collect();
         let async_main = program.items.iter().any(|i| matches!(&i.value, Item::Function(f) if f.name == "main" && f.is_async));
