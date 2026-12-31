@@ -119,6 +119,16 @@ const MODULES: &[(&str, &str, &[(&str, Level, &str)])] = {
             ("android", No, "not yet"),
             ("flutter", No, "not yet"),
         ]),
+        ("tracking", "Following a face, hands and body", &[
+            ("web", No, "not yet"),
+            ("webgpu", No, "not yet"),
+            ("node", No, "no app"),
+            ("desktop", Partly, "a Mac app: --target swiftui-macos"),
+            ("pi", No, "not yet"),
+            ("ios", No, "not yet"),
+            ("android", No, "not yet"),
+            ("flutter", No, "not yet"),
+        ]),
         ("clipboard", "Copying text and pictures", &[
             ("web", Yes, "the browser's clipboard, from a click"),
             ("webgpu", Yes, "the browser's clipboard, from a click"),

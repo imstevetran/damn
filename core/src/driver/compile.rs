@@ -499,9 +499,12 @@ pub(super) fn permission_reason(file: &Path, what: &str) -> Option<String> {
 /// listens and looks (macOS stops an app that asks without a reason); the
 /// other targets refuse them when they're built.
 pub(super) fn refuse_microphone(program: &ast::Program, file: &Path, target: &str) -> error::Result<()> {
-    let has = |class: &str| program.items.iter().any(|i| matches!(&i.value, ast::Item::Class(c) if c.name.ends_with(class) && c.methods.iter().any(|m| m.name == "record") && c.fields.len() == 1));
+    let has = |class: &str, method: &str| program.items.iter().any(|i| matches!(&i.value, ast::Item::Class(c) if c.name.ends_with(class) && c.methods.iter().any(|m| m.name == method) && c.fields.len() == 1));
+    if has("TrackingRun", "stop") && target != "swiftui-macos" {
+        return Err(error::CompileError::new("`tracking` works in a Mac app so far: build with --target swiftui-macos"));
+    }
     for (module, class, needs) in [("microphone", "Microphone", &["microphone"][..]), ("camera", "Camera", &["camera", "microphone"])] {
-        if !has(class) {
+        if !has(class, "record") {
             continue;
         }
         if target != "swiftui-macos" {

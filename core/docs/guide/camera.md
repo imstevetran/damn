@@ -57,6 +57,7 @@ component Studio {
 - "ready" says what was opened (`width`, `height`, `fps`, `camera`, `microphone`). Record after it.
 - "level" comes about 20 times a second, recording or not: `level`, `clipped`, `seconds`, `recording`, and `dropped`, the frames the recording has lost.
 - "failed" has `why` and the `path` of what was recorded until then, or nil. After an unplugged device, a full disk or a refusal the camera is closed: `open` again.
+- `"track": true` finds the person's face, hands and body live, and saves them beside the recording; `"picture": false` records the sound and the tracking without what the camera sees (`damn guide tracking`).
 - `camera.ask`, `camera.devices` (each with its `sizes`, best first) and `cam.close()` are as the microphone's.
 - `ELYSIUM_CAMERA=test` in the app's environment gives a picture that flashes with a beep each second, with no permission asked (`CameraView` stays black).
 

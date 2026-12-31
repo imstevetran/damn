@@ -1,0 +1,23 @@
+/// Summary: Where a person's face, hands and upper body are: in each picture of a video file (`follow`), or live from the camera (`camera.open({"track": true}, ...)`); and `cutOut`, which takes what stands out in a picture off its background. It all happens on the Mac, with nothing to download and nothing sent. In a Mac app (`--target swiftui-macos`). No import.
+
+/// Summary: A video file being followed.
+class TrackingRun {
+    /// Summary: Its number, for the app's host.
+    let id: Int
+
+    /// Summary: Stop before the end ("done" comes, with what was found until then).
+    func stop() {
+        apphost.tell({"kind": "tracking", "act": "stop", "on": id}, nil)
+    }
+}
+
+/// Summary: Find the person in every picture of a video file, from its start to its end. Options (all of them may be left out): {"face": false}, {"hands": false} or {"body": false} for what isn't needed, which is quicker, and "save", a full path for a file of one JSON record to a line. Each event is a record with a kind: "frames" a few times a second ({frames, count, time, done}: the records in the pictures' order, or [] when they're saved to a file; how many there are, the time reached and how much is done, 0 to 1), "done" ({count, stopped, path}) or "failed" ({why}). One record: {time, face, hands, body}, `time` being the picture's own in the file, in seconds, and every place {x, y} from 0 to 1 across and down the picture; left and right are the person's own.
+func follow(path: String, options: Any, on: (Any) -> Nil) -> TrackingRun {
+    let id = apphost.tell({"kind": "tracking", "act": "follow", "path": path, "save": options.save, "options": options}, on)
+    TrackingRun(id)
+}
+
+/// Summary: Save what stands out in a picture (a person, a thing) as a PNG of the same size with nothing around it, at this full path. `done` gets {path, why}: `why` is nil if it went well.
+func cutOut(path: String, save: String, done: (Any) -> Nil) {
+    apphost.tell({"kind": "tracking", "act": "cut", "path": path, "save": save}, done)
+}

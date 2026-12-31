@@ -1,0 +1,62 @@
+/// Summary: Follows the face, hands and body in a movie, and draws them as
+/// dots: `MOVIE=/Users/ann/take.mov damn run --target swiftui-macos follow.dnx`
+/// (a movie the camera example records, say).
+
+/// Summary: The places to draw of one record.
+func dots(r: Any) -> [Any] {
+    var out: [Any] = []
+    if r.face != nil {
+        for part in [r.face.outerLips, r.face.leftEye, r.face.rightEye, r.face.outline] {
+            for p in part { out.push({"x": p.x, "y": p.y, "color": "#ffbe0b"}) }
+        }
+    }
+    for hand in r.hands {
+        for tip in [hand.wrist, hand.thumbTip, hand.indexTip, hand.middleTip, hand.ringTip, hand.littleTip] {
+            if tip != nil { out.push({"x": tip.x, "y": tip.y, "color": "#3a86ff"}) }
+        }
+    }
+    if r.body != nil {
+        for p in [r.body.leftShoulder, r.body.rightShoulder, r.body.leftElbow, r.body.rightElbow, r.body.leftWrist, r.body.rightWrist] {
+            if p != nil { out.push({"x": p.x, "y": p.y, "color": "#06d6a0"}) }
+        }
+    }
+    out
+}
+
+component Follow {
+    state places: [Any] = []
+    state count = 0
+    state faces = 0
+    state said = ""
+
+    func heard(e: Any) {
+        if e.kind == "frames" {
+            for r in e.frames {
+                if r.face != nil { faces = faces + 1 }
+                places = dots(r)
+            }
+            count = e.count
+            said = math.floor(e.done * 100.0) + "%"
+        } else if e.kind == "done" {
+            said = "Done: a face in " + faces + " of " + e.count + " pictures"
+            print(said)
+        } else {
+            said = "" + e.why
+            print(said)
+        }
+    }
+
+    render {
+        <Column spacing={12} padding={20} width={680} onAppear={
+            let movie = env.get("MOVIE")
+            if movie == nil { said = "MOVIE says which movie to follow" } else { tracking.follow(movie ?? "", {}, heard) }
+        }>
+            <Stack width={640} height={360} background="#14161f">
+                for p in places {
+                    <Column left={p.x * 640.0 - 2.0} top={p.y * 360.0 - 2.0} width={4} height={4} radius={2} background={p.color} />
+                }
+            </Stack>
+            <Text>{said}</Text>
+        </Column>
+    }
+}

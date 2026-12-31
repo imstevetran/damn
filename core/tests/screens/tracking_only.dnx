@@ -1,0 +1,6 @@
+/// Summary: The smallest tracking app, for the targets that refuse it.
+component Cut {
+    render {
+        <Button label="Cut" onClick={tracking.cutOut("/tmp/a.png", "/tmp/b.png", (e) -> print("" + e.path))} />
+    }
+}

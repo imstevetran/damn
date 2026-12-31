@@ -383,6 +383,13 @@ final class Screen: ObservableObject {
 
     private func ask(_ a: Ask) {
         #if os(macOS)
+        if a.kind == "tracking" {
+            ElysiumTrackers.shared.ask(a.id, a.tell?.mapValues(\.any) ?? [:]) { [weak self] id, value, last in
+                nonisolated(unsafe) let value = value
+                DispatchQueue.main.async { self?.told(id, value, last) }
+            }
+            return
+        }
         if a.kind == "microphone" || a.kind == "camera" {
             ElysiumRecorders.shared.ask(a.id, a.tell?.mapValues(\.any) ?? [:]) { [weak self] id, value, last in
                 nonisolated(unsafe) let value = value

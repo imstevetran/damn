@@ -62,8 +62,10 @@ struct CameraBox: NSViewRepresentable {
 final class ElysiumCamera: NSObject, ElysiumRecorder, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
     static let opened = Notification.Name("ElysiumCameraOpened")
     /// ELYSIUM_CAMERA=test: a picture that flashes with a beep each second in
-    /// place of a camera and a microphone, for tests.
-    static let pretend = ProcessInfo.processInfo.environment["ELYSIUM_CAMERA"] == "test"
+    /// place of a camera and a microphone, for tests; the full path of a movie
+    /// gives that movie's picture, again and again, with the same beep.
+    static let pretending = ProcessInfo.processInfo.environment["ELYSIUM_CAMERA"] ?? ""
+    static let pretend = pretending == "test" || pretending.hasPrefix("/")
 
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "camera", qos: .userInitiated)
@@ -82,6 +84,9 @@ final class ElysiumCamera: NSObject, ElysiumRecorder, AVCaptureVideoDataOutputSa
     private var heard = Date()
     private var settings: [String: Any] = [:]
     private var film: ElysiumFilm?
+    private let unseen: Bool
+    private var watcher: ElysiumWatcher?
+    private var isReady = false
     private var peak: Float = 0
     private var lastLevel = Date.distantPast
 
@@ -91,7 +96,9 @@ final class ElysiumCamera: NSObject, ElysiumRecorder, AVCaptureVideoDataOutputSa
         silent = (a["microphone"] as? Bool) == false && a["microphone"] as? String == nil
         size = a["size"] as? String
         fps = (a["fps"] as? NSNumber)?.doubleValue
+        unseen = a["picture"] as? Bool == false
         self.say = say
+        if a["track"] is [String: Any] || a["track"] as? Bool == true { watcher = ElysiumWatcher(ElysiumLooks(a["track"])) { say($0, false) } }
     }
 
     static func devices() -> [AVCaptureDevice] {
@@ -225,7 +232,12 @@ final class ElysiumCamera: NSObject, ElysiumRecorder, AVCaptureVideoDataOutputSa
 
     private func ready(_ w: Int, _ h: Int, _ fps: Double, _ cam: String, _ mic: String?) {
         NotificationCenter.default.post(name: Self.opened, object: nil)
-        say(["kind": "ready", "width": w, "height": h, "fps": fps, "camera": cam, "microphone": mic ?? NSNull()] as [String: Any], false)
+        let tell: @Sendable () -> Void = { [self] in
+            guard !closed else { return }
+            isReady = true
+            say(["kind": "ready", "width": w, "height": h, "fps": fps, "camera": cam, "microphone": mic ?? NSNull()] as [String: Any], false)
+        }
+        if let watcher { watcher.warm { self.queue.async(execute: tell) } } else { tell() }
     }
 
     static func plain(_ w: Int, _ h: Int) -> [String: Any] {
@@ -247,6 +259,7 @@ final class ElysiumCamera: NSObject, ElysiumRecorder, AVCaptureVideoDataOutputSa
     private func saw(_ b: CMSampleBuffer) {
         seen = Date()
         film?.see(b)
+        if isReady { watcher?.see(b, at: film?.place(CMSampleBufferGetPresentationTimeStamp(b))) }
         if silent { level() }
     }
 
@@ -270,12 +283,15 @@ final class ElysiumCamera: NSObject, ElysiumRecorder, AVCaptureVideoDataOutputSa
             guard !self.closed else { return }
             let refuse = { (why: String) in self.say(["kind": "failed", "why": why, "path": NSNull(), "seconds": 0], false) }
             if self.film != nil { return refuse("it's recording already: stop it first") }
-            if self.settings.isEmpty { return refuse("the camera isn't ready yet: wait for its \"ready\" event") }
+            if !self.isReady { return refuse("the camera isn't ready yet: wait for its \"ready\" event") }
             // (From now, not from when the file is made: what comes meanwhile waits.)
             let from = self.now
             do {
-                self.film = try ElysiumFilm(path, picture: self.settings, sound: !self.silent)
-                self.film?.go(at: from)
+                if self.unseen && self.silent { return refuse("there's nothing to record: \"picture\" and \"microphone\" are both false") }
+                let film = try ElysiumFilm(path, picture: self.unseen ? nil : self.settings, sound: !self.silent)
+                try self.watcher?.save(to: (path as NSString).deletingPathExtension + ".jsonl")
+                film.go(at: from)
+                self.film = film
             } catch {
                 refuse((error as? ElysiumWav.Problem)?.why ?? error.localizedDescription)
             }
@@ -299,8 +315,8 @@ final class ElysiumCamera: NSObject, ElysiumRecorder, AVCaptureVideoDataOutputSa
     private func finish() {
         guard let f = film else { return }
         film = nil
-        let why = f.finish()
-        say(["kind": why == nil ? "saved" : "failed", "why": why ?? NSNull(), "path": f.path, "seconds": f.length, "dropped": f.dropped] as [String: Any], false)
+        let end = f.finish(), tracked = watcher?.finish(), why = end ?? tracked?.why
+        say(["kind": why == nil ? "saved" : "failed", "why": why ?? NSNull(), "path": f.path, "seconds": f.length, "dropped": f.dropped, "tracking": tracked?.path ?? NSNull(), "missed": tracked?.missed ?? 0] as [String: Any], false)
     }
 
     /// It can't go on: what was recorded is finished, then it's closed.
@@ -310,6 +326,7 @@ final class ElysiumCamera: NSObject, ElysiumRecorder, AVCaptureVideoDataOutputSa
         film = nil
         f?.halt(at: now)
         _ = f?.finish()
+        _ = watcher?.finish()
         end()
         say(["kind": "failed", "why": why, "path": f?.path ?? NSNull(), "seconds": f?.length ?? 0] as [String: Any], true)
     }
@@ -336,8 +353,11 @@ final class ElysiumCamera: NSObject, ElysiumRecorder, AVCaptureVideoDataOutputSa
     }
 
     private func startTest() {
-        settings = Self.plain(640, 360)
-        let test = ElysiumTestPicture(640, 360)
+        let movie = Self.pretending.hasPrefix("/") ? ElysiumTestMovie(Self.pretending) : nil
+        if Self.pretending.hasPrefix("/") && movie == nil { return fail("ELYSIUM_CAMERA: \(Self.pretending) isn't a movie that can be read") }
+        let (w, h) = movie?.size ?? (640, 360)
+        settings = Self.plain(w, h)
+        let test = ElysiumTestPicture(w, h)
         let began = now
         var frame = 0, tone = 0
         let t = DispatchSource.makeTimerSource(queue: queue)
@@ -346,7 +366,7 @@ final class ElysiumCamera: NSObject, ElysiumRecorder, AVCaptureVideoDataOutputSa
             guard let self else { return }
             let at = (self.now - began).seconds
             while Double(frame) / 30 <= at {
-                if let b = test.frame(began + CMTime(value: CMTimeValue(frame), timescale: 30), flash: frame % 30 < 3) { self.saw(b) }
+                if let b = test.frame(began + CMTime(value: CMTimeValue(frame), timescale: 30), flash: frame % 30 < 3, of: movie?.next()) { self.saw(b) }
                 frame += 1
             }
             let due = Int(at * 48000)
@@ -357,7 +377,7 @@ final class ElysiumCamera: NSObject, ElysiumRecorder, AVCaptureVideoDataOutputSa
         }
         t.resume()
         clock = t
-        ready(640, 360, 30, "a test picture", silent ? nil : "a test sound")
+        ready(w, h, 30, movie == nil ? "a test picture" : "a test movie", silent ? nil : "a test sound")
     }
 }
 
@@ -384,6 +404,31 @@ struct ElysiumSound {
     }
 }
 
+/// A movie's pictures one after another, from the start again at its end.
+final class ElysiumTestMovie {
+    private let asset: AVURLAsset
+    private let track: AVAssetTrack
+    private var reader: AVAssetReader?, out: AVAssetReaderTrackOutput?
+    let size: (Int, Int)
+    init?(_ path: String) {
+        asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        guard let t = asset.tracks(withMediaType: .video).first else { return nil }
+        track = t
+        size = (Int(t.naturalSize.width), Int(t.naturalSize.height))
+    }
+    func next() -> CVPixelBuffer? {
+        for _ in 0..<2 {
+            if let b = out?.copyNextSampleBuffer(), let p = CMSampleBufferGetImageBuffer(b) { return p }
+            let o = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
+            reader = try? AVAssetReader(asset: asset)
+            reader?.add(o)
+            reader?.startReading()
+            out = o
+        }
+        return nil
+    }
+}
+
 /// A picture and a sound for tests: white with a beep, a tenth of each second.
 final class ElysiumTestPicture {
     private var white: CVPixelBuffer?, black: CVPixelBuffer?
@@ -400,8 +445,8 @@ final class ElysiumTestPicture {
         white = one(255)
         black = one(0)
     }
-    func frame(_ at: CMTime, flash: Bool) -> CMSampleBuffer? {
-        guard let p = flash ? white : black else { return nil }
+    func frame(_ at: CMTime, flash: Bool, of other: CVPixelBuffer? = nil) -> CMSampleBuffer? {
+        guard let p = other ?? (flash ? white : black) else { return nil }
         var kind: CMVideoFormatDescription?
         CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: p, formatDescriptionOut: &kind)
         var time = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: at, decodeTimeStamp: .invalid)
@@ -434,7 +479,8 @@ final class ElysiumFilm {
     static let rate = 48000
     let path: String
     private let writer: AVAssetWriter
-    private let picture: AVAssetWriterInput
+    /// nil for a file with only the sound: what the camera saw is in no file.
+    private let picture: AVAssetWriterInput?
     private var sound: AVAssetWriterInput?
     private let wantsSound: Bool
     private var stretches: [Stretch] = []
@@ -450,7 +496,7 @@ final class ElysiumFilm {
     private var lastPicture = CMTime.negativeInfinity
     private(set) var dropped = 0
 
-    init(_ path: String, picture settings: [String: Any], sound: Bool) throws {
+    init(_ path: String, picture settings: [String: Any]?, sound: Bool) throws {
         guard path.hasPrefix("/") else { throw ElysiumWav.Problem(why: "record() takes a full path, such as /Users/ann/take.mov, not \(path)") }
         guard path.lowercased().hasSuffix(".mov") else { throw ElysiumWav.Problem(why: "a camera records to a .mov, not \(path)") }
         guard !FileManager.default.fileExists(atPath: path) else { throw ElysiumWav.Problem(why: "there's already a file at \(path)") }
@@ -460,7 +506,7 @@ final class ElysiumFilm {
         writer = try AVAssetWriter(outputURL: URL(fileURLWithPath: path), fileType: .mov)
         // What's written each second plays even if the app never finishes it.
         writer.movieFragmentInterval = CMTime(value: 1, timescale: 1)
-        var settings = settings
+        guard var settings else { picture = nil; return }
         var more = settings[AVVideoCompressionPropertiesKey] as? [String: Any] ?? [:]
         // A whole picture each second: quick to go to while editing.
         more[AVVideoMaxKeyFrameIntervalDurationKey] = 1
@@ -468,15 +514,16 @@ final class ElysiumFilm {
         // was never finished (a crash) come two frames late.
         more[AVVideoAllowFrameReorderingKey] = false
         settings[AVVideoCompressionPropertiesKey] = more
-        picture = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
-        picture.expectsMediaDataInRealTime = true
-        picture.mediaTimeScale = 90000
-        guard writer.canAdd(picture) else { throw ElysiumWav.Problem(why: "this Mac can't write the camera's picture") }
-        writer.add(picture)
+        let p = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+        p.expectsMediaDataInRealTime = true
+        p.mediaTimeScale = 90000
+        picture = p
+        guard writer.canAdd(p) else { throw ElysiumWav.Problem(why: "this Mac can't write the camera's picture") }
+        writer.add(p)
     }
 
     /// Whether the next picture can be taken (a test that feeds it faster than a camera waits for this).
-    var ready: Bool { !began || picture.isReadyForMoreMediaData }
+    var ready: Bool { !began || picture?.isReadyForMoreMediaData ?? true }
 
     var running: Bool { stretches.last.map { $0.end == nil } ?? false }
 
@@ -491,6 +538,11 @@ final class ElysiumFilm {
         let e = writer.error as NSError?
         let full = e?.code == AVError.diskFull.rawValue || (e?.userInfo[NSUnderlyingErrorKey] as? NSError)?.code == Int(ENOSPC)
         return full ? "the disk is full" : "the recording can't be written: \(e?.localizedDescription ?? "")"
+    }
+
+    /// Where a picture that was seen is in the file, in seconds; nil if it's in no stretch.
+    func place(_ t: CMTime) -> Double? {
+        stretches.first { s in s.start.map { t >= $0 } ?? false && (s.end == nil || t < s.end!) }.map { (t - $0.shift).seconds }
     }
 
     func go(at t: CMTime) { if !running { stretches.append(Stretch(asked: t)) } }
@@ -523,6 +575,7 @@ final class ElysiumFilm {
     }
 
     private func put(_ b: CMSampleBuffer) {
+        guard let picture else { return }
         if !picture.isReadyForMoreMediaData || !picture.append(b) { dropped += 1 }
     }
 
@@ -637,7 +690,7 @@ final class ElysiumFilm {
             return why
         }
         writer.endSession(atSourceTime: CMTime(seconds: length, preferredTimescale: 90000))
-        picture.markAsFinished()
+        picture?.markAsFinished()
         sound?.markAsFinished()
         let done = DispatchSemaphore(value: 0)
         writer.finishWriting { done.signal() }

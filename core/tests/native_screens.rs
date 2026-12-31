@@ -261,7 +261,7 @@ Thread.sleep(forTimeInterval: 0.2)
 "#).unwrap();
     let exe = dir.join("mic");
     let host = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/backend/swiftui");
-    let built = Command::new("xcrun").arg("swiftc").arg(host.join("ElysiumMicrophone.swift")).arg(host.join("ElysiumCamera.swift")).arg(&main).arg("-o").arg(&exe).output().unwrap();
+    let built = Command::new("xcrun").arg("swiftc").arg(host.join("ElysiumMicrophone.swift")).arg(host.join("ElysiumCamera.swift")).arg(host.join("ElysiumTracker.swift")).arg(&main).arg("-o").arg(&exe).output().unwrap();
     assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
     let wav = dir.join("take.wav");
     let ran = Command::new(&exe).arg(&wav).env("ELYSIUM_MICROPHONE", "tone").output().unwrap();
@@ -341,13 +341,80 @@ do { _ = try ElysiumFilm(path, picture: ElysiumCamera.plain(320, 180), sound: tr
 "#).unwrap();
     let exe = dir.join("film");
     let host = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/backend/swiftui");
-    let built = Command::new("xcrun").arg("swiftc").arg("-O").arg(host.join("ElysiumMicrophone.swift")).arg(host.join("ElysiumCamera.swift")).arg(&main).arg("-o").arg(&exe).output().unwrap();
+    let built = Command::new("xcrun").arg("swiftc").arg("-O").arg(host.join("ElysiumMicrophone.swift")).arg(host.join("ElysiumCamera.swift")).arg(host.join("ElysiumTracker.swift")).arg(&main).arg("-o").arg(&exe).output().unwrap();
     assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
     let ran = Command::new(&exe).arg(dir.join("take.mov")).output().unwrap();
     let said = String::from_utf8_lossy(&ran.stdout).to_string();
     let _ = std::fs::remove_dir_all(&dir);
     // 60 seconds less the start (0.31), and the pauses of 4.654 and 1.7.
     assert!(said.starts_with("problem none dropped 0\nseconds 53.3 together true") && said.contains("there's already a file"), "{said}{}", String::from_utf8_lossy(&ran.stderr));
+}
+
+/// A drawn person moves across a movie by a known amount: each picture has a
+/// record with its own time, the lips are where they were drawn, and the
+/// eyes' left is the person's. With "picture": false, a recording has the
+/// sound and the tracking, and no picture.
+#[test]
+fn a_person_is_followed_and_kept_out_of_the_file() {
+    if !cfg!(target_os = "macos") || Command::new("xcrun").args(["--find", "swiftc"]).output().map_or(true, |o| !o.status.success()) {
+        eprintln!("no Xcode here: skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("ely-track-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let main = dir.join("main.swift");
+    std::fs::write(&main, r#"
+import AVFoundation
+let dir = CommandLine.arguments[1], movie = CommandLine.arguments[2]
+setvbuf(stdout, nil, _IOLBF, 0)
+nonisolated(unsafe) var all: [[String: Any]] = []
+nonisolated(unsafe) var cam: ElysiumCamera!
+func live() {
+    cam = ElysiumCamera(["track": true, "picture": false]) { v, last in
+        switch v["kind"] as? String {
+        case "ready":
+            cam.record(dir + "/take.mov")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { cam.stop() }
+        case "saved":
+            let asset = AVURLAsset(url: URL(fileURLWithPath: dir + "/take.mov"))
+            let lines = try! String(contentsOfFile: v["tracking"] as! String, encoding: .utf8).split(separator: "\n").map { try! JSONSerialization.jsonObject(with: Data($0.utf8)) as! [String: Any] }
+            let times = lines.map { $0["time"] as! Double }
+            print("pictures", asset.tracks(withMediaType: .video).count, "sounds", asset.tracks(withMediaType: .audio).count, "lines", lines.count > 3 && times == times.sorted() && times.last! <= asset.duration.seconds)
+            exit(0)
+        case "failed": print(v); exit(1)
+        default: break
+        }
+    }
+    cam.start()
+}
+let follow = ElysiumFollow(["path": movie, "options": ["body": false]]) { v, last in
+    all += v["frames"] as? [[String: Any]] ?? []
+    guard last else { return }
+    var off = 0.0, sides = true, times = true
+    for (i, r) in all.enumerated() {
+        times = times && abs((r["time"] as! Double) - Double(i) / 30) < 0.001
+        guard let f = r["face"] as? [String: Any], let lips = f["outerLips"] as? [[String: Double]], !lips.isEmpty else { print("no face in", i); continue }
+        let x = lips.map { $0["x"]! }.reduce(0, +) / Double(lips.count) * 1280
+        off = max(off, abs(x - (540 + Double(i) * 200 / 59)))
+        if let l = f["leftPupil"] as? [String: Double], let p = f["rightPupil"] as? [String: Double] { sides = sides && l["x"]! > p["x"]! }
+    }
+    print("followed", all.count, "times", times, "sides", sides, "near", off < 12, off)
+    DispatchQueue.main.async { live() }
+}
+follow.start()
+RunLoop.main.run()
+"#).unwrap();
+    let exe = dir.join("track");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let host = root.join("src/backend/swiftui");
+    let built = Command::new("xcrun").args(["swiftc", "-O", "-target", if cfg!(target_arch = "aarch64") { "arm64-apple-macos14.0" } else { "x86_64-apple-macos14.0" }])
+        .args(["ElysiumMicrophone.swift", "ElysiumCamera.swift", "ElysiumTracker.swift"].map(|f| host.join(f))).arg(&main).arg("-o").arg(&exe).output().unwrap();
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    let movie = root.join("tests/screens/drawn_person.mp4");
+    let ran = Command::new(&exe).arg(&dir).arg(&movie).env("ELYSIUM_CAMERA", &movie).output().unwrap();
+    let said = String::from_utf8_lossy(&ran.stdout).to_string();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(said.contains("followed 30 times true sides true near true") && said.contains("pictures 0 sounds 1 lines true"), "{said}{}", String::from_utf8_lossy(&ran.stderr));
 }
 
 /// What the host says of its own accord reaches the app (apphost.tell).
@@ -376,9 +443,10 @@ fn a_microphone_needs_a_mac_app_and_a_reason() {
     let dir = std::env::temp_dir().join(format!("ely-mic-why-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let film = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/screens/camera_only.dnx");
+    let track = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/screens/tracking_only.dnx");
     let alone = dir.join("recorder.dnx");
     std::fs::copy(&example, &alone).unwrap();
-    for (target, file, why) in [("web", &example, "swiftui-macos"), ("flutter", &example, "swiftui-macos"), ("compose", &example, "swiftui-macos"), ("swiftui-macos", &alone, "damn.json has to say why"), ("web", &film, "swiftui-macos"), ("swiftui", &film, "swiftui-macos")] {
+    for (target, file, why) in [("web", &example, "swiftui-macos"), ("flutter", &example, "swiftui-macos"), ("compose", &example, "swiftui-macos"), ("swiftui-macos", &alone, "damn.json has to say why"), ("web", &film, "swiftui-macos"), ("swiftui", &film, "swiftui-macos"), ("web", &track, "swiftui-macos"), ("native", &track, "swiftui-macos")] {
         let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", target]).arg(file).arg("-o").arg(dir.join("out")).output().unwrap();
         let said = String::from_utf8_lossy(&out.stderr).to_string();
         assert!(!out.status.success() && said.contains(why), "{target}: {said}");

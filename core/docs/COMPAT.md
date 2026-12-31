@@ -24,6 +24,7 @@ One source runs on every platform, and the standard modules work on each as far 
 | `files` | ✅ | — | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | — |
 | `microphone` | — | — | — | 🟡 | — | — | — | — | — |
 | `camera` | — | — | — | 🟡 | — | — | — | — | — |
+| `tracking` | — | — | — | 🟡 | — | — | — | — | — |
 | `clipboard` | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | 🟡 | — |
 | `env` | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 |
 | `process` | — | — | ✅ | ✅ | ✅ | — | — | 🟡 | — |
@@ -160,6 +161,17 @@ The platforms are built with:
 - — ESP32: not on a board yet
 
 **`camera`**: Recording the camera.
+- — Web page: not yet
+- — WebGPU page: not yet
+- — Node: no app
+- 🟡 Desktop: a Mac app: --target swiftui-macos
+- — Raspberry Pi: not yet
+- — iOS app: not yet
+- — Android app: not yet
+- — Flutter: not yet
+- — ESP32: not on a board yet
+
+**`tracking`**: Following a face, hands and body.
 - — Web page: not yet
 - — WebGPU page: not yet
 - — Node: no app
