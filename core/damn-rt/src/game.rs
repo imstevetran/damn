@@ -882,6 +882,10 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         }
         "circle" => {
             let (x, y, r) = (num_at(a, 0), num_at(a, 1), num_at(a, 2));
+            // No radius, or a negative one, draws nothing.
+            if r.is_nan() || r <= 0.0 {
+                return Some(Ok(V::Nil));
+            }
             let c = color(a.get(3).unwrap_or(&V::Nil));
             // Enough sides that the edge looks round at this size.
             let n = ((r * 1.5) as usize).clamp(12, 96);

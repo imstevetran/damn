@@ -5124,7 +5124,7 @@ String? _setting(String name) {
 
 final Map<String, String> _session = {};
 
-String _storageFolder() {
+String _storageFolder(String language) {
   final env = io.Platform.environment;
   final given = _setting('ELYSIUM_DATA_DIR');
   if (given != null && given.isNotEmpty) return given;
@@ -5141,14 +5141,16 @@ String _storageFolder() {
       : io.Platform.isMacOS
           ? '$home/Library/Application Support'
           : (xdg != null && xdg.startsWith('/') ? xdg : '$home/.local/share');
-  return '$base${sep}Elysium$sep$app';
+  return '$base$sep$language$sep$app';
 }
 
-String _storageFile() => '${_storageFolder()}${io.Platform.pathSeparator}storage.json';
+String _storageFile([String language = 'Damn']) => '${_storageFolder(language)}${io.Platform.pathSeparator}storage.json';
 
 Map<String, String> _fileLoad() {
   try {
-    final o = cv.jsonDecode(io.File(_storageFile()).readAsStringSync());
+    // (An app from when the language was called Elysium kept it there.)
+    final now = io.File(_storageFile());
+    final o = cv.jsonDecode((now.existsSync() ? now : io.File(_storageFile('Elysium'))).readAsStringSync());
     if (o is Map) return {for (final e in o.entries) if (e.value is String) '${e.key}': e.value as String};
   } catch (_) {}
   return {};

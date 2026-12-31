@@ -616,7 +616,7 @@ class _Game {
     },
     'circle': (a) {
       final (x, y, r, c) = (_n(a[0]), _n(a[1]), _n(a[2]), _c(a[3]));
-      _draw('circle ${_t(x)} ${_t(y)} ${_t(r)} ${a[3]}', (cv) => cv.drawCircle(Offset(x, y), r, Paint()..color = c));
+      if (r > 0) _draw('circle ${_t(x)} ${_t(y)} ${_t(r)} ${a[3]}', (cv) => cv.drawCircle(Offset(x, y), r, Paint()..color = c));
       return null;
     },
     'line': (a) {

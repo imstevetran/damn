@@ -2,6 +2,8 @@
 
 ## 0.7.3
 
+- What an app kept with `storage` before the rename to Damn is found again: in a web page, a phone or a computer app, a key with nothing under the new name reads the old one. 0.7.1 and 0.7.2 didn't look there, so returning visitors seemed to have lost what they kept.
+- `game.circle` with a radius of 0 or less draws nothing on every target; on a canvas it stopped the frame.
 - Security fix: on JavaScript, `record[key]` gave JavaScript's own `toString` or `constructor` for a key the record didn't have, and setting the key `"__proto__"` changed what its other keys gave (`w.admin` could become true from a name in a request). They're keys like any other now, as on the other targets.
 - Cloudflare Workers: `schedule "..." func` becomes a cron trigger (in UTC; the build writes it in wrangler.toml, and refuses a schedule under a minute). `damn run --target worker` runs the schedules too.
 - Cloudflare Workers: an async function called without `await`, and a `timer.after`, go on after the reply is sent (`ctx.waitUntil`); they were cut off. An error in one reaches `app.onError`.

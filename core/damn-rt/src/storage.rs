@@ -20,6 +20,9 @@ thread_local! {
 mod place {
     use std::collections::BTreeMap;
     const PREFIX: &str = "damn:";
+    /// What was kept while the language was called Elysium: read where
+    /// nothing is kept under the new name.
+    const BEFORE: &str = "elysium:";
 
     /// The tab's own storage, for `storage.session`.
     pub fn session() -> Option<web_sys::Storage> {
@@ -37,11 +40,14 @@ mod place {
     pub fn load() -> BTreeMap<String, String> {
         let mut out = BTreeMap::new();
         if let Some(s) = local() {
-            for i in 0..s.length().unwrap_or(0) {
-                if let Ok(Some(k)) = s.key(i) {
-                    if let Some(name) = k.strip_prefix(PREFIX) {
-                        if let Ok(Some(v)) = s.get_item(&k) {
-                            out.insert(name.to_string(), v);
+            // (The new name's come second, so they win.)
+            for prefix in [BEFORE, PREFIX] {
+                for i in 0..s.length().unwrap_or(0) {
+                    if let Ok(Some(k)) = s.key(i) {
+                        if let Some(name) = k.strip_prefix(prefix) {
+                            if let Ok(Some(v)) = s.get_item(&k) {
+                                out.insert(name.to_string(), v);
+                            }
                         }
                     }
                 }
@@ -55,7 +61,7 @@ mod place {
             let k = format!("{}{}", PREFIX, key);
             let _ = match value {
                 Some(v) => s.set_item(&k, v),
-                None => s.remove_item(&k),
+                None => s.remove_item(&k).and_then(|_| s.remove_item(&format!("{}{}", BEFORE, key))),
             };
         }
     }
@@ -79,7 +85,7 @@ mod place {
 
     /// The app's data folder: `ELYSIUM_DATA_DIR`, or the computer's place
     /// for app data, in a folder named after the program.
-    fn folder() -> PathBuf {
+    fn folder(language: &str) -> PathBuf {
         if let Some(d) = crate::setting_os("ELYSIUM_DATA_DIR").filter(|d| !d.is_empty()) {
             return PathBuf::from(d);
         }
@@ -99,15 +105,17 @@ mod place {
         } else {
             std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(".local").join("share"))
         };
-        base.join("Damn").join(app)
+        base.join(language).join(app)
     }
 
     fn file() -> PathBuf {
-        folder().join("storage.json")
+        folder("Damn").join("storage.json")
     }
 
     pub fn load() -> BTreeMap<String, String> {
-        let text = std::fs::read_to_string(file()).unwrap_or_default();
+        // (An app from when the language was called Elysium kept it there.)
+        let path = if file().exists() { file() } else { folder("Elysium").join("storage.json") };
+        let text = std::fs::read_to_string(path).unwrap_or_default();
         match crate::modules::json_parse(&text) {
             V::Rec(r) => r.borrow().iter().filter_map(|(k, v)| match v {
                 V::Str(t) => Some((k.to_string(), t.to_string())),

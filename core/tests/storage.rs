@@ -48,6 +48,48 @@ fn storage_survives_a_restart_and_is_shared_by_the_targets() {
     let _ = std::fs::remove_dir_all(&data);
 }
 
+/// What an app kept while the language was called Elysium is still there: read
+/// from the old folder until the app keeps something, then from the new one,
+/// which every target shares.
+#[cfg(not(windows))]
+#[test]
+fn what_was_kept_before_the_rename_is_found() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let home = std::env::temp_dir().join(format!("ely-storage-old-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let base = if cfg!(target_os = "macos") { home.join("Library/Application Support") } else { home.join(".local/share") };
+    std::fs::create_dir_all(base.join("Elysium/visits")).unwrap();
+    std::fs::write(base.join("Elysium/visits/storage.json"), "{\"visits\": \"7\"}").unwrap();
+    // Built with this computer's own home, then run with that one.
+    let n = 7;
+    for (target, tool, file) in [("native", "cargo", "visits"), ("js", "node", "visits.js"), ("dart", "dart", "dart")] {
+        if !have(tool) {
+            continue;
+        }
+        let made = home.join(file);
+        let b = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", target]).arg(root.join("tests/storage/visits.dn")).arg("-o").arg(&made).output().unwrap();
+        assert!(b.status.success(), "{}", String::from_utf8_lossy(&b.stderr));
+        // Each target finds the old file by itself.
+        let _ = std::fs::remove_dir_all(base.join("Damn"));
+        for kept in [n + 1, n + 2] {
+            let mut run = match target {
+                "native" => Command::new(&made),
+                "js" => Command::new("node"),
+                _ => Command::new("dart"),
+            };
+            if target != "native" {
+                // (A Dart build is a folder.)
+                run.arg(if target == "dart" { made.join("main.dart") } else { made.clone() });
+            }
+            let out = run.env("HOME", &home).env_remove("XDG_DATA_HOME").env_remove("ELYSIUM_DATA_DIR").env_remove("DAMN_DATA_DIR").env("ELYSIUM_APP", "visits").output().unwrap();
+            assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), format!("visit {}", kept), "on {}: {}", target, String::from_utf8_lossy(&out.stderr));
+        }
+        assert!(std::fs::read_to_string(base.join("Damn/visits/storage.json")).unwrap().contains("\"9\""), "{}", target);
+        assert!(std::fs::read_to_string(base.join("Elysium/visits/storage.json")).unwrap().contains("\"7\""));
+    }
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 /// A built program (not one `damn run` starts, which passes settings on
 /// itself) reads `DAMN_DATA_DIR`, the language's name for `ELYSIUM_DATA_DIR`.
 #[test]
