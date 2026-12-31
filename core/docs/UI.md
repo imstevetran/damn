@@ -639,7 +639,7 @@ The full example is `examples/responsive.dnx`.
 | Function | What it gives |
 | --- | --- |
 | `screen.orientation()` | `"portrait"` or `"landscape"` (`"none"` without a window) |
-| `screen.safeArea()` | `{top, bottom, left, right}`: what the notch, the camera, the home bar and rounded corners cover, in points from each edge |
+| `screen.safeArea()` | `{top, bottom, left, right}`: what the notch, the camera, the home bar and rounded corners cover, in points from each edge. In a Mac app its `top` is the title bar (32 points), which `screen.height()` counts: the room for the app's views is `screen.height() - screen.safeArea().top` |
 | `screen.keyboardHeight()` | How tall the on-screen keyboard is while it shows; 0 when it's down |
 | `screen.reducedMotion()` | Whether the user asked the system for less motion: leave out or shorten movement then. The component draws again when it changes. In a native game's window it's read once, on a Mac and GNOME (false on Windows). A spec sets it with `screen.simulateReducedMotion(true)` |
 | `screen.installed()` | Whether it runs as an app: an installed web app (added to the home screen, or installed from the browser), a phone or desktop app; false for a page in a browser tab (and a WebGPU page) |

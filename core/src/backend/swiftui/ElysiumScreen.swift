@@ -1119,6 +1119,7 @@ struct NodeView: View {
                 tint: ownFill || node.type == "Checkbox" || node.type == "Slider" ? nil : color(node.text("color")),
                 hoverTint: ownFill ? nil : color(node.text("hoverColor")),
                 radii: ownFill || node.type == "Sheet" ? [0, 0, 0, 0] : corners(node.text("radius")) ?? [0, 0, 0, 0],
+                lineRadii: node.type == "Button" ? corners(node.text("radius")) ?? corners(appTheme.radius.map { String($0) }) ?? [20, 20, 20, 20] : nil,
                 line: line(node.text("border")),
                 shadows: shadowsOf(node.text("shadow"))
             ))
@@ -1357,6 +1358,8 @@ struct Decor: ViewModifier {
     let tint: Color?
     let hoverTint: Color?
     let radii: [CGFloat]
+    /// The border's corners, where the view rounds its own (a Button).
+    var lineRadii: [CGFloat]? = nil
     let line: (CGFloat, Color)?
     let shadows: [SoftShadow]
     @State private var over = false
@@ -1403,14 +1406,28 @@ struct Decor: ViewModifier {
                     shape.strokeBorder(sh.color, lineWidth: max(1, sh.spread)).blur(radius: sh.blur / 2).clipShape(shape)
                 }
             })
-            .overlay(shape.stroke(line?.1 ?? .clear, lineWidth: line?.0 ?? 0))
+            .overlay(roundedShape(lineRadii ?? radii).stroke(line?.1 ?? .clear, lineWidth: line?.0 ?? 0).allowsHitTesting(false))
             .onHover { inside in if watches { over = inside; if !inside { down = false } } }
-            .simultaneousGesture(
+            .modifier(PressWatch(on: pressedBackground != nil, down: $down))
+    }
+}
+
+/// Whether the view is being pressed, for one with a pressedBackground only:
+/// on a see-through view the gesture kept the mouse from a Slider in it.
+struct PressWatch: ViewModifier {
+    let on: Bool
+    @Binding var down: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if on {
+            content.simultaneousGesture(
                 DragGesture(minimumDistance: 0)
-                    .onChanged { _ in if pressedBackground != nil { down = true } }
-                    .onEnded { _ in down = false },
-                including: pressedBackground != nil ? .all : .subviews
+                    .onChanged { _ in down = true }
+                    .onEnded { _ in down = false }
             )
+        } else {
+            content
+        }
     }
 }
 

@@ -25,6 +25,7 @@
 - A `<Game>` view in a browser without WebGPU no longer leaves an unseen second canvas on the page.
 - What an app kept with `storage` before the rename to Damn is found again: in a web page, a phone or a computer app, a key with nothing under the new name reads the old one. 0.7.1 and 0.7.2 didn't look there, so returning visitors seemed to have lost what they kept.
 - `game.circle` with a radius of 0 or less draws nothing on every target; on a canvas it stopped the frame.
+- SwiftUI apps: a `Slider` in a see-through view (`opacity` under 1) takes the mouse, and a `Button`'s `border` follows its rounded corners.
 - `spec` can be the name of a parameter or a variable; it begins a test only before a quoted name.
 
 ## 0.7.3
