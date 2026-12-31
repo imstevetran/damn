@@ -858,6 +858,10 @@ fn note_use_and_trim(stdout: &[u8]) {
 /// another version of Damn without building its runtime again.
 const OTHER_RUNTIMES_KEPT: usize = 2;
 
+/// One used (or made) this lately, in seconds, stays whatever the count:
+/// another compiler may be building in it right now.
+const RUNTIME_IN_USE: u64 = 15 * 60;
+
 /// This compiler's runtime folder is marked as used now (its `.used` file),
 /// then the other compilers' are taken away: those unused for a week, and
 /// past the few used last. A compiler being worked on makes a new one with
@@ -882,6 +886,9 @@ fn trim_runtimes(root: &Path, own: &Path, now: u64) {
         .collect();
     others.sort_by(|a, b| b.0.cmp(&a.0));
     for (i, (when, p)) in others.iter().enumerate() {
+        if now.saturating_sub(*when) < RUNTIME_IN_USE {
+            continue;
+        }
         if i >= OTHER_RUNTIMES_KEPT || now.saturating_sub(*when) > 7 * 24 * 3600 {
             let _ = fs::remove_dir_all(p);
         }
