@@ -3444,10 +3444,21 @@ const __ely = (() => {
   class Passed { constructor(headers) { this.headers = headers; } }
   const workerSite = (request) => (workerEnv && workerEnv.ASSETS ? workerEnv.ASSETS.fetch(request) : fetch(request));
   async function workerPass(request, whole, headers) {
-    const r = await workerSite(whole.length ? new Request(request, { body: whole }) : request);
+    // What the visitor can unpack: Cloudflare writes its own list over the
+    // request's and keeps theirs in cf. The site is asked for that and no
+    // more, or `curl .../install.sh | sh` would be given gzip.
+    const asked = request.cf && request.cf.clientAcceptEncoding !== undefined ? request.cf.clientAcceptEncoding : request.headers.get("accept-encoding");
+    const takes = String(asked || "").toLowerCase();
+    const on = new Headers(request.headers);
+    on.set("accept-encoding", takes || "identity");
+    const r = await workerSite(new Request(request, whole.length ? { headers: on, body: whole } : { headers: on }));
     const more = Object.entries(headers || {});
-    if (r.webSocket || !more.length) return r;
+    const packed = (r.headers.get("content-encoding") || "").toLowerCase();
+    const unpack = packed && packed !== "identity" && r.status === 200 && !takes.includes(packed) && !takes.includes("*");
+    if (r.webSocket || (!more.length && !unpack)) return r;
     const h = new Headers(r.headers);
+    // (fetch has unpacked the body already: without this header it goes out plain.)
+    if (unpack) { h.delete("content-encoding"); h.delete("content-length"); }
     for (const [k, v] of more) {
       const had = h.get(k);
       // (`vary` lists what a reply depends on: the site's own stays.)

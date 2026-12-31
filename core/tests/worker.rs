@@ -86,6 +86,10 @@ fn a_worker_in_front_of_a_site() {
              GET /old/ text/markdown -> 301  vary=Accept etag=null to=/new/ \"\"\n\
              GET /logo.png text/markdown -> 200 image/png vary=null etag=null to=null 137,0,255\n\
              POST /send text/markdown -> 200 text/plain;charset=UTF-8 vary=null etag=null to=null \"POST a body\"\n\
+             packed for [\"\",null]: null, echo identity\n\
+             packed for [\"gzip, br\",null]: gzip, echo gzip, br\n\
+             packed for [\"gzip, br\",\"\"]: null, echo identity\n\
+             packed for [\"gzip, br\",\"gzip\"]: gzip, echo gzip\n\
              GET / text/markdown -> 200 {md} {page}\n\
              GET / text/html -> 200 {site} {html}\n"
         )
