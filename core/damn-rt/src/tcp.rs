@@ -239,6 +239,9 @@ fn start_tls(sock: Box<dyn Pipe>, opts: &V) -> Result<Conn, String> {
         None => ServerName::IpAddress(std::net::IpAddr::from([127, 0, 0, 1]).into()),
     };
     let conn = rustls::ClientConnection::new(std::sync::Arc::new(config), name).map_err(|e| e.to_string())?;
+    // The handshake has a wait of its own: the last `receive`'s may have been
+    // a glance (`tcp.receive(conn, 0)`).
+    sock.wait_for(Duration::from_secs(10));
     let mut t = rustls::StreamOwned::new(conn, sock);
     while t.conn.is_handshaking() {
         t.conn.complete_io(&mut t.sock).map_err(|e| e.to_string())?;

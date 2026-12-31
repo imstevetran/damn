@@ -2357,8 +2357,9 @@ const __ely = (() => {
         const ca = caFile ? [...tls.rootCertificates, require("fs").readFileSync(caFile, "utf8")] : undefined;
         const t = tls.connect({ socket: c.s, cert: o.cert || undefined, key: o.key || undefined, servername: o.host || undefined, rejectUnauthorized: o.verify === true, ca });
         let done = false;
-        t.once("secureConnect", () => { if (!done) { done = true; c.tls = true; wire(c, t); reply(null, true); } });
-        t.once("error", (e) => { if (!done) { done = true; reply("tcp startTls failed: " + e.message, false); } });
+        const late = setTimeout(() => { if (!done) { done = true; t.destroy(); reply("tcp startTls failed: the other end didn't answer", false); } }, 10000);
+        t.once("secureConnect", () => { if (!done) { done = true; clearTimeout(late); c.tls = true; wire(c, t); reply(null, true); } });
+        t.once("error", (e) => { if (!done) { done = true; clearTimeout(late); reply("tcp startTls failed: " + e.message, false); } });
         return;
       }
       if (op === "connect") {

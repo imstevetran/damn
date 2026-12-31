@@ -15,6 +15,9 @@ func main() {
     if env.get("PLAIN") == nil {
         let cert = fs.readFile(env.get("CERT") ?? "cert.pem") ?? ""
         let key = fs.readFile(env.get("KEY") ?? "key.pem") ?? ""
+        // (Nothing comes before the handshake: a glance, which the handshake's
+        // own wait doesn't take after.)
+        tcp.receive(id, 0)
         print("secure: " + tcp.startTls(id, {"cert": cert, "key": key}))
     }
     tcp.send(id, string.toBytes("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"))
