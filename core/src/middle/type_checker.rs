@@ -3540,6 +3540,10 @@ impl TypeChecker {
                 }
                 Some(result)
             }
+            // `reply.width.toFloat()` of a value of any kind: a Float from here
+            // on. (JavaScript has one kind of number: `/` on two of them would
+            // divide as whole numbers if this weren't known.)
+            Type::Unknown if method == "toFloat" && args.is_empty() => Some(Type::Float),
             _ => None,
         }
     }

@@ -239,6 +239,14 @@ fn lit_string(s: &str) -> Expr {
     Expr::Literal(Node::new(Literal::String(s.to_string()), SourceSpan::new(0, 0)))
 }
 
+/// An error in a piece of code inside the markup: `said`, at its own place in
+/// the file, or else at the piece's (`len` long at `at`).
+fn placed(said: String, e: &CompileError, at: usize, len: usize) -> CompileError {
+    let mut out = CompileError::with_span(&said, e.span.clone().unwrap_or_else(|| SourceSpan::new(at, len.max(1))));
+    out.help = e.help.clone();
+    out
+}
+
 /// Text inside a tag: `"Count: " + count` is an expression, `Hello` is text.
 fn text_value(t: &str) -> Result<Expr> {
     if t.starts_with('"') {
@@ -299,7 +307,7 @@ pub fn to_view(node: &ElyxNode) -> Result<ViewNode> {
                     // Your own component takes a callback as a value.
                     ElyxAttrValue::Handler(src, at) if crate::type_checker::views::view_spec(tag).is_none() && tag != "Form" => {
                         let value = shifted(*at, || Parser::new(src).parse_expr())
-                            .map_err(|e| CompileError::new(&format!("In `{}={{...}}`: {}", name, e.message)))?;
+                            .map_err(|e| placed(format!("In `{}={{...}}`: {}", name, e.message), &e, *at, src.len()))?;
                         v.args.push(ViewArg { name: Some(name.clone()), value, binding: false, span: None });
                     }
                     ElyxAttrValue::Handler(src, at) => {
@@ -307,7 +315,7 @@ pub fn to_view(node: &ElyxNode) -> Result<ViewNode> {
                         // The body is a piece of `src`: where it starts in the file.
                         let body_at = at + (body.as_ptr() as usize - src.as_ptr() as usize);
                         let stmts = shifted(body_at, || Parser::new(body).parse_all_statements())
-                            .map_err(|e| CompileError::new(&format!("In `{}={{...}}`: {}", name, e.message)))?;
+                            .map_err(|e| placed(format!("In `{}={{...}}`: {}", name, e.message), &e, body_at, body.len()))?;
                         v.handlers.push(ViewHandler { event: name.clone(), param, body: Block { statements: stmts } });
                     }
                 }
@@ -560,11 +568,16 @@ impl<'a> XmlParser<'a> {
             } else {
                 "end of input".to_string()
             };
-            Err(CompileError::new(&format!(
+            Err(self.here(&format!(
                 "Expected `{}` in XML render block, got {}.",
                 c, cur
             )))
         }
+    }
+
+    /// An error where the reading is now.
+    fn here(&self, said: &str) -> CompileError {
+        CompileError::with_span(said, SourceSpan::new(self.offset + self.pos, 1))
     }
 
     fn peek_char(&self) -> Option<char> {
@@ -578,7 +591,7 @@ impl<'a> XmlParser<'a> {
     fn parse_fragment(&mut self) -> Result<ElyxNode> {
         let children = self.parse_children()?;
         if self.peek_char().is_some() {
-            return Err(CompileError::new(&format!("Unexpected `{}` in markup.", self.peek_char().unwrap())));
+            return Err(self.here(&format!("Unexpected `{}` in markup.", self.peek_char().unwrap())));
         }
         if children.len() == 1 {
             Ok(children.into_iter().next().unwrap())
@@ -646,13 +659,13 @@ impl<'a> XmlParser<'a> {
         // A piece of `header`: parsed with the file's offsets.
         let expr = |src: &str| {
             let at = header_at + (src.as_ptr() as usize - header.as_ptr() as usize);
-            shifted(at, || Parser::new(src).parse_expr()).map_err(|e| CompileError::new(&format!("In `{}`: {}", header, e.message)))
+            shifted(at, || Parser::new(src).parse_expr()).map_err(|e| placed(format!("In `{}`: {}", header, e.message), &e, at, src.len()))
         };
         if is_for {
             let rest = header["for".len()..].trim();
             let (var, iter) = rest
                 .split_once(" in ")
-                .ok_or_else(|| CompileError::new(&format!("Expected `for name in list {{` in markup, got `{}`.", header)))?;
+                .ok_or_else(|| CompileError::with_span(&format!("Expected `for name in list {{` in markup, got `{}`.", header), piece(&header)))?;
             let at = piece(iter);
             return Ok(ElyxNode::For { var: var.trim().to_string(), iter: expr(iter)?, body, at });
         }
@@ -709,7 +722,7 @@ impl<'a> XmlParser<'a> {
 
         // Parse the expression using the Damn parser
         let expr = shifted(span_offset, || Parser::new(&expr_source).parse_expr()).map_err(|e| {
-            CompileError::new(&format!("In render block expression: {}", e.message))
+            placed(format!("In render block expression: {}", e.message), &e, span_offset, expr_source.len())
         })?;
 
         Ok(ElyxNode::Expr(Box::new(Node::new(
@@ -724,7 +737,7 @@ impl<'a> XmlParser<'a> {
         // Check for closing tag or self-closing
         if self.peek_char() == Some('/') {
             // This is a closing tag, not an element — should not happen at this level
-            return Err(CompileError::new("Unexpected closing tag."));
+            return Err(self.here("Unexpected closing tag."));
         }
 
         // Parse tag name
@@ -764,10 +777,10 @@ impl<'a> XmlParser<'a> {
         self.expect_char('/')?;
         let close_tag = self.parse_name()?;
         if close_tag != tag {
-            return Err(CompileError::new(&format!(
+            return Err(CompileError::with_span(&format!(
                 "Mismatched closing tag: `</{}>` does not match `<{}>`.",
                 close_tag, tag
-            )));
+            ), SourceSpan::new(self.offset + self.pos - close_tag.len(), close_tag.len())));
         }
         self.expect_char('>')?;
 
@@ -791,7 +804,7 @@ impl<'a> XmlParser<'a> {
             }
         }
         if self.pos == start {
-            return Err(CompileError::new("Expected tag or attribute name in XML."));
+            return Err(self.here("Expected tag or attribute name in XML."));
         }
         Ok(self.source[start..self.pos].to_string())
     }
@@ -1157,6 +1170,27 @@ spec "s" { feat "f" { expect label(1) == "n1" } }
         assert!(wrong("<Text>count.</Text>").is_none());
         assert!(wrong("<Text>{label}</Text>").is_none());
         assert!(wrong("<Text>\"label\"</Text>").is_none());
+    }
+
+    #[test]
+    fn an_error_in_markup_says_where() {
+        // The text the error points at.
+        let at = |src: &str| {
+            let e = parse_program(src).unwrap_err();
+            let s = e.span.unwrap_or_else(|| panic!("no place: {}", e.message));
+            src[s.offset..].chars().take(4).collect::<String>()
+        };
+        let page = |view: &str| format!("component App {{\n    state n = 1\n    render {{\n        {}\n    }}\n}}", view);
+        assert_eq!(at(&page("<Text>{n + }</Text>")), "n + ");
+        assert_eq!(at(&page("<Column>for i in 1..=4 { <Text>{i}</Text> }</Column>")), "1..=");
+        assert_eq!(at(&page("<Button label=\"a\" onClick={n = } />")), "n = ");
+        assert_eq!(at(&page("<Column><Text>\"a\"</Row></Column>")), "Row>");
+    }
+
+    #[test]
+    fn spec_is_a_name_where_a_value_goes() {
+        let src = "component Panel(spec: String) {\n    render {\n        <Text>{spec}</Text>\n    }\n}\nspec \"a\" { it \"b\" { expect 1 == 1 } }";
+        assert!(parse_program(src).is_ok());
     }
 
     #[test]

@@ -2907,6 +2907,10 @@ impl Parser {
         if self.pos < self.tokens.len() && self.tokens[self.pos].1 == Token::Wait {
             self.tokens[self.pos].1 = Token::Identifier("wait".to_string());
         }
+        // `spec` begins a test only before its quoted name.
+        if self.peek_is(&Token::Spec) && !matches!(self.tok_at(1), Some(Token::StringLiteral(_))) {
+            self.tokens[self.pos].1 = Token::Identifier("spec".to_string());
+        }
     }
 
     fn peek_word(&self, word: &str) -> bool {

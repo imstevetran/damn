@@ -1,0 +1,27 @@
+// A number out of JSON, or any untyped value, made a Float: `/` divides it as
+// a Float on every target (JavaScript has one kind of number).
+
+/// Summary: How wide a picture is for its height.
+func shape(size: Any) -> Float {
+    size.width.toFloat() / size.height.toFloat()
+}
+
+func half(v: Any) {
+    let n = v.toFloat()
+    if n == nil {
+        print("not a number")
+    } else {
+        print(n / 2)
+    }
+}
+
+func main() {
+    print(shape({"width": 1920, "height": 1080}))
+    print(shape(json.parse("{\"width\": 3, \"height\": 2}")))
+    half(7)
+    half("7")
+    half("seven")
+    let w = json.parse("[7, 2]")
+    print(w[0].toFloat() / w[1])
+    print(1 / w[1].toFloat())
+}

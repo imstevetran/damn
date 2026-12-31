@@ -914,7 +914,7 @@ struct NodeView: View {
         case "Spacer":
             if let size = node.number("size") { Spacer().frame(width: size, height: size) } else { Spacer() }
         case "Row":
-            Flex(row: true, spacing: spacing, align: node.text("align") ?? "center", justify: node.text("justify") ?? "start", wrap: node.bool("wrap") == true, fill: true, tall: max(0, CGFloat(node.number("minHeight") ?? 0) - sides(node.text("padding")).top - sides(node.text("padding")).bottom)) { kids }
+            Flex(row: true, spacing: spacing, align: node.text("align") ?? "center", justify: node.text("justify") ?? "start", wrap: node.bool("wrap") == true, fill: true, tall: max(0, CGFloat(max(node.number("minHeight") ?? 0, node.number("height") ?? 0)) - sides(node.text("padding")).top - sides(node.text("padding")).bottom)) { kids }
         case "Grid":
             let n = max(1, Int((node.number("columns") ?? 1).rounded()))
             let a: HorizontalAlignment = .leading
@@ -2389,7 +2389,7 @@ struct Flex: Layout {
     /// Take all the room along it that's offered (a Row; a Column with a
     /// height of its own), instead of only what its children need.
     var fill: Bool
-    /// A Row's minHeight, inside its padding: its children stretch to it.
+    /// A Row's height or minHeight, inside its padding: its children stretch to it.
     var tall: CGFloat = 0
 
     private func main(_ s: CGSize) -> CGFloat { row ? s.width : s.height }
