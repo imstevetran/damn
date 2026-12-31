@@ -63,6 +63,15 @@
    ]
   },
   {
+   "@type": "VideoObject",
+   "name": "Glowfall: a 3D online game written in Damn",
+   "description": "One codebase in the Damn programming language builds a 3D online game as a desktop app, a web page, an iPhone app and its server.",
+   "thumbnailUrl": "https://damnlang.org/assets/home/glowfall-poster.jpg",
+   "contentUrl": "https://damnlang.org/assets/home/damn-film.mp4",
+   "uploadDate": "2026-12-31T12:00:00+07:00",
+   "duration": "PT1M4S"
+  },
+  {
    "@type": "FAQPage",
    "mainEntity": [
     {
@@ -181,6 +190,13 @@ p{margin:0}
 .strip{padding:18px max(5vw,16px);font:400 clamp(24px,3vw,40px)/1.15 Anton,Impact,sans-serif;text-transform:uppercase;display:flex;flex-wrap:wrap;gap:4px 18px;justify-content:center}
 .strip span:not(:last-child)::after{content:"/";margin-left:18px;opacity:.45}
 
+/* Glowfall */
+.film{position:relative;margin-top:clamp(32px,4vw,56px);border:3px solid var(--w)}
+.film video{display:block;width:100%;height:auto;background:#000}
+.film .btn{position:absolute;left:20px;bottom:20px}
+.glow .note{color:#d4d4d4}.glow .note a{color:var(--w)}
+@media(max-width:760px){.film .btn{position:static;width:100%}}
+
 /* One file, real apps */
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(28px,4vw,72px);align-items:start;margin-top:clamp(32px,4vw,56px)}
 .code{background:var(--k);color:#e5e5e5;box-shadow:12px 12px 0 var(--p)}
@@ -275,6 +291,17 @@ footer .me{margin-left:auto}
 </section>
 
 <div class="strip pink" id="strip"></div>
+
+<section class="band glow" id="glowfall">
+  <div class="wrap">
+    <h2 class="big">A whole game.<br /><span class="hl">All Damn.</span></h2>
+    <div class="film">
+      <video id="film" muted loop playsinline preload="none" poster="assets/home/glowfall-poster.jpg" src="assets/home/glowfall-loop.mp4" width="1280" height="558" aria-label="Glowfall, a 3D online game written in Damn: the boss Vespermaw climbs out of the ground at night"></video>
+      <button id="watch" class="btn fill">Watch the film, 1 min</button>
+    </div>
+    <p class="note">Glowfall is a 3D online game: the world, the boss, the music, the tests and the server friends meet on. One codebase builds the desktop app, the web page, the iPhone app and the server. <a href="https://github.com/imstevetran/damn/tree/main/showcase/glowfall">Read its source</a>.</p>
+  </div>
+</section>
 
 <section class="band white">
   <div class="wrap">
@@ -396,6 +423,26 @@ footer .me{margin-left:auto}
     watch.disconnect();
     game.src = game.dataset.src;
   }, { threshold: 0.6 }).observe(game);
+
+  // The loop plays while it's on screen, unless the visitor asked for less
+  // motion; the button swaps in the film with its sound and controls.
+  const film = $("film");
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    new IntersectionObserver((seen) => {
+      if (film.controls) return;
+      if (seen[0].isIntersecting) film.play().catch(() => {});
+      else film.pause();
+    }, { threshold: 0.3 }).observe(film);
+  }
+  $("watch").addEventListener("click", (e) => {
+    e.currentTarget.remove();
+    film.loop = false;
+    film.muted = false;
+    film.controls = true;
+    film.src = "assets/home/damn-film.mp4";
+    film.play().catch(() => {});
+    film.focus();
+  });
 
   $("copy").addEventListener("click", (e) => {
     const b = e.currentTarget;

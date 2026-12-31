@@ -7,6 +7,10 @@
 [![Discord](https://img.shields.io/badge/chat-Discord-5865F2)](https://discord.gg/b2jmJ65ep5)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+[![Glowfall, a 3D online game written in Damn: three friends bring down its boss](core/docs/assets/home/glowfall.webp)](showcase/glowfall)
+
+*[Glowfall](showcase/glowfall): a 3D online game, and its server, all written in Damn. One codebase, four builds.*
+
 **One programming language for every platform.** Write an app, a game or a tool once; Damn compiles it to each platform's own technology:
 
 | Platform | Damn compiles to |
