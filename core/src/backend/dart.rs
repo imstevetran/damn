@@ -750,7 +750,7 @@ impl<'a> DartEmitter<'a> {
                     if format!("{:?}", m.body).contains("Return(") {
                         let args: Vec<String> = m.params.iter().map(|p| self.locals.last().unwrap()[&p.name].clone()).collect();
                         self.line(&format!("{}({}) {{ $init({}); }}", name, ps.join(", "), args.join(", ")));
-                        self.line(&format!("void $init({}) {{", ps.join(", ")));
+                        self.line(&format!("dynamic $init({}) {{", ps.join(", ")));
                     } else {
                         self.line(&format!("{}({}) {{", name, ps.join(", ")));
                     }

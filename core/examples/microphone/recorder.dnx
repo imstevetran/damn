@@ -58,7 +58,7 @@ component Recorder {
                     onClick={
                         chosen = d.id
                         use(d.id)
-                    } />
+                } />
             }
             <Row spacing={2}>
                 for i in 0..30 {
