@@ -1,34 +1,977 @@
-/// Summary: The boss: once a night the ground cracks open and it climbs out, and everyone online
-/// brings it down together (its health is in the world the server shares). Its entrance, its
-/// health bar and the camera's move.
+/// Summary: The boss, Vespermaw: once a night the ground cracks open and it climbs out, and
+/// everyone online brings it down together (its health is in the world the server shares). Its
+/// entrance, its attacks, its health bar and the camera's move.
 
 import "./shared.dn" as shared
 
+// Where the ground cracks, and when: after dusk (0.5), and well before dawn (1).
+let LAIR_X = 0.0
+let LAIR_Z = -9.0
+let COMES = 0.62
+let LAST_CALL = 0.9
+let ENTRANCE = 6.5
+let CLIMB_FROM = 2.0
+let CLIMB_TO = 4.8
+let FALLEN = 6.0
+// How near a strike must land, how far it wanders from its lair, and how close it comes.
+let REACH = 5.0
+let LEASH = 7.0
+let CLOSE = 3.4
+let SLAM_RADIUS = 2.8
+let WAVE_RADIUS = 11.0
+// Strikes by different players within this many seconds count as together.
+let TOGETHER = 3.0
+
+/// Summary: What the rules remember about each player's hands: the charge they held, and when they last struck it.
+class Hand {
+    let id: Int
+    var charge: Float = 0.0
+    var held: Bool = false
+    var cool: Float = 0.0
+    var since: Float = 99.0
+    var waved: Bool = false
+}
+
+var hands: [Hand] = []
+var rest = 0.0
+var attacks = 0
+var enraged = false
+
+/// Summary: What the rules remember about this player's hands (made the first time).
+func handOf(id: Int) -> Hand {
+    for h in hands {
+        if h.id == id {
+            return h
+        }
+    }
+    let h = Hand(id)
+    hands.push(h)
+    h
+}
+
+func clamp(v: Float, low: Float, high: Float) -> Float {
+    if v < low { low } else if v > high { high } else { v }
+}
+
+/// Summary: 0 before `from`, 1 after `to`, smooth between.
+func smooth(v: Float, from: Float, to: Float) -> Float {
+    let t = clamp((v - from) / (to - from), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+
+func apart(ax: Float, az: Float, bx: Float, bz: Float) -> Float {
+    math.sqrt((ax - bx) * (ax - bx) + (az - bz) * (az - bz))
+}
+
+/// Summary: Says something about the boss happened, for the sound and the effects.
+func say(w: shared.World, what: String) {
+    w.events.push(shared.Event("boss", w.boss.x, w.boss.z, 0, 0, what))
+}
+
+/// Summary: The boss's whole health for this many players: more friends, a longer fight.
+func healthFor(players: Int) -> Int {
+    260 + 220 * math.max(players, 1)
+}
+
+/// Summary: What a strike does to the boss: a charge makes it up to four times as strong, drops add to it, and so does each friend striking with you.
+func damageOf(charge: Float, mods: Int, bond: Int) -> Int {
+    let base = 10.0 + 30.0 * clamp(charge, 0.0, 1.0) + 3.0 * mods
+    math.round(base * (1.0 + 0.25 * math.max(bond - 1, 0)))
+}
+
+func enter(b: shared.Boss, phase: String) {
+    b.phase = phase
+    b.clock = 0.0
+    b.attack = ""
+    b.wind = 0.0
+}
+
 /// Summary: The boss's rules, by `dt` seconds: run by the game when it plays alone, and by the server for everyone when online. No drawing here.
 func rules(w: shared.World, dt: Float) {
+    let b = w.boss
+    b.clock = b.clock + dt
+    let nighttime = w.day >= 0.5
+    if b.phase == "away" {
+        if w.day >= COMES && w.day <= LAST_CALL && b.night != w.night && w.players.length > 0 {
+            comeOut(w)
+        }
+    } else if b.phase == "entrance" {
+        let before = b.clock - dt
+        if before < CLIMB_TO && b.clock >= CLIMB_TO {
+            say(w, "roar")
+        }
+        if b.clock >= ENTRANCE {
+            enter(b, "fight")
+            rest = 1.2
+        }
+    } else if b.phase == "fight" {
+        welcome(b, w.players.length)
+        takeStrikes(w, dt)
+        if b.hp <= 0 {
+            fall(w)
+        } else if !nighttime {
+            // Dawn came first: it sinks back until the next night.
+            say(w, "sink")
+            enter(b, "away")
+        } else {
+            fight(w, dt)
+        }
+    } else if b.phase == "fallen" {
+        if b.clock >= FALLEN {
+            enter(b, "away")
+        }
+    }
 }
+
+/// Summary: The ground cracks: tonight's boss begins to climb out.
+func comeOut(w: shared.World) {
+    let b = w.boss
+    enter(b, "entrance")
+    b.night = w.night
+    b.x = LAIR_X
+    b.z = LAIR_Z
+    b.facing = 0.0
+    b.maxHp = healthFor(w.players.length)
+    b.hp = b.maxHp
+    b.bond = 0
+    b.fighters = []
+    hands = []
+    attacks = 0
+    enraged = false
+    say(w, "crack")
+}
+
+/// Summary: A friend who drops in during the fight makes the boss stronger by their share; one who leaves doesn't make it weaker.
+func welcome(b: shared.Boss, players: Int) {
+    let whole = healthFor(players)
+    if whole > b.maxHp {
+        b.hp = b.hp + (whole - b.maxHp)
+        b.maxHp = whole
+    }
+}
+
+/// Summary: Every player's strikes land on the one health everyone shares.
+func takeStrikes(w: shared.World, dt: Float) {
+    let b = w.boss
+    for h in hands {
+        h.since = h.since + dt
+        h.cool = h.cool - dt
+    }
+    for p in w.players {
+        let h = handOf(p.id)
+        h.charge = math.max(h.charge, p.charge)
+        // A strike is the moment it starts, or the event combat makes of it, whichever comes.
+        var struck = p.strike && !h.held
+        h.held = p.strike
+        for e in w.events {
+            if e.kind == "strike" && e.who == p.id {
+                struck = true
+            }
+        }
+        if struck && h.cool <= 0.0 && p.hp > 0 {
+            let charge = h.charge
+            h.charge = 0.0
+            h.cool = 0.2
+            if apart(p.x, p.z, b.x, b.z) <= REACH {
+                h.since = 0.0
+                b.bond = bondNow(w)
+                let amount = damageOf(charge, p.mods.length, b.bond)
+                b.hp = math.max(b.hp - amount, 0)
+                if !b.fighters.includes(p.id) {
+                    b.fighters.push(p.id)
+                }
+                let d = math.max(apart(p.x, p.z, b.x, b.z), 0.1)
+                let near = math.min(1.6, d)
+                w.events.push(shared.Event("hit", b.x + (p.x - b.x) / d * near, b.z + (p.z - b.z) / d * near, amount, p.id, "boss"))
+            }
+        } else if !p.strike && p.charge <= 0.0 && h.cool <= 0.0 {
+            h.charge = 0.0
+        }
+    }
+    b.bond = bondNow(w)
+}
+
+/// Summary: How many players have struck the boss in the last moments.
+func bondNow(w: shared.World) -> Int {
+    var n = 0
+    for h in hands {
+        if h.since <= TOGETHER && shared.playerOf(w, h.id) != nil {
+            n = n + 1
+        }
+    }
+    n
+}
+
+/// Summary: Everyone's strikes brought it down: it falls, and leaves something for each of them.
+func fall(w: shared.World) {
+    let b = w.boss
+    enter(b, "fallen")
+    say(w, "fallen")
+    let n = math.max(b.fighters.length, 1) + 1
+    for i in 0..n {
+        let a = 6.283 * i / n
+        w.nextId = w.nextId + 1
+        w.drops.push(shared.Drop(w.nextId, if i % 2 == 0 { "ember" } else { "frost" }, b.x + 3.2 * math.sin(a), b.z + 3.2 * math.cos(a)))
+    }
+}
+
+/// Summary: The nearest player still standing, or nil.
+func nearest(w: shared.World) -> shared.Player? {
+    var best: shared.Player? = nil
+    var far = 999.0
+    for p in w.players {
+        let d = apart(p.x, p.z, w.boss.x, w.boss.z)
+        if p.hp > 0 && d < far {
+            far = d
+            best = p
+        }
+    }
+    best
+}
+
+/// Summary: The boss fights: it turns to the nearest player and closes in, then slams the ground under them or sends a wave out from itself. Below a third of its health it's faster.
+func fight(w: shared.World, dt: Float) {
+    let b = w.boss
+    if !enraged && b.hp * 3 <= b.maxHp {
+        enraged = true
+        say(w, "enrage")
+    }
+    let haste = if enraged { 1.45 } else { 1.0 }
+    if b.attack == "slam" {
+        b.wind = b.wind + dt * haste / 1.25
+        if b.wind >= 1.0 {
+            say(w, "slam")
+            for p in w.players {
+                if apart(p.x, p.z, b.aimX, b.aimZ) <= SLAM_RADIUS {
+                    hurt(w, p, 24)
+                }
+            }
+            endAttack(b, haste)
+        }
+        return
+    }
+    if b.attack == "wave" {
+        b.wind = b.wind + dt * haste / 2.4
+        let r = waveRadius(b.wind)
+        for p in w.players {
+            let h = handOf(p.id)
+            let d = apart(p.x, p.z, b.x, b.z)
+            // The wave reaches them: a dodge jumps it.
+            if r > 0.0 && !h.waved && d <= r {
+                h.waved = true
+                if d > r - 1.2 {
+                    hurt(w, p, 16)
+                }
+            }
+        }
+        if b.wind >= 1.0 {
+            endAttack(b, haste)
+        }
+        return
+    }
+    let p = nearest(w)
+    if p == nil {
+        return
+    }
+    let d = apart(p.x, p.z, b.x, b.z)
+    b.facing = turnTo(b.facing, math.atan2(p.x - b.x, p.z - b.z), dt * 2.2 * haste)
+    if d > CLOSE {
+        let step = math.min(1.5 * haste * dt, d - CLOSE)
+        let nx = b.x + (p.x - b.x) / d * step
+        let nz = b.z + (p.z - b.z) / d * step
+        if apart(nx, nz, LAIR_X, LAIR_Z) <= LEASH {
+            b.x = nx
+            b.z = nz
+        }
+    }
+    rest = rest - dt
+    if rest <= 0.0 && d < 13.0 {
+        attacks = attacks + 1
+        b.attack = if attacks % 3 == 0 { "wave" } else { "slam" }
+        b.wind = 0.0
+        b.aimX = p.x
+        b.aimZ = p.z
+        for h in hands {
+            h.waved = false
+        }
+        say(w, "wind")
+        if b.attack == "wave" {
+            say(w, "wave")
+        }
+    }
+}
+
+func endAttack(b: shared.Boss, haste: Float) {
+    b.attack = ""
+    b.wind = 0.0
+    rest = 1.6 / haste
+}
+
+/// Summary: How far the wave has gone: nothing while it winds up (the first two fifths), then out.
+func waveRadius(wind: Float) -> Float {
+    if wind < 0.4 { 0.0 } else { 1.6 + (WAVE_RADIUS - 1.6) * (wind - 0.4) / 0.6 }
+}
+
+/// Summary: The boss's blow reaches a player, unless they're dodging or already down.
+func hurt(w: shared.World, p: shared.Player, amount: Int) {
+    if p.dodge > 0.0 || p.hp <= 0 {
+        return
+    }
+    p.hp = math.max(p.hp - amount, 0)
+    w.events.push(shared.Event("hurt", p.x, p.z, amount, p.id, "boss"))
+}
+
+/// Summary: `from` turned towards `to` by at most `most` radians, the short way round.
+func turnTo(from: Float, to: Float, most: Float) -> Float {
+    var d = to - from
+    while d > math.pi {
+        d = d - 2.0 * math.pi
+    }
+    while d < -math.pi {
+        d = d + 2.0 * math.pi
+    }
+    from + clamp(d, -most, most)
+}
+
+// What this screen shows of the boss: kept apart from the rules, so it's the same online.
+var seen = "away"
+var since = 99.0
+var sinking = 99.0
+var barHp = 0.0
+var lastHp = 0
+var flash = 0.0
+var jolt = 0.0
+var lastAttack = ""
+var scarX = 0.0
+var scarZ = 0.0
+var scar = 0.0
+var pull = 0.0
+var cam: [Float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+var ready = false
 
 /// Summary: Moves the boss's look on by `dt` seconds (on every frame, online or not).
 func update(w: shared.World, dt: Float) {
+    let b = w.boss
+    since = since + dt
+    sinking = sinking + dt
+    if b.phase != seen {
+        // Someone who drops in halfway sees it as it is now.
+        since = b.clock
+        if seen == "fight" && b.phase == "away" {
+            sinking = 0.0
+        }
+        if b.phase == "fallen" {
+            jolt = 1.0
+        }
+        if b.phase == "entrance" {
+            barHp = 0.0
+        }
+        seen = b.phase
+        lastHp = b.hp
+    }
+    if b.phase == "entrance" {
+        let k = clamp((since - CLIMB_TO) / (ENTRANCE - CLIMB_TO), 0.0, 1.0)
+        barHp = b.hp * k
+        jolt = math.max(jolt, 0.25 + 0.75 * smooth(since, CLIMB_FROM, CLIMB_TO) * (1.0 - smooth(since, CLIMB_TO + 0.6, ENTRANCE)))
+    } else {
+        barHp = if barHp > b.hp { math.max(barHp - dt * math.max(b.maxHp * 0.25, 1.0), b.hp * 1.0) } else { b.hp * 1.0 }
+    }
+    if b.hp < lastHp {
+        flash = 1.0
+    }
+    lastHp = b.hp
+    // A slam that has just landed shakes the ground and leaves a glowing scar.
+    if lastAttack == "slam" && b.attack != "slam" && b.phase == "fight" {
+        jolt = 1.0
+        scar = 1.0
+        scarX = b.aimX
+        scarZ = b.aimZ
+    }
+    lastAttack = b.attack
+    flash = math.max(flash - dt * 5.0, 0.0)
+    jolt = math.max(jolt - dt * 1.8, 0.0)
+    scar = math.max(scar - dt * 0.6, 0.0)
+    moveCamera(w, dt)
 }
 
-/// Summary: Draws the boss in the world.
-func draw(w: shared.World, t: Float) {
-}
-
-/// Summary: Draws the boss's health bar and its title on the screen.
-func drawHud(w: shared.World) {
+/// Summary: Works out the camera's move: it leaves the player for the crack, watches the boss climb out, and comes back a little higher for the fight.
+func moveCamera(w: shared.World, dt: Float) {
+    let b = w.boss
+    let want = if b.phase == "entrance" {
+        if since < ENTRANCE - 1.0 { 0.9 } else { 0.22 }
+    } else if b.phase == "fight" {
+        0.22
+    } else if b.phase == "fallen" && since < 3.5 {
+        0.6
+    } else {
+        0.0
+    }
+    pull = pull + (want - pull) * (1.0 - math.exp(-dt * 2.2))
+    if pull < 0.001 && jolt <= 0.0 {
+        cam = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        return
+    }
+    let p = shared.me(w)
+    var toX = 0.0
+    var toZ = 0.0
+    if p != nil {
+        let d = math.max(apart(p.x, p.z, b.x, b.z), 0.1)
+        // Far across the island, it goes only part of the way.
+        let k = math.min(d, 26.0) / d
+        toX = (b.x - p.x) * k * pull
+        toZ = (b.z - p.z) * k * pull
+    }
+    let shake = jolt * jolt * 0.22
+    let sx = shake * math.sin(w.time * 61.0)
+    let sy = shake * math.sin(w.time * 47.0 + 1.3)
+    let up = 2.2 * smooth(pull, 0.25, 0.9)
+    cam = [toX + sx, sy + 0.8 * pull, toZ, toX - sx, up + sy, toZ]
 }
 
 /// Summary: The camera's move for the boss this frame: eye x, y, z, then look x, y, z, added to the camera.
 func camera() -> [Float] {
-    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    cam
 }
 
-spec "the boss (to come)" {
-    it "climbs out of the cracked ground once a night" { todo "boss: once a night" }
-    it "is brought down by everyone's strikes together" { todo "boss: shared health" }
-    it "makes an entrance" { todo "boss: entrance" }
-    it "has a health bar" { todo "boss: bar" }
-    it "moves the camera when it comes" { todo "boss: camera" }
+/// Summary: How far out of the ground it is: 0 under it, 1 standing.
+func height(phase: String) -> Float {
+    if phase == "entrance" {
+        smooth(since, CLIMB_FROM, CLIMB_TO)
+    } else if phase == "fight" {
+        1.0
+    } else if phase == "fallen" {
+        1.0 - smooth(since, 2.2, 5.2)
+    } else {
+        1.0 - smooth(sinking, 0.0, 2.0)
+    }
+}
+
+/// Summary: How open the crack is, 0 to 1.
+func crackOpen(phase: String) -> Float {
+    if phase == "entrance" {
+        smooth(since, 0.0, 2.4)
+    } else if phase == "fight" {
+        1.0
+    } else if phase == "fallen" {
+        1.0 - smooth(since, 4.0, FALLEN)
+    } else {
+        1.0 - smooth(sinking, 1.4, 3.2)
+    }
+}
+
+func materials() {
+    ready = true
+    game.material("boss-hide", {"color": "#2a2140", "roughness": 0.55})
+    game.material("boss-plate", {"color": "#3d3060", "roughness": 0.4})
+    game.material("boss-glow", {"color": "#ff6a3d", "emissive": 2.2})
+    game.material("boss-eye", {"color": "#ffe2a0", "emissive": 3.0})
+    game.material("boss-hit", {"color": "#ffd9c0", "emissive": 1.4})
+    game.material("boss-warn", {"color": "#ff3d6e", "emissive": 1.3})
+    game.material("boss-pit", {"color": "#0a0410", "roughness": 1.0})
+}
+
+/// Summary: Draws the boss in the world.
+func draw(w: shared.World, t: Float) {
+    if !ready {
+        materials()
+    }
+    let b = w.boss
+    let open = crackOpen(b.phase)
+    if open <= 0.0 {
+        return
+    }
+    let rich = game.gpu()
+    drawCrack(open, t, rich)
+    drawAttack(b, rich)
+    let up = height(b.phase)
+    if up > 0.0 {
+        drawBody(b, up, t, rich)
+    }
+    if b.phase == "entrance" {
+        drawRubble(t, rich)
+    }
+}
+
+/// Summary: The cracked ground: jagged glowing seams out from a dark pit, longer as it opens.
+func drawCrack(open: Float, t: Float, rich: Bool) {
+    let arms = if rich { 9 } else { 6 }
+    for i in 0..arms {
+        let a = 6.283 * i / arms + 0.35 * math.sin(i * 5.1)
+        var x = LAIR_X
+        var z = LAIR_Z
+        var dir = a
+        let bits = if rich { 4 } else { 2 }
+        let long = (if rich { 1.35 } else { 2.5 }) * (0.8 + 0.35 * math.sin(i * 2.7)) * open
+        for j in 0..bits {
+            dir = a + 0.55 * math.sin(i * 3.3 + j * 2.4)
+            let mx = x + math.sin(dir) * long * 0.5
+            let mz = z + math.cos(dir) * long * 0.5
+            game.push()
+            game.translate(mx, 0.03, mz)
+            game.rotate(0.0, dir, 0.0)
+            let wide = 0.34 * open * (1.0 - 0.8 * j / bits)
+            game.box(0.0, 0.0, 0.0, wide, 0.05, long * 1.06, "boss-glow")
+            game.pop()
+            x = x + math.sin(dir) * long
+            z = z + math.cos(dir) * long
+        }
+    }
+    let r = 3.0 * open
+    for i in 0..3 {
+        game.push()
+        game.translate(LAIR_X, 0.05 + 0.012 * i, LAIR_Z)
+        game.rotate(0.0, 0.52 * i, 0.0)
+        game.box(0.0, 0.0, 0.0, r, 0.05, r, "boss-pit")
+        game.pop()
+    }
+    if rich {
+        let beat = 0.85 + 0.15 * math.sin(t * 7.0)
+        game.lamp(LAIR_X, 1.0, LAIR_Z + 1.8, 11.0 * open * beat, "#ff6a3d", {"shadows": false})
+    }
+}
+
+/// Summary: Slabs of ground thrown up as it climbs out.
+func drawRubble(t: Float, rich: Bool) {
+    let n = if rich { 16 } else { 6 }
+    for i in 0..n {
+        let start = CLIMB_FROM + 0.14 * (i % 8)
+        let s = since - start
+        let y = 5.6 * s - 4.9 * s * s
+        if s > 0.0 && y > -0.2 {
+            let a = 2.4 * i
+            let r = 1.4 + s * (1.6 + 0.3 * (i % 4))
+            game.push()
+            game.translate(LAIR_X + math.sin(a) * r, y, LAIR_Z + math.cos(a) * r)
+            game.rotate(s * 4.0 + i, s * 3.0, i * 1.0)
+            game.box(0.0, 0.0, 0.0, 0.45, 0.22, 0.35 + 0.05 * (i % 3), if i % 4 == 0 { "boss-glow" } else { "boss-plate" })
+            game.pop()
+        }
+    }
+}
+
+/// Summary: A ring on the ground, in `n` straight pieces.
+func ring(x: Float, z: Float, r: Float, wide: Float, y: Float, n: Int, color: String) {
+    let long = 2.0 * r * math.sin(math.pi / n) * 1.04
+    for i in 0..n {
+        let a = 6.283 * i / n
+        game.push()
+        game.translate(x + math.sin(a) * r, y, z + math.cos(a) * r)
+        game.rotate(0.0, a, 0.0)
+        game.box(0.0, 0.0, 0.0, long, 0.06, wide, color)
+        game.pop()
+    }
+}
+
+/// Summary: What's coming, shown on the ground: where the slam lands, and the wave going out.
+func drawAttack(b: shared.Boss, rich: Bool) {
+    let n = if rich { 24 } else { 10 }
+    if b.phase == "fight" && b.attack == "slam" {
+        ring(b.aimX, b.aimZ, SLAM_RADIUS, 0.1, 0.06, n, "boss-warn")
+        ring(b.aimX, b.aimZ, math.max(SLAM_RADIUS * b.wind, 0.1), 0.18, 0.07, n, "boss-warn")
+    }
+    if b.phase == "fight" && b.attack == "wave" {
+        let r = waveRadius(b.wind)
+        if r > 0.0 {
+            ring(b.x, b.z, r, 0.35, 0.18, n, "boss-glow")
+        } else {
+            ring(b.x, b.z, 1.8 + 1.6 * (0.4 - b.wind), 0.12, 0.06, n, "boss-warn")
+        }
+    }
+    if scar > 0.0 {
+        ring(scarX, scarZ, SLAM_RADIUS * (1.25 - 0.45 * scar), 0.3 * scar, 0.05, n, "boss-glow")
+    }
+}
+
+/// Summary: A limb: a box from one point to another, `thick` metres thick.
+func limb(ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float, thick: Float, color: String) {
+    let dx = bx - ax
+    let dy = by - ay
+    let dz = bz - az
+    let flat = math.sqrt(dx * dx + dz * dz)
+    let long = math.sqrt(flat * flat + dy * dy)
+    game.push()
+    game.translate((ax + bx) / 2.0, (ay + by) / 2.0, (az + bz) / 2.0)
+    // Turned about x first (its slope), then y (its heading).
+    game.rotate(-math.atan2(dy, flat), math.atan2(dx, dz), 0.0)
+    game.box(0.0, 0.0, 0.0, thick, thick, long, color)
+    game.pop()
+}
+
+/// Summary: The boss itself: a hunched giant of dark plates over a burning core, with a maw, a crown of shards and fists it walks on.
+func drawBody(b: shared.Boss, up: Float, t: Float, rich: Bool) {
+    let hide = if flash > 0.4 { "boss-hit" } else { "boss-hide" }
+    let plate = if flash > 0.6 { "boss-hit" } else { "boss-plate" }
+    let breath = 0.08 * math.sin(t * 2.1)
+    let fallen = b.phase == "fallen"
+    let topple = if fallen { 0.9 * smooth(since, 0.0, 1.3) } else { 0.0 }
+    // It leans back to roar, and forward into a slam.
+    var lean = 0.12
+    if b.phase == "entrance" {
+        lean = 0.45 - 0.75 * smooth(since, CLIMB_TO - 0.5, CLIMB_TO + 0.1) + 0.42 * smooth(since, ENTRANCE - 0.9, ENTRANCE)
+    }
+    var lift = 0.0
+    if b.attack == "slam" {
+        lift = smooth(b.wind, 0.0, 0.75) * (1.0 - smooth(b.wind, 0.86, 1.0))
+        lean = lean - 0.3 * lift + 0.35 * smooth(b.wind, 0.86, 1.0)
+    }
+    game.push()
+    game.translate(b.x, (up - 1.0) * 6.4, b.z)
+    game.rotate(0.0, b.facing, 0.0)
+    game.push()
+    game.rotate(lean + topple, 0.0, 0.0)
+    // Hips, the burning core, the ribs over it, shoulders.
+    game.box(0.0, 0.9, -0.3, 1.7, 1.5, 1.3, hide)
+    game.box(0.0, 2.25 + breath, 0.0, 1.35, 1.5, 1.05, "boss-glow")
+    for i in 0..3 {
+        let y = 1.8 + 0.5 * i + breath
+        game.box(0.0, y, 0.05, 1.75 + 0.3 * i, 0.3, 1.35 + 0.12 * i, plate)
+    }
+    game.box(0.0, 3.4 + breath, -0.1, 3.3, 0.85, 1.5, hide)
+    game.box(-1.55, 3.85 + breath, -0.1, 1.05, 0.55, 1.25, plate)
+    game.box(1.55, 3.85 + breath, -0.1, 1.05, 0.55, 1.25, plate)
+    // The head: a brow, eyes, and a jaw that opens on the glow inside.
+    let gape = if b.phase == "entrance" { smooth(since, CLIMB_TO - 0.3, CLIMB_TO) * (1.0 - smooth(since, ENTRANCE - 0.9, ENTRANCE)) } else if b.attack == "wave" { 0.9 } else { 0.25 + 0.1 * math.sin(t * 3.0) }
+    game.push()
+    game.translate(0.0, 4.15 + breath, 0.75)
+    game.box(0.0, 0.35, 0.0, 1.15, 0.6, 1.05, hide)
+    game.box(0.0, -0.05, 0.05, 0.85, 0.35 + 0.3 * gape, 0.8, "boss-glow")
+    game.box(0.0, -0.3 - 0.45 * gape, 0.12, 1.05, 0.25, 1.0, plate)
+    if !fallen || since < 1.4 {
+        game.box(-0.3, 0.32, 0.53, 0.26, 0.12, 0.06, "boss-eye")
+        game.box(0.3, 0.32, 0.53, 0.26, 0.12, 0.06, "boss-eye")
+    }
+    let shards = if rich { 7 } else { 3 }
+    for i in 0..shards {
+        let k = i - (shards - 1) / 2.0
+        let a = 0.42 * k * 6.0 / (shards - 1)
+        game.push()
+        game.translate(0.0, 0.55, -0.25)
+        game.rotate(-0.25, 0.0, -a * 0.75)
+        let long = 1.5 - 0.22 * math.abs(k) * 6.0 / (shards - 1)
+        game.box(0.0, long / 2.0, 0.0, 0.17, long, 0.17, plate)
+        game.box(0.0, long + 0.1, 0.0, 0.1, 0.22, 0.1, "boss-glow")
+        game.pop()
+    }
+    game.pop()
+    game.pop()
+    // Arms down to the fists it leans on; both go up for a slam.
+    let walk = if b.phase == "fight" && b.attack == "" { 0.25 * math.sin(t * 3.2) } else { 0.0 }
+    for i in 0..2 {
+        let s = if i == 0 { -1.0 } else { 1.0 }
+        let sy = 3.5 * math.cos(lean + topple)
+        let sz = 3.5 * math.sin(lean + topple)
+        let fx = s * (2.35 - 1.1 * lift)
+        let fy = 0.5 + 5.4 * lift + math.max(walk * s, 0.0)
+        let fz = 1.3 + walk * s + 0.5 * lift
+        let ex = s * 2.75
+        let ey = (sy + fy) / 2.0 + 0.3
+        let ez = (sz + fz) / 2.0 - 0.7
+        limb(s * 1.7, sy, sz, ex, ey, ez, 0.62, hide)
+        limb(ex, ey, ez, fx, fy, fz, 0.8, plate)
+        game.box(fx, fy, fz, 1.05, 0.95, 1.05, hide)
+        game.box(fx, fy, fz + 0.5, 0.7, 0.16, 0.12, "boss-glow")
+    }
+    game.pop()
+    if rich {
+        game.lamp(b.x + math.sin(b.facing) * 2.4, 2.4 + (up - 1.0) * 5.0, b.z + math.cos(b.facing) * 2.4, 7.0 * up, "#ff7a4a", {"shadows": false})
+    }
+}
+
+/// Summary: The strip the health bar has: x, y and width, clear of a notch and of a folding screen's hinge down the middle.
+func barPlace(width: Float, height: Float, top: Float, hinge: [Float]) -> [Float] {
+    let wide = math.min(width - 32.0, 520.0)
+    let y = top + 12.0
+    if hinge.length == 2 && hinge[0] > 120.0 && hinge[1] < width - 120.0 {
+        // A hinge down the middle: the bar goes on the wider side of it.
+        let left = hinge[0]
+        let right = width - hinge[1]
+        if left >= right {
+            let part = math.min(left - 32.0, 520.0)
+            return [(left - part) / 2.0, y, part]
+        }
+        let part = math.min(right - 32.0, 520.0)
+        return [hinge[1] + (right - part) / 2.0, y, part]
+    }
+    [(width - wide) / 2.0, y, wide]
+}
+
+/// Summary: Where a hinge runs down the screen (its left and right edges), or nothing.
+func hingeAcross() -> [Float] {
+    for h in screen.fold().hinges {
+        if h.h > h.w {
+            return [h.x, h.x + h.w]
+        }
+    }
+    []
+}
+
+/// Summary: Who brought it down, in words: "Ada, Bo and You".
+func names(w: shared.World) -> String {
+    let who: [String] = []
+    for id in w.boss.fighters {
+        let p = shared.playerOf(w, id)
+        if p != nil {
+            who.push(p.name)
+        }
+    }
+    if who.length == 0 {
+        return "everyone"
+    }
+    if who.length > 4 {
+        return who[0] + ", " + who[1] + ", " + who[2] + " and " + (who.length - 3) + " more"
+    }
+    var line = who[0]
+    for i in 1..who.length {
+        line = line + (if i == who.length - 1 { " and " } else { ", " }) + who[i]
+    }
+    line
+}
+
+/// Summary: A two-digit hex for an opacity of 0 to 1, to end a colour with.
+func alpha(a: Float) -> String {
+    let digits = "0123456789abcdef"
+    let n = math.round(clamp(a, 0.0, 1.0) * 255.0)
+    let high = math.floor(n / 16.0)
+    let low = n - high * 16
+    digits.slice(high, high + 1) + digits.slice(low, low + 1)
+}
+
+/// Summary: Text in the middle of the screen, made smaller when it would run off the sides.
+func centred(text: String, y: Float, size: Float, color: String) {
+    let room = game.width() - 40.0
+    let wide = game.textWidth(text, size)
+    let s = if wide > room { size * room / wide } else { size }
+    game.text(text, (game.width() - game.textWidth(text, s)) / 2.0, y, s, color)
+}
+
+/// Summary: Draws the boss's health bar and its title on the screen.
+func drawHud(w: shared.World) {
+    let b = w.boss
+    if b.phase == "away" {
+        return
+    }
+    let sw = game.width()
+    let sh = game.height()
+    if b.phase == "entrance" {
+        let bars = smooth(since, 0.0, 0.8) * (1.0 - smooth(since, ENTRANCE - 1.0, ENTRANCE - 0.3))
+        let tall = sh * 0.09 * bars
+        game.rect(0.0, 0.0, sw, tall, "#030208")
+        game.rect(0.0, sh - tall, sw, tall, "#030208")
+        let show = smooth(since, CLIMB_TO - 0.2, CLIMB_TO + 0.3) * (1.0 - smooth(since, ENTRANCE - 0.8, ENTRANCE - 0.2))
+        if show > 0.0 {
+            centred("VESPERMAW", sh * 0.68, math.min(sw * 0.11, 76.0), "#ffb48a" + alpha(show))
+            centred("Bring it down together", sh * 0.68 + math.min(sw * 0.13, 90.0), 20.0, "#d9cdf0" + alpha(show))
+        }
+        if since < CLIMB_FROM {
+            centred("The ground cracks open", sh * 0.72, 24.0, "#ffb48a" + alpha(smooth(since, 0.3, 0.9) * (1.0 - smooth(since, 1.5, CLIMB_FROM))))
+        }
+    }
+    let arrive = if b.phase == "entrance" { smooth(since, ENTRANCE - 0.8, ENTRANCE - 0.2) } else { 1.0 }
+    if arrive > 0.0 && b.phase != "fallen" {
+        drawBar(w, arrive)
+    }
+    if b.phase == "fallen" {
+        let show = smooth(since, 1.0, 1.6) * (1.0 - smooth(since, FALLEN - 0.9, FALLEN - 0.1))
+        centred("VESPERMAW FALLS", sh * 0.26, math.min(sw * 0.09, 60.0), "#ffd9a0" + alpha(show))
+        centred("Brought down by " + names(w), sh * 0.26 + math.min(sw * 0.11, 74.0), 20.0, "#e8e0ff" + alpha(show))
+    }
+}
+
+/// Summary: The health everyone shares: what's left, what the last blows took, and how many are striking together.
+func drawBar(w: shared.World, arrive: Float) {
+    let b = w.boss
+    let at = barPlace(game.width(), game.height(), screen.safeArea().top, hingeAcross())
+    let x = at[0]
+    let y = at[1] - 60.0 * (1.0 - arrive)
+    let wide = at[2]
+    let whole = math.max(b.maxHp, 1)
+    let left = clamp(b.hp * 1.0 / whole, 0.0, 1.0)
+    let lag = clamp(barHp / whole, 0.0, 1.0)
+    game.text("VESPERMAW", x, y, 16.0, "#ffd0b0")
+    if b.bond > 1 {
+        let line = b.bond + " together  +" + (25 * (b.bond - 1)) + "%"
+        game.text(line, x + wide - game.textWidth(line, 15.0), y, 15.0, "#8ff0d0")
+    }
+    let top = y + 22.0
+    game.rect(x - 2.0, top - 2.0, wide + 4.0, 16.0, "#0a0614d0")
+    game.rect(x, top, wide * lag, 12.0, "#ffe2c0")
+    let shown = if b.phase == "entrance" { lag } else { left }
+    game.rect(x, top, wide * shown, 12.0, if flash > 0.5 { "#ffffff" } else if left <= 0.334 { "#ff3d6e" } else { "#ff6a3d" })
+    for i in 1..3 {
+        game.rect(x + wide * i / 3.0 - 1.0, top, 2.0, 12.0, "#0a0614")
+    }
+}
+
+/// Summary: A world at night with this many players around the lair, for the specs.
+func night(players: Int) -> shared.World {
+    let w = shared.newWorld()
+    w.day = 0.7
+    w.night = 1
+    for i in 0..players {
+        w.players.push(shared.Player(i + 1, "P" + (i + 1), LAIR_X - 1.0 + i, LAIR_Z + 3.0))
+    }
+    w
+}
+
+/// Summary: Runs the rules for some seconds, a twentieth at a time, and gives the texts of what the boss did.
+func run(w: shared.World, seconds: Float) -> [String] {
+    let said: [String] = []
+    for i in 0..math.round(seconds * 20.0) {
+        rules(w, 0.05)
+        update(w, 0.05)
+        for e in w.events {
+            if e.kind == "boss" {
+                said.push(e.text)
+            }
+        }
+        w.events = []
+    }
+    said
+}
+
+/// Summary: One strike by a player, held to a charge first.
+func strike(w: shared.World, p: shared.Player, charge: Float) {
+    p.charge = charge
+    run(w, 0.3)
+    p.charge = 0.0
+    p.strike = true
+    rules(w, 0.05)
+    p.strike = false
+    w.events = []
+}
+
+spec "the boss" {
+    it "climbs out of the cracked ground once a night" {
+        let w = night(1)
+        w.day = 0.3
+        run(w, 1.0)
+        expect w.boss.phase == "away"
+        w.day = 0.7
+        let said = run(w, 7.0)
+        expect said[0] == "crack"
+        expect said[1] == "roar"
+        expect w.boss.phase == "fight"
+        w.boss.hp = 0
+        run(w, 8.0)
+        expect w.boss.phase == "away"
+        run(w, 8.0)
+        expect w.boss.phase == "away"
+        w.night = 2
+        run(w, 0.1)
+        expect w.boss.phase == "entrance"
+    }
+    it "goes back under at dawn if nobody beat it" {
+        let w = night(1)
+        run(w, 7.0)
+        w.day = 0.02
+        expect run(w, 0.1).includes("sink")
+        expect w.boss.phase == "away"
+    }
+    it "is brought down by everyone's strikes together" {
+        let w = night(2)
+        run(w, 7.0)
+        expect w.boss.maxHp == healthFor(2)
+        let whole = w.boss.hp
+        strike(w, w.players[0], 0.0)
+        expect w.boss.hp == whole - 10
+        strike(w, w.players[1], 0.0)
+        // Two together: a quarter stronger.
+        expect w.boss.hp == whole - 10 - damageOf(0.0, 0, 2)
+        expect w.boss.bond == 2
+        expect w.boss.fighters.length == 2
+        w.boss.hp = 5
+        strike(w, w.players[0], 1.0)
+        expect w.boss.phase == "fallen"
+        expect w.drops.length == 3
+        expect names(w) == "P1 and P2"
+    }
+    it "takes a strike that combat tells as an event, once" {
+        let w = night(1)
+        run(w, 7.0)
+        let whole = w.boss.hp
+        w.players[0].strike = true
+        w.events.push(shared.Event("strike", 0.0, 0.0, 10, 1, ""))
+        rules(w, 0.05)
+        rules(w, 0.05)
+        expect w.boss.hp == whole - 10
+    }
+    it "takes more from a charged strike, and nothing from far away" {
+        let w = night(1)
+        run(w, 7.0)
+        let whole = w.boss.hp
+        strike(w, w.players[0], 1.0)
+        expect w.boss.hp == whole - 40
+        w.players[0].z = 40.0
+        strike(w, w.players[0], 1.0)
+        expect w.boss.hp == whole - 40
+    }
+    it "grows for a friend who drops in, and not smaller when one leaves" {
+        let w = night(1)
+        run(w, 7.0)
+        w.players.push(shared.Player(9, "Late", 0.0, 20.0))
+        run(w, 0.1)
+        expect w.boss.maxHp == healthFor(2)
+        w.players.pop()
+        run(w, 0.1)
+        expect w.boss.maxHp == healthFor(2)
+    }
+    it "hits whoever stays under a slam, and misses a dodge" {
+        let w = night(1)
+        run(w, 6.6)
+        let p = w.players[0]
+        run(w, 3.0)
+        expect p.hp == 76
+        p.hp = 100
+        p.dodge = 0.3
+        run(w, 6.0)
+        expect p.hp == 100
+    }
+    it "makes an entrance" {
+        let w = night(1)
+        run(w, 1.0)
+        expect crackOpen("entrance") > 0.0
+        expect height("entrance") == 0.0
+        run(w, 2.4)
+        expect height("entrance") > 0.1
+        expect height("entrance") < 0.9
+        run(w, 2.0)
+        expect height("entrance") == 1.0
+        // Nobody can hurt it before it's out.
+        let whole = w.boss.hp
+        w.players[0].strike = true
+        rules(w, 0.05)
+        expect w.boss.hp == whole
+    }
+    it "has a health bar" {
+        let phone = barPlace(390.0, 844.0, 47.0, [])
+        expect phone[0] == 16.0
+        expect phone[1] == 59.0
+        expect phone[2] == 358.0
+        // A folding screen, open: all of it on one side of the hinge.
+        let fold = barPlace(840.0, 700.0, 0.0, [410.0, 430.0])
+        expect fold[0] + fold[2] <= 410.0
+        let w = night(1)
+        run(w, 7.0)
+        w.boss.hp = w.boss.hp / 2
+        update(w, 0.05)
+        // What the blow took shows for a moment, then drains away.
+        expect barHp > w.boss.hp
+        for i in 0..80 {
+            update(w, 0.05)
+        }
+        expect barHp == w.boss.hp * 1.0
+    }
+    it "moves the camera when it comes" {
+        let w = night(1)
+        w.players[0].z = 6.0
+        run(w, 4.0)
+        let c = camera()
+        expect c[5] < -10.0
+        expect c[4] > 1.0
+        run(w, 8.0)
+        expect math.abs(camera()[5]) < 6.0
+        w.day = 0.1
+        run(w, 6.0)
+        expect camera()[5] == 0.0
+    }
 }
