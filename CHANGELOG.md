@@ -23,6 +23,8 @@
 - SwiftUI apps: a `Button`, a `TextField` and a `Checkbox` take the theme's `font`, and a Button's `padding`, `width`, `height`, `minWidth` and `minHeight` size the button itself, as on the web, instead of a box around it.
 - `"ui": {"desktop": {"window": {"width": 1280, "height": 920, "minWidth": 1080, "minHeight": 720}}}` in damn.json: the size a Mac app's window first opens at, and the least it takes. Without it, a window opens at 960 by 640.
 - A `<Game>` view in a browser without WebGPU no longer leaves an unseen second canvas on the page.
+- What an app kept with `storage` before the rename to Damn is found again: in a web page, a phone or a computer app, a key with nothing under the new name reads the old one. 0.7.1 and 0.7.2 didn't look there, so returning visitors seemed to have lost what they kept.
+- `game.circle` with a radius of 0 or less draws nothing on every target; on a canvas it stopped the frame.
 - `spec` can be the name of a parameter or a variable; it begins a test only before a quoted name.
 
 ## 0.7.3

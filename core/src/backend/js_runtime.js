@@ -1346,9 +1346,13 @@ const __ely = (() => {
   const storage = (() => {
     // damn.json's "storagePrefix" sets it ("" for an older site's own keys).
     const PREFIX = typeof globalThis.__elyStoragePrefix === "string" ? globalThis.__elyStoragePrefix : "damn:";
+    // What visitors kept while the language was called Elysium is still
+    // theirs: read where nothing is kept under the new name. A value set again
+    // goes under the new one, and one removed goes under both.
+    const BEFORE = PREFIX === "damn:" ? "elysium:" : null;
     let kept = null, file = null;
     const local = () => { try { return globalThis.localStorage ?? null; } catch (e) { return null; } };
-    const folder = () => {
+    const folder = (language) => {
       const path = nodeRequire("path"), os = nodeRequire("os");
       if (process.env.ELYSIUM_DATA_DIR) return process.env.ELYSIUM_DATA_DIR;
       // `damn run` names it after the source file; a built program goes
@@ -1358,7 +1362,7 @@ const __ely = (() => {
       const base = process.platform === "win32" ? (process.env.APPDATA || home)
         : process.platform === "darwin" ? path.join(home, "Library", "Application Support")
         : (process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME) ? process.env.XDG_DATA_HOME : path.join(home, ".local", "share"));
-      return path.join(base, "Damn", app);
+      return path.join(base, language, app);
     };
     const load = () => {
       if (kept) return kept;
@@ -1369,10 +1373,16 @@ const __ely = (() => {
           const k = ls.key(i);
           if (k && k.startsWith(PREFIX)) kept.set(k.slice(PREFIX.length), ls.getItem(k));
         }
+        for (let i = 0; BEFORE && i < ls.length; i++) {
+          const k = ls.key(i);
+          if (k && k.startsWith(BEFORE) && !kept.has(k.slice(BEFORE.length))) kept.set(k.slice(BEFORE.length), ls.getItem(k));
+        }
       } else if (isNode) {
-        file = nodeRequire("path").join(folder(), "storage.json");
+        file = nodeRequire("path").join(folder("Damn"), "storage.json");
         try {
-          const o = JSON.parse(nodeRequire("fs").readFileSync(file, "utf8"));
+          const fs = nodeRequire("fs");
+          const from = fs.existsSync(file) ? file : nodeRequire("path").join(folder("Elysium"), "storage.json");
+          const o = JSON.parse(fs.readFileSync(from, "utf8"));
           for (const [k, v] of Object.entries(o)) if (typeof v === "string") kept.set(k, v);
         } catch (e) { /* nothing kept yet */ }
       }
@@ -1381,7 +1391,10 @@ const __ely = (() => {
     const put = (key, value) => {
       const ls = !isNode ? local() : null;
       if (ls) {
-        try { value === null ? ls.removeItem(PREFIX + key) : ls.setItem(PREFIX + key, value); } catch (e) { /* full or blocked */ }
+        try {
+          if (value !== null) ls.setItem(PREFIX + key, value);
+          else { ls.removeItem(PREFIX + key); if (BEFORE) ls.removeItem(BEFORE + key); }
+        } catch (e) { /* full or blocked */ }
       } else if (isNode) {
         const fs = nodeRequire("fs"), path = nodeRequire("path");
         fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -6033,8 +6046,9 @@ const __ely = (() => {
       // under the game's box (a page's dots) shows through.
       clear: (c) => { tris3 = []; sky3 = tint(c); if (ctx) { ctx.clearRect(0, 0, W, H); ctx.fillStyle = col(c); ctx.fillRect(0, 0, W, H); } return null; },
       rect: (x, y, w, h, c) => { if (ctx) { ctx.fillStyle = col(c); ctx.fillRect(x, y, w, h); } return null; },
+      // (No radius, or a negative one, draws nothing; canvas would throw.)
       circle: (x, y, r, c) => {
-        if (ctx) { ctx.fillStyle = col(c); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+        if (ctx && r > 0) { ctx.fillStyle = col(c); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
         return null;
       },
       line: (x1, y1, x2, y2, c, w) => {

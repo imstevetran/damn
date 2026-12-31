@@ -6,17 +6,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'elysium_rt.dart' as ely;
 
 const _prefix = 'damn:';
+// What was kept while the language was called Elysium: read where nothing is
+// kept under the new name.
+const _before = 'elysium:';
 
 Future<void> useAppStorage() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
   ely.storageLoad = () => {
         for (final k in prefs.getKeys())
+          if (k.startsWith(_before) && prefs.get(k) is String) k.substring(_before.length): prefs.getString(k)!,
+        for (final k in prefs.getKeys())
           if (k.startsWith(_prefix) && prefs.get(k) is String) k.substring(_prefix.length): prefs.getString(k)!,
       };
   ely.storagePut = (key, value, all) {
     if (value == null) {
       prefs.remove('$_prefix$key');
+      prefs.remove('$_before$key');
     } else {
       prefs.setString('$_prefix$key', value);
     }
