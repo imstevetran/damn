@@ -1,37 +1,298 @@
 /// Summary: Shadow creatures, fighting and drops: packs that hunt at night and scatter at dawn,
 /// strikes with weight (a charged strike hits harder), hits, effects and particles, and drops that
-/// change how you fight.
+/// change how you fight. The rules are in combat_rules.dn and the look in combat_look.dn.
+///
+/// What happens is told as events, for the look, the sound and the network: "strike", "hit",
+/// "fall", "hurt", "down", "rise", "drop", "pickup", "howl" (a pack found someone), "mark" (an
+/// attack will land here), "burst" (it landed) and "scatter" (dawn).
 
 import "./shared.dn" as shared
+import "./combat_rules.dn" as fight
+import "./combat_look.dn" as look
 
-/// Summary: Sets up the creatures, once.
+/// Summary: Sets up the creatures, once. The server calls it too, with no window: the materials are made at the first draw.
 func setup(w: shared.World) {
+    fight.reset()
+    look.reset()
 }
 
 /// Summary: The creatures's rules, by `dt` seconds: run by the game when it plays alone, and by the server for everyone when online. No drawing here.
 func rules(w: shared.World, dt: Float) {
+    fight.step(w, dt)
 }
 
 /// Summary: Moves the fighting's effects on by `dt` seconds (on every frame, online or not).
 func update(w: shared.World, dt: Float) {
+    look.update(w, dt)
 }
 
 /// Summary: Draws the creatures and the effects in the world.
 func draw(w: shared.World, t: Float) {
+    look.draw(w, t)
 }
 
 /// Summary: Draws the fighting's effects on the screen (numbers, flashes).
 func draw2d(w: shared.World) {
+    look.draw2d(w)
 }
 
 /// Summary: How much the camera shakes this frame: eye x, y, z, then look x, y, z.
 func shake() -> [Float] {
-    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    look.cameraShake()
 }
 
-spec "creatures and combat (to come)" {
-    it "sends packs hunting at night" { todo "combat: night packs" }
-    it "scatters them at dawn" { todo "combat: dawn" }
-    it "hits harder with a charged strike" { todo "combat: charge" }
-    it "drops things that change how you fight" { todo "combat: drops" }
+// ---- Specs ----
+
+/// Summary: A world for a spec: one player in the middle, at this time of day.
+func arena(day: Float) -> shared.World {
+    fight.reset()
+    look.reset()
+    let w = shared.newWorld()
+    w.players.push(shared.Player(w.me, "Ada", 0.0, 0.0))
+    w.day = day
+    w
+}
+
+/// Summary: Runs the rules this long and gives every event's kind.
+func play(w: shared.World, seconds: Float) -> [String] {
+    var kinds: [String] = []
+    for i in 0..math.round(seconds * 30.0) {
+        w.time = w.time + 1.0 / 30.0
+        rules(w, 1.0 / 30.0)
+        for e in w.events {
+            kinds.push(e.kind)
+        }
+        w.events = []
+    }
+    kinds
+}
+
+/// Summary: One strike with this charge; gives its events.
+func strikeOnce(w: shared.World, p: shared.Player, charge: Float) -> [shared.Event] {
+    play(w, 0.5)
+    w.events = []
+    p.charge = charge
+    p.strike = true
+    rules(w, 0.01)
+    p.strike = false
+    p.charge = 0.0
+    let out = w.events
+    w.events = []
+    out
+}
+
+/// Summary: How many of these events are of a kind.
+func count(events: [shared.Event], kind: String) -> Int {
+    events.filter((e) -> e.kind == kind).length
+}
+
+/// Summary: A creature that stays put and never attacks, for a spec.
+func dummy(w: shared.World, kind: String, x: Float, z: Float) -> shared.Creature {
+    let c = fight.addCreature(w, kind, x, z)
+    c.state = "stagger"
+    c.timer = 100.0
+    c
+}
+
+spec "creatures" {
+    it "sends no pack by day" {
+        let w = arena(0.3)
+        play(w, 20.0)
+        expect w.creatures.length == 0
+    }
+    it "sends packs hunting at night" {
+        let w = arena(0.5)
+        let first = play(w, 2.0)
+        expect w.creatures.length >= 3
+        expect w.creatures.all((c) -> c.pack == w.creatures[0].pack)
+        expect math.hypot(w.creatures[0].x, w.creatures[0].z) > 10.0
+        // They find the player, close in and draw blood.
+        let kinds = play(w, 14.0)
+        expect kinds.contains("howl")
+        expect kinds.contains("mark")
+        expect kinds.contains("hurt")
+    }
+    it "lets no more than two of a pack attack at once" {
+        let w = arena(0.6)
+        w.players[0].maxHp = 100000
+        w.players[0].hp = 100000
+        var most = 0
+        for i in 0..600 {
+            rules(w, 0.033)
+            var busy = 0
+            for c in w.creatures {
+                if c.pack == 1 && (c.state == "windup" || c.state == "strike") {
+                    busy = busy + 1
+                }
+            }
+            most = math.max(most, busy)
+        }
+        expect most >= 1
+        expect most <= 2
+    }
+    it "scatters them at dawn" {
+        let w = arena(0.9)
+        play(w, 6.0)
+        let near = math.hypot(w.creatures[0].x, w.creatures[0].z)
+        w.day = 0.0
+        let kinds = play(w, 1.5)
+        expect kinds.filter((k) -> k == "scatter").length == 1
+        expect w.creatures.length > 0
+        expect w.creatures.all((c) -> c.state == "flee")
+        expect math.hypot(w.creatures[0].x, w.creatures[0].z) > near
+        play(w, 4.0)
+        expect w.creatures.length == 0
+    }
+    it "misses a player who dodges" {
+        let w = arena(0.6)
+        w.players[0].dodge = 0.3
+        play(w, 15.0)
+        expect w.players[0].hp == 100
+    }
+    it "holds back while the boss makes its entrance" {
+        let w = arena(0.6)
+        w.boss.phase = "entrance"
+        let kinds = play(w, 12.0)
+        expect kinds.contains("howl")
+        expect !kinds.contains("mark")
+        expect w.players[0].hp == 100
+    }
+    it "gets a fallen player up again" {
+        let w = arena(0.2)
+        w.players[0].hp = 0
+        let kinds = play(w, 5.0)
+        expect kinds.contains("down")
+        expect kinds.contains("rise")
+        expect w.players[0].hp == 100
+    }
+}
+
+spec "strikes" {
+    it "hits harder with a charged strike" {
+        let w = arena(0.6)
+        let c = dummy(w, "brute", 0.0, 1.5)
+        strikeOnce(w, w.players[0], 0.0)
+        let quick = 130 - c.hp
+        c.x = 0.0
+        c.z = 1.5
+        strikeOnce(w, w.players[0], 1.0)
+        let charged = 130 - quick - c.hp
+        expect quick == 12
+        expect charged == 40
+        // And it throws what it hits.
+        expect c.pushZ > 3.0
+    }
+    it "cuts in front with a tap and all around when charged" {
+        let w = arena(0.6)
+        dummy(w, "brute", 0.0, 1.5)
+        dummy(w, "brute", 0.0, -2.0)
+        expect count(strikeOnce(w, w.players[0], 0.0), "hit") == 1
+        expect count(strikeOnce(w, w.players[0], 1.0), "hit") == 2
+    }
+    it "keeps the charge when it's cleared on the tick of the strike" {
+        let w = arena(0.6)
+        let c = dummy(w, "brute", 0.0, 1.5)
+        w.players[0].charge = 1.0
+        rules(w, 0.01)
+        w.players[0].charge = 0.0
+        w.players[0].strike = true
+        rules(w, 0.01)
+        expect c.hp == 130 - 40
+    }
+}
+
+spec "drops" {
+    it "leaves one where the last of a pack falls, for a player to take" {
+        let w = arena(0.6)
+        let c = dummy(w, "shade", 0.0, 1.4)
+        c.hp = 5
+        let events = strikeOnce(w, w.players[0], 0.0)
+        expect count(events, "fall") == 1
+        expect w.drops.length == 1
+        w.players[0].z = w.drops[0].z
+        let kind = w.drops[0].kind
+        w.day = 0.2
+        expect play(w, 1.0).contains("pickup")
+        expect w.players[0].mods == [kind]
+        expect w.drops.length == 0
+    }
+    it "keeps the newest three" {
+        let p = shared.Player(1, "Ada", 0.0, 0.0)
+        for k in ["ember", "frost", "volt", "ember", "gale"] {
+            fight.take(p, k)
+        }
+        expect p.mods == ["volt", "ember", "gale"]
+    }
+    it "ember burns on after the strike" {
+        let w = arena(0.6)
+        w.players[0].mods = ["ember"]
+        let c = dummy(w, "brute", 0.0, 1.5)
+        strikeOnce(w, w.players[0], 0.0)
+        play(w, 2.0)
+        expect c.hp < 130 - 12
+    }
+    it "frost slows what it hits" {
+        let w = arena(0.6)
+        w.players[0].mods = ["frost"]
+        let c = dummy(w, "brute", 0.0, 1.5)
+        strikeOnce(w, w.players[0], 0.0)
+        expect c.slow > 1.0
+    }
+    it "volt jumps to creatures out of reach" {
+        let w = arena(0.6)
+        w.players[0].mods = ["volt"]
+        dummy(w, "brute", 0.0, 1.5)
+        let far = dummy(w, "brute", 0.0, 5.8)
+        strikeOnce(w, w.players[0], 0.0)
+        expect far.hp < 130
+    }
+    it "gale cuts with a dodge" {
+        let w = arena(0.6)
+        let c = dummy(w, "brute", 0.0, 1.5)
+        w.players[0].dodge = 0.2
+        rules(w, 0.01)
+        expect c.hp == 130
+        w.players[0].mods = ["gale"]
+        rules(w, 0.01)
+        rules(w, 0.01)
+        expect c.hp == 130 - 14
+    }
+    it "moon heals when something falls" {
+        let w = arena(0.6)
+        w.players[0].mods = ["moon"]
+        w.players[0].hp = 50
+        dummy(w, "shade", 0.0, 1.5).hp = 1
+        strikeOnce(w, w.players[0], 0.0)
+        expect w.players[0].hp == 60
+    }
+}
+
+spec "the look of it" {
+    it "shows a hit on the boss without flashing the creature beside it" {
+        let w = arena(0.6)
+        dummy(w, "shade", 0.0, 1.5)
+        update(w, 0.016)
+        w.events.push(shared.Event("hit", 0.0, 1.0, 40, w.me, "boss"))
+        update(w, 0.016)
+        expect look.looks[0].flash <= 0.0
+        expect look.fx.any((f) -> f.kind == "number" && f.text == "40")
+    }
+    it "shakes the camera and throws sparks on a hit, then settles" {
+        let w = arena(0.6)
+        dummy(w, "shade", 0.0, 1.5)
+        update(w, 0.016)
+        w.players[0].charge = 1.0
+        w.players[0].strike = true
+        rules(w, 0.016)
+        update(w, 0.016)
+        expect look.bits.length > 0
+        expect look.fx.length > 0
+        expect shake().any((n) -> math.abs(n) > 0.001)
+        w.events = []
+        for i in 0..100 {
+            update(w, 0.05)
+        }
+        expect look.fx.length == 0
+        expect shake().all((n) -> math.abs(n) < 0.0001)
+    }
 }

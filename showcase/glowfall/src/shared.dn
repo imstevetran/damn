@@ -30,6 +30,23 @@ class Creature {
     var hp: Int
     var maxHp: Int
     var state: String = "idle"
+    // Which way it faces (forward is sin, cos), its pack, and the time left in its state.
+    var facing: Float = 0.0
+    var pack: Int = 0
+    var timer: Float = 0.0
+    var attackIn: Float = 0.0
+    // Where its attack is aimed, and whether it has landed.
+    var aimX: Float = 0.0
+    var aimZ: Float = 0.0
+    var landed: Bool = false
+    // How a hit still pushes it, and what the drops did to it (seconds left).
+    var pushX: Float = 0.0
+    var pushZ: Float = 0.0
+    var slow: Float = 0.0
+    var burn: Float = 0.0
+    var burnBy: Int = 0
+    var burnTick: Float = 0.0
+    var cut: Float = 0.0
 }
 
 /// Summary: Something a creature dropped, lying on the ground until a player picks it up.
@@ -38,6 +55,7 @@ class Drop {
     let kind: String
     let x: Float
     let z: Float
+    var age: Float = 0.0
 }
 
 /// Summary: The boss: whether it's here, where, its health, and the part of the fight it's in ("away", "entrance", "fight", "fallen").
