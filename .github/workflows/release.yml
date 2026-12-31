@@ -183,11 +183,11 @@ jobs:
       - name: Publish the platform packages
         run: |
           node npm-package/scripts/platform-packages.js binaries platforms
-          for d in platforms/*/; do (cd "$d" && npm publish --provenance); done
+          for d in platforms/*/; do (cd "$d" && "$GITHUB_WORKSPACE/scripts/npm-publish.sh"); done
 
       - name: Publish package
         working-directory: npm-package
-        run: npm publish --provenance
+        run: ../scripts/npm-publish.sh
 
       # elysium-lang, the language's name until December 2026: a package
       # that installs this release of damn-lang and passes the old commands
@@ -198,7 +198,7 @@ jobs:
         run: |
           cp ../LICENSE .
           node -e "const fs = require('fs'); const v = require('../package.json').version; const p = JSON.parse(fs.readFileSync('package.json', 'utf8')); p.version = v; p.dependencies['damn-lang'] = v; fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n')"
-          npm publish --provenance
+          ../../scripts/npm-publish.sh
 
   publish-extension:
     name: Publish the VS Code extension
