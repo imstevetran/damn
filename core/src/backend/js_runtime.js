@@ -1850,6 +1850,8 @@ const __ely = (() => {
     numberIsNaN: (v) => Number.isNaN(v),
     numberIsInteger: (v) => Number.isInteger(v),
     trunc: (v) => Math.trunc(jsNum(v)),
+    floor: (v) => Math.floor(jsNum(v)),
+    ceil: (v) => Math.ceil(jsNum(v)),
     sign: (v) => Math.sign(jsNum(v)),
     // `v instanceof Array` and JavaScript's other own classes. A port's
     // `new TypeError(m)` is an exception: any one is an Error.

@@ -374,6 +374,15 @@ fn dates_pass_their_tests() {
     port_and_test("js-dates", &[("jsDates_test.dn", 3)]);
 }
 
+/// A function with functions and classes set on it, as marked is written
+/// (two names for one, another module's, one with `...rest`), Math.floor and
+/// ceil of NaN and Infinity, Math.random, a test's helper that throws, and an
+/// async test, which is left out while the others run.
+#[test]
+fn functions_set_on_a_function_pass_their_tests() {
+    port_and_test("function-fields", &[("functionFields_test.dn", 6)]);
+}
+
 #[test]
 fn compiled_typescript_passes_its_tests() {
     port_and_test("js-compiled", &[("jsCompiled_test.dn", 2)]);

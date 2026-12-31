@@ -1431,6 +1431,7 @@ fn plain_commonjs(script: &mut Script) {
         }
     };
     let body: Vec<Stmt> = commonjs_branch(body).into_iter().filter(|s| !es_marker(s)).flat_map(inline_enum).flat_map(class_as_functions).collect();
+    let body: Vec<Stmt> = body.into_iter().flat_map(chained_fields).collect();
     // Comma expressions at the top, one statement each; an object export, one name each.
     let mut out = Vec::new();
     for s in body {
@@ -1626,6 +1627,26 @@ fn plain_commonjs(script: &mut Script) {
     }
     statics_as_names(&mut out, exported.as_deref());
     script.body = out;
+}
+
+/// `marked.options = marked.setOptions = function ...` at the top: the last
+/// first, then each of the others set from it.
+fn chained_fields(s: Stmt) -> Vec<Stmt> {
+    fn field(t: &AssignTarget) -> Option<&MemberExpr> {
+        match t {
+            AssignTarget::Simple(SimpleAssignTarget::Member(m)) if matches!((&*m.obj, &m.prop), (Expr::Ident(o), MemberProp::Ident(_)) if !matches!(&*o.sym, "module" | "exports")) => Some(m),
+            _ => None,
+        }
+    }
+    let Stmt::Expr(ExprStmt { expr, span }) = &s else { return vec![s] };
+    let Expr::Assign(a) = expr.unwrap_parens() else { return vec![s] };
+    let Expr::Assign(inner) = a.right.unwrap_parens() else { return vec![s] };
+    let (Some(_), Some(from), AssignOp::Assign, AssignOp::Assign) = (field(&a.left), field(&inner.left), a.op, inner.op) else { return vec![s] };
+    let mut last = a.clone();
+    last.right = Box::new(Expr::Member(from.clone()));
+    let mut out = chained_fields(Stmt::Expr(ExprStmt { span: *span, expr: Box::new(Expr::Assign(inner.clone())) }));
+    out.push(Stmt::Expr(ExprStmt { span: *span, expr: Box::new(Expr::Assign(last)) }));
+    out
 }
 
 /// The name a class's static `k` has in its module: `C__k`.
@@ -4256,6 +4277,8 @@ struct Porter {
     problems: Vec<String>,
     /// Tests left out, each with why (what it uses isn't ported yet).
     left_out: Vec<String>,
+    /// The tests themselves are being written (not a package's code, or a test file's helpers).
+    testing: bool,
     /// Names the tests take from something that isn't ported (`node:process`,
     /// a helper that couldn't be): a test that uses one is left out.
     unavailable: HashSet<String>,
@@ -4371,6 +4394,7 @@ impl Porter {
             depth: 0,
             problems: Vec::new(),
             left_out: Vec::new(),
+            testing: false,
             unavailable: HashSet::new(),
             arity: HashMap::new(),
             throwing: HashSet::new(),
@@ -5642,6 +5666,12 @@ impl Porter {
                     let typed: Vec<String> = names.iter().map(|a| format!("{}: Any", a)).collect();
                     (format!("(({}) -> {{ return {}.{}_new({}) }})", typed.join(", "), alias, f, names.join(", ")), Kind::Any)
                 }
+                // A function taken from another module, as a value (`marked.getDefaults
+                // = _getDefaults`): a function that calls it.
+                n if self.picked.get(n).is_some_and(|(_, lib, f)| lib.arity.contains_key(f) && !lib.classes.contains_key(f)) && !self.scopes.iter().chain(&self.params).any(|s| s.contains(n)) => {
+                    let (alias, lib, f) = self.picked[n].clone();
+                    (format!("({})", calling(&format!("{}.{}", alias, f), lib.arity[&f], lib.variadic.contains(&f))), Kind::Any)
+                }
                 // A function of the package used as a value: a lambda that calls it.
                 n if self.arity.contains_key(&escape_name(n)) && !self.scopes.iter().chain(&self.params).any(|s| s.contains(n)) => (self.callback(e, 0), Kind::Any),
                 // `xs.filter(Boolean)`, `.map(String)`, `.map(Number)`: the conversion.
@@ -6123,6 +6153,15 @@ impl Porter {
                 let spread = c.args.iter().any(|a| a.spread.is_some());
                 let args = if spread { self.spread_args(&c.args) } else { self.args(&c.args) };
                 let one = |a: &Vec<String>| a.first().cloned().unwrap_or_else(|| "nil".into());
+                // A test with an async part is left out: it can only fail.
+                if n == ASYNC_STUB && self.lib.is_some() && self.testing {
+                    let what = match c.args.first().map(|a| &*a.expr) {
+                        Some(Expr::Lit(Lit::Str(s))) => s.value.to_atom_lossy().to_string(),
+                        _ => String::new(),
+                    };
+                    self.unsupported(c.span, what.split(" (").next().unwrap_or("async code"));
+                    return ("nil".into(), Kind::Any);
+                }
                 if spread && (matches!(n, "String" | "Number" | "Boolean" | "parseFloat" | "parseInt" | "isFinite" | "Symbol" | "isNaN") || self.builtins.contains_key(n) || self.class_of(n).is_some() || self.deep_equal.contains(n)) {
                     self.unsupported(c.span, "a spread argument");
                     return ("nil".into(), Kind::Any);
@@ -6386,6 +6425,10 @@ impl Porter {
                         }
                         _ => self.unsupported(i.span, "passing a constructor as a value"),
                     }
+                }
+                // (One that takes `...rest`, or reads `arguments`: all it's given, as a list.)
+                if self.imports.get(&*i.sym).map_or(self.variadic.contains(&f), |imp| imp.lib.variadic.contains(&imp.lib.name)) {
+                    return calling(&f, n, true);
                 }
                 let names: Vec<String> = (0..n.max(at_least)).map(|k| format!("a{}", k)).collect();
                 let typed: Vec<String> = names.iter().map(|n| format!("{}: Any", n)).collect();
@@ -6868,9 +6911,9 @@ impl Porter {
             let a = self.args(args);
             let math = |f: &str| format!("math.{}({})", f, a.join(", "));
             match (&*o.sym, method) {
+                ("Math", "random") if a.is_empty() => return (math("random"), Kind::Num),
                 ("Math", "abs") => return (math("abs"), Kind::Num),
-                ("Math", "floor") => return (math("floor"), Kind::Num),
-                ("Math", "ceil") => return (math("ceil"), Kind::Num),
+                ("Math", f @ ("floor" | "ceil")) if a.len() == 1 => return (format!("js.{}({})", f, a[0]), Kind::Num),
                 ("Math", "sqrt") => return (math("sqrt"), Kind::Num),
                 ("Math", "pow") => return (math("pow"), Kind::Num),
                 ("Math", "max") if a.len() == 2 => return (math("max"), Kind::Num),
@@ -7354,16 +7397,13 @@ impl Porter {
                     }
                     // `identifiers.compareIdentifiers` as a value: a lambda that calls it.
                     if let Some(n) = i.lib.arity.get(&key).copied() {
-                        let f = format!("{}.{}", i.alias, key);
-                        let variadic = i.lib.variadic.contains(&key);
-                        let names: Vec<String> = (0..n.max(if variadic { 8 } else { 0 })).map(|k| format!("a{}", k)).collect();
-                        let typed: Vec<String> = names.iter().map(|n| format!("{}: Any", n)).collect();
-                        let mut given: Vec<String> = names[..n].to_vec();
-                        if variadic {
-                            given.push(format!("[{}]", names.join(", ")));
-                        }
-                        let pad = "    ".repeat(self.depth);
-                        return (format!("({}) -> {{\n{}    return {}({})\n{}}}", typed.join(", "), pad, f, given.join(", "), pad), Kind::Any);
+                        // (A class: a function that makes one, which `new` of the value calls.)
+                        let new = format!("{}_new", key);
+                        let (key, n) = match i.lib.arity.get(&new) {
+                            Some(n) if i.lib.classes.contains_key(&key) => (new, *n),
+                            _ => (key, n),
+                        };
+                        return (calling(&format!("{}.{}", i.alias, key), n, i.lib.variadic.contains(&key)), Kind::Any);
                     }
                 }
             }
@@ -7614,9 +7654,14 @@ fn port_tests_in(source: &str, label: &str, lib: &Rc<Library>, required: &HashMa
     for (n, f) in &ported {
         p.arity.insert(n.clone(), fixed_params(f));
     }
+    // (A helper that throws, or calls what does, says so as the package's do.)
+    let own: Vec<(String, &Function)> = ported.iter().map(|(n, f)| (n.clone(), *f)).collect();
+    let more = throwing(&own, &p.throwing, &HashMap::new());
+    p.throwing.extend(more);
     for (n, f) in &ported {
         p.function(n, f);
     }
+    p.testing = true;
     // The file's own values that nothing changes: known while porting.
     {
         struct Changed(HashSet<String>);
@@ -7784,6 +7829,23 @@ fn node_value(e: &Expr) -> Option<bool> {
         Expr::Member(m) if matches!((&*m.obj, &m.prop), (Expr::Ident(o), MemberProp::Ident(p)) if &*o.sym == "module" && &*p.sym == "exports") => Some(true),
         _ => None,
     }
+}
+
+/// A function that calls `f` (of `n` parameters, and with `variadic` all
+/// it's given as a list, last), as a value. What the caller leaves out at
+/// the end isn't in the list.
+fn calling(f: &str, n: usize, variadic: bool) -> String {
+    let given: Vec<String> = (0..if variadic { n + 8 } else { n }).map(|i| format!("a{}", i)).collect();
+    let typed: Vec<String> = given.iter().map(|a| format!("{}: Any", a)).collect();
+    if !variadic {
+        return format!("({}) -> {{ return {}({}) }}", typed.join(", "), f, given.join(", "));
+    }
+    let mut call: Vec<String> = given[..n].to_vec();
+    call.push("all".into());
+    format!(
+        "({}) -> {{\n    var all: Any = [{}]\n    while js.compare(all.length, \">\", 0) && js.get(all, all.length - 1) == nil {{\n        js.setLength(all, all.length - 1)\n    }}\n    return {}({})\n}}",
+        typed.join(", "), given.join(", "), f, call.join(", ")
+    )
 }
 
 /// Does the first of these statements that does something use a browser's

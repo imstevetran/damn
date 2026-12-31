@@ -29,6 +29,8 @@
 - `damn test` runs a file that uses `screen.capture`: under test it gives nil. It refused the file, though no spec called it.
 - `game.image` draws a picture made in the program: `"data:image/png;base64,..."` as its name.
 - `spec` can be the name of a parameter or a variable; it begins a test only before a quoted name.
+- `damn add` ports date-fns, nanoid, papaparse, marked and semver so that they work: date-fns and marked give what the originals give, and the others pass their own tests. For any package: `Math.floor` and `Math.ceil` of NaN and Infinity (a crash on JavaScript and in Dart, 0 natively), `Math.random`, functions and classes set on a function (`marked.use = ...`), and an async test no longer stops the rest of its file.
+- `damn add` checks that a port without tests of its own builds, says so when it doesn't, and doesn't send it for review.
 
 ## 0.7.3
 

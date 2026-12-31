@@ -1,0 +1,9 @@
+{
+  "name": "function-fields",
+  "version": "1.0.0",
+  "description": "A test fixture for damn port: a function with functions and classes set on it (marked's shape), Math.floor of NaN, Math.random, and async tests beside plain ones.",
+  "type": "module",
+  "exports": "./index.js",
+  "license": "MIT",
+  "scripts": { "test": "mocha" }
+}

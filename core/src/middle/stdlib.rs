@@ -219,6 +219,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("js", "numberIsNaN", "(Any) -> Bool"),
     ("js", "numberIsInteger", "(Any) -> Bool"),
     ("js", "trunc", "(Any) -> Float"),
+    ("js", "floor", "(Any) -> Float"),
+    ("js", "ceil", "(Any) -> Float"),
     ("js", "sign", "(Any) -> Float"),
     ("js", "typeTag", "(Any) -> String"),
     ("js", "builtInstanceOf", "(Any, String) -> Bool"),

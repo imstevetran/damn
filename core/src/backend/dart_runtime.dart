@@ -1760,6 +1760,8 @@ final Map<String, Map<String, Fn>> modules = {
     'numberIsFinite': (a) => _arg(a, 0) is num && (_arg(a, 0) as num).isFinite,
     'numberIsNaN': (a) => _arg(a, 0) is num && (_arg(a, 0) as num).isNaN,
     'numberIsInteger': (a) => _arg(a, 0) is num && (_arg(a, 0) as num).isFinite && (_arg(a, 0) as num) == (_arg(a, 0) as num).truncateToDouble(),
+    'floor': (a) => _jsNum(_arg(a, 0)).floorToDouble(),
+    'ceil': (a) => _jsNum(_arg(a, 0)).ceilToDouble(),
     'trunc': (a) {
       final n = _jsNum(_arg(a, 0));
       return n.isFinite ? n.truncateToDouble() : n;

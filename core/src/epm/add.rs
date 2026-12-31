@@ -443,10 +443,12 @@ pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
     }
     println!("Use it with:\n  import \"#/{}\" as {}", module, ident(&module));
     print_api(&dest.join(&entry), &ident(&module));
-    check_port(&dest, &files);
+    let builds = check_port(&dest, &dest.join(&entry), &files);
 
     if opts.private || !shares(&root) {
         println!("Kept in this project only (\"share\": false or --private).");
+    } else if !builds {
+        println!("Not sent for review: it has to build first.");
     } else {
         match crate::epm::share::share(&dest) {
             Ok(link) => println!("Shared for review, so other projects get it ready-made: {}", link),
@@ -506,12 +508,21 @@ fn print_api(entry: &Path, alias: &str) {
     }
 }
 
-/// Run the port's own tests, on Node when it's there (fast), and say how they went.
-fn check_port(dest: &Path, files: &[PathBuf]) {
+/// Run the port's own tests, on Node when it's there (fast), and say how they
+/// went; with none, check that it builds. False when it doesn't.
+fn check_port(dest: &Path, entry: &Path, files: &[PathBuf]) -> bool {
     let tests: Vec<&PathBuf> = files.iter().filter(|f| crate::driver::source::without_code_ext(&f.to_string_lossy()).ends_with("_test")).collect();
     if tests.is_empty() {
         println!("  No tests of its own were ported (npm packages often leave them out, or they use what the porter can't read yet), so none were run.");
-        return;
+        // Then at least that it builds: a port that doesn't says so here, not in the project.
+        let me = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("damn"));
+        let out = Command::new(&me).arg("check").arg(entry).current_dir(dest).output();
+        if let Some(o) = out.ok().filter(|o| !o.status.success()) {
+            let text = String::from_utf8_lossy(&o.stdout).to_string() + String::from_utf8_lossy(&o.stderr).as_ref();
+            println!("  The port doesn't build yet, so it can't be used: {}", text.lines().map(str::trim).find(|l| l.starts_with("Error")).unwrap_or("its code has a mistake"));
+            return false;
+        }
+        return true;
     }
     let target = if run(Command::new("node").arg("--version")).is_ok() { "js" } else { "native" };
     let me = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("elysium"));
@@ -538,6 +549,7 @@ fn check_port(dest: &Path, files: &[PathBuf]) {
     } else {
         println!("  Its own tests on the port: {} passed, {} failed. It's installed; check what you use from it.", passed, failed);
     }
+    true
 }
 
 /// Unpack `name` from the Damn registry into `dest`; its version.
@@ -735,9 +747,11 @@ fn add_python(spec: &str, local: Option<PathBuf>, from: &Path, opts: &AddOptions
     }
     println!("Use it with:\n  import \"#/{}\" as {}", module, base);
     print_api(&dest.join(&entry), &base);
-    check_port(&dest, &files);
+    let builds = check_port(&dest, &dest.join(&entry), &files);
     if opts.private || !shares(&root) || local.is_some() {
         println!("Kept in this project only.");
+    } else if !builds {
+        println!("Not sent for review: it has to build first.");
     } else {
         match crate::epm::share::share(&dest) {
             Ok(link) => println!("Shared for review, so other projects get it ready-made: {}", link),

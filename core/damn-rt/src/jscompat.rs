@@ -482,6 +482,8 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "numberIsNaN" => V::Bool(matches!(v(0), V::Float(x) if x.is_nan())),
         "numberIsInteger" => V::Bool(matches!(v(0), V::Int(_)) || matches!(v(0), V::Float(x) if x.is_finite() && x == x.trunc())),
         "trunc" => V::Float(number(&v(0)).trunc()),
+        "floor" => V::Float(number(&v(0)).floor()),
+        "ceil" => V::Float(number(&v(0)).ceil()),
         "sign" => {
             let n = number(&v(0));
             V::Float(if n.is_nan() || n == 0.0 { n } else { n.signum() })
