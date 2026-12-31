@@ -1,14 +1,84 @@
 /// Summary: Glowfall's server: one shared world for friends, over a WebSocket, with the same rules
-/// the game runs alone. Run it with `damn run src/server.dn`.
+/// the game runs alone. Run it with `damn run src/server.dn`, then open http://localhost:18797:
+/// it serves the game's page too, so a friend only needs its address (HOST=0.0.0.0 lets other
+/// devices in; PORT is the port).
 
 import "./shared.dn" as shared
 import "./world.dn" as world
 import "./combat.dn" as combat
 import "./boss.dn" as boss
+import "./wire.dn" as wire
 
 let w = shared.newWorld()
 
-/// Summary: The world's rules, once a tick, for everyone.
+/// Summary: How many times a second the world moves on.
+let rate = 20
+/// Summary: How many friends fit on the island at once.
+let room = 32
+/// Summary: Seconds without a word before someone counts as gone.
+let patience = 20.0
+
+let out = wire.sender()
+
+/// Summary: A strike on its way to the rules: how charged, and which way.
+class Blow {
+    let charge: Float
+    let facing: Float
+}
+
+/// Summary: One friend's connection, and the player who is theirs once they've said hello (0 before).
+class Friend {
+    let socket: Int
+    var id: Int = 0
+    var blows: [Blow] = []
+    // The charge they're holding now (a landing strike borrows the player's).
+    var charge: Float = 0.0
+    // A move the rules made (a knock-back): its number, and the last one their game has done.
+    var pushed: Int = 0
+    var done: Int = 0
+    var quiet: Float = 0.0
+}
+
+var friends: [Friend] = []
+
+/// Summary: The friend on a connection, or nil.
+func friendOn(socket: Int) -> Friend? {
+    for f in friends {
+        if f.socket == socket {
+            return f
+        }
+    }
+    nil
+}
+
+/// Summary: The smallest player number that's free.
+func freeId() -> Int {
+    var id = 1
+    while shared.playerOf(w, id) != nil {
+        id = id + 1
+    }
+    id
+}
+
+/// Summary: A place near (x, z) where nobody stands, so friends don't arrive inside each other.
+func placeNear(x: Float, z: Float) -> [Float] {
+    for n in 0..room {
+        // The place itself, then 1.3 metres to its left and right, further each time.
+        let side = if n % 2 == 0 { 1.0 } else { -1.0 }
+        let at = x + side * 1.3 * math.floor((n + 1) / 2)
+        if w.players.filter((p) -> math.abs(p.x - at) < 1.0 && math.abs(p.z - z) < 1.0).length == 0 {
+            return [at, z]
+        }
+    }
+    [x, z]
+}
+
+/// Summary: A number kept on the island (and a number at all).
+func onIsland(v: Float) -> Float {
+    math.max(-200.0, math.min(200.0, v))
+}
+
+/// Summary: Everyone's world, one tick on: the rules, for everyone.
 func tick(dt: Float) {
     w.time = w.time + dt
     world.rules(w, dt)
@@ -16,8 +86,181 @@ func tick(dt: Float) {
     boss.rules(w, dt)
 }
 
+/// Summary: One turn of the server: lands the waiting strikes, runs the rules, and tells everyone what changed. `tell(socket, text)` sends to one friend. With nobody here, the island waits.
+func turn(dt: Float, tell: (Int, String) -> Any) {
+    for f in friends {
+        f.quiet = f.quiet + dt
+    }
+    if w.players.length == 0 {
+        return
+    }
+    var spots: [Any] = []
+    for f in friends {
+        let p = shared.playerOf(w, f.id)
+        if p != nil {
+            p.dodge = math.max(0.0, p.dodge - dt)
+            p.strike = false
+            p.charge = f.charge
+            if f.blows.length > 0 {
+                p.strike = true
+                p.charge = f.blows[0].charge
+                p.facing = f.blows[0].facing
+                f.blows = f.blows.slice(1, f.blows.length)
+            }
+            spots.push([p.x, p.z])
+        } else {
+            spots.push(nil)
+        }
+    }
+    tick(dt)
+    var i = 0
+    for f in friends {
+        let p = shared.playerOf(w, f.id)
+        let was: Any = spots[i]
+        i = i + 1
+        if p != nil && was != nil {
+            let dx = p.x - js.number(was[0])
+            let dz = p.z - js.number(was[1])
+            if math.abs(dx) + math.abs(dz) > 0.001 {
+                // The rules moved them: their own game has to follow.
+                f.pushed = f.pushed + 1
+                tell(f.socket, json.stringify({"t": "push", "n": f.pushed, "x": dx, "z": dz}))
+            }
+        }
+    }
+    let news = out.news(w)
+    w.events = []
+    if news != "{\"t\":\"news\"}" {
+        for f in friends {
+            if f.id > 0 {
+                tell(f.socket, news)
+            }
+        }
+    }
+}
+
+/// Summary: What a friend's game said, done to the world. `tell` sends to one friend.
+func hear(socket: Int, text: String, tell: (Int, String) -> Any) {
+    let f = friendOn(socket)
+    let m = wire.read(text)
+    if f == nil || m == nil {
+        return
+    }
+    f.quiet = 0.0
+    let kind = wire.words(m, "t", "")
+    if kind == "hello" && f.id == 0 {
+        if w.players.length >= room {
+            tell(socket, json.stringify({"t": "full"}))
+            return
+        }
+        let at = placeNear(onIsland(wire.num(m, "x", 0.0)), onIsland(wire.num(m, "z", 0.0)))
+        let name = wire.words(m, "name", "").trim()
+        let p = shared.Player(freeId(), if name == "" { "Friend" } else { name.substring(0, math.min(16, name.length)) }, at[0], at[1])
+        p.goX = p.x
+        p.goZ = p.z
+        p.facing = wire.num(m, "facing", 0.0)
+        // Everyone else hears of the newcomer in the next turn's news.
+        tell(socket, out.welcome(p.id, p.x, p.z))
+        f.id = p.id
+        w.players.push(p)
+    } else if kind == "me" {
+        let p = shared.playerOf(w, f.id)
+        if p == nil {
+            return
+        }
+        f.done = wire.whole(m, "done", f.done)
+        // Until their game has done the last push, where it says they are is out of date.
+        if f.done == f.pushed {
+            p.x = onIsland(wire.num(m, "x", p.x))
+            p.z = onIsland(wire.num(m, "z", p.z))
+        }
+        p.facing = wire.num(m, "facing", p.facing)
+        p.goX = onIsland(wire.num(m, "goX", p.goX))
+        p.goZ = onIsland(wire.num(m, "goZ", p.goZ))
+        p.dodge = math.max(0.0, math.min(0.5, wire.num(m, "dodge", 0.0)))
+        let charge = math.max(0.0, math.min(1.0, wire.num(m, "charge", 0.0)))
+        if wire.yes(m, "strike", false) {
+            f.charge = 0.0
+            if f.blows.length < 3 {
+                f.blows.push(Blow(charge, p.facing))
+            }
+        } else {
+            f.charge = charge
+        }
+    }
+}
+
+/// Summary: A friend's connection opened.
+func arrive(socket: Int) {
+    friends.push(Friend(socket))
+}
+
+/// Summary: A friend's connection closed: their player goes with it.
+func leave(socket: Int) {
+    let f = friendOn(socket)
+    if f != nil {
+        let id = f.id
+        friends = friends.filter((g) -> g.socket != socket)
+        w.players = w.players.filter((p) -> p.id != id)
+    }
+}
+
+/// Summary: The WebSocket side: someone comes, says something, or goes.
+func live(ev: Any) -> Any {
+    let kind: String = ev.kind
+    let socket: Int = ev.id
+    if kind == "open" {
+        arrive(socket)
+    } else if kind == "message" {
+        hear(socket, ev.text, server.send)
+    } else {
+        leave(socket)
+    }
+    nil
+}
+
+/// Summary: The HTTP side: who's on the island, and the game's own page.
+func handle(req: Any) -> Any {
+    let path: String = req.path
+    if path == "/who" {
+        return {"players": w.players.map((p) -> p.name), "night": w.night, "boss": w.boss.phase}
+    }
+    server.page("game.dnx", req)
+}
+
+/// Summary: Sets the island up as the first friend will find it: the sun going down.
+func begin() {
+    w.day = 0.43
+    combat.setup(w)
+}
+
 func main() {
-    print("Glowfall's server: to come")
+    begin()
+    let port = string.toInt(env.get("PORT") ?? "") ?? 18797
+    var last = datetime.nowMs()
+    timer.every(1000 / rate, () -> {
+        let now = datetime.nowMs()
+        let dt = math.min(0.2, (now - last) / 1000.0)
+        last = now
+        if dt > 0.0 {
+            turn(dt, server.send)
+        }
+        for f in friends.filter((g) -> g.quiet > patience) {
+            leave(f.socket)
+            server.close(f.socket)
+        }
+    })
+    print("Glowfall's island is open: http://localhost:" + port)
+    server.listen(port, handle, live)
+}
+
+/// Summary: An empty island, for the specs.
+func forSpecs() {
+    friends = []
+    w.players = []
+    w.creatures = []
+    w.drops = []
+    w.events = []
 }
 
 spec "the server" {
@@ -25,5 +268,60 @@ spec "the server" {
         tick(0.1)
         expect w.time > 0.0
     }
-    it "keeps one world for everyone" { todo "server: players and messages" }
+    it "keeps one world for everyone" {
+        forSpecs()
+        let told: [String] = []
+        let tell = (socket: Int, text: String) -> { told.push(socket + " " + text) }
+        arrive(41)
+        hear(41, "{\"t\":\"hello\",\"name\":\"Ada\",\"x\":1,\"z\":2}", tell)
+        arrive(42)
+        hear(42, "{\"t\":\"hello\",\"name\":\"Bo\",\"x\":1,\"z\":2}", tell)
+        expect w.players.length == 2
+        expect w.players[0].x != w.players[1].x
+        expect told[0].startsWith("41 ") && told[0].contains("welcome")
+        turn(0.05, tell)
+        expect told.filter((t) -> t.startsWith("41 ") && t.contains("Bo")).length == 1
+        expect told.filter((t) -> t.startsWith("42 ") && t.contains("Ada")).length >= 1
+        leave(41)
+        expect w.players.length == 1
+        expect w.players[0].name == "Bo"
+    }
+    it "lands each strike in one tick, with its charge" {
+        forSpecs()
+        let tell = (socket: Int, text: String) -> {}
+        arrive(1)
+        hear(1, "{\"t\":\"hello\",\"name\":\"Ada\",\"x\":0,\"z\":0}", tell)
+        hear(1, "{\"t\":\"me\",\"x\":0,\"z\":0,\"charge\":0.8,\"strike\":true}", tell)
+        hear(1, "{\"t\":\"me\",\"x\":0,\"z\":0,\"charge\":0,\"strike\":false}", tell)
+        expect friends[0].blows.length == 1
+        turn(0.05, tell)
+        expect friends[0].blows.length == 0
+        turn(0.05, tell)
+        expect !w.players[0].strike
+        expect w.players[0].charge == 0.0
+    }
+    it "waits for a game to do a push before it believes where it is" {
+        forSpecs()
+        let tell = (socket: Int, text: String) -> {}
+        arrive(1)
+        hear(1, "{\"t\":\"hello\",\"name\":\"Ada\",\"x\":0,\"z\":0}", tell)
+        friends[0].pushed = 1
+        w.players[0].x = 3.0
+        hear(1, "{\"t\":\"me\",\"x\":0.1,\"z\":0,\"done\":0}", tell)
+        expect w.players[0].x == 3.0
+        hear(1, "{\"t\":\"me\",\"x\":3.1,\"z\":0,\"done\":1}", tell)
+        expect w.players[0].x == 3.1
+    }
+    it "isn't troubled by nonsense" {
+        forSpecs()
+        let tell = (socket: Int, text: String) -> {}
+        arrive(1)
+        hear(1, "nonsense", tell)
+        hear(1, "{\"t\":\"me\",\"x\":1}", tell)
+        hear(9, "{\"t\":\"hello\"}", tell)
+        hear(1, "{\"t\":\"hello\",\"name\":7,\"x\":\"far\"}", tell)
+        expect w.players.length == 1
+        expect w.players[0].name == "Friend"
+        forSpecs()
+    }
 }

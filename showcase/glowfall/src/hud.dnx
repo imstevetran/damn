@@ -1,13 +1,389 @@
-/// Summary: The HUD: health, who's here, and the touch buttons, laid out for phones, tablets,
-/// desktops and folding phones (screen.fold()).
+/// Summary: The HUD: health, who's here, what your drops do, and the time of night, laid out for
+/// phones, tablets, desktops and folding phones (screen.fold()). `arrange` decides where
+/// everything goes from the screen's shape alone, so the specs try every kind of device.
 
 import "./shared.dn" as shared
+import "./online.dn" as online
+
+/// Summary: A part of the screen: its top-left corner and its size.
+class Box {
+    let x: Float
+    let y: Float
+    let w: Float
+    let h: Float
+}
+
+/// Summary: Where each part of the HUD goes, and how big its text is.
+class Places {
+    let health: Box
+    let friends: Box
+    let sky: Box
+    let hint: Box
+    let size: Float
+}
+
+/// Summary: Everything the HUD's places depend on: the screen, what its edges cover, and where it folds.
+class Shape {
+    var w: Float
+    var h: Float
+    var top: Float = 0.0
+    var bottom: Float = 0.0
+    var left: Float = 0.0
+    var right: Float = 0.0
+    var fold: String = "none"
+    var hinges: [Box] = []
+}
+
+/// Summary: The most friends the list names; the rest are a number.
+let listed = 6
+
+// The health bar's slow part, which shows what a blow took.
+var lagging = 100.0
+var hintFor = 9.0
+var clock = 0.0
+
+/// Summary: The screen as it is now.
+func shapeNow() -> Shape {
+    let safe = screen.safeArea()
+    let s = Shape(game.width(), game.height())
+    s.top = js.number(safe.top)
+    s.bottom = js.number(safe.bottom)
+    s.left = js.number(safe.left)
+    s.right = js.number(safe.right)
+    let f = screen.fold()
+    s.fold = js.str(f.state)
+    for h in f.hinges {
+        s.hinges.push(Box(js.number(h.x), js.number(h.y), js.number(h.w), js.number(h.h)))
+    }
+    s
+}
+
+/// Summary: Where everything goes: the friends at the top left and the sky at the top right (under the boss's bar, `bossHigh` tall, where they'd meet it), your own health at the bottom left by the thumb. Opened like a book, each side of the hinge has its own; half open like a laptop, your own health and the friends are along the bottom of the half that lies flat, by the thumbs, and the half that stands keeps only the sky.
+func arrange(s: Shape, bossHigh: Float) -> Places {
+    let small = math.min(s.w, s.h) < 500.0
+    let size = if small { 13.0 } else { 15.0 }
+    let gap = if small { 12.0 } else { 18.0 }
+    let left = s.left + gap
+    let right = s.w - s.right - gap
+    let bottom = s.h - s.bottom - gap
+    let line = size * 1.5
+    let healthHigh = line * 2.0 + 12.0
+    let friendsHigh = line * (listed + 1.0)
+    // On a wide screen the boss's bar (520 at most) leaves the corners free.
+    let clear = s.w > 520.0 + 2.0 * 200.0
+    let top = s.top + gap + (if clear { 0.0 } else { bossHigh })
+    let wide = math.min(240.0, (right - left) * 0.62)
+
+    if s.fold == "half" || s.fold == "flat" {
+        for f in s.hinges {
+            if f.h > f.w && f.x > 100.0 && f.x + f.w < s.w - 100.0 {
+                // A book: nothing of the HUD lies across the hinge.
+                let leftWide = f.x - gap - left
+                // The boss's bar has only one side to itself, so the corners go under it.
+                let under = s.top + gap + bossHigh
+                let other = f.x + f.w + gap
+                let w = math.min(wide, leftWide)
+                return Places(Box(left, bottom - healthHigh, w, healthHigh),
+                    Box(left, under, w, friendsHigh),
+                    Box(right - 110.0, under, 110.0, line * 2.0),
+                    Box(other, bottom - line, right - other, line), size)
+            }
+            if f.w >= f.h && s.fold == "half" && f.y > 100.0 && f.y + f.h < s.h - 100.0 {
+                // A laptop: the lower half is the HUD's.
+                let under = f.y + f.h + gap
+                let half = math.min(300.0, (right - left - gap) / 2.0)
+                let high = math.min(friendsHigh, bottom - under)
+                return Places(Box(left, bottom - healthHigh, half, healthHigh),
+                    Box(right - half, bottom - high, half, high),
+                    Box(right - 110.0, top, 110.0, line * 2.0),
+                    Box(left, bottom - healthHigh - line * 2.2, half, line), size)
+            }
+        }
+    }
+    // How to play goes along the bottom where that's wide enough, else over the health.
+    let hint = if clear { Box(left + wide + gap, bottom - line, right - left - 2.0 * (wide + gap), line) } else { Box(left, bottom - healthHigh - line * 2.2, right - left, line) }
+    Places(Box(left, bottom - healthHigh, wide, healthHigh),
+        Box(left, top, wide, friendsHigh),
+        Box(right - 110.0, top, 110.0, line * 2.0),
+        hint, size)
+}
+
+/// Summary: Whether two boxes share any room.
+func meet(a: Box, b: Box) -> Bool {
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+}
+
+/// Summary: The colour of a player's light, by their number (the same as their figure's).
+func hueOf(id: Int) -> String {
+    let hues = ["#ffb35c", "#5ce1ff", "#c79bff", "#8dffa0", "#ff8fb8", "#ffe75c"]
+    hues[(id - 1) % hues.length]
+}
+
+/// Summary: The colour of what a drop does.
+func modHue(kind: String) -> String {
+    match kind {
+        case "ember" => "#ff7a3c"
+        case "frost" => "#7fd8ff"
+        case "volt" => "#ffe35a"
+        case "gale" => "#7dffb8"
+        case "moon" => "#d9b8ff"
+        case _ => "#ffffff"
+    }
+}
+
+/// Summary: The time of day in words, from the day's number (0 dawn, 0.5 dusk).
+func timeOf(w: shared.World) -> String {
+    if w.boss.phase == "entrance" || w.boss.phase == "fight" {
+        return "The boss is here"
+    }
+    if w.day < 0.08 || w.day > 0.94 {
+        return "Dawn"
+    }
+    if w.day < 0.42 {
+        return "Day"
+    }
+    if w.day < 0.56 {
+        return "Dusk"
+    }
+    "Night " + math.max(1, w.night)
+}
+
+/// Summary: The line over the friends: who's here, or that you're alone.
+func company(w: shared.World, together: Bool) -> String {
+    let n = w.players.length
+    if !together {
+        return "Playing alone"
+    }
+    if n < 2 {
+        return "Online: waiting for friends"
+    }
+    n + " friends on the island"
+}
+
+/// Summary: The friends to list (not this player), and how many more there are.
+func friendsOf(w: shared.World) -> [shared.Player] {
+    w.players.filter((p) -> p.id != w.me)
+}
+
+/// Summary: How much of a bar is full, 0 to 1.
+func part(hp: Float, whole: Int) -> Float {
+    if whole <= 0 { 0.0 } else { math.max(0.0, math.min(1.0, hp / whole)) }
+}
+
+/// Summary: A bar: its back, what a blow just took, and what's left.
+func bar(x: Float, y: Float, w: Float, h: Float, full: Float, lag: Float, color: String) {
+    game.rect(x - 2.0, y - 2.0, w + 4.0, h + 4.0, "#05040acc")
+    game.rect(x, y, w, h, "#2a2338")
+    if lag > full {
+        game.rect(x, y, w * lag, h, "#ffd9c0")
+    }
+    if full > 0.0 {
+        game.rect(x, y, w * full, h, color)
+        game.rect(x, y, w * full, math.max(1.0, h * 0.25), "#ffffff30")
+    }
+}
+
+/// Summary: Text that reads over anything: its shadow, then itself.
+func write(text: String, x: Float, y: Float, size: Float, color: String) {
+    game.text(text, x + 1.0, y + 1.0, size, "#05040acc")
+    game.text(text, x, y, size, color)
+}
+
+/// Summary: The text cut to fit a width, ending in "..." when it had to be.
+func fit(text: String, width: Float, size: Float) -> String {
+    if game.textWidth(text, size) <= width {
+        return text
+    }
+    var n = text.length
+    while n > 1 && game.textWidth(text.substring(0, n) + "...", size) > width {
+        n = n - 1
+    }
+    text.substring(0, n) + "..."
+}
+
+/// Summary: This player's health, what their drops do, and the strike they're charging.
+func drawHealth(p: shared.Player, at: Box, size: Float) {
+    let line = size * 1.5
+    let full = part(p.hp * 1.0, p.maxHp)
+    lagging = if lagging < p.hp { p.hp * 1.0 } else { lagging + (p.hp - lagging) * 0.06 }
+    let color = if full < 0.25 { "#ff4860" } else if full < 0.5 { "#ffb04a" } else { "#7be0a4" }
+    let number = math.max(0, p.hp) + ""
+    write(fit(p.name, at.w - 40.0, size), at.x, at.y, size, hueOf(p.id))
+    write(number, at.x + at.w - game.textWidth(number, size), at.y, size, "#f3ecff")
+    bar(at.x, at.y + line, at.w, 10.0, full, part(lagging, p.maxHp), color)
+    // What their drops do: a stone of its colour each, with its name.
+    var x = at.x + 5.0
+    let y = at.y + line + 20.0
+    for m in p.mods {
+        let wide = game.textWidth(m, size * 0.85) + 22.0
+        if x + wide <= at.x + at.w + 40.0 {
+            game.circle(x, y + size * 0.5, 7.0, modHue(m) + "44")
+            game.circle(x, y + size * 0.5, 4.0, modHue(m))
+            write(m, x + 9.0, y, size * 0.85, "#d9cdf0")
+            x = x + wide
+        }
+    }
+    if p.charge > 0.02 {
+        let ready = p.charge >= 0.99
+        bar(at.x, at.y - 14.0, at.w, 5.0, math.min(1.0, p.charge), 0.0, if ready { "#ffffff" } else { "#c79bff" })
+    }
+}
+
+/// Summary: The friends on the island: each one's light, name and health.
+func drawFriends(w: shared.World, at: Box, size: Float) {
+    let line = size * 1.5
+    write(company(w, online.online()), at.x, at.y, size, "#d9cdf0")
+    let all = friendsOf(w)
+    // As many as there's room for, less one line when there are more.
+    let room = math.min(listed, math.floor(at.h / line) - 1)
+    let shown = if all.length > room { room - 1 } else { all.length }
+    var y = at.y + line
+    var i = 0
+    for p in all {
+        if i < shown {
+            game.circle(at.x + 5.0, y + size * 0.55, 4.0, hueOf(p.id))
+            write(fit(p.name, at.w * 0.55, size), at.x + 15.0, y, size, if p.hp > 0 { "#f3ecff" } else { "#8a7f9c" })
+            let x = at.x + 20.0 + at.w * 0.55
+            bar(x, y + size * 0.4, at.w - (x - at.x), 4.0, part(p.hp * 1.0, p.maxHp), 0.0, hueOf(p.id))
+            y = y + line
+        }
+        i = i + 1
+    }
+    if all.length > shown {
+        write("and " + (all.length - shown) + " more", at.x + 15.0, y, size, "#a89bc0")
+    }
+}
+
+/// Summary: The time of night: its name, and the sun or the moon on its way across a line.
+func drawSky(w: shared.World, at: Box, size: Float) {
+    let label = timeOf(w)
+    let right = at.x + at.w
+    write(label, right - game.textWidth(label, size), at.y, size, "#f3ecff")
+    let y = at.y + size * 1.9
+    let night = w.day >= 0.5
+    let along = if night { (w.day - 0.5) * 2.0 } else { w.day * 2.0 }
+    game.rect(at.x, y, at.w, 2.0, "#8a7f9c80")
+    let x = at.x + at.w * math.max(0.0, math.min(1.0, along))
+    let glow = if night { "#bcd4ff" } else { "#ffb35c" }
+    game.circle(x, y + 1.0, 9.0, glow + "33")
+    game.circle(x, y + 1.0, 5.0, glow)
+}
 
 /// Summary: Draws the HUD over the world.
 func draw(w: shared.World) {
+    let p = shared.me(w)
+    if p == nil {
+        return
+    }
+    let s = shapeNow()
+    let boss = w.boss.phase != "away"
+    let at = arrange(s, if boss { 58.0 } else { 0.0 })
+    drawHealth(p, at.health, at.size)
+    drawFriends(w, at.friends, at.size)
+    drawSky(w, at.sky, at.size)
+    // How to play, for the first moments, until they've got the idea.
+    if clock == 0.0 {
+        clock = w.time
+    }
+    let age = w.time - clock
+    if age < hintFor {
+        let hint = if s.w < 500.0 { "Tap: move   Swipe: dodge   Hold: charge" } else { "Tap to move, swipe to dodge, hold to charge a strike" }
+        let see = math.round(math.min(1.0, (hintFor - age) / 1.5) * 100.0)
+        let text = fit(hint, at.hint.w, at.size)
+        game.text(text, at.hint.x + (at.hint.w - game.textWidth(text, at.size)) / 2.0, at.hint.y, at.size, "#f3ecff/" + see)
+    }
 }
 
-spec "the HUD (to come)" {
-    it "keeps clear of a folding phone's hinge" { todo "hud: fold" }
-    it "shows health, the charge and who's here" { todo "hud: bars" }
+/// Summary: The HUD's boxes, for the specs.
+func boxes(p: Places) -> [Box] {
+    [p.health, p.friends, p.sky, p.hint]
+}
+
+/// Summary: Whether every box is on the screen, clear of its covered edges, and none lies over another.
+func tidy(s: Shape, p: Places) -> Bool {
+    let all = boxes(p)
+    for i in 0..all.length {
+        let b = all[i]
+        if b.x < s.left || b.y < s.top || b.x + b.w > s.w - s.right || b.y + b.h > s.h - s.bottom {
+            return false
+        }
+        for j in 0..i {
+            if meet(b, all[j]) {
+                return false
+            }
+        }
+    }
+    true
+}
+
+spec "the HUD" {
+    it "fits a phone, a tablet and a desktop" {
+        let phone = Shape(390.0, 844.0)
+        phone.top = 59.0
+        phone.bottom = 34.0
+        expect tidy(phone, arrange(phone, 0.0))
+        expect tidy(phone, arrange(phone, 58.0))
+        let turned = Shape(844.0, 390.0)
+        turned.left = 59.0
+        turned.right = 59.0
+        turned.bottom = 21.0
+        expect tidy(turned, arrange(turned, 58.0))
+        let little = Shape(320.0, 568.0)
+        expect tidy(little, arrange(little, 58.0))
+        let tablet = Shape(820.0, 1180.0)
+        expect tidy(tablet, arrange(tablet, 58.0))
+        let desk = Shape(1440.0, 900.0)
+        expect tidy(desk, arrange(desk, 58.0))
+        // On a phone it makes room for the boss's bar; a desktop has room beside it.
+        expect arrange(phone, 58.0).friends.y == arrange(phone, 0.0).friends.y + 58.0
+        expect arrange(desk, 58.0).friends.y == arrange(desk, 0.0).friends.y
+    }
+    it "keeps clear of a folding phone's hinge" {
+        let book = Shape(884.0, 1104.0)
+        book.fold = "flat"
+        book.hinges = [Box(430.0, 0.0, 24.0, 1104.0)]
+        let open = arrange(book, 58.0)
+        expect tidy(book, open)
+        for b in boxes(open) {
+            expect !meet(b, book.hinges[0])
+        }
+        book.w = 1104.0
+        book.h = 884.0
+        book.hinges = [Box(540.0, 0.0, 24.0, 884.0)]
+        expect arrange(book, 58.0).friends.y >= 58.0
+        // Half open like a laptop: your health and your friends on the lower half, the sky above.
+        let laptop = Shape(1104.0, 884.0)
+        laptop.fold = "half"
+        laptop.hinges = [Box(0.0, 430.0, 1104.0, 24.0)]
+        let bent = arrange(laptop, 0.0)
+        expect tidy(laptop, bent)
+        expect bent.health.y > 454.0
+        expect bent.friends.y > 454.0
+        expect bent.sky.y + bent.sky.h < 430.0
+        // A fold with no width, as most phones have, counts too.
+        laptop.hinges = [Box(0.0, 442.0, 1104.0, 0.0)]
+        expect arrange(laptop, 0.0).health.y > 442.0
+        // Opened flat, the same phone is one screen.
+        laptop.fold = "flat"
+        expect arrange(laptop, 0.0).friends.y < 100.0
+    }
+    it "shows health, the charge and who's here" {
+        let w = shared.newWorld()
+        w.players.push(shared.Player(1, "Ada", 0.0, 0.0))
+        expect company(w, false) == "Playing alone"
+        expect company(w, true) == "Online: waiting for friends"
+        w.players.push(shared.Player(2, "Bo", 0.0, 0.0))
+        expect company(w, true) == "2 friends on the island"
+        expect friendsOf(w)[0].name == "Bo"
+        expect part(25.0, 100) == 0.25
+        expect part(5.0, 0) == 0.0
+        w.day = 0.7
+        w.night = 2
+        expect timeOf(w) == "Night 2"
+        // It draws with a charge and a drop held, without a window.
+        w.players[0].charge = 0.5
+        w.players[0].mods.push("ember")
+        draw(w)
+        expect lagging > 0.0
+    }
 }
