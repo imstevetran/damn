@@ -37,6 +37,9 @@ var steering = false
 var watching = 0.0
 var painted = false
 var busy = false
+// Where the last frame left this player, to tell when the rules put them somewhere else.
+var leftX = 0.0
+var leftZ = 0.0
 
 /// Summary: The boss's number as something to strike (creatures' numbers are above 0).
 let theBoss = -1
@@ -105,6 +108,12 @@ func update(w: shared.World, dt: Float) {
             p.strike = false
             p.charge = 0.0
         }
+        if math.hypot(p.x - leftX, p.z - leftZ) > 2.0 {
+            // Woken up somewhere else: they stay there, and don't walk back.
+            p.goX = p.x
+            p.goZ = p.z
+            target = 0
+        }
         if p.hp > 0 && !busy {
             view.width = if game.width() > 0.0 { game.width() } else { view.width }
             view.height = if game.height() > 0.0 { game.height() } else { view.height }
@@ -120,6 +129,8 @@ func update(w: shared.World, dt: Float) {
             target = 0
         }
         step(p, dt)
+        leftX = p.x
+        leftZ = p.z
     }
     watch(w, dt)
 }
@@ -580,6 +591,20 @@ spec "the island" {
         expect p.dodge > 0.0
         input.simulate("pad:B", 0.0)
         input.tick(0.016)
+    }
+    it "stays where it wakes up after a fall" {
+        let w = forSpecs()
+        let p = w.players[0]
+        p.x = 12.0
+        p.hp = 0
+        update(w, 0.016)
+        p.hp = 100
+        p.x = 0.0
+        p.z = 0.0
+        for i in 0..20 {
+            update(w, 0.05)
+        }
+        expect math.hypot(p.x, p.z) < 0.01
     }
     it "lets friends drop in" {
         let w = forSpecs()
