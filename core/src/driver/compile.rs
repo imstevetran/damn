@@ -1383,9 +1383,16 @@ fn asset_versions(file: &Path) -> Vec<(String, String)> {
     out
 }
 
+/// A program's `assets` folder: beside its file, else at the top of its
+/// project (where `damn new game` makes it).
 pub(crate) fn assets_of(file: &Path) -> Option<PathBuf> {
-    let dir = file.parent().unwrap_or(Path::new(".")).join("assets");
-    dir.is_dir().then_some(dir)
+    let here = file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let dir = here.join("assets");
+    if dir.is_dir() {
+        return Some(dir);
+    }
+    let top = super::imports::find_project_root(&fs::canonicalize(here).ok()?)?.join("assets");
+    top.is_dir().then_some(top)
 }
 
 /// Copy a program's `assets` folder into `into/assets`, and return the

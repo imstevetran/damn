@@ -1655,7 +1655,7 @@ impl Parser {
             self.parse_bench_stmt()
         } else if self.peek_is(&Token::Parallel) {
             self.parse_parallel_block()
-        } else if self.peek_is(&Token::Wait) {
+        } else if self.peek_is(&Token::Wait) && !matches!(self.tok_at(1), Some(Token::Assign | Token::Dot)) {
             self.parse_wait_stmt()
         } else if self.peek_is(&Token::Seal) {
             self.parse_seal_stmt()
@@ -2875,6 +2875,10 @@ impl Parser {
     fn state_as_name(&mut self) {
         if self.pos < self.tokens.len() && self.tokens[self.pos].1 == Token::State {
             self.tokens[self.pos].1 = Token::Identifier("state".to_string());
+        }
+        // `wait` begins a statement; where a value or a name goes it's a name.
+        if self.pos < self.tokens.len() && self.tokens[self.pos].1 == Token::Wait {
+            self.tokens[self.pos].1 = Token::Identifier("wait".to_string());
         }
     }
 
