@@ -1165,6 +1165,12 @@ fn process(name: &str, a: &[V]) -> Option<R> {
         .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // What the program set with env.set, the programs it runs see too.
+    ENV.with(|e| {
+        for (k, v) in e.borrow().iter() {
+            command.env(k, v);
+        }
+    });
     // On Windows a command run from a program with no console would open a
     // console window of its own for a moment: CREATE_NO_WINDOW stops that.
     #[cfg(windows)]
@@ -1182,14 +1188,27 @@ fn process(name: &str, a: &[V]) -> Option<R> {
             let _ = pipe.write_all(text.as_bytes());
         });
     }
-    let reader = |p: Option<Box<dyn Read + Send>>| {
+    // Each pipe is read on its own thread, which sends what it read once the
+    // pipe closes. A program the command started may keep a pipe open after
+    // the command ends, so it's waited for only up to the time limit.
+    type Read2 = (std::sync::Arc<std::sync::Mutex<Vec<u8>>>, std::sync::mpsc::Receiver<()>);
+    let reader = |p: Option<Box<dyn Read + Send>>| -> Read2 {
+        let buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let into = buf.clone();
         std::thread::spawn(move || {
-            let mut buf = Vec::new();
             if let Some(mut p) = p {
-                let _ = p.read_to_end(&mut buf);
+                let mut chunk = [0u8; 8192];
+                while let Ok(n) = p.read(&mut chunk) {
+                    if n == 0 {
+                        break;
+                    }
+                    into.lock().map(|mut b| b.extend_from_slice(&chunk[..n])).ok();
+                }
             }
-            String::from_utf8_lossy(&buf).to_string()
-        })
+            let _ = tx.send(());
+        });
+        (buf, rx)
     };
     let out = reader(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
     let err = reader(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
@@ -1206,7 +1225,20 @@ fn process(name: &str, a: &[V]) -> Option<R> {
             Err(_) => break None,
         }
     };
-    let (out, err) = (out.join().unwrap_or_default(), err.join().unwrap_or_default());
+    let collect = |(buf, rx): Read2| {
+        match limit {
+            // Up to the limit (a little past it after a stop); then what was read so far.
+            Some(l) => {
+                let _ = rx.recv_timeout(l.saturating_sub(start.elapsed()).max(std::time::Duration::from_millis(250)));
+            }
+            None => {
+                let _ = rx.recv();
+            }
+        }
+        let bytes = buf.lock().map(|b| b.clone()).unwrap_or_default();
+        String::from_utf8_lossy(&bytes).to_string()
+    };
+    let (out, err) = (collect(out), collect(err));
     Some(match status {
         Some(st) => done(st.code().unwrap_or(-1) as i64, out, err),
         None => done(-1, out, format!("{} took longer than {} seconds and was stopped", cmd, limit.map(|l| l.as_secs_f64()).unwrap_or(0.0))),

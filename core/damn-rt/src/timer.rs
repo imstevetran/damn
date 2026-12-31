@@ -60,8 +60,10 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
 
 /// Run the timers that are due, oldest due first; whether any ran.
 pub fn run_due() -> bool {
-    let now = crate::host::now_ms();
+    // The turns running alongside go on wherever timers do (servers, apps).
+    crate::fiber::carry_on_alongside();
     let mut ran = false;
+    let now = crate::host::now_ms();
     loop {
         // One at a time: a timer may add or cancel others.
         let next = TIMERS.with(|t| {

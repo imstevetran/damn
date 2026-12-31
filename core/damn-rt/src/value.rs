@@ -1840,6 +1840,7 @@ pub fn run_main(main: fn() -> R) -> ! {
         if let Err(e) = finish(main()) {
             report(e);
         }
+        crate::fiber::finish_alongside();
         crate::modules::run_scheduled();
         let _ = std::io::stdout().flush();
         std::process::exit(if FAILED.with(|f| f.get()) { 1 } else { 0 });
@@ -1852,6 +1853,7 @@ pub fn run_main(main: fn() -> R) -> ! {
             if let Err(e) = finish(main()) {
                 report(e);
             }
+            crate::fiber::finish_alongside();
             crate::modules::run_scheduled();
             let _ = std::io::stdout().flush();
             if FAILED.with(|f| f.get()) {

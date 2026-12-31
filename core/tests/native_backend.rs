@@ -1082,3 +1082,30 @@ fn reads_and_writes_a_serial_port() {
     assert!(text.contains("frames 1, channel 1 0.5, channel 2 -0.25"), "{}", text);
     assert!(text.contains("after close 0"), "{}", text);
 }
+
+/// `process.run`: what env.set set reaches the program it runs, and its time
+/// limit holds even when that program started another that keeps its output
+/// open (on every target that runs programs).
+#[cfg(unix)]
+#[test]
+fn process_run_passes_env_and_keeps_to_its_limit() {
+    if !have_cargo() {
+        return;
+    }
+    let work = std::env::temp_dir().join(format!("ely-procrun-{}", std::process::id()));
+    std::fs::create_dir_all(&work).unwrap();
+    let file = work.join("main.dn");
+    std::fs::write(
+        &file,
+        "func main() {\n    env.set(\"GREETING\", \"hello from env.set\")\n    let r = process.run(\"/bin/sh\", [\"-c\", \"echo $GREETING\"], nil, 10)\n    print(r.out.trim())\n    let began = datetime.nowMs()\n    let slow = process.run(\"/bin/sh\", [\"-c\", \"echo started; (sleep 30) & sleep 30\"], nil, 2)\n    print(slow.out.trim() + \", stopped in time: \" + (datetime.nowMs() - began < 8000))\n}\n",
+    )
+    .unwrap();
+    let dart = Command::new("dart").arg("--version").output().is_ok_and(|o| o.status.success());
+    let targets: &[&str] = if dart { &["native", "js", "dart"] } else { &["native", "js"] };
+    for target in targets {
+        let out = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", target]).arg(&file).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(text.trim(), "hello from env.set\nstarted, stopped in time: true", "{}: {}", target, String::from_utf8_lossy(&out.stderr));
+    }
+    let _ = std::fs::remove_dir_all(&work);
+}

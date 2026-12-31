@@ -1177,10 +1177,17 @@ Never _exitNow(int code) {
   io.exit(code);
 }
 
+/// Async funcs still running: one called without `await` runs alongside its
+/// caller, and the program finishes it before it ends.
+int _running = 0;
+void asyncStarted() => _running++;
+void asyncEnded() => _running--;
+
 Future<void> _finish() async {
   if (!exitWhenDone) return;
-  // The program waits for its timers (timer.after), as Node does.
-  while (_timers.isNotEmpty) {
+  // The program waits for its timers (timer.after) and the async funcs still
+  // running, as Node does.
+  while (_timers.isNotEmpty || _running > 0) {
     await Future<void>.delayed(const Duration(milliseconds: 2));
   }
   try {
@@ -4819,19 +4826,22 @@ Map<String, dynamic> _runProgram(String cmd, List<String> args, String? input, n
   try {
     io.ProcessResult r;
     if (io.Platform.isWindows) {
-      r = inFile == null ? io.Process.runSync(cmd, args) : io.Process.runSync('cmd', ['/c', '$cmd ${args.join(' ')} < "${inFile.path}"']);
+      r = inFile == null ? io.Process.runSync(cmd, args, environment: _env) : io.Process.runSync('cmd', ['/c', '$cmd ${args.join(' ')} < "${inFile.path}"'], environment: _env);
     } else if (secs > 0 || inFile != null) {
       final script = secs > 0
-          ? '"\$0" "\$@" < "\$ELY_IN" & p=\$!; ( sleep "\$ELY_SECS"; kill -9 \$p 2>/dev/null && : > "\$ELY_LATE" ) >/dev/null 2>&1 & w=\$!; wait \$p; c=\$?; kill \$w 2>/dev/null; exit \$c'
+          // The program runs in a process group of its own (set -m), so the
+          // watchdog stops the programs it started too, which would keep its
+          // output open.
+          ? 'set -m; "\$0" "\$@" < "\$ELY_IN" & p=\$!; set +m; ( sleep "\$ELY_SECS"; kill -9 -\$p 2>/dev/null && : > "\$ELY_LATE" ) >/dev/null 2>&1 & w=\$!; wait \$p; c=\$?; kill \$w 2>/dev/null; exit \$c'
           : 'exec "\$0" "\$@" < "\$ELY_IN"';
       r = io.Process.runSync('/bin/sh', ['-c', script, cmd, ...args],
-          environment: {'ELY_IN': inFile?.path ?? '/dev/null', 'ELY_SECS': '$secs', 'ELY_LATE': late.path});
+          environment: {..._env, 'ELY_IN': inFile?.path ?? '/dev/null', 'ELY_SECS': '$secs', 'ELY_LATE': late.path});
       // The shell found no such program: as if it couldn't start.
       if (r.exitCode == 127 && '${r.stderr}'.contains(cmd)) {
         throw io.ProcessException(cmd, args, 'No such file or directory', 127);
       }
     } else {
-      r = io.Process.runSync(cmd, args);
+      r = io.Process.runSync(cmd, args, environment: _env);
     }
     if (late.existsSync()) {
       return <String, dynamic>{'code': -1, 'out': '${r.stdout}', 'err': '$cmd took longer than $secs seconds and was stopped'};

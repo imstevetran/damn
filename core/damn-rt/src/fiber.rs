@@ -23,6 +23,60 @@ use corosensei::{stack::DefaultStack, Coroutine, CoroutineResult, Yielder};
 /// Says when a turn that stepped aside can go on.
 pub type Ready = Box<dyn FnMut() -> bool>;
 
+thread_local! {
+    /// Turns started by an `async func` called on a line of its own, which
+    /// run alongside the code that called them (`detach`).
+    static ALONGSIDE: RefCell<Vec<Turn>> = const { RefCell::new(Vec::new()) };
+}
+
+/// An `async func` called on a line of its own: it runs as its own turn, up
+/// to its first wait, and the caller goes on; the turn is carried on while
+/// other code waits, and the program finishes it before it ends.
+pub fn detach(f: impl FnOnce() -> R + 'static) -> V {
+    let (turn, done) = Turn::start(f);
+    match done {
+        Some(r) => ended(r),
+        None => ALONGSIDE.with(|a| a.borrow_mut().push(turn)),
+    }
+    V::Nil
+}
+
+/// A turn that ran alongside ended: an error in it is reported, as an
+/// unhandled one is on the web.
+fn ended(r: R) {
+    if let Err(e) = finish(r) {
+        report(e);
+    }
+}
+
+/// Carry on the turns running alongside that can go on; whether any are left.
+pub fn carry_on_alongside() -> bool {
+    let mut turns = ALONGSIDE.with(|a| std::mem::take(&mut *a.borrow_mut()));
+    let mut i = 0;
+    while i < turns.len() {
+        match turns[i].poll() {
+            Some(r) => {
+                turns.swap_remove(i);
+                ended(r);
+            }
+            None => i += 1,
+        }
+    }
+    ALONGSIDE.with(|a| {
+        let mut a = a.borrow_mut();
+        turns.append(&mut a);
+        *a = turns;
+        !a.is_empty()
+    })
+}
+
+/// Before the program ends: the turns still running alongside finish.
+pub fn finish_alongside() {
+    while carry_on_alongside() {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
 /// A turn's stack: big enough for the deep calls a native program makes
 /// (as a thread's main stack), only touched as it's used.
 #[cfg(not(target_arch = "wasm32"))]
@@ -134,6 +188,7 @@ pub fn step_aside(mut ready: Ready) {
         }
     }
     while !ready() {
+        carry_on_alongside();
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
 }
@@ -157,7 +212,7 @@ pub fn sleep_async_ms(ms: V) -> R {
         V::Float(f) => f.max(0.0),
         _ => 0.0,
     };
-    if !in_turn() {
+    if !in_turn() && ALONGSIDE.with(|a| a.borrow().is_empty()) {
         return sleep_ms(V::Float(ms));
     }
     let until = Instant::now() + std::time::Duration::from_secs_f64(ms / 1000.0);
