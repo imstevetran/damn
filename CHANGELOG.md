@@ -14,7 +14,7 @@
 - `damn run game.dnx` runs a game natively when its file opens a game's window and has no component of its own (it went to Flutter), and a program's own function named like a built-in one (`some`, `not`, `unique`) is the one its calls reach.
 - `websocket` works in Flutter apps, phones included (`ws://` and `wss://`), connecting while the app goes on; and an app that goes online gets Android's internet permission in release builds and a Mac app's.
 - `process.run` keeps to its time limit when the program it ran leaves another one running, and that program sees what `env.set` set.
-- Fixed: a class field whose default makes another class, from another file; flat rings over the ground vanishing in phone 3D; lamps cutting every box into a fine grid on phones (a frame of 415 ms is 5 ms); `game.gpu()` inside a running Flutter game; Flutter games that read controllers start (no white screen); a local in a block or match arm hides a function of its name.
+- Fixed: a class field whose default makes another class, from another file; a web page's `func main` working out its variables before the lines above them; flat rings over the ground vanishing in phone 3D; lamps cutting every box into a fine grid on phones (a frame of 415 ms is 5 ms); `game.gpu()` inside a running Flutter game; Flutter games that read controllers start (no white screen); a local in a block or match arm hides a function of its name.
 
 ## 0.7.0
 

@@ -605,7 +605,7 @@ impl<'a> RustEmitter<'a> {
                 if !init_calls.is_empty() {
                     self.line(&init_calls);
                 }
-                if let Some(m) = root_main {
+                if let Some(m) = root_main.filter(|m| m.top_level) {
                     self.push_scope();
                     for s in &m.body.statements {
                         if matches!(s.value, Stmt::Let(_)) {

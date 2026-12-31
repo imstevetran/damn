@@ -682,7 +682,10 @@ impl<'a> JsEmitter<'a> {
                     let calls = init_call(&inits);
                     self.line(&calls);
                 }
-                if let Some(m) = root_main {
+                // (A file's own top-level ones, when a component is shown or a
+                // task reads them: a page that runs `main` sets them there, in order.)
+                let read_early = root_component(program).is_some() || !self.spawned.is_empty();
+                if let Some(m) = root_main.filter(|m| m.top_level && read_early) {
                     for s in &m.body.statements {
                         if matches!(s.value, Stmt::Let(_)) {
                             self.emit_stmt(&s.value, false);
