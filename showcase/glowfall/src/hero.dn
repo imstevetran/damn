@@ -22,7 +22,7 @@ class Look {
 let dropIn = 1.1
 
 let hues = ["#ffb35c", "#5ce1ff", "#c79bff", "#8dffa0", "#ff8fb8", "#ffe75c"]
-let cloaks = ["#6e3b34", "#28506e", "#4d3a78", "#2f6148", "#702f4e", "#6b5a2c"]
+let cloaks = ["#b0503c", "#3d7fb0", "#7a5cc0", "#48946c", "#b04a78", "#a88c40"]
 
 /// Summary: A player's own bright colour, by their id (for names and markers too).
 func hueOf(id: Int) -> String {
@@ -35,7 +35,7 @@ func paint() {
         game.material("hero" + i, {"color": hues[i], "emissive": 1.6})
     }
     game.material("charged", {"color": "#ffd27a", "emissive": 2.4})
-    game.material("beam", {"color": "#dffcff", "emissive": 1.6, "opacity": 0.35})
+    game.material("beam", {"color": "#dffcff", "emissive": 1.6, "opacity": 0.22})
 }
 
 /// Summary: The shortest way round from one angle to another.
@@ -80,12 +80,13 @@ func draw(l: Look, p: shared.Player, t: Float, rich: Bool) {
     let y = 14.0 * fall * fall
     if fall > 0.0 {
         let wide = 0.25 + 0.7 * fall
-        game.box(l.x, 9.0, l.z, wide, 18.0, wide, if rich { "beam" } else { glow }, t * 2.0)
+        game.box(l.x, 9.0, l.z, wide, 18.0, wide, "beam", t * 2.0)
     } else if l.age < dropIn + 0.5 {
         island.ringAt(l.x, 0.06, l.z, 0.5 + (l.age - dropIn) * 7.0, glow)
     }
     if !rich {
-        game.plane(l.x, 0.01, l.z, 0.9, 0.9, "#1c2c33")
+        game.plane(l.x, 0.03, l.z, 0.75, 0.5, "#000000/30")
+        game.plane(l.x, 0.031, l.z, 0.5, 0.75, "#000000/30")
     }
     game.push()
     game.translate(l.x, y, l.z)
@@ -118,9 +119,9 @@ func draw(l: Look, p: shared.Player, t: Float, rich: Bool) {
     if rich {
         game.sphere(0.0, 1.32, 0.02, 0.2, "#e8c1a0")
     } else {
-        game.cube(0.0, 1.32, 0.02, 0.32, "#e8c1a0")
+        game.cube(0.0, 1.27, 0.05, 0.24, "#e8c1a0")
     }
-    island.cone(1.3, 0.27, 0.46, cloaks[hue], rich)
+    island.cone(1.3, if rich { 0.27 } else { 0.31 }, 0.46, cloaks[hue], rich)
     // The blade: held low, drawn back as it charges, then swept across.
     let sweep = 1.0 - l.swing
     let turn = if l.swing > 0.0 { 1.9 - 3.8 * ease.cubicOut(sweep) } else { 0.5 + 1.5 * p.charge }
