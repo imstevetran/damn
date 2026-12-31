@@ -308,7 +308,8 @@ fn a_film_keeps_its_sound_with_its_picture() {
     std::fs::write(&main, r#"
 import AVFoundation
 let path = CommandLine.arguments[1]
-let film = try ElysiumFilm(path, picture: ElysiumCamera.plain(320, 180), sound: true)
+// (Settings with no size, as some cameras give: that ended the app.)
+let film = try ElysiumFilm(path, picture: ElysiumCamera.whole([AVVideoCodecKey: AVVideoCodecType.h264, AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 900000]], 320, 180), sound: true)
 let test = ElysiumTestPicture(320, 180)
 func t(_ s: Double) -> CMTime { CMTime(seconds: 500 + s, preferredTimescale: 1_000_000_000) }
 let r = 48000 * 1.0005
