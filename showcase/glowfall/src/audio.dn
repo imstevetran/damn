@@ -1,20 +1,354 @@
 /// Summary: Music and sound, all synthesized in code: the score follows the danger (calm while you
 /// explore, drums when creatures close in, everything at once for the boss), and the sound of
-/// strikes, hits, dodges, drops and the boss.
+/// strikes, hits, dodges, drops and the boss. The sounds are made by src/score.dn, and
+/// `damn run src/render.dn` writes them into `src/assets`. Here is only when each one plays.
 
 import "./shared.dn" as shared
 
+/// How far, in metres, a hunting creature makes the music tense.
+let hearing = 16.0
+
+/// Summary: A sound to play now: its name (a file of the assets, without `.wav`) and how loud, 0 to 1.
+class Cue {
+    let name: String
+    let volume: Float
+}
+
+/// Summary: What the music remembers: where it is in the bar, how tense it is, and what it last saw of the world.
+class Music {
+    // Seconds until the next half bar, and how many half bars have played.
+    var untilHalf: Float = 0.0
+    var half: Int = 0
+    // Seconds the drums go on after the last danger, and whether they, or the boss's music, are in.
+    var tension: Float = 0.0
+    var drums: Bool = false
+    var boss: Bool = false
+    // How loud each layer is now, gliding to where it should be.
+    var calmLevel: Float = 0.0
+    var drumsLevel: Float = 0.0
+    var bossLevel: Float = 0.0
+    // The last frame, to hear what changed.
+    var seen: Bool = false
+    var hp: Int = 0
+    var dodge: Float = 0.0
+    var charge: Float = 0.0
+    var strike: Bool = false
+    var phase: String = "away"
+    var night: Bool = false
+    // When each effect last played, so one thing heard twice sounds once.
+    var last: Any = {}
+    var time: Float = 0.0
+    var cues: [Cue] = []
+}
+
+/// Summary: Whether it's night: `day` runs from 0 (dawn) through 0.5 (dusk) to 1.
+func isNight(day: Float) -> Bool {
+    day >= 0.5
+}
+
+/// Summary: How close the danger is, from 0 (none) to 1 (upon you): the nearest creature that hunts.
+func danger(w: shared.World) -> Float {
+    let p = shared.me(w)
+    if p == nil {
+        return 0.0
+    }
+    var most = 0.0
+    for c in w.creatures {
+        if c.hp > 0 && !["idle", "prowl", "flee", "scatter"].includes(c.state) {
+            let far = math.hypot(c.x - p.x, c.z - p.z)
+            most = math.max(most, 1.0 - far / hearing)
+        }
+    }
+    most
+}
+
+/// Summary: Queues a sound effect, unless the same one has just played (the great ones: seconds ago).
+func effect(m: Music, name: String, volume: Float) {
+    let before: Float = m.last[name] ?? -100.0
+    if volume > 0.02 && m.time - before >= (if ["pack", "crack", "roar", "victory"].includes(name) { 4.0 } else { 0.09 }) {
+        m.last[name] = m.time
+        m.cues.push(Cue(name, volume))
+    }
+}
+
+/// Summary: How loud something at (x, z) is to this player: 1 beside them, 0 from 40 metres on.
+func nearness(w: shared.World, x: Float, z: Float) -> Float {
+    let p = shared.me(w)
+    if p == nil {
+        return 0.5
+    }
+    let k = math.max(0.0, 1.0 - math.hypot(x - p.x, z - p.z) / 40.0)
+    k * k
+}
+
+/// Summary: The effect for something that happened. What this player does and suffers is heard from
+/// their own state instead (see `notice`), at once and not when the server says so.
+func hear(m: Music, w: shared.World, e: shared.Event) {
+    let near = nearness(w, e.x, e.z)
+    if e.who == w.me && ["strike", "hurt", "down", "dodge"].includes(e.kind) {
+        return
+    }
+    if e.kind == "strike" {
+        effect(m, if e.text == "charged" { "heavy" } else { "swing" }, 0.35 * near)
+    } else if e.kind == "hit" {
+        effect(m, "hit", 0.55 * near)
+    } else if e.kind == "fall" {
+        effect(m, "slay", 0.5 * near)
+    } else if e.kind == "hurt" || e.kind == "down" || e.kind == "dodge" {
+        effect(m, e.kind, 0.35 * near)
+    } else if e.kind == "drop" {
+        effect(m, "drop", 0.4 * near)
+    } else if e.kind == "pickup" {
+        effect(m, "pickup", 0.5 * near)
+    } else if e.kind == "howl" {
+        effect(m, "pack", 0.4 * near)
+    } else if e.kind == "burst" {
+        effect(m, "slam", 0.35 * near)
+    } else if e.kind == "boss" {
+        // The boss is heard all over the island.
+        if e.text == "crack" {
+            effect(m, "crack", 0.7)
+        } else if e.text == "roar" || e.text == "enrage" {
+            effect(m, "roar", 0.6)
+        } else if e.text == "slam" || e.text == "wave" {
+            effect(m, "slam", 0.3 + 0.4 * near)
+        }
+    }
+}
+
+func glide(from: Float, to: Float, most: Float) -> Float {
+    from + math.max(0.0 - most, math.min(most, to - from))
+}
+
+/// Summary: The effects of what changed since the last frame: it's heard here whether the game or
+/// the server ran the rules.
+func notice(m: Music, w: shared.World) {
+    let p = shared.me(w)
+    let night = isNight(w.day)
+    let hp = p?.hp ?? 0
+    let dodge = p?.dodge ?? 0.0
+    let charge = p?.charge ?? 0.0
+    let strike = p?.strike ?? false
+    if m.seen {
+        if night != m.night {
+            effect(m, if night { "dusk" } else { "dawn" }, 0.5)
+        }
+        if hp < m.hp {
+            effect(m, if hp <= 0 { "down" } else { "hurt" }, 0.6)
+        }
+        if dodge > 0.0 && m.dodge <= 0.0 {
+            effect(m, "dodge", 0.4)
+        }
+        if charge > 0.15 && m.charge <= 0.15 {
+            effect(m, "charge", 0.25)
+        }
+        if strike && !m.strike {
+            effect(m, if math.max(charge, m.charge) >= 0.6 { "heavy" } else { "swing" }, 0.45)
+        }
+        if w.boss.phase != m.phase {
+            if w.boss.phase == "entrance" {
+                effect(m, "crack", 0.8)
+            } else if w.boss.phase == "fight" {
+                effect(m, "roar", 0.7)
+            } else if w.boss.phase == "fallen" {
+                effect(m, "victory", 0.7)
+            }
+        }
+    }
+    m.seen = true
+    m.night = night
+    m.hp = hp
+    m.dodge = dodge
+    m.charge = charge
+    m.strike = strike
+    m.phase = w.boss.phase
+}
+
+/// Summary: Moves the music on by `dt` seconds; what to play now is in `m.cues`.
+func step(m: Music, w: shared.World, dt: Float) {
+    m.time = m.time + dt
+    notice(m, w)
+    let near = danger(w)
+    if near > 0.0 {
+        if !m.drums && m.tension <= 0.0 && !m.boss {
+            effect(m, "pack", 0.4)
+        }
+        // The drums stay a while after the last one is gone, so they don't stutter.
+        m.tension = 4.0
+    } else {
+        m.tension = math.max(0.0, m.tension - dt)
+    }
+    m.boss = w.boss.phase == "entrance" || w.boss.phase == "fight"
+    m.drums = m.boss || m.tension > 0.0
+    // The calm steps back under the drums, and comes back up beside them for the boss.
+    let calm = if m.boss { 0.5 } else if m.drums { 0.55 } else { 0.8 }
+    let drums = if m.boss { 0.5 } else if m.drums { 0.45 + 0.2 * near } else { 0.0 }
+    m.calmLevel = glide(m.calmLevel, calm, dt * 0.4)
+    m.drumsLevel = glide(m.drumsLevel, drums, dt * (if m.drums { 2.0 } else { 0.3 }))
+    m.bossLevel = glide(m.bossLevel, if m.boss { 0.55 } else { 0.0 }, dt * (if m.boss { 2.0 } else { 0.5 }))
+    m.untilHalf = m.untilHalf - dt
+    if m.untilHalf <= 0.0 {
+        // A bar is 2.5 seconds. What this frame is late by comes off the next wait, so the beat holds.
+        m.untilHalf = math.max(0.0, m.untilHalf + 1.25)
+        let bar = m.half / 2
+        if m.half % 2 == 0 {
+            m.cues.push(Cue("calm" + bar % 8, math.max(m.calmLevel, 0.4)))
+            if m.boss {
+                m.cues.push(Cue("boss" + bar % 4, math.max(m.bossLevel, 0.4)))
+            } else if m.bossLevel > 0.1 {
+                m.cues.push(Cue("boss" + bar % 4, m.bossLevel))
+            }
+        }
+        if m.drums || m.drumsLevel > 0.1 {
+            m.cues.push(Cue("drums" + m.half % 8, math.max(m.drumsLevel, if m.drums { 0.4 } else { 0.0 })))
+        }
+        m.half = m.half + 1
+    }
+}
+
+let music = Music()
+
+// The browser and the phone fetch a sound the first time it plays: the first frames play each one
+// silently, one a frame, so none is late when it's needed.
+let files = ["calm0", "drums0", "boss0", "calm1", "drums1", "drums2", "drums3", "calm2", "drums4", "drums5", "calm3", "drums6", "drums7", "boss1", "boss2", "boss3", "calm4", "calm5", "calm6", "calm7", "swing", "heavy", "hit", "slay", "hurt", "dodge", "charge", "drop", "pickup", "pack", "crack", "roar", "victory", "dusk", "dawn", "down", "slam"]
+var warmed = 0
+
 /// Summary: Called once for each thing that happened this frame.
 func onEvent(w: shared.World, e: shared.Event) {
+    hear(music, w, e)
 }
 
 /// Summary: Moves the music on by `dt` seconds: how tense it is, which part plays.
 func update(w: shared.World, dt: Float) {
+    if warmed < files.length {
+        game.sound(files[warmed] + ".wav", 0.0)
+        warmed = warmed + 1
+    }
+    step(music, w, dt)
+    for c in music.cues {
+        game.sound(c.name + ".wav", c.volume)
+    }
+    music.cues = []
 }
 
-spec "music and sound (to come)" {
-    it "is calm while you explore" { todo "audio: calm" }
-    it "brings in drums when creatures close in" { todo "audio: drums" }
-    it "plays everything at once for the boss" { todo "audio: boss" }
-    it "sounds strikes, hits and the boss" { todo "audio: effects" }
+/// Summary: A sound's name without its number: "drums3" is "drums".
+func kind(name: String) -> String {
+    let end = name.slice(name.length - 1, name.length)
+    if "01234567".includes(end) { name.slice(0, name.length - 1) } else { name }
+}
+
+/// Summary: The names (without their numbers) of what `m` plays in the next `seconds`, once each.
+func heard(m: Music, w: shared.World, seconds: Float) -> [String] {
+    var all: [String] = []
+    for i in 0..math.round(seconds * 60.0) {
+        step(m, w, 1.0 / 60.0)
+    }
+    for c in m.cues {
+        let name = kind(c.name)
+        if !all.includes(name) {
+            all.push(name)
+        }
+    }
+    m.cues = []
+    all
+}
+
+func testWorld() -> shared.World {
+    let w = shared.newWorld()
+    w.players.push(shared.Player(w.me, "Ada", 0.0, 0.0))
+    w
+}
+
+spec "music and sound" {
+    it "is calm while you explore" {
+        let w = testWorld()
+        // One far away, and one near that isn't hunting.
+        w.creatures.push(shared.Creature(1, "wolf", 60.0, 0.0, 10, 10, "chase"))
+        w.creatures.push(shared.Creature(2, "wolf", 3.0, 0.0, 10, 10, "idle"))
+        w.creatures.push(shared.Creature(3, "shade", 4.0, 0.0, 10, 10, "prowl"))
+        expect heard(Music(), w, 20.0) == ["calm"]
+    }
+    it "keeps the beat: a bar each 2.5 seconds" {
+        let m = Music()
+        let w = testWorld()
+        for i in 0..1201 {
+            step(m, w, 1.0 / 60.0)
+        }
+        expect m.cues.map((c) -> c.name) == ["calm0", "calm1", "calm2", "calm3", "calm4", "calm5", "calm6", "calm7", "calm0"]
+    }
+    it "brings in drums when creatures close in" {
+        let w = testWorld()
+        let m = Music()
+        heard(m, w, 3.0)
+        w.creatures.push(shared.Creature(1, "wolf", 5.0, 0.0, 10, 10, "chase"))
+        let now = heard(m, w, 1.3)
+        expect now.includes("drums")
+        expect now.includes("pack")
+        expect !now.includes("boss")
+        // And they leave when the danger has.
+        w.creatures = []
+        heard(m, w, 8.0)
+        expect heard(m, w, 5.0) == ["calm"]
+    }
+    it "plays everything at once for the boss" {
+        let w = testWorld()
+        let m = Music()
+        heard(m, w, 3.0)
+        w.boss.phase = "entrance"
+        let now = heard(m, w, 2.6)
+        for name in ["crack", "calm", "drums", "boss"] {
+            expect now.includes(name)
+        }
+        w.boss.phase = "fight"
+        expect heard(m, w, 0.1).includes("roar")
+        w.boss.phase = "fallen"
+        expect heard(m, w, 0.1).includes("victory")
+        heard(m, w, 8.0)
+        expect heard(m, w, 5.0) == ["calm"]
+    }
+    it "sounds strikes, hits and the boss" {
+        let w = testWorld()
+        let m = Music()
+        heard(m, w, 0.1)
+        for e in [
+            shared.Event("strike", 1.0, 0.0, 10, 2, "quick"),
+            shared.Event("strike", 1.0, 0.0, 40, 3, "charged"),
+            shared.Event("hit", 1.0, 0.0, 10, 1, "quick"),
+            shared.Event("hit", 1.0, 0.0, 10, 1, "quick"),
+            shared.Event("fall", 2.0, 0.0, 0, 1, "shade"),
+            shared.Event("drop", 90.0, 0.0, 0, 0, "ember"),
+            shared.Event("pickup", 0.0, 0.0, 0, 1, "ember"),
+            shared.Event("boss", 0.0, 60.0, 0, 0, "roar"),
+            shared.Event("boss", 0.0, 60.0, 0, 0, "slam")
+        ] {
+            hear(m, w, e)
+        }
+        expect m.cues.map((c) -> c.name) == ["swing", "heavy", "hit", "slay", "pickup", "roar", "slam"]
+    }
+    it "sounds this player's own strike once, though the server says it again later" {
+        let w = testWorld()
+        let m = Music()
+        heard(m, w, 0.1)
+        w.players[0].strike = true
+        expect heard(m, w, 0.05) == ["swing"]
+        w.players[0].strike = false
+        heard(m, w, 0.15)
+        hear(m, w, shared.Event("strike", 0.0, 0.0, 10, w.me, "quick"))
+        expect m.cues.length == 0
+    }
+    it "hears what the player does and what happens to them" {
+        let w = testWorld()
+        let m = Music()
+        let p = w.players[0]
+        heard(m, w, 0.1)
+        p.dodge = 0.3
+        p.hp = 80
+        w.day = 0.6
+        expect heard(m, w, 0.05) == ["dusk", "hurt", "dodge"]
+        p.charge = 1.0
+        expect heard(m, w, 0.05) == ["charge"]
+        p.charge = 0.0
+        p.strike = true
+        expect heard(m, w, 0.05) == ["heavy"]
+    }
 }
