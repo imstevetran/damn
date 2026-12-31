@@ -427,7 +427,10 @@ func moveCamera(w: shared.World, dt: Float) {
     // Low and close for the entrance; in the fight, looking up enough to keep its crown on the screen.
     let close = smooth(pull, 0.3, 0.9)
     let up = 1.6 * smooth(pull, 0.0, 0.22) + 1.2 * close
-    cam = [toX * (1.0 + 0.25 * close) + sx, sy + 0.8 * pull - 3.2 * close, toZ * (1.0 + 0.25 * close), toX - sx, up + sy, toZ]
+    // An upright phone is too narrow to stand as near: the camera steps back until the shoulders fit.
+    let near = if game.width() < game.height() { -0.55 } else { 0.25 }
+    let along = 1.0 + near * close
+    cam = [toX * along + sx, sy + 0.8 * pull - 3.2 * close, toZ * along, toX - sx, up + sy, toZ]
 }
 
 /// Summary: The camera's move for the boss this frame: eye x, y, z, then look x, y, z, added to the camera.
@@ -566,7 +569,7 @@ func ring(x: Float, z: Float, r: Float, wide: Float, y: Float, n: Int, color: St
 
 /// Summary: What's coming, shown on the ground: where the slam lands, and the wave going out.
 func drawAttack(b: shared.Boss, rich: Bool) {
-    let n = if rich { 24 } else { 10 }
+    let n = if rich { 24 } else { 14 }
     if b.phase == "fight" && b.attack == "slam" {
         ring(b.aimX, b.aimZ, SLAM_RADIUS, 0.1, 0.06, n, "boss-warn")
         ring(b.aimX, b.aimZ, math.max(SLAM_RADIUS * b.wind, 0.1), 0.18, 0.07, n, "boss-warn")
