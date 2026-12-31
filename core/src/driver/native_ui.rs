@@ -76,6 +76,17 @@ fn identity(file: &PathBuf) -> (String, String) {
     (name, id)
 }
 
+/// `"ui": {"desktop": {"window": {"width": 1280, ...}}}` in damn.json.
+fn window_size(file: &Path) -> crate::epm::manifest::WindowSize {
+    file.canonicalize()
+        .ok()
+        .and_then(|f| f.parent().map(|d| d.to_path_buf()))
+        .and_then(|d| crate::epm::manifest::find_project_root(&d))
+        .and_then(|root| crate::epm::manifest::load_manifest(&root).ok())
+        .map(|m| m.ui.desktop.window)
+        .unwrap_or_default()
+}
+
 /// `"ui": {"mobile": {"target": "native"}}` in damn.json: the phones'
 /// own widgets for `--target ios` and `--target android`.
 pub fn wants_native(file: &PathBuf) -> bool {
@@ -205,6 +216,14 @@ pub fn build_swiftui(file: &PathBuf, dir: &Path, env: &str, apple: Apple, time_t
                 entries.push(("NSCameraUsageDescription", s(why)));
             }
             entries.push(("NSHighResolutionCapable", "<true/>".into()));
+            let w = window_size(file);
+            let sizes: String = [("width", w.width), ("height", w.height), ("minWidth", w.min_width), ("minHeight", w.min_height)]
+                .iter()
+                .filter_map(|(k, v)| v.filter(|v| v.is_finite() && *v > 0.0).map(|v| format!("<key>{}</key><real>{}</real>", k, v)))
+                .collect();
+            if !sizes.is_empty() {
+                entries.push(("DamnWindow", format!("<dict>{}</dict>", sizes)));
+            }
         }
     }
     fs::write(&plist_path, plist(&entries)).map_err(fail("write Info.plist"))?;

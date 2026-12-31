@@ -991,11 +991,14 @@ damn run --target compose todo_app.dnx    # a phone or emulator (adb)
 
 The app's name and identifier come from `damn.json`: `"ui": {"mobile": {"name": "Clip Cutter", "org": "com.example"}}` gives `com.example.clip-cutter`. Without them, a project's main file (`app.dnx`, `main.dnx` or its `entry`) takes the project's own `name`, and any other file its own.
 
+A Mac app's window first opens at 960 by 640. `"ui": {"desktop": {"window": {"width": 1280, "height": 920, "minWidth": 1080, "minHeight": 720}}}` sets the size it opens at and the least it can be made; each figure can be left out. Once someone resizes the window, macOS opens it at their size.
+
 Or set `"ui": {"mobile": {"target": "native"}}` in `damn.json`, and `--target ios` / `--target android` build these instead of Flutter.
 
 How it works (decision 33): the app's logic and components are compiled to native code, the same Rust build as any native program. A component becomes a class whose `render` returns its views as plain values. The phone side is a **host**, written once in Swift and once in Kotlin, the same for every app. It asks the core for the tree, draws it with SwiftUI or Compose, and sends back what the user does (`onClick`, typed text, a toggled switch). The core runs the handler and gives the new tree, and SwiftUI and Compose change only what differs, keeping a text field's focus.
 
 - No Swift or Kotlin is generated for an app: the logic exists once, in Rust, and runs the same on every phone.
+- `color` on a `Slider` is its filled track's and on a `Checkbox` its box's (the theme's `primary` without one); a Checkbox's label keeps the text's colour, and `size` sets its text size.
 - A `Slider` with `step={0.25}` gives only values on the step from `min` (quarter hours from 6 to 20 with `min={6} max={20}`): the web's range step, Flutter's divisions, SwiftUI's `step:` and Compose's `steps`.
 - Built-in views map to each toolkit's own: `Screen` is a `NavigationStack` with a large title on iOS and a `Scaffold` with a `TopAppBar` on Android. `TextField`, `Button`, `Checkbox`, `Switch`, `Picker`, `Slider`, `Card`, `Row`, `Column`, `Stack`, `ScrollView` and `Image` work the same way. `examples/gallery/gallery.dnx` shows each one.
 - **Time travel** works here too, in builds from `damn run`: a bar at the bottom steps back and forward through the changes ("2/5  TodoRow: Button onClick"). The core records every component's state before and after each event (typing into one field counts as one change), and putting a step back brings back rows that were removed, with their own state. `damn build` leaves it out.

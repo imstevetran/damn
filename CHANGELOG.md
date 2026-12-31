@@ -19,6 +19,10 @@
 - An error in markup says its line and column (a `{value}`, a loop, a handler, a tag that doesn't match); some said `0:0`.
 - `onScroll` on a `ScrollView`: how far it's scrolled, in points, on every target, for a part of a page that changes as it scrolls.
 - `screen.reducedMotion()`: whether the user asked the system for less motion.
+- `color` on a `Slider` colours its track and on a `Checkbox` its box, the theme's `primary` without one, and `size` on a `Checkbox` sets its label's text.
+- SwiftUI apps: a `Button`, a `TextField` and a `Checkbox` take the theme's `font`, and a Button's `padding`, `width`, `height`, `minWidth` and `minHeight` size the button itself, as on the web, instead of a box around it.
+- `"ui": {"desktop": {"window": {"width": 1280, "height": 920, "minWidth": 1080, "minHeight": 720}}}` in damn.json: the size a Mac app's window first opens at, and the least it takes. Without it, a window opens at 960 by 640.
+- A `<Game>` view in a browser without WebGPU no longer leaves an unseen second canvas on the page.
 - `spec` can be the name of a parameter or a variable; it begins a test only before a quoted name.
 
 ## 0.7.3

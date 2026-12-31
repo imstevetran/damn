@@ -4510,7 +4510,8 @@ const __ely = (() => {
         if (!place()) return back("");
         // Kept over the view each frame (a redraw may move or rebuild its parent).
         const keep = () => {
-          if (!c.isConnected && !st.canvas.isConnected && st.gpu === false) return;
+          // (Given up on: back() took it off the page for good.)
+          if (st.gpu === false) return;
           if (st.canvas.isConnected) place();
           requestAnimationFrame(keep);
         };

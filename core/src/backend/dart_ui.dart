@@ -2834,7 +2834,9 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
       final c = changed('onChange');
       w = CheckboxListTile(
         value: a['checked'] == true,
-        title: a['label'] == null ? null : Text(ely.show(a['label'])),
+        // color: the box's; size: the label's text.
+        activeColor: _color(a['color']),
+        title: a['label'] == null ? null : Text(ely.show(a['label']), style: TextStyle(fontSize: _num(a['size']))),
         controlAffinity: ListTileControlAffinity.leading,
         onChanged: c == null ? null : (v) => c(v ?? false),
       );
@@ -2868,6 +2870,7 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
         min: lo,
         max: hi,
         divisions: steps > 0 ? steps : null,
+        activeColor: _color(a['color']),
         onChanged: c == null ? null : (v) => c(steps > 0 ? (v * 1e9).round() / 1e9 : v),
       );
     case 'Game':

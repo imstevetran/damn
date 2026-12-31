@@ -585,7 +585,7 @@ fn a_mac_app_keeps_its_views_in_the_window() {
     }
     let dir = std::env::temp_dir().join(format!("ely-layout-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("damn.json"), r#"{"name": "layout-check", "version": "0.1.0"}"#).unwrap();
+    std::fs::write(dir.join("damn.json"), r#"{"name": "layout-check", "version": "0.1.0", "ui": {"desktop": {"window": {"width": 1280, "minHeight": 720}}}}"#).unwrap();
     let rows: Vec<String> = (0..60).map(|i| i.to_string()).collect();
     std::fs::write(dir.join("app.dnx"), r##"theme { background: "#ffffff", text: "#000000" }
 component App {
@@ -596,6 +596,7 @@ component App {
                 <Column width={100} spacing={0}>
                     <Row minHeight={60} align="stretch"><Column width={40} background="#ff0000"><Text>"x"</Text></Column></Row>
                     <Card background="#00ff00" radius={0} padding={0}><Spacer size={20} /></Card>
+                    <Button label="" width={100} height={40} radius={0} background="#0000ff" onClick={rows = [1]} />
                 </Column>
                 <Column grow={1} align="stretch" spacing={0}>
                     <Text>"A long line that says far more than fits in the room beside the panel, so it wraps onto several lines and leaves the window's edge where it is."</Text>
@@ -612,6 +613,7 @@ component App {
     let app = dir.join("out/LayoutCheck.app/Contents");
     let plist = std::fs::read_to_string(app.join("Info.plist")).unwrap();
     assert!(plist.contains("dev.damn.layout-check") && plist.contains("<string>Layout Check</string>"), "{plist}");
+    assert!(plist.contains("<key>width</key><real>1280</real><key>minHeight</key><real>720</real>"), "{plist}");
     let png = dir.join("shot.png");
     let run = Command::new(app.join("MacOS/LayoutCheck")).env("ELYSIUM_SCREEN_CHECK", format!("{} 400x300", png.display())).output().unwrap();
     assert!(png.exists(), "no picture: {}", String::from_utf8_lossy(&run.stderr));
@@ -633,9 +635,9 @@ component App {
     };
     // The stretched column to the Row's full height; the card right under it,
     // 20 high; the bar at the bottom edge, from the panel to the window's
-    // edge; the page's own white.
-    let seen: String = [(35, 55), (50, 70), (50, 90), (105, 290), (395, 290), (50, 200)].into_iter().map(|(x, y)| at(x, y)).collect();
-    assert_eq!(seen, "rgwbbw");
+    // edge; the page's own white; the button filled to its own size.
+    let seen: String = [(35, 55), (50, 70), (5, 83), (95, 117), (105, 290), (395, 290), (50, 200)].into_iter().map(|(x, y)| at(x, y)).collect();
+    assert_eq!(seen, "rgbbbbw");
 }
 
 /// `--target xcode` writes an Xcode project that builds for the Simulator

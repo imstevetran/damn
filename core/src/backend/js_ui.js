@@ -568,7 +568,10 @@ const __ui = (() => {
     watchFiles(rec);
     const d = rec.el || rec.dom, a = v.a;
     const s = d.style;
-    s.color = color(a.color) || "";
+    // A Checkbox's or a Slider's colour is its box's or its track's.
+    const accent = v.name === "Checkbox" || v.name === "Slider";
+    s.color = accent ? "" : color(a.color) || "";
+    if (accent) s.accentColor = color(a.color) || "";
     s.background = backgroundCss(a.background);
     // opacity, and the colours under the mouse and while pressed.
     s.opacity = typeof a.opacity === "number" ? String(Math.min(1, Math.max(0, a.opacity))) : "";
@@ -757,6 +760,7 @@ const __ui = (() => {
         break;
       case "Checkbox":
         d.firstChild.checked = a.checked === true;
+        s.fontSize = px(a.size) || "";
         set(d.lastChild, "textContent", a.label == null ? "" : text(a.label));
         break;
       case "Switch":
@@ -1656,6 +1660,7 @@ const __ui = (() => {
     @keyframes ely-scale { from { opacity: 0; transform: scale(.85); } }
     @media (prefers-reduced-motion: reduce) { .ely-in-fade, .ely-in-slide, .ely-in-scale { animation: none; } }
     .ely-textfield { font: inherit; padding: 14px 16px; border: 1px solid var(--ely-border, #77767a); border-radius: var(--ely-radius, 4px); min-width: 0; }
+    .ely-checkbox, .ely-slider { accent-color: var(--ely-primary, auto); }
     .ely-checkbox, .ely-switch { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
     /* A switch, as phones draw one: its label first, then a rounded track at
        the row's end (the theme's primary when on) whose knob slides across.

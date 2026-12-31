@@ -64,6 +64,9 @@ pub struct UiConfig {
     /// Phone apps (iOS and Android).
     #[serde(default)]
     pub mobile: MobileTarget,
+    /// Apps on a computer.
+    #[serde(default)]
+    pub desktop: DesktopTarget,
     /// Games, which draw every pixel (decision 12).
     #[serde(default)]
     pub game: GameTarget,
@@ -74,9 +77,31 @@ impl Default for UiConfig {
         Self {
             browser: BrowserTarget::default(),
             mobile: MobileTarget::default(),
+            desktop: DesktopTarget::default(),
             game: GameTarget::default(),
         }
     }
+}
+
+/// `ui.desktop`: apps on a computer (a Mac app, so far).
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct DesktopTarget {
+    #[serde(default)]
+    pub window: WindowSize,
+}
+
+/// `ui.desktop.window`: the size a window first opens at, and the least it takes.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowSize {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_width: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_height: Option<f64>,
 }
 
 /// `ui.mobile`: how phone apps are built.

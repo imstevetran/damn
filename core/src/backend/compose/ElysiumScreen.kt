@@ -1004,8 +1004,14 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
                 }),
             )
             "Checkbox" -> Row(m.clickable { screen.send(node, "onChange", if (node.bool("checked") == true) "false" else "true") }, verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = node.bool("checked") == true, onCheckedChange = { screen.send(node, "onChange", it.toString()) })
-                Text(node.text("label") ?: "")
+                // color: the box's; size: the label's text.
+                val box = color(node.text("color"))
+                Checkbox(
+                    checked = node.bool("checked") == true,
+                    onCheckedChange = { screen.send(node, "onChange", it.toString()) },
+                    colors = if (box != null) androidx.compose.material3.CheckboxDefaults.colors(checkedColor = box, uncheckedColor = box) else androidx.compose.material3.CheckboxDefaults.colors(),
+                )
+                Text(node.text("label") ?: "", color = MaterialTheme.colorScheme.onSurface, fontSize = node.number("size")?.sp ?: androidx.compose.ui.unit.TextUnit.Unspecified)
             }
             "Switch" -> Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(node.text("label") ?: "", Modifier.weight(1f))
@@ -1027,6 +1033,7 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
                     valueRange = low..high,
                     steps = stops,
                     modifier = m,
+                    colors = color(node.text("color"))?.let { androidx.compose.material3.SliderDefaults.colors(thumbColor = it, activeTrackColor = it) } ?: androidx.compose.material3.SliderDefaults.colors(),
                 )
             }
             "Svg" -> SvgView(node, m, LocalContentColor.current)

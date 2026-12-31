@@ -713,11 +713,19 @@ struct NodeView: View {
     private var typeFace: Font? {
         let size = node.number("size")
         let w = node.number("weight")
-        guard size != nil || w != nil || node.text("font") != nil else { return nil }
-        let s = size ?? 17
+        // The theme's font, unless it names its own.
+        let asked = node.text("font")
+        let family = (asked == "heading" ? (appTheme.headingFont ?? appTheme.font) : asked == "body" || asked == nil ? appTheme.font : asked).map(fontName)
+        guard size != nil || w != nil || family != nil else { return nil }
+        #if os(macOS)
+        let usual: Double = 13
+        #else
+        let usual: Double = 17
+        #endif
+        let s = size ?? (w != nil || asked != nil ? 17 : usual)
         let all: [Font.Weight] = [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black]
         let weight = w.map { all[max(0, min(8, Int(($0 / 100).rounded()) - 1))] } ?? .regular
-        if let f = node.text("font").map(fontName) {
+        if let f = family {
             if let w, let v = varied(f, size: s, weight: w) { return v }
             return .custom(f, size: s).weight(weight)
         }
@@ -835,12 +843,19 @@ struct NodeView: View {
             // pressed), drawn by the button rather than a box behind it.
             Button { screen.send(node, "onClick") } label: { buttonLabel }
                 .buttonStyle(FilledStyle(
-                    fill: color(node.text("background")) ?? role("primary") ?? .accentColor,
+                    fill: color(node.text("background")) ?? node.text("variant").flatMap { role($0) ?? variantColour($0) } ?? role("primary") ?? .accentColor,
                     hover: color(node.text("hoverBackground")),
                     press: color(node.text("pressedBackground")),
                     text: color(node.text("color")) ?? .white,
                     hoverText: color(node.text("hoverColor")),
-                    radii: corners(node.text("radius")) ?? corners(appTheme.radius.map { String($0) }) ?? [20, 20, 20, 20]
+                    radii: corners(node.text("radius")) ?? corners(appTheme.radius.map { String($0) }) ?? [20, 20, 20, 20],
+                    pad: node.text("padding").map { sides($0) } ?? EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20),
+                    width: node.number("width"),
+                    height: node.number("height"),
+                    minWidth: node.number("minWidth"),
+                    minHeight: node.number("minHeight"),
+                    fillsWidth: fillsWidth,
+                    fillsHeight: fillsHeight
                 ))
                 .disabled(node.bool("enabled") == false || !node.events.contains("onClick"))
         case "Button":
@@ -874,10 +889,13 @@ struct NodeView: View {
                 screen.send(node, "onChange", on ? "false" : "true")
             } label: {
                 HStack {
+                    // color: the box's; the label keeps the text's.
                     Image(systemName: on ? "checkmark.square.fill" : "square")
-                    Text(node.text("label") ?? "").foregroundStyle(.primary)
+                        .foregroundStyle(color(node.text("color")) ?? (on ? role("primary") : nil) ?? role("text") ?? .primary)
+                    Text(node.text("label") ?? "").foregroundStyle(role("text") ?? .primary)
                 }
             }
+            .font(typeFont)
             .buttonStyle(.plain)
         case "Switch":
             Toggle(
@@ -912,6 +930,7 @@ struct NodeView: View {
                     screen.send(node, "onChange", String((at * 1e9).rounded() / 1e9))
                 }
             ), in: range)
+            .tint(color(node.text("color")) ?? role("primary"))
         case "Svg":
             SvgView(
                 layers: svgLayers,
@@ -1059,10 +1078,13 @@ struct NodeView: View {
     /// under the pointer and while pressed.
     private var ownFill: Bool {
         guard node.type == "Button" else { return false }
+        if let b = node.text("background") {
+            let p = paintOf(b)
+            return p.color != nil && p.gradient == nil && p.dots == nil
+        }
         if node.text("hoverBackground") != nil || node.text("pressedBackground") != nil { return true }
-        guard let b = node.text("background") else { return false }
-        let p = paintOf(b)
-        return p.color != nil && p.gradient == nil && p.dots == nil
+        // A size of its own is the button's, not a box's around it.
+        return ["padding", "width", "height", "minWidth", "minHeight"].contains { node.args[$0] != nil } || fillsWidth || fillsHeight
     }
 
     /// The ring the keyboard's focus draws: focusRing ("3 #2e7d32", or
@@ -1084,7 +1106,7 @@ struct NodeView: View {
     }
 
     private func styled<V: View>(_ v: V) -> some View {
-        v.modifier(RingIf(ring: ring)).modifier(AnchorId(name: node.text("anchor"))).padding(node.type == "Screen" || node.type == "Card" ? EdgeInsets() : sides(node.text("padding")))
+        v.modifier(RingIf(ring: ring)).modifier(AnchorId(name: node.text("anchor"))).padding(node.type == "Screen" || node.type == "Card" || ownFill ? EdgeInsets() : sides(node.text("padding")))
             // A Sheet's height is how tall it opens, not its frame.
             .frame(width: node.number("width"), height: node.type == "Sheet" ? nil : node.number("height"), alignment: frameAlignment)
             .frame(minWidth: node.number("minWidth"), maxWidth: node.number("maxWidth") ?? (fillsWidth && node.number("width") == nil ? .infinity : nil),
@@ -1094,7 +1116,7 @@ struct NodeView: View {
                 background: ownFill ? nil : node.text("background"),
                 hoverBackground: ownFill ? nil : node.text("hoverBackground"),
                 pressedBackground: ownFill ? nil : node.text("pressedBackground"),
-                tint: ownFill ? nil : color(node.text("color")),
+                tint: ownFill || node.type == "Checkbox" || node.type == "Slider" ? nil : color(node.text("color")),
                 hoverTint: ownFill ? nil : color(node.text("hoverColor")),
                 radii: ownFill || node.type == "Sheet" ? [0, 0, 0, 0] : corners(node.text("radius")) ?? [0, 0, 0, 0],
                 line: line(node.text("border")),
@@ -1290,6 +1312,14 @@ struct FilledStyle: ButtonStyle {
     let text: Color
     let hoverText: Color?
     let radii: [CGFloat]
+    /// The button's own size: its padding, and the room its colour fills.
+    let pad: EdgeInsets
+    let width: CGFloat?
+    let height: CGFloat?
+    let minWidth: CGFloat?
+    let minHeight: CGFloat?
+    let fillsWidth: Bool
+    let fillsHeight: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         FilledBody(style: self, configuration: configuration)
@@ -1307,8 +1337,10 @@ struct FilledStyle: ButtonStyle {
             let shade = (pressed && style.press == nil) ? 0.9 : (over && !pressed && style.hover == nil) ? 1.1 : 1.0
             configuration.label
                 .foregroundStyle(over ? (style.hoverText ?? style.text) : style.text)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
+                .padding(style.pad)
+                .frame(width: style.width, height: style.height)
+                .frame(minWidth: style.minWidth, maxWidth: style.fillsWidth && style.width == nil ? .infinity : nil,
+                       minHeight: style.minHeight, maxHeight: style.fillsHeight && style.height == nil ? .infinity : nil)
                 .background(roundedShape(style.radii).fill(base).brightness(shade - 1))
                 .contentShape(roundedShape(style.radii))
                 .opacity(enabled ? 1 : 0.38)
@@ -2359,7 +2391,7 @@ struct ElysiumApp: App {
                 _ = NSApplication.shared
                 let box = NSRect(x: 0, y: 0, width: size[0], height: size[1])
                 let window = NSWindow(contentRect: box, styleMask: [.borderless], backing: .buffered, defer: false)
-                let view = NSHostingView(rootView: ScreenRoot())
+                let view = NSHostingView(rootView: ScreenRoot().environment(\.controlActiveState, .key))
                 view.sizingOptions = []
                 window.contentView = view
                 view.frame = box
@@ -2411,9 +2443,19 @@ struct ElysiumApp: App {
     }
 
     var body: some Scene {
+        #if os(macOS)
+        // `ui.desktop.window` in damn.json: the size it opens at, and its least.
+        let asked = (Bundle.main.object(forInfoDictionaryKey: "DamnWindow") as? [String: Double] ?? [:]).mapValues { CGFloat($0) }
+        WindowGroup {
+            ScreenRoot()
+                .frame(minWidth: asked["minWidth"], maxWidth: .infinity, minHeight: asked["minHeight"], maxHeight: .infinity)
+        }
+        .defaultSize(width: asked["width"] ?? max(960, asked["minWidth"] ?? 0), height: asked["height"] ?? max(640, asked["minHeight"] ?? 0))
+        #else
         WindowGroup {
             ScreenRoot()
         }
+        #endif
     }
 }
 
