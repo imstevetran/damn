@@ -728,9 +728,10 @@ func draw2d(w: shared.World) {
     let edge = math.max(red, low)
     if edge > 0.02 {
         let deep = math.min(wide, high) * 0.09
-        for i in 0..4 {
-            let d = deep * (i + 1) / 4.0
-            let color = "#ff2348/" + math.round(edge * 13.0)
+        // Thin layers over each other, so it fades in from the edge.
+        for i in 0..10 {
+            let d = deep * (i + 1) / 10.0
+            let color = "#ff2348/" + math.round(edge * 6.0)
             game.rect(0.0, 0.0, wide, d, color)
             game.rect(0.0, high - d, wide, d, color)
             game.rect(0.0, 0.0, d, high, color)

@@ -150,6 +150,14 @@ spec "creatures" {
         play(w, 15.0)
         expect w.players[0].hp == 100
     }
+    it "holds back while the boss makes its entrance" {
+        let w = arena(0.6)
+        w.boss.phase = "entrance"
+        let kinds = play(w, 12.0)
+        expect kinds.contains("howl")
+        expect !kinds.contains("mark")
+        expect w.players[0].hp == 100
+    }
     it "gets a fallen player up again" {
         let w = arena(0.2)
         w.players[0].hp = 0

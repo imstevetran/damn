@@ -604,7 +604,8 @@ func hunt(w: shared.World, c: shared.Creature, k: Kind, p: shared.Player, step: 
         }
         wake(w, c, size)
     }
-    if c.attackIn <= 0.0 && far <= k.from && busy < 2 {
+    // Nobody can fight back while the boss makes its entrance, so the packs only circle.
+    if c.attackIn <= 0.0 && far <= k.from && busy < 2 && w.boss.phase != "entrance" {
         begin(w, c, k, p, far, toward)
         return
     }
