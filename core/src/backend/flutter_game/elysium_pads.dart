@@ -26,7 +26,7 @@ class AppPads implements ui.GamePads {
     Gamepads.normalizedEvents.listen(_event, onError: (Object _) {});
     Gamepads.connectionEvents.listen((e) {
       if (e.type == GamepadConnectionEventType.connected) {
-        _add(e.gamepadId, null);
+        _add(e.gamepadId, e.name);
       } else {
         // A controller that went away holds nothing, and keeps its place
         // until the app restarts, as the web's indices do.

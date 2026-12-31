@@ -121,5 +121,21 @@ fn a_game_with_controllers_starts_flutter_first() {
     let binding = pads.find("WidgetsFlutterBinding.ensureInitialized()").expect("the binding is started");
     let listen = pads.find("Gamepads.list()").unwrap();
     assert!(binding < listen, "the binding starts before the plugin listens");
+    // Android's window hands the controllers to the plugin, which reads
+    // nothing without it (issue 22: every stick stayed at 0). A window
+    // someone has changed stays theirs.
+    let window = work.join("app/android/app/src/main/kotlin/com/example/pads/MainActivity.kt");
+    let kotlin = std::fs::read_to_string(&window).unwrap();
+    assert!(kotlin.starts_with("package com.example.pads\n") && kotlin.contains("class MainActivity : FlutterActivity(), GamepadsCompatibleActivity"), "{kotlin}");
+    std::fs::write(&window, "package com.example.pads\n\nclass MainActivity : FlutterActivity() { /* mine */ }\n").unwrap();
+    let again = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "flutter"]).arg(&src).arg("-o").arg(work.join("app")).output().unwrap();
+    assert!(again.status.success());
+    assert!(std::fs::read_to_string(&window).unwrap().contains("mine"));
+    assert!(String::from_utf8_lossy(&again.stderr).contains("GamepadsCompatibleActivity"), "it says what to add");
+    // The sticks, as Android's plugin tells of them: -1 to 1, down and right positive.
+    std::fs::create_dir_all(work.join("app/test")).unwrap();
+    std::fs::write(work.join("app/test/pads_test.dart"), include_str!("flutter/pads.dart")).unwrap();
+    let (ok, text) = flutter(&work.join("app"), &["test", "test/pads_test.dart"]);
+    assert!(ok, "{text}");
     let _ = std::fs::remove_dir_all(&work);
 }

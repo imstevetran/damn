@@ -12,6 +12,7 @@
 - `game.ui` menus read `justify` and `align`, as screens do, so a `Column` as big as the game centres a dialog in it (`examples/game/dialog.dnx`), and a `Text` takes `align="center"`. Fixed: padding by side (`padding="10 20"`) was ignored in the JavaScript and Flutter builds.
 - Fixed: a `game.ui` view with a `shadow` written as text (`"0 8 24 #1c191722"`) stopped a Flutter game, and other targets left the shadow out. It's drawn softly on every target now.
 - Fixed: a component in a file imported `as hud` has one name: its own file says `game.ui("Score", ...)` whether that file or another starts the program, and the importer says `"hud.Score"`, or `<hud.Score />` in its markup. Such a component can also use its own file's components, functions, types and variables, which it couldn't under a name.
+- Fixed: `game.padAxis` was always 0 in Android builds of Flutter games (issue 22), and a controller there only showed up at its first button. The build writes the `MainActivity.kt` that hands controllers to the plugin.
 
 ## 0.7.2
 

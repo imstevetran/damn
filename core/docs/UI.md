@@ -1083,7 +1083,9 @@ Linux, IOKit on macOS; the Gamepad API in a browser); on a canvas page,
 the Gamepad API. In a Flutter app, each platform's own API (Android's
 input devices, GameController on iOS and macOS, XInput on Windows, evdev
 on Linux, the Gamepad API on the web) through the `gamepads` plugin, which
-the build adds to apps that read controllers.
+the build adds to apps that read controllers. On Android the build also
+writes the app's `MainActivity.kt`, which hands the controllers to the
+plugin; one you've changed stays as it is, and the build says what it needs.
 
 Where MIDI devices come from: in a web page, the Web MIDI API (Chrome,
 Edge and Firefox; the browser asks the user the first time the program

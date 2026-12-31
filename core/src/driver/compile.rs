@@ -698,6 +698,31 @@ fn calls_game(program: &ast::Program, names: &[&str]) -> bool {
     found
 }
 
+/// On Android the gamepads plugin hears only what the app's window hands it:
+/// Flutter's own `MainActivity` (it's one line, and stays as it is once
+/// someone has changed it) becomes one that does.
+fn pads_activity(dir: &std::path::Path) -> error::Result<()> {
+    let mut folders = vec![dir.join("android/app/src/main/kotlin")];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.file_name().is_some_and(|n| n == "MainActivity.kt") {
+                let old = fs::read_to_string(&path).unwrap_or_default();
+                let package = old.lines().find(|l| l.starts_with("package ")).unwrap_or_default();
+                let stock = old.lines().map(str::trim).filter(|l| !l.is_empty()).count() == 3 && old.trim_end().ends_with(": FlutterActivity()");
+                if stock {
+                    write_file(&path, &format!("{package}\n\n{}", include_str!("../backend/flutter_game/PadsActivity.kt")))?;
+                } else if !old.contains("GamepadsCompatibleActivity") {
+                    eprintln!("warning: {} has code of its own, so it wasn't changed: on Android the game reads a controller's sticks once it implements GamepadsCompatibleActivity (see the gamepads package)", path.display());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn write_file(path: &std::path::Path, text: &str) -> error::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| error::CompileError::new(format!("couldn't create {}: {}", dir.display(), e)))?;
@@ -2059,6 +2084,7 @@ pub fn build_flutter(file: &PathBuf, dir: &std::path::Path, env: &str) -> error:
         if !pubspec.contains("\n  gamepads:") {
             write_file(&pubspec_path, &pubspec.replacen("\ndependencies:\n", "\ndependencies:\n  gamepads: ^0.1.16\n", 1))?;
         }
+        pads_activity(dir)?;
     } else {
         let _ = fs::remove_file(dir.join("lib/elysium_pads.dart"));
     }
