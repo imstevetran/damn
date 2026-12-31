@@ -1,0 +1,99 @@
+/// Summary: Makes every sound of Glowfall from src/score.dn: the files the game plays, into
+/// `src/assets` (a game finds its sounds beside its program), then `out/score.wav` (a minute and a quarter of the score as the game would play it: a
+/// calm walk, a pack closing in, the boss, and the quiet after) and `out/sfx.wav` (the effects one
+/// after another). Run it from the project's folder: `damn run src/render.dn`.
+
+import "./shared.dn" as shared
+import "./audio.dn" as audio
+import "./score.dn" as score
+import "./synth.dn" as synth
+
+func save(path: String, t: synth.Track) {
+    if fs.writeBytes(path, synth.wav(t)) {
+        print(path + ": " + math.round(t.samples.length * 10.0 / t.rate) / 10.0 + " s, peak " + math.round(synth.peak(t) * 100.0) + "%")
+    } else {
+        print("couldn't write " + path)
+        process.exit(1)
+    }
+}
+
+/// Summary: When each cue of a short adventure plays, in seconds: the game's own music rules, run
+/// on a world where a pack comes at 20 s, the boss at 40 s, and it falls at 62.5 s.
+func adventure(end: Float) -> [Any] {
+    let w = shared.newWorld()
+    let m = audio.Music()
+    w.players.push(shared.Player(w.me, "Ada", 0.0, 0.0))
+    var all: [Any] = []
+    for i in 0..math.round(end * 60.0) {
+        let t = i / 60.0
+        if i == 1200 {
+            w.creatures.push(shared.Creature(1, "wolf", 9.0, 0.0, 10, 10, "chase"))
+        } else if i == 2400 {
+            w.creatures = []
+            w.boss.phase = "entrance"
+        } else if i == 2700 {
+            w.boss.phase = "fight"
+        } else if i == 3750 {
+            w.boss.phase = "fallen"
+        }
+        audio.step(m, w, 1.0 / 60.0)
+        for c in m.cues {
+            all.push({"at": t, "name": c.name, "volume": c.volume})
+        }
+        m.cues = []
+    }
+    all
+}
+
+func main() {
+    fs.createDir("src/assets")
+    fs.createDir("out")
+    for name in score.names() {
+        save("src/assets/" + name + ".wav", score.sound(name, 22050))
+    }
+    let rate = 44100
+    let whole = synth.track(77.0, rate)
+    var made: Any = {}
+    for c in adventure(72.5) {
+        let name: String = c.name
+        if made[name] == nil {
+            made[name] = score.sound(name, rate)
+        }
+        synth.mix(whole, made[name], c.at, c.volume)
+    }
+    synth.fadeEnd(whole, 4.0)
+    synth.level(whole, 0.9)
+    save("out/score.wav", whole)
+    let row = synth.track(40.0, rate)
+    var at = 0.2
+    for name in score.effects {
+        let t = score.effect(name, rate)
+        synth.mix(row, t, at, 1.0)
+        print("  " + name + " at " + math.round(at * 10.0) / 10.0 + " s")
+        at = at + t.samples.length.toFloat() / rate + 0.35
+    }
+    row.samples = row.samples.slice(0, math.floor(at * rate))
+    save("out/sfx.wav", row)
+}
+
+spec "rendering" {
+    it "makes every file the game plays" {
+        let made = score.names()
+        expect made.length == audio.files.length
+        for name in audio.files {
+            expect made.includes(name)
+        }
+    }
+    it "tells the score's story in order" {
+        let first = {"drums": 0.0, "boss": 0.0, "victory": 0.0}
+        for c in adventure(72.5) {
+            let name = audio.kind(c.name)
+            if first[name] == 0.0 {
+                first[name] = c.at
+            }
+        }
+        expect first.drums >= 20.0 && first.drums < 21.5
+        expect first.boss >= 40.0 && first.boss < 42.6
+        expect first.victory >= 62.0
+    }
+}

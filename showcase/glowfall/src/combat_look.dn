@@ -1,0 +1,754 @@
+/// Summary: How the fighting looks: the shadow creatures, the drops, slashes, rings, sparks,
+/// numbers and the camera's shake. It follows the world's creatures and events, so it's the same
+/// alone and online. Every shape is made here in code, of few triangles.
+
+import "./shared.dn" as shared
+import "./combat_rules.dn" as rules
+
+// ---- Shapes: points and triangles ----
+
+let GEM = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, -1.0]
+let GEM_SIDES = [1, 0, 2, 1, 2, 3, 1, 3, 5, 1, 5, 0, 4, 2, 0, 4, 3, 2, 4, 5, 3, 4, 0, 5]
+// A spike from the origin up, one unit tall.
+let SPIKE = [0.0, 1.0, 0.0, 0.0, 0.0, 0.5, 0.43, 0.0, -0.25, -0.43, 0.0, -0.25]
+let SPIKE_SIDES = [0, 1, 2, 0, 2, 3, 0, 3, 1]
+// A body long in z: a high chest in front, narrow at the tail.
+let BODY = [0.0, 0.62, 0.55, 0.42, 0.1, 0.45, -0.42, 0.1, 0.45, 0.0, -0.3, 0.5, 0.0, 0.3, -1.0, 0.0, 0.15, 0.95]
+let BODY_SIDES = [0, 1, 4, 0, 4, 2, 3, 4, 1, 3, 2, 4, 5, 1, 0, 5, 0, 2, 5, 3, 1, 5, 2, 3]
+
+/// Summary: The points of a flat ring lying on the ground, from `inside` to 1, over part of a turn centred on +z.
+func ringPoints(inside: Float, sides: Int, angle: Float) -> [Float] {
+    var out: [Float] = []
+    for i in 0..(sides + 1) {
+        let a = (i.toFloat() / sides - 0.5) * angle
+        // An arc is a crescent: its inner edge meets the outer at both ends.
+        let edge = if angle < 6.0 { 1.0 - (1.0 - inside) * math.cos(a / angle * math.pi) } else { inside }
+        out.push(math.sin(a))
+        out.push(0.0)
+        out.push(math.cos(a))
+        out.push(math.sin(a) * edge)
+        out.push(0.0)
+        out.push(math.cos(a) * edge)
+    }
+    out
+}
+
+/// Summary: The triangles of such a ring.
+func ringSides(sides: Int) -> [Int] {
+    var out: [Int] = []
+    for i in 0..sides {
+        let a = i * 2
+        for n in [a, a + 2, a + 1, a + 1, a + 2, a + 3] {
+            out.push(n)
+        }
+    }
+    out
+}
+
+let RING = ringPoints(0.86, 20, 2.0 * math.pi)
+let RING_SIDES = ringSides(20)
+let SLASH = ringPoints(0.45, 10, 2.5)
+let SLASH_SIDES = ringSides(10)
+
+// ---- What the look remembers ----
+
+/// Summary: One creature as it's drawn: eased towards where the rules say it is.
+class Look {
+    let id: Int
+    var kind: String
+    var x: Float
+    var z: Float
+    var facing: Float
+    var state: String = "prowl"
+    var step: Float = 0.0
+    // 0 to 1: how much of it has come out of the ground.
+    var shown: Float = 0.0
+    var flash: Float = 0.0
+    var hold: Float = 0.0
+    var crouch: Float = 0.0
+    var hp: Float = 1.0
+    var hurt: Float = 0.0
+    var burn: Float = 0.0
+    var slow: Float = 0.0
+    var here: Bool = true
+}
+
+/// Summary: A spark or a shard, flying.
+class Bit {
+    var x: Float
+    var y: Float
+    var z: Float
+    var vx: Float
+    var vy: Float
+    var vz: Float
+    var life: Float
+    let whole: Float
+    let size: Float
+    let color: String
+    let falls: Float
+}
+
+/// Summary: A ring, a slash, a mark, a bolt or a number, for a moment.
+class Fx {
+    let kind: String
+    let x: Float
+    let z: Float
+    let size: Float
+    let whole: Float
+    let color: String
+    var toX: Float = 0.0
+    var toZ: Float = 0.0
+    var text: String = ""
+    var turn: Float = 0.0
+    var life: Float = 0.0
+}
+
+var looks: [Look] = []
+var bits: [Bit] = []
+var fx: [Fx] = []
+var shaking = 0.0
+var painted = false
+var clock = 0.0
+// The screen's own: red when hurt, and what was just picked up or happened.
+var red = 0.0
+var said = ""
+var saidMore = ""
+var saidColor = "white"
+var saidFor = 0.0
+// The last creature hit, for volt's bolts to start from.
+var lastX = 0.0
+var lastZ = 0.0
+
+let COLORS = [
+    ["ember", "#ff7a3c"], ["frost", "#7fd8ff"], ["volt", "#ffe35a"], ["gale", "#7dffb8"], ["moon", "#d9b8ff"],
+    ["shade", "#a26bff"], ["brute", "#ff4f7b"], ["wisp", "#5ad1ff"], ["blade", "#fff0cf"], ["danger", "#ff3b5c"],
+]
+
+/// Summary: Forgets every effect: for a new world, and for specs.
+func reset() {
+    looks = []
+    bits = []
+    fx = []
+    shaking = 0.0
+    red = 0.0
+    saidFor = 0.0
+}
+
+/// Summary: The colour of a drop, a creature kind or an effect.
+func colorOf(kind: String) -> String {
+    for c in COLORS {
+        if c[0] == kind {
+            return c[1]
+        }
+    }
+    "#ffffff"
+}
+
+/// Summary: Makes the materials: each colour glowing, whole and in four steps of fading out.
+func paint() {
+    painted = true
+    for c in COLORS {
+        game.material(c[0], {"color": c[1], "emissive": 1.7, "roughness": 1.0})
+        for i in 1..5 {
+            game.material(c[0] + i, {"color": c[1], "emissive": 1.4, "opacity": 0.17 * i, "roughness": 1.0})
+        }
+    }
+    // Shadow, not black: it must stand out from the dark ground.
+    game.material("hide", {"color": "#4a2f8f", "emissive": 0.42, "roughness": 0.6})
+    game.material("hideBrute", {"color": "#6b2450", "emissive": 0.4, "roughness": 0.6})
+    game.material("hit", {"color": "#f1e6ff", "emissive": 1.1})
+    game.material("ice", {"color": "#7fb8e8", "emissive": 0.5, "roughness": 0.2})
+}
+
+/// Summary: A glowing colour, faded: `share` is 1 for whole, down to 0.
+func faded(kind: String, share: Float) -> String {
+    let n = math.ceil(share * 4.0)
+    kind + math.min(4, math.max(1, n))
+}
+
+// ---- Each frame ----
+
+/// Summary: Moves everything on: takes the events in, follows the creatures, ages the effects.
+func update(w: shared.World, dt: Float) {
+    clock = clock + dt
+    for e in w.events {
+        onEvent(w, e)
+    }
+    follow(w, dt)
+    for b in bits {
+        b.life = b.life - dt
+        b.x = b.x + b.vx * dt
+        b.y = b.y + b.vy * dt
+        b.z = b.z + b.vz * dt
+        b.vy = b.vy - b.falls * dt
+        if b.y < 0.05 {
+            b.y = 0.05
+            b.vy = 0.0 - b.vy * 0.35
+            b.vx = b.vx * 0.6
+            b.vz = b.vz * 0.6
+        }
+    }
+    bits = bits.filter((b) -> b.life > 0.0)
+    for f in fx {
+        f.life = f.life + dt
+    }
+    fx = fx.filter((f) -> f.life < f.whole)
+    shaking = math.max(0.0, shaking - dt * 2.4)
+    red = math.max(0.0, red - dt * 1.6)
+    saidFor = saidFor - dt
+}
+
+func follow(w: shared.World, dt: Float) {
+    for l in looks {
+        l.here = false
+    }
+    for c in w.creatures {
+        let l = lookOf(c.id) ?? appear(c)
+        l.here = true
+        l.state = c.state
+        l.hp = c.hp.toFloat() / math.max(1, c.maxHp)
+        l.burn = c.burn
+        l.slow = c.slow
+        l.flash = l.flash - dt
+        l.hurt = l.hurt - dt
+        l.hold = l.hold - dt
+        // The weight of a hit: what was hit stands still for a blink, then flies.
+        if l.hold <= 0.0 {
+            let far = math.hypot(c.x - l.x, c.z - l.z)
+            let near = if far > 5.0 { 1.0 } else { 1.0 - math.exp(0.0 - 20.0 * dt) }
+            l.x = l.x + (c.x - l.x) * near
+            l.z = l.z + (c.z - l.z) * near
+            l.step = l.step + far * near * 2.6 + dt * 1.2
+            l.facing = l.facing + rules.turn(c.facing - l.facing) * math.min(1.0, dt * 12.0)
+        }
+        let crouch = if c.state == "windup" { 1.0 } else if c.state == "strike" { -0.7 } else { 0.0 }
+        l.crouch = l.crouch + (crouch - l.crouch) * math.min(1.0, dt * 14.0)
+        let shown = if c.state == "flee" { math.max(0.0, math.min(1.0, c.timer / 1.5)) } else { 1.0 }
+        l.shown = l.shown + (shown - l.shown) * math.min(1.0, dt * 6.0)
+        if l.burn > 0.0 && math.random() < dt * 14.0 {
+            spark(l.x, 0.7, l.z, 0.6, 2.2, "ember", 0.09, 0.5, -1.0)
+        }
+        // The packs smoke as they run from the light.
+        if c.state == "flee" && math.random() < dt * 12.0 {
+            spark(l.x, 0.6, l.z, 0.5, 1.2, c.kind, 0.13, 0.8, -0.6)
+        }
+    }
+    looks = looks.filter((l) -> l.here)
+}
+
+func appear(c: shared.Creature) -> Look {
+    let l = Look(c.id, c.kind, c.x, c.z, c.facing)
+    looks.push(l)
+    puff(c.x, 0.3, c.z, c.kind, 6, 1.6)
+    l
+}
+
+func lookOf(id: Int) -> Look? {
+    for l in looks {
+        if l.id == id {
+            return l
+        }
+    }
+    nil
+}
+
+func lookAt(x: Float, z: Float) -> Look? {
+    var found: Look? = nil
+    var best = 2.5
+    for l in looks {
+        let far = math.hypot(l.x - x, l.z - z)
+        if far < best {
+            found = l
+            best = far
+        }
+    }
+    found
+}
+
+/// Summary: Makes something of one event.
+func onEvent(w: shared.World, e: shared.Event) {
+    let mine = e.who == w.me
+    match e.kind {
+        case "strike" => {
+            let full = e.text == "charged"
+            let p = shared.playerOf(w, e.who)
+            let facing = if p == nil { 0.0 } else { p.facing }
+            // The size of it is the strike's own reach.
+            let charge = math.sqrt(math.max(0.0, e.amount - rules.QUICK) / rules.CHARGED)
+            let reach = if p == nil { rules.REACH } else { rules.strikeReach(p, charge) }
+            let color = strikeColor(p)
+            let slash = add("slash", e.x, e.z, reach, if full { 0.34 } else { 0.22 }, color)
+            slash.turn = facing
+            if full {
+                add("ring", e.x, e.z, reach + 0.6, 0.45, color)
+                add("ring", e.x, e.z, reach * 0.7, 0.35, "blade")
+                puff(e.x, 0.2, e.z, color, 14, 5.0)
+            }
+            if mine {
+                shake(if full { 0.45 } else { 0.1 })
+            }
+        }
+        case "hit" => {
+            let l = lookAt(e.x, e.z)
+            let heavy = e.text == "charged" || (e.text == "boss" && e.amount >= 40)
+            let color = if e.text == "burn" { "ember" } else if e.text == "volt" { "volt" } else if e.text == "gale" { "gale" } else { "blade" }
+            if l != nil && e.text != "burn" && e.text != "boss" {
+                l.flash = if heavy { 0.16 } else { 0.09 }
+                l.hold = if heavy { 0.11 } else { 0.05 }
+                l.hurt = 2.5
+            }
+            if e.text == "volt" {
+                let bolt = add("bolt", lastX, lastZ, 1.0, 0.24, "volt")
+                bolt.toX = e.x
+                bolt.toZ = e.z
+            }
+            lastX = e.x
+            lastZ = e.z
+            puff(e.x, 0.8, e.z, color, if heavy { 12 } else if e.text == "burn" { 1 } else { 5 }, if heavy { 7.0 } else { 4.0 })
+            let n = add("number", e.x, e.z, if heavy { 0.62 } else if e.text == "burn" { 0.26 } else { 0.4 }, if heavy { 0.95 } else { 0.65 }, color)
+            n.text = "" + e.amount
+            if mine && e.text != "burn" {
+                shake(if heavy { 0.5 } else { 0.16 })
+            }
+        }
+        case "fall" => {
+            puff(e.x, 0.6, e.z, e.text, if e.text == "brute" { 22 } else { 12 }, 5.5)
+            add("ring", e.x, e.z, if e.text == "brute" { 3.0 } else { 1.7 }, 0.5, e.text)
+            shake(if e.text == "brute" { 0.5 } else { 0.12 })
+        }
+        case "hurt" => {
+            puff(e.x, 0.9, e.z, "danger", 7, 4.0)
+            if mine {
+                red = 1.0
+                shake(0.3 + e.amount * 0.015)
+            }
+        }
+        case "down" => {
+            add("ring", e.x, e.z, 2.6, 0.9, "danger")
+            if mine {
+                say("The dark takes you", "Back on your feet in a moment", "danger", 3.5)
+            }
+        }
+        case "rise" => {
+            add("ring", e.x, e.z, 2.6, 0.9, "gale")
+            puff(e.x, 0.3, e.z, "gale", 12, 3.0)
+        }
+        case "mark" => {
+            let k = rules.kindOf(e.text)
+            // A shade's leap is short warning enough; the wide ones show where they'll land.
+            if e.text != "shade" {
+                add("mark", e.x, e.z, k.radius, k.windup, "danger")
+            }
+        }
+        case "burst" => {
+            add("ring", e.x, e.z, rules.kindOf(e.text).radius, 0.4, e.text)
+            puff(e.x, 0.2, e.z, e.text, 12, 6.0)
+            if e.text == "brute" {
+                let p = shared.me(w)
+                if p != nil && math.hypot(p.x - e.x, p.z - e.z) < 9.0 {
+                    shake(0.35)
+                }
+            }
+        }
+        case "howl" => add("ring", e.x, e.z, 5.0, 0.8, "shade")
+        case "drop" => {
+            add("ring", e.x, e.z, 1.2, 0.5, e.text)
+            puff(e.x, 0.5, e.z, e.text, 8, 3.0)
+        }
+        case "pickup" => {
+            add("ring", e.x, e.z, 2.2, 0.6, e.text)
+            puff(e.x, 0.4, e.z, e.text, 14, 4.0)
+            if mine {
+                say(nameOf(e.text), whatItDoes(e.text), e.text, 3.2)
+            }
+        }
+        case "scatter" => say("Dawn", "The packs scatter", "blade", 3.0)
+        case _ => {
+        }
+    }
+}
+
+/// Summary: A drop's name on the screen.
+func nameOf(kind: String) -> String {
+    kind.slice(0, 1).toUpper() + kind.slice(1, kind.length)
+}
+
+/// Summary: What a drop does to how you fight, in a few words.
+func whatItDoes(kind: String) -> String {
+    match kind {
+        case "ember" => "Your strikes set them alight"
+        case "frost" => "Your strikes slow them down"
+        case "volt" => "Your strikes jump to others"
+        case "gale" => "Your dodge cuts through them"
+        case "moon" => "Their fall heals you"
+        case _ => ""
+    }
+}
+
+/// Summary: A strike's colour: that of the newest drop that changes strikes.
+func strikeColor(p: shared.Player?) -> String {
+    var color = "blade"
+    if p != nil {
+        for m in p.mods {
+            if m == "ember" || m == "frost" || m == "volt" {
+                color = m
+            }
+        }
+    }
+    color
+}
+
+func say(what: String, more: String, color: String, seconds: Float) {
+    said = what
+    saidMore = more
+    saidColor = colorOf(color)
+    saidFor = seconds
+}
+
+func shake(much: Float) {
+    shaking = math.min(1.0, shaking + much)
+}
+
+func add(kind: String, x: Float, z: Float, size: Float, seconds: Float, color: String) -> Fx {
+    let f = Fx(kind, x, z, size, seconds, color)
+    fx.push(f)
+    if fx.length > 40 {
+        fx = fx.slice(fx.length - 40, fx.length)
+    }
+    f
+}
+
+func puff(x: Float, y: Float, z: Float, color: String, many: Int, speed: Float) {
+    // Where each triangle costs, a third of the sparks still reads as a hit.
+    let count = if game.gpu() { many } else { math.max(1, many / 3) }
+    for i in 0..count {
+        spark(x, y, z, speed, speed * 0.7, color, 0.07 + math.random() * 0.11, 0.35 + math.random() * 0.45, 9.0)
+    }
+}
+
+func spark(x: Float, y: Float, z: Float, speed: Float, up: Float, color: String, size: Float, seconds: Float, falls: Float) {
+    let most = if game.gpu() { 180 } else { 36 }
+    if bits.length >= most {
+        return
+    }
+    let a = math.random() * 2.0 * math.pi
+    let s = speed * (0.3 + 0.7 * math.random())
+    bits.push(Bit(x, y, z, math.sin(a) * s, up * (0.4 + 0.8 * math.random()), math.cos(a) * s, seconds, seconds, size, color, falls))
+}
+
+/// Summary: The camera's shake: eye x, y, z, then look x, y, z.
+func cameraShake() -> [Float] {
+    let s = shaking * shaking
+    let x = math.sin(clock * 71.0) * s * 0.34
+    let y = math.sin(clock * 89.0 + 1.3) * s * 0.26
+    let z = math.sin(clock * 63.0 + 2.1) * s * 0.2
+    [x, y, z, x * 0.6, y * 0.6, z * 0.6]
+}
+
+// ---- Drawing in the world ----
+
+/// Summary: Draws the creatures, the drops and the effects.
+func draw(w: shared.World, t: Float) {
+    if !painted {
+        paint()
+    }
+    for d in w.drops {
+        drawDrop(d, t)
+    }
+    for l in looks {
+        if l.shown > 0.03 {
+            drawCreature(l, t)
+        }
+    }
+    for p in w.players {
+        if p.hp > 0 {
+            drawMods(p, t)
+        }
+    }
+    for b in bits {
+        let s = b.size * math.min(1.0, b.life / b.whole * 1.6)
+        game.push()
+        game.translate(b.x, b.y, b.z)
+        game.rotate(b.life * 9.0, b.life * 7.0, 0.0)
+        game.scaleBy(s, s * 1.8, s)
+        game.mesh(SPIKE, SPIKE_SIDES, b.color)
+        game.pop()
+    }
+    for f in fx {
+        drawFx(f)
+    }
+    if game.gpu() {
+        light(w)
+    }
+}
+
+/// Summary: What glows lights the ground, where the GPU makes lamps cheap: the newest blows, then a few drops.
+func light(w: shared.World) {
+    var left = 4
+    for f in fx.reversed() {
+        if left > 0 && (f.kind == "slash" || f.kind == "bolt") {
+            game.lamp(f.x, 1.4, f.z, f.size * 2.6 * (1.0 - f.life / f.whole) + 0.5, colorOf(f.color))
+            left = left - 1
+        }
+    }
+    for d in w.drops {
+        if left > 0 {
+            game.lamp(d.x, 1.2, d.z, 3.2, colorOf(d.kind))
+            left = left - 1
+        }
+    }
+}
+
+func shape(points: [Float], sides: [Int], x: Float, y: Float, z: Float, sx: Float, sy: Float, sz: Float, color: String) {
+    game.push()
+    game.translate(x, y, z)
+    game.scaleBy(sx, sy, sz)
+    game.mesh(points, sides, color)
+    game.pop()
+}
+
+func spikeAt(x: Float, y: Float, z: Float, rx: Float, rz: Float, wide: Float, tall: Float, color: String) {
+    game.push()
+    game.translate(x, y, z)
+    game.rotate(rx, 0.0, rz)
+    game.scaleBy(wide, tall, wide)
+    game.mesh(SPIKE, SPIKE_SIDES, color)
+    game.pop()
+}
+
+func drawCreature(l: Look, t: Float) {
+    let glow = if l.flash > 0.0 { "hit" } else { l.kind }
+    let hide = if l.flash > 0.0 { "hit" } else if l.slow > 0.0 { "ice" } else if l.kind == "brute" { "hideBrute" } else { "hide" }
+    // The glow under it, so a shadow reads against the dark ground.
+    let wide = if l.kind == "brute" { 1.7 } else { 1.0 }
+    shape(RING, RING_SIDES, l.x, 0.04, l.z, wide * l.shown, 1.0, wide * l.shown, faded(l.kind, 0.4))
+    game.push()
+    game.translate(l.x, 0.0, l.z)
+    game.rotate(0.0, l.facing, 0.0)
+    // It comes up out of the ground and sinks back into it; crouched before it strikes, stretched as it does.
+    let squash = 1.0 - 0.28 * l.crouch
+    let big = l.shown * 1.2
+    game.scaleBy(big * (1.0 + 0.12 * l.crouch), big * squash, big * (1.0 - 0.18 * l.crouch))
+    if l.kind == "brute" {
+        drawBrute(l, glow, hide)
+    } else if l.kind == "wisp" {
+        drawWisp(l, glow, hide, t)
+    } else {
+        drawShade(l, glow, hide)
+    }
+    game.pop()
+    if l.hurt > 0.0 && l.hp < 1.0 {
+        let half = 0.7 * wide
+        let high = if l.kind == "brute" { 3.0 } else { 1.9 }
+        game.box(l.x, high, l.z, half * 2.0, 0.08, 0.05, "hide")
+        game.box(l.x - half * (1.0 - l.hp), high, l.z + 0.03, half * 2.0 * l.hp, 0.09, 0.06, l.kind)
+    }
+}
+
+/// Summary: A shade: a lean four-legged hunter, spined and glowing-eyed.
+func drawShade(l: Look, glow: String, hide: String) {
+    let bob = math.sin(l.step * 2.0) * 0.05
+    shape(BODY, BODY_SIDES, 0.0, 0.72 + bob, 0.0, 0.85, 0.8, 0.95, hide)
+    // Its head, low and forward, with two eyes.
+    shape(BODY, BODY_SIDES, 0.0, 0.88 + bob, 0.95, 0.5, 0.45, 0.45, hide)
+    shape(GEM, GEM_SIDES, 0.13, 1.03 + bob, 1.2, 0.1, 0.06, 0.12, glow)
+    shape(GEM, GEM_SIDES, -0.13, 1.03 + bob, 1.2, 0.1, 0.06, 0.12, glow)
+    spikeAt(0.16, 1.05 + bob, 0.85, -0.5, -0.3, 0.13, 0.42, hide)
+    spikeAt(-0.16, 1.05 + bob, 0.85, -0.5, 0.3, 0.13, 0.42, hide)
+    // The spines down its back glow.
+    for i in 0..3 {
+        spikeAt(0.0, 1.1 - 0.12 * i + bob, 0.35 - 0.38 * i, -0.75, 0.0, 0.2, 0.62 - 0.1 * i, glow)
+    }
+    spikeAt(0.0, 0.92 + bob, -0.85, -1.9 + math.sin(l.step) * 0.15, math.sin(l.step * 0.8) * 0.3, 0.12, 0.8, hide)
+    for i in 0..4 {
+        let side = if i % 2 == 0 { 0.27 } else { -0.27 }
+        let front = if i < 2 { 0.5 } else { -0.5 }
+        let swing = math.sin(l.step * 2.0 + (if i == 0 || i == 3 { 0.0 } else { math.pi })) * 0.55
+        spikeAt(side, 0.78, front, math.pi + swing, 0.0, 0.16, 0.8, hide)
+    }
+}
+
+/// Summary: A brute: a hunched giant on its fists, horned, its heart glowing.
+func drawBrute(l: Look, glow: String, hide: String) {
+    let sway = math.sin(l.step * 1.2) * 0.08
+    // Its fists go up as it winds up and come down with the slam.
+    let lift = l.crouch * 1.3
+    shape(GEM, GEM_SIDES, 0.0, 1.45, 0.0, 1.05, 0.95, 0.8, hide)
+    shape(GEM, GEM_SIDES, 0.0, 1.45, 0.42, 0.34, 0.42, 0.42, glow)
+    shape(GEM, GEM_SIDES, 0.0, 2.05, 0.5, 0.4, 0.38, 0.42, hide)
+    shape(GEM, GEM_SIDES, 0.15, 2.1, 0.82, 0.11, 0.08, 0.12, glow)
+    shape(GEM, GEM_SIDES, -0.15, 2.1, 0.82, 0.11, 0.08, 0.12, glow)
+    for side in [1.0, -1.0] {
+        spikeAt(side * 0.28, 2.25, 0.45, 0.35, side * -0.7, 0.2, 0.75, glow)
+        spikeAt(side * 0.75, 1.75, -0.15, -0.5, side * -0.6, 0.3, 0.7, hide)
+        shape(GEM, GEM_SIDES, side * 1.05, 1.1 + lift * 0.6 + sway * side, 0.35, 0.34, 0.72, 0.36, hide)
+        shape(GEM, GEM_SIDES, side * 1.1, 0.42 + lift + sway * side, 0.6, 0.42, 0.4, 0.44, hide)
+        spikeAt(side * 0.4, 1.0, -0.15, math.pi, 0.0, 0.42, 1.0, hide)
+    }
+}
+
+/// Summary: A wisp: a floating hooded light with shards turning around it.
+func drawWisp(l: Look, glow: String, hide: String, t: Float) {
+    let y = 1.35 + math.sin(t * 2.3 + l.id) * 0.14
+    let big = 0.26 + 0.12 * math.max(0.0, l.crouch)
+    shape(GEM, GEM_SIDES, 0.0, y, 0.12, big, big * 1.3, big, glow)
+    spikeAt(0.0, y - 0.05, -0.12, -0.25, 0.0, 0.8, 0.95, hide)
+    spikeAt(0.0, y, -0.1, math.pi + 0.35 + math.sin(l.step) * 0.1, 0.0, 0.62, 1.25, hide)
+    for i in 0..3 {
+        let a = t * 1.8 + i * 2.1
+        spikeAt(math.sin(a) * 0.72, y - 0.1, math.cos(a) * 0.72, 0.0, 0.0, 0.12, 0.34, glow)
+    }
+}
+
+/// Summary: A drop: a turning crystal over a ring, with a thin beam to find it by.
+func drawDrop(d: shared.Drop, t: Float) {
+    // It blinks before it goes.
+    if d.age > 52.0 && math.sin(t * 14.0) < 0.0 {
+        return
+    }
+    let y = 0.85 + math.sin(t * 2.0 + d.id) * 0.12
+    game.push()
+    game.translate(d.x, y, d.z)
+    game.rotate(0.0, t * 1.7, 0.0)
+    game.scaleBy(0.24, 0.42, 0.24)
+    game.mesh(GEM, GEM_SIDES, d.kind)
+    game.pop()
+    let pulse = 0.62 + math.sin(t * 3.0) * 0.06
+    shape(RING, RING_SIDES, d.x, 0.05, d.z, pulse, 1.0, pulse, faded(d.kind, 0.7))
+    shape(SPIKE, SPIKE_SIDES, d.x, 0.05, d.z, 0.22, 4.5, 0.22, faded(d.kind, 0.2))
+}
+
+/// Summary: What a player fights with circles them: a small crystal for each drop.
+func drawMods(p: shared.Player, t: Float) {
+    var i = 0
+    for m in p.mods {
+        let a = t * 1.6 + i * 2.0 * math.pi / p.mods.length
+        game.push()
+        game.translate(p.x + math.sin(a) * 0.85, 0.95 + math.sin(t * 2.4 + i) * 0.1, p.z + math.cos(a) * 0.85)
+        game.scaleBy(0.08, 0.15, 0.08)
+        game.mesh(GEM, GEM_SIDES, m)
+        game.pop()
+        i = i + 1
+    }
+}
+
+func drawFx(f: Fx) {
+    let at = f.life / f.whole
+    match f.kind {
+        case "ring" => {
+            let r = f.size * ease.cubicOut(at)
+            shape(RING, RING_SIDES, f.x, 0.08, f.z, r, 1.0, r, faded(f.color, 1.0 - at))
+        }
+        case "mark" => {
+            // The rim shows where it lands, and the inside fills up to when.
+            shape(RING, RING_SIDES, f.x, 0.06, f.z, f.size, 1.0, f.size, faded(f.color, 0.9))
+            shape(RING, RING_SIDES, f.x, 0.07, f.z, f.size * at, 1.0, f.size * at, faded(f.color, 0.5))
+        }
+        case "slash" => {
+            let r = f.size * (0.75 + 0.25 * ease.cubicOut(at))
+            game.push()
+            game.translate(f.x, 0.85, f.z)
+            // It sweeps across, tilted.
+            game.rotate(0.0, f.turn + 0.9 - 1.8 * ease.cubicOut(at), 0.0)
+            game.rotate(0.0, 0.0, 0.22)
+            game.scaleBy(r, 1.0, r)
+            game.mesh(SLASH, SLASH_SIDES, faded(f.color, 1.15 - at))
+            game.pop()
+        }
+        case "bolt" => drawBolt(f, at)
+        case _ => drawNumber(f, at)
+    }
+}
+
+/// Summary: Lightning between two places: a few crooked pieces that jump about.
+func drawBolt(f: Fx, at: Float) {
+    let dx = f.toX - f.x
+    let dz = f.toZ - f.z
+    let far = math.max(0.2, math.hypot(dx, dz))
+    let a = math.atan2(dx, dz)
+    game.push()
+    game.translate(f.x, 0.9, f.z)
+    game.rotate(0.0, a, 0.0)
+    var x = 0.0
+    var y = 0.0
+    let wide = 0.05 * (1.0 - at) + 0.015
+    for i in 0..5 {
+        let nx = if i == 4 { 0.0 } else { (math.random() - 0.5) * 0.7 }
+        let ny = if i == 4 { 0.0 } else { (math.random() - 0.5) * 0.7 }
+        let z0 = far * i / 5.0
+        let z1 = far * (i + 1) / 5.0
+        // A ribbon on its edge and one lying flat, so it shows from anywhere.
+        game.mesh([x, y - wide, z0, x, y + wide, z0, nx, ny + wide, z1, nx, ny - wide, z1], [0, 1, 2, 0, 2, 3], f.color)
+        game.mesh([x - wide, y, z0, x + wide, y, z0, nx + wide, ny, z1, nx - wide, ny, z1], [0, 1, 2, 0, 2, 3], f.color)
+        x = nx
+        y = ny
+    }
+    game.pop()
+}
+
+// Which of the seven bars each digit lights: top, upper left, upper right, middle, lower left, lower right, bottom.
+let DIGITS = ["1110111", "0010010", "1011101", "1011011", "0111010", "1101011", "1101111", "1010010", "1111111", "1111011"]
+
+/// Summary: A number over a hit, made of bars in the world: Damn has no way to ask where a place in 3D is on the screen (see gaps/combat.md).
+func drawNumber(f: Fx, at: Float) {
+    let pop = if at < 0.15 { 0.5 + at / 0.15 * 0.7 } else { 1.2 - math.min(0.2, at - 0.15) }
+    let s = f.size * pop * (if at > 0.75 { (1.0 - at) * 4.0 } else { 1.0 })
+    game.push()
+    game.translate(f.x, 1.7 + ease.cubicOut(at) * 0.9, f.z)
+    game.rotate(-0.6, 0.0, 0.0)
+    game.scaleBy(s, s, s)
+    let n = f.text.length
+    for i in 0..n {
+        let x = (i.toFloat() - (n - 1) / 2.0) * 0.82
+        let d = "0123456789".indexOf(f.text.slice(i, i + 1))
+        let bars = DIGITS[math.max(0, d)]
+        for b in 0..7 {
+            if bars.slice(b, b + 1) == "1" {
+                drawBar(b, x, f.color)
+            }
+        }
+    }
+    game.pop()
+}
+
+func drawBar(b: Int, x: Float, color: String) {
+    let flat = b == 0 || b == 3 || b == 6
+    let y = if b == 0 { 0.5 } else if b == 6 { -0.5 } else if b == 3 { 0.0 } else if b < 3 { 0.25 } else { -0.25 }
+    let side = if flat { 0.0 } else if b == 1 || b == 4 { -0.25 } else { 0.25 }
+    let w = if flat { 0.31 } else { 0.07 }
+    let h = if flat { 0.07 } else { 0.3 }
+    let l = x + side
+    game.mesh([l - w, y - h, 0.0, l + w, y - h, 0.0, l + w, y + h, 0.0, l - w, y + h, 0.0], [0, 1, 2, 0, 2, 3], color)
+}
+
+// ---- Drawing on the screen ----
+
+/// Summary: The flash of red when hurt, and what was just picked up or happened.
+func draw2d(w: shared.World) {
+    let wide = game.width()
+    let high = game.height()
+    let p = shared.me(w)
+    // Near the end the edges stay red.
+    let low = if p != nil && p.hp > 0 && p.hp * 4 < p.maxHp { 0.35 + math.sin(clock * 5.0) * 0.12 } else { 0.0 }
+    let edge = math.max(red, low)
+    if edge > 0.02 {
+        let deep = math.min(wide, high) * 0.09
+        // Thin layers over each other, so it fades in from the edge.
+        for i in 0..10 {
+            let d = deep * (i + 1) / 10.0
+            let color = "#ff2348/" + math.round(edge * 6.0)
+            game.rect(0.0, 0.0, wide, d, color)
+            game.rect(0.0, high - d, wide, d, color)
+            game.rect(0.0, 0.0, d, high, color)
+            game.rect(wide - d, 0.0, d, high, color)
+        }
+    }
+    if saidFor > 0.0 {
+        let see = math.round(math.min(1.0, saidFor * 2.5) * 100.0)
+        let size = math.max(20.0, math.min(wide, high) * 0.06)
+        let y = high * 0.2
+        game.text(said, (wide - game.textWidth(said, size)) / 2.0, y, size, saidColor + "/" + see)
+        let small = size * 0.5
+        game.text(saidMore, (wide - game.textWidth(saidMore, small)) / 2.0, y + size * 1.25, small, "#f3ecff/" + see)
+    }
+}
