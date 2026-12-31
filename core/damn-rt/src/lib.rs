@@ -33,6 +33,8 @@ pub fn setting_os(name: &str) -> Option<std::ffi::OsString> {
 pub mod arc;
 pub mod channel;
 pub mod fast;
+pub mod fields;
+pub mod list;
 pub mod ffi;
 pub mod fiber;
 pub mod game;

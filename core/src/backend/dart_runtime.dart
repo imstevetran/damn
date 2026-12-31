@@ -79,6 +79,12 @@ abstract class Obj {
   String get $type;
   Map<String, dynamic> $fields();
 
+  /// A getter's value or a method, by name; null for another name.
+  dynamic $get(String n);
+
+  /// Sets a field (or calls a setter) by name; false when there's none.
+  bool $set(String n, dynamic v);
+
   /// A deep copy, for time-travel snapshots. `seen` keeps shared values shared.
   Obj $copy(Map<Object, Object> seen);
 
@@ -422,6 +428,9 @@ Iterable<dynamic> iter(dynamic x) {
   if (x is Obj) return x.$fields().keys.toList();
   panic("can't loop over a ${typeName(x)}");
 }
+
+/// The items there when a loop starts, whatever its body does to the list.
+Iterable<dynamic> iterCopy(dynamic x) => x is List ? List<dynamic>.of(x) : iter(x);
 
 List<dynamic> enumerate(dynamic x) {
   var i = 0;
@@ -1187,7 +1196,7 @@ Future<void> _finish() async {
   if (!exitWhenDone) return;
   // The program waits for its timers (timer.after) and the async funcs still
   // running, as Node does.
-  while (_timers.isNotEmpty || _running > 0) {
+  while (_timers.isNotEmpty || _running > 0 || _appListening.isNotEmpty) {
     await Future<void>.delayed(const Duration(milliseconds: 2));
   }
   try {
@@ -1456,6 +1465,7 @@ final Map<String, Map<String, Fn>> modules = {
     'keys': (a) {
       final o = _arg(a, 0);
       if (o is Map) return _jsKeyOrder([for (final k in o.keys) if (k != '__class') k.toString()]);
+      if (o is Obj) return <dynamic>[...o.$fields().keys];
       if (o is List) return <dynamic>[for (var i = 0; i < o.length; i++) '$i'];
       if (o is String) return <dynamic>[for (var i = 0; i < o.length; i++) '$i'];
       throw Exception('Object.keys needs an object');
@@ -1481,6 +1491,8 @@ final Map<String, Map<String, Fn>> modules = {
           p.forEach((k, v) {
             if (k != '__class') out['$k'] = v;
           });
+        } else if (p is Obj) {
+          out.addAll(p.$fields());
         } else if (p is List) {
           for (var i = 0; i < p.length; i++) {
             out['$i'] = p[i];
@@ -1509,6 +1521,7 @@ final Map<String, Map<String, Fn>> modules = {
       final o = _arg(a, 0);
       final k = _jsStr(_arg(a, 1));
       if (o is Map && !_isJsNull(o)) return k != '__class' && o.containsKey(k);
+      if (o is Obj) return o.$fields().containsKey(k);
       if (o is List) return k == 'length' || (int.tryParse(k) != null && '${int.parse(k)}' == k && int.parse(k) >= 0 && int.parse(k) < o.length);
       throw Exception("TypeError: Cannot use 'in' operator to search for '$k' in ${_jsStr(o)}");
     },
@@ -5803,6 +5816,10 @@ dynamic _jsGet(dynamic o, dynamic k) {
     final m = _jsClassMethod(o, key);
     return m == null ? null : _JsBound(m, o);
   }
+  if (o is Obj) {
+    final f = o.$fields();
+    return f.containsKey(_jsStr(k)) ? f[_jsStr(k)] : o.$get(_jsStr(k));
+  }
   return null;
 }
 
@@ -5836,6 +5853,8 @@ dynamic _jsSet(dynamic o, dynamic k, dynamic v) {
     o[i] = v;
   } else if (o is Map && !_isJsNull(o)) {
     o[_jsStr(k)] = v;
+  } else if (o is Obj) {
+    if (!o.$set(_jsStr(k), v)) panic('a ${o.$type} has no `${_jsStr(k)}`');
   } else {
     throw Exception("Cannot set properties of ${_isJsNull(o) ? 'null' : 'undefined'} (setting '${_jsStr(k)}')");
   }
@@ -6606,7 +6625,7 @@ Map<String, dynamic> envFlags(List<String> args, List<String> switches) {
       final name = a.substring(2), eq = name.indexOf('=');
       if (eq >= 0) {
         out[name.substring(0, eq)] = name.substring(eq + 1);
-      } else if (name.startsWith('no-')) {
+      } else if (name.startsWith('no-') && !switches.contains(name)) {
         out[name.substring(3)] = false;
       } else if (!switches.contains(name) && i + 1 < args.length && !args[i + 1].startsWith('-')) {
         out[name] = args[++i];
@@ -7292,6 +7311,7 @@ class _AppSocket {
   void end() {
     if (closed) return;
     closed = true;
+    _appListening.remove(this);
     final f = onClose;
     onClose = null;
     if (f != null) _timerRun(f);
@@ -7299,9 +7319,14 @@ class _AppSocket {
 }
 
 final Map<int, _AppSocket> _appSockets = {};
+// Those open with a function to call: the program goes on until they close.
+final Set<_AppSocket> _appListening = {};
 var _appSocketNext = 1;
 final Map<String, dynamic Function(List<dynamic>)> _pagesocket = {
   'available': (a) => const bool.fromEnvironment('dart.library.ui'),
+  // Whether websocket.connectLater goes over it: Dart's sockets connect while
+  // the program goes on only this way, on a computer too.
+  'later': (a) => true,
   'open': (a) {
     final id = _appSocketNext++;
     final p = _appSockets[id] = _AppSocket();
@@ -7346,6 +7371,7 @@ final Map<String, dynamic Function(List<dynamic>)> _pagesocket = {
       _timerRun(a[2]);
     } else {
       p.onClose = a[2] as Function;
+      _appListening.add(p);
     }
     return null;
   },
@@ -7427,7 +7453,23 @@ final Map<String, dynamic Function(List<dynamic>)> _timer = {
 // computer; not in a page or on a phone).
 final Map<int, io.RawSynchronousSocket> _tcpConns = {};
 var _tcpNext = 1;
+final Map<int, String> _tcpStates = {};
 final Map<String, dynamic Function(List<dynamic>)> _tcp = {
+  // These sockets can't connect while the program goes on: it's done (or
+  // has failed) when this comes back, and `opened` says which.
+  'open': (a) {
+    final tls = _arg(a, 2) != null;
+    final id = tls ? null : _tcp['connect']!(a);
+    if (id != null) {
+      _tcpStates[id as int] = 'open';
+      return id;
+    }
+    if (tls) writeErr('tcp open: TLS isn\'t on the Dart target yet (use the native target)\n');
+    final failed = _tcpNext++;
+    _tcpStates[failed] = tls ? 'untrusted' : 'unreachable';
+    return failed;
+  },
+  'opened': (a) => _tcpStates[(a[0] as num).toInt()] ?? 'closed',
   'connect': (a) {
     final address = show(a[0]);
     // Dart's sockets that wait for each answer take network addresses only.
@@ -7490,6 +7532,7 @@ final Map<String, dynamic Function(List<dynamic>)> _tcp = {
     return false;
   },
   'close': (a) {
+    _tcpStates.remove((a[0] as num).toInt());
     final s = _tcpConns.remove((a[0] as num).toInt());
     try {
       s?.closeSync();

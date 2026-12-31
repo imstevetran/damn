@@ -9,7 +9,7 @@ use crate::value::*;
 #[cfg(not(all(target_arch = "wasm32", feature = "webgpu")))]
 pub fn call(name: &str, _: &[V]) -> Option<R> {
     Some(Ok(match name {
-        "available" => V::Bool(false),
+        "available" | "later" => V::Bool(false),
         "open" => V::Int(-1),
         "send" => V::Bool(false),
         "state" => V::Str("closed".into()),
@@ -122,7 +122,7 @@ return {
         };
         let js = JsValue::from_f64(id as f64);
         Some(Ok(match name {
-            "available" => V::Bool(true),
+            "available" | "later" => V::Bool(true),
             "open" => {
                 let id = SOCKETS.with(|s| {
                     let mut s = s.borrow_mut();

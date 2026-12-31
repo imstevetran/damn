@@ -1,0 +1,167 @@
+// Functions of number lists run on plain numbers natively. What they do is
+// the same: a change made through one name shows through every other, and a
+// position outside a list stops the program.
+
+/// Summary: The sum of the products of two lists' items.
+func dot(a: [Float], b: [Float], n: Int) -> Float {
+    var t = 0.0
+    var i = 0
+    while i < n {
+        t = t + a[i] * b[i]
+        i = i + 1
+    }
+    t
+}
+
+/// Summary: Each item times k, where it is.
+func scale(xs: [Float], k: Float) {
+    for i in 0..xs.length {
+        xs[i] = xs[i] * k
+    }
+}
+
+/// Summary: The primes under n.
+func primes(n: Int) -> [Int] {
+    var out: [Int] = []
+    var gone: [Bool] = []
+    for i in 0...n { gone.push(i < 2) }
+    var i = 2
+    while i < n {
+        if !gone[i] {
+            out.push(i)
+            var j = i * i
+            while j < n {
+                gone[j] = true
+                j = j + i
+            }
+        }
+        i = i + 1
+    }
+    out
+}
+
+/// Summary: The sum, item by item.
+func total(xs: [Int]) -> Int {
+    var t = 0
+    for x in xs { t = t + x }
+    t
+}
+
+/// Summary: Adds each item once more (the loop goes over the items there at its start).
+func doubled(xs: [Int]) {
+    for x in xs { xs.push(x) }
+}
+
+/// Summary: The list with n put on its end: the same list, not a copy.
+func with(xs: [Int], n: Int) -> [Int] {
+    xs.push(n)
+    xs
+}
+
+/// Summary: The first of one list after another name for it was written to.
+func through(xs: [Int]) -> Int {
+    let same = xs
+    same[0] = 99
+    xs[0]
+}
+
+/// Summary: Writes to one and reads the other, which may be the same list.
+func both(a: [Int], b: [Int]) -> Int {
+    a[0] = 5
+    b[0] + a.length
+}
+
+/// Summary: Adds to one and measures the other.
+func grown(a: [Int], b: [Int]) -> Int {
+    a.push(1)
+    b.length
+}
+
+/// Summary: A call among the arguments adds to a list the call takes.
+func late(xs: [Int]) -> Int {
+    both(xs, with(xs, 7)) + total(with(xs, 8))
+}
+
+/// Summary: Goes on over the first list when the name takes another.
+func swapped(n: Int) -> Int {
+    var xs = [1, 2, 3]
+    var t = 0
+    for x in xs {
+        t = t * 10 + x
+        xs = [n, n, n]
+    }
+    t + xs[0]
+}
+
+/// Summary: One of the items.
+func pick(xs: [Float], i: Int) -> Float {
+    xs[i]
+}
+
+/// Summary: The length of a line.
+func size(p: [Float]) -> Float {
+    math.sqrt(p[0] * p[0] + p[1] * p[1])
+}
+
+/// Summary: The items under a limit, and whether each is.
+func under(xs: [Float], limit: Float) -> [Bool] {
+    var out: [Bool] = []
+    for x in xs { out.push(x < limit) }
+    out
+}
+
+/// Summary: Four numbers in a list.
+func four(a: Int) -> [Float] {
+    [a, a + 1, 0.5, 2.0]
+}
+
+func main() {
+    var a: [Float] = []
+    var b: [Float] = []
+    for i in 0..1000 {
+        a.push(i * 0.5)
+        b.push(i * 0.25)
+    }
+    print(dot(a, b, 1000))
+    let same = a
+    scale(a, 2.0)
+    print(same[3] + " " + pick(same, 999) + " " + a.length)
+    print(dot(a, a, 4))
+
+    print(primes(50))
+    let ps = primes(1000)
+    print(ps.length + " " + total(ps))
+
+    var xs = [1, 2, 3]
+    let again = xs
+    doubled(xs)
+    print(again)
+    let more = with(xs, 4)
+    more[0] = 8
+    print(xs)
+    print(through(xs) + " " + again[0] + " " + both(xs, xs) + " " + both(xs, [1]) + " " + grown(xs, xs))
+    print(late([1, 2]))
+    print(swapped(4))
+
+    var empty: [Int] = []
+    doubled(empty)
+    print(grown(empty, empty) + " " + empty)
+    print(size([3.0, 4.0]) + " " + under([1.0, 2.5], 2.0) + " " + four(1))
+
+    // A list that came as Any may hold other things: the function still does
+    // what it says, item by item.
+    let any: Any = json.parse("[1, 2.5, 3]")
+    let mixed: [Float] = any
+    print(pick(mixed, 1) + " " + mixed.length)
+    a.push(1.5)
+    print(a.length + " " + a[1000] + " " + a.slice(998, 1001))
+    print(ps.map((p) -> p * 2).filter((p) -> p > 1970))
+    print(ps.indexOf(997) + " " + ps.contains(4) + " " + ps.reversed()[0])
+
+    // Another kind of item makes it a list of values again.
+    let loose: [Any] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+    loose.push("text")
+    loose[0] = nil
+    print(loose)
+    print(pick(a, 2000))
+}

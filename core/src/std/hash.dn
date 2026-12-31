@@ -1,25 +1,8 @@
 /// Summary: Hashes of bytes, the same on every target: SHA-256, SHA-1 and MD5, HMAC and PBKDF2 (for passwords and protocols). Bytes are `[Int]`, each 0 to 255 (`string.toBytes(text)` makes them from text); `hash.hex(bytes)` writes a hash as hex.
 
-// 2^n for n from 0 to 32.
-let pow2: [Int] = makePow2()
-
-private func makePow2() -> [Int] {
-    var out: [Int] = []
-    var p = 1
-    var i = 0
-    while i <= 32 {
-        out.push(p)
-        p = p * 2
-        i = i + 1
-    }
-    out
-}
-
-let mask32 = 4294967295
-
 // x rotated right by n bits, in 32 bits (exact on every target: no shift past 2^32).
 private func rotr(x: Int, n: Int) -> Int {
-    bits.shiftRight(x, n) + (x % pow2[n]) * pow2[32 - n]
+    bits.or(bits.shiftRight(x, n), bits.shiftLeft(bits.and(x, bits.shiftLeft(1, n) - 1), 32 - n))
 }
 
 private func rotl(x: Int, n: Int) -> Int {
@@ -30,23 +13,22 @@ private func add32(a: Int, b: Int) -> Int {
     (a + b) % 4294967296
 }
 
-// The message padded to a whole number of 64-byte blocks, its length in bits last (big-endian, or little-endian for MD5).
-private func padded(data: [Int], bigEndian: Bool) -> [Int] {
-    var out = data.map((x) -> x % 256)
-    let length = data.length * 8
+// The message's end from `from` on (a multiple of 64), padded to whole 64-byte blocks: `size`, the whole message's length, in bits last (big-endian, or little-endian for MD5).
+private func padded(data: [Int], from: Int, size: Int, bigEndian: Bool) -> [Int] {
+    var out: [Int] = []
+    for i in from..data.length { out.push(bits.and(data[i], 255)) }
     out.push(128)
     while out.length % 64 != 56 { out.push(0) }
-    var lenBytes: [Int] = []
-    var rest = length
-    var i = 0
-    while i < 8 {
-        lenBytes.push(rest % 256)
-        rest = rest / 256
-        i = i + 1
+    let length = size * 8
+    for i in 0..8 {
+        out.push(bits.and(bits.shiftRight(length, (if bigEndian { 7 - i } else { i }) * 8), 255))
     }
-    if bigEndian { lenBytes.reverse() }
-    for b in lenBytes { out.push(b) }
     out
+}
+
+// How many of n bytes are in whole 64-byte blocks.
+private func whole(n: Int) -> Int {
+    n - n % 64
 }
 
 private func wordsOut(words: [Int], bigEndian: Bool) -> [Int] {
@@ -78,22 +60,21 @@ let sha256K: [Int] = [
     1955562222, 2024104815, 2227730452, 2361852424, 2428436474, 2756734187, 3204031479, 3329325298
 ]
 
-/// Summary: The SHA-256 hash of some bytes (32 bytes).
-func sha256(data: [Int]) -> [Int] {
-    let m = padded(data, true)
-    var h = [1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]
+// SHA-256's state before the first block.
+private func sha256Start() -> [Int] {
+    [1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]
+}
+
+// Takes the blocks of m before `end` into the state h. (K is the table: a function of numbers and lists alone runs on plain numbers natively.)
+private func sha256Blocks(h: [Int], m: [Int], end: Int, K: [Int]) {
     var w: [Int] = []
-    var i = 0
-    while i < 64 {
-        w.push(0)
-        i = i + 1
-    }
+    for i in 0..64 { w.push(0) }
     var block = 0
-    while block < m.length {
+    while block < end {
         var t = 0
         while t < 16 {
             let j = block + t * 4
-            w[t] = m[j] * 16777216 + m[j + 1] * 65536 + m[j + 2] * 256 + m[j + 3]
+            w[t] = bits.and(m[j], 255) * 16777216 + bits.and(m[j + 1], 255) * 65536 + bits.and(m[j + 2], 255) * 256 + bits.and(m[j + 3], 255)
             t = t + 1
         }
         while t < 64 {
@@ -115,8 +96,8 @@ func sha256(data: [Int]) -> [Int] {
         t = 0
         while t < 64 {
             let S1 = bits.xor(bits.xor(rotr(e, 6), rotr(e, 11)), rotr(e, 25))
-            let ch = bits.xor(bits.and(e, f), bits.and(mask32 - e, g))
-            let temp1 = (k + S1 + ch + sha256K[t] + w[t]) % 4294967296
+            let ch = bits.xor(bits.and(e, f), bits.and(4294967295 - e, g))
+            let temp1 = (k + S1 + ch + K[t] + w[t]) % 4294967296
             let S0 = bits.xor(bits.xor(rotr(a, 2), rotr(a, 13)), rotr(a, 22))
             let maj = bits.xor(bits.xor(bits.and(a, b), bits.and(a, c)), bits.and(b, c))
             let temp2 = (S0 + maj) % 4294967296
@@ -140,13 +121,40 @@ func sha256(data: [Int]) -> [Int] {
         h[7] = add32(h[7], k)
         block = block + 64
     }
+}
+
+/// Summary: The SHA-256 hash of some bytes (32 bytes).
+func sha256(data: [Int]) -> [Int] {
+    let h = sha256Start()
+    sha256Blocks(h, data, whole(data.length), sha256K)
+    let end = padded(data, whole(data.length), data.length, true)
+    sha256Blocks(h, end, end.length, sha256K)
     wordsOut(h, true)
 }
 
-/// Summary: The SHA-1 hash of some bytes (20 bytes). SHA-1 is broken for signatures: use it only where a protocol asks for it.
-func sha1(data: [Int]) -> [Int] {
-    let m = padded(data, true)
-    var h = [1732584193, 4023233417, 2562383102, 271733878, 3285377520]
+/// Summary: The SHA-256 hash of a file (32 bytes), read a part at a time, so a large file isn't held in memory; nil when it can't be read.
+func sha256File(path: String) -> [Int]? {
+    let size = fs.size(path)
+    if size == nil { return nil }
+    let h = sha256Start()
+    var at = 0
+    while true {
+        let part = fs.readRange(path, at, 1048576)
+        if part == nil { return nil }
+        at = at + part.length
+        sha256Blocks(h, part, whole(part.length), sha256K)
+        // The last part is the one that isn't full.
+        if part.length < 1048576 {
+            let end = padded(part, whole(part.length), at, true)
+            sha256Blocks(h, end, end.length, sha256K)
+            return wordsOut(h, true)
+        }
+    }
+    nil
+}
+
+// Takes the blocks of m before `end` into the state h.
+private func sha1Blocks(h: [Int], m: [Int], end: Int) {
     var w: [Int] = []
     var i = 0
     while i < 80 {
@@ -154,11 +162,11 @@ func sha1(data: [Int]) -> [Int] {
         i = i + 1
     }
     var block = 0
-    while block < m.length {
+    while block < end {
         var t = 0
         while t < 16 {
             let j = block + t * 4
-            w[t] = m[j] * 16777216 + m[j + 1] * 65536 + m[j + 2] * 256 + m[j + 3]
+            w[t] = bits.and(m[j], 255) * 16777216 + bits.and(m[j + 1], 255) * 65536 + bits.and(m[j + 2], 255) * 256 + bits.and(m[j + 3], 255)
             t = t + 1
         }
         while t < 80 {
@@ -175,7 +183,7 @@ func sha1(data: [Int]) -> [Int] {
             var f = 0
             var k = 0
             if t < 20 {
-                f = bits.or(bits.and(b, c), bits.and(mask32 - b, d))
+                f = bits.or(bits.and(b, c), bits.and(4294967295 - b, d))
                 k = 1518500249
             } else if t < 40 {
                 f = bits.xor(bits.xor(b, c), d)
@@ -202,6 +210,14 @@ func sha1(data: [Int]) -> [Int] {
         h[4] = add32(h[4], e)
         block = block + 64
     }
+}
+
+/// Summary: The SHA-1 hash of some bytes (20 bytes). SHA-1 is broken for signatures: use it only where a protocol asks for it.
+func sha1(data: [Int]) -> [Int] {
+    let h = [1732584193, 4023233417, 2562383102, 271733878, 3285377520]
+    sha1Blocks(h, data, whole(data.length))
+    let end = padded(data, whole(data.length), data.length, true)
+    sha1Blocks(h, end, end.length)
     wordsOut(h, true)
 }
 
@@ -218,18 +234,16 @@ let md5K: [Int] = [
     1873313359, 4264355552, 2734768916, 1309151649, 4149444226, 3174756917, 718787259, 3951481745
 ]
 
-/// Summary: The MD5 hash of some bytes (16 bytes). MD5 is broken for security: use it only where a protocol or a checksum asks for it.
-func md5(data: [Int]) -> [Int] {
-    let m = padded(data, false)
-    var h = [1732584193, 4023233417, 2562383102, 271733878]
+// Takes the blocks of m before `end` into the state h.
+private func md5Blocks(h: [Int], m: [Int], end: Int, S: [Int], K: [Int]) {
     var w: [Int] = []
     var block = 0
-    while block < m.length {
+    while block < end {
         w = []
         var t = 0
         while t < 16 {
             let j = block + t * 4
-            w.push(m[j] + m[j + 1] * 256 + m[j + 2] * 65536 + m[j + 3] * 16777216)
+            w.push(bits.and(m[j], 255) + bits.and(m[j + 1], 255) * 256 + bits.and(m[j + 2], 255) * 65536 + bits.and(m[j + 3], 255) * 16777216)
             t = t + 1
         }
         var a = h[0]
@@ -241,23 +255,23 @@ func md5(data: [Int]) -> [Int] {
             var f = 0
             var g = 0
             if t < 16 {
-                f = bits.or(bits.and(b, c), bits.and(mask32 - b, d))
+                f = bits.or(bits.and(b, c), bits.and(4294967295 - b, d))
                 g = t
             } else if t < 32 {
-                f = bits.or(bits.and(d, b), bits.and(mask32 - d, c))
+                f = bits.or(bits.and(d, b), bits.and(4294967295 - d, c))
                 g = (5 * t + 1) % 16
             } else if t < 48 {
                 f = bits.xor(bits.xor(b, c), d)
                 g = (3 * t + 5) % 16
             } else {
-                f = bits.xor(c, bits.or(b, mask32 - d))
+                f = bits.xor(c, bits.or(b, 4294967295 - d))
                 g = (7 * t) % 16
             }
-            let sum = (a + f + md5K[t] + w[g]) % 4294967296
+            let sum = (a + f + K[t] + w[g]) % 4294967296
             a = d
             d = c
             c = b
-            b = add32(b, rotl(sum, md5S[t]))
+            b = add32(b, rotl(sum, S[t]))
             t = t + 1
         }
         h[0] = add32(h[0], a)
@@ -266,6 +280,14 @@ func md5(data: [Int]) -> [Int] {
         h[3] = add32(h[3], d)
         block = block + 64
     }
+}
+
+/// Summary: The MD5 hash of some bytes (16 bytes). MD5 is broken for security: use it only where a protocol or a checksum asks for it.
+func md5(data: [Int]) -> [Int] {
+    let h = [1732584193, 4023233417, 2562383102, 271733878]
+    md5Blocks(h, data, whole(data.length), md5S, md5K)
+    let end = padded(data, whole(data.length), data.length, false)
+    md5Blocks(h, end, end.length, md5S, md5K)
     wordsOut(h, false)
 }
 

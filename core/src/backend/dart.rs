@@ -40,7 +40,7 @@ const DART_RESERVED: &[&str] = &[
 
 /// Members every Dart object has: a Damn method or field with one of
 /// these names gets another name.
-const OBJECT_MEMBERS: &[&str] = &["toString", "hashCode", "runtimeType", "noSuchMethod", "$type", "$fields"];
+const OBJECT_MEMBERS: &[&str] = &["toString", "hashCode", "runtimeType", "noSuchMethod", "$type", "$fields", "$get", "$set", "$init"];
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum DartMode {
@@ -406,7 +406,7 @@ impl<'a> DartEmitter<'a> {
                             .enumerate()
                             .map(|(i, f)| if f.name.is_empty() { format!("_{}", i) } else { f.name.clone() })
                             .collect();
-                        self.variants.insert(v.name.clone(), (en.name.clone(), fields));
+                        add_case(&mut self.variants, &v.name, &en.name, fields);
                         self.top_names.insert(v.name.clone());
                     }
                 }
@@ -570,7 +570,20 @@ impl<'a> DartEmitter<'a> {
         if self.spawns {
             // A task's isolate starts with empty top-level variables: it sets
             // them up with this first.
-            self.line(&format!("dynamic __task_init() {{ {}}}", init_calls));
+            self.line("dynamic __task_init() {");
+            self.indent += 1;
+            if !init_calls.is_empty() {
+                self.line(init_calls.trim());
+            }
+            if let Some(m) = root_main.filter(|m| m.top_level) {
+                self.push_scope();
+                for s in super::task_values(program, m) {
+                    self.emit_stmt(&s.value, false);
+                }
+                self.pop_scope();
+            }
+            self.indent -= 1;
+            self.line("}");
         }
         let sched: String = schedules.iter().map(|s| format!("{} ", s)).collect();
         let async_main = program.items.iter().any(|i| matches!(&i.value, Item::Function(f) if f.name == "main" && f.is_async));
@@ -692,7 +705,7 @@ impl<'a> DartEmitter<'a> {
                     "const {} = $ely.Variant({}, {}, <dynamic>[], <String>[]);",
                     name,
                     dart_string(&en.name),
-                    dart_string(&v.name)
+                    dart_string(case_tag(&v.name))
                 ));
             } else {
                 let params: Vec<String> = (0..fields.len()).map(|i| format!("a{}", i)).collect();
@@ -701,7 +714,7 @@ impl<'a> DartEmitter<'a> {
                     name,
                     params.iter().map(|p| format!("dynamic {}", p)).collect::<Vec<_>>().join(", "),
                     dart_string(&en.name),
-                    dart_string(&v.name),
+                    dart_string(case_tag(&v.name)),
                     params.join(", "),
                     names.join(", ")
                 ));
@@ -731,7 +744,16 @@ impl<'a> DartEmitter<'a> {
                 if m.body.statements.is_empty() {
                     self.line(&format!("{}({});", name, ps.join(", ")));
                 } else {
-                    self.line(&format!("{}({}) {{", name, ps.join(", ")));
+                    // A Dart constructor can't `return` a value, and an early
+                    // `return` is `return null` in what's shared here: such an
+                    // `init` is a method the constructor calls.
+                    if format!("{:?}", m.body).contains("Return(") {
+                        let args: Vec<String> = m.params.iter().map(|p| self.locals.last().unwrap()[&p.name].clone()).collect();
+                        self.line(&format!("{}({}) {{ $init({}); }}", name, ps.join(", "), args.join(", ")));
+                        self.line(&format!("void $init({}) {{", ps.join(", ")));
+                    } else {
+                        self.line(&format!("{}({}) {{", name, ps.join(", ")));
+                    }
                     self.indent += 1;
                     self.emit_block_stmts(&m.body, false);
                     self.indent -= 1;
@@ -750,6 +772,25 @@ impl<'a> DartEmitter<'a> {
             .map(|f| format!("{}: {}", dart_string(&f.name), member_name(&f.name)))
             .collect();
         self.line(&format!("Map<String, dynamic> $fields() => <String, dynamic>{{{}}};", fs.join(", ")));
+        // By name, for the `js` module: a getter's or a method's value, and a
+        // field or setter given one.
+        let mut named: Vec<String> = Vec::new();
+        let mut settable: Vec<String> = c.fields.iter().map(|f| format!("case {}: {} = v; return true;", dart_string(&f.name), member_name(&f.name))).collect();
+        for m in c.methods.iter().filter(|m| m.name != "init") {
+            if m.is_setter {
+                settable.push(format!("case {}: {} = v; return true;", dart_string(&m.name), member_name(&m.name)));
+            } else {
+                named.push(format!("case {}: return {};", dart_string(&m.name), member_name(&m.name)));
+            }
+        }
+        for (head, cases, end) in [("dynamic $get(String n)", named, "null"), ("bool $set(String n, dynamic v)", settable, "false")] {
+            self.line("@override");
+            if cases.is_empty() {
+                self.line(&format!("{} => {};", head, end));
+            } else {
+                self.line(&format!("{} {{ switch (n) {{ {} }} return {}; }}", head, cases.join(" "), end));
+            }
+        }
         // For time-travel snapshots: a copy made without running `init`.
         self.line(&format!("{}.$blank();", name));
         self.line("@override");
@@ -1019,7 +1060,8 @@ impl<'a> DartEmitter<'a> {
                     (it, 1) => {
                         let it = self.expr(it);
                         let v = self.declare_let(&f.variables[0]);
-                        self.line(&format!("for (final dynamic {} in $ely.iter({})) {{", v, it));
+                        let iter = if may_change_lists(f) { "iterCopy" } else { "iter" };
+                        self.line(&format!("for (final dynamic {} in $ely.{}({})) {{", v, iter, it));
                     }
                     (it, _) => {
                         let it = self.expr(it);
@@ -1216,7 +1258,7 @@ impl<'a> DartEmitter<'a> {
         match p {
             Pattern::Wildcard => ("true".into(), vec![]),
             Pattern::Binding(name) => {
-                if name == "nil" || name == "none" || name == "None" {
+                if name == "nil" || (matches!(name.as_str(), "none" | "None") && !self.variants.contains_key(name)) {
                     return (format!("{} == null", m), vec![]);
                 }
                 if let Some((_, fields)) = self.variants.get(name) {
@@ -1237,7 +1279,8 @@ impl<'a> DartEmitter<'a> {
                         .map(|(b, v)| (b.clone(), v))
                         .collect()
                 };
-                match name.as_str() {
+                // (The program's own case of the name first: `enum Reply { Ok(text: String), ... }`.)
+                match if self.variants.contains_key(name) { "" } else { name.as_str() } {
                     "ok" | "Ok" => (format!("$ely.isOk({})", m), bind_each(vec![format!("({} as $ely.Result).value", m)])),
                     "err" | "Err" => (format!("$ely.isErr({})", m), bind_each(vec![format!("({} as $ely.Result).error", m)])),
                     "some" | "Some" => (format!("{} != null", m), bind_each(vec![m.to_string()])),
@@ -1434,6 +1477,17 @@ impl<'a> DartEmitter<'a> {
                 text
             }
             Expr::Block(b) => self.closure(|s| s.emit_block(b, true)),
+            // `[1, 2.5]`: a list of Floats, so its 1 is 1.0.
+            Expr::Array(items) if matches!(self.type_of(e), Type::Array(t) if matches!(*t, Type::Float)) && !Self::has_spread(items) => {
+                let items: Vec<String> = items
+                    .iter()
+                    .map(|x| {
+                        let v = self.expr(&x.value);
+                        if matches!(self.type_of(&x.value), Type::Int) { format!("$ely.toD({})", v) } else { v }
+                    })
+                    .collect();
+                format!("<dynamic>[{}]", items.join(", "))
+            }
             Expr::Array(items) | Expr::Tuple(items) => format!("<dynamic>[{}]", self.list_items(items)),
             Expr::Record(fields) => {
                 let parts: Vec<String> = fields
@@ -1847,7 +1901,7 @@ impl<'a> DartEmitter<'a> {
         let children = self.view_children(&v.children);
         format!(
             "$ui.view({}, <String, dynamic>{{{}}}, <dynamic>[{}], <Widget>[{}], <String, Function>{{{}}})",
-            dart_string(&v.name),
+            dart_string(case_tag(&v.name)),
             named.join(", "),
             values.join(", "),
             children,

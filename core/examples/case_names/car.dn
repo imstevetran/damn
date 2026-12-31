@@ -1,0 +1,21 @@
+/// Summary: What a car may be told to do.
+enum CarGoal { SlowDown, Park, Turn(degrees: Int) }
+
+/// Summary: A car's first goal.
+func first() -> CarGoal {
+    SlowDown
+}
+
+/// Summary: The same, through the enum's name.
+func named() -> CarGoal {
+    CarGoal.SlowDown
+}
+
+/// Summary: A goal in words.
+func say(g: CarGoal) -> String {
+    match g {
+        case SlowDown => "the car slows down"
+        case Park => "the car parks"
+        case Turn(d) => "the car turns " + d
+    }
+}

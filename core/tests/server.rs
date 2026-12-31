@@ -262,6 +262,57 @@ fn websocket_client(target: &str, secure: bool) {
     }
 }
 
+/// websocket.connectLater: the program goes on while it connects, and its
+/// function gets the socket, open or saying why not.
+fn websocket_later(target: &str, secure: bool) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let tls = root.join("tests/tls");
+    let envs: Vec<(&str, String)> = if secure {
+        vec![("CERT", tls.join("mqtt-broker.pem").to_string_lossy().to_string()), ("KEY", tls.join("mqtt-broker-key.pem").to_string_lossy().to_string())]
+    } else {
+        vec![]
+    };
+    let (mut child, port) = start_with("js", "examples/server/chat.dn", &envs);
+    let result = std::panic::catch_unwind(|| {
+        let url = format!("{}://localhost:{}/room", if secure { "wss" } else { "ws" }, port);
+        let run = |trust: bool| {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_elysium"));
+            cmd.args(["run", "--target", target]).arg(root.join("examples/websocket_later.dn")).arg("--").arg(&url);
+            if trust {
+                cmd.env("DAMN_CA_FILE", tls.join("mqtt-ca.pem"));
+            }
+            String::from_utf8_lossy(&cmd.output().unwrap().stdout).to_string()
+        };
+        if secure {
+            assert_eq!(run(false), "the program goes on\ncouldn't connect: the TLS handshake with localhost failed (its certificate, or TLS isn't here)\n");
+        }
+        assert_eq!(
+            run(secure),
+            "the program goes on\nwelcome, you are #1\n#1 joined (1 here)\n#1: hello from Damn\nclosed\nno server: couldn't connect to localhost:1\nbad address: a WebSocket address starts with ws:// or wss://, not http://localhost/room\n"
+        );
+    });
+    stop(&mut child);
+    if let Err(e) = result {
+        std::panic::resume_unwind(e);
+    }
+}
+
+#[test]
+fn a_websocket_connects_later_on_every_target() {
+    if !have("node") {
+        return;
+    }
+    websocket_later("js", false);
+    websocket_later("js", true);
+    if have("cargo") {
+        websocket_later("native", false);
+        websocket_later("native", true);
+    }
+    if have("dart") {
+        websocket_later("dart", false);
+    }
+}
+
 #[test]
 fn a_websocket_client_on_node() {
     if have("node") {
@@ -420,6 +471,8 @@ fn a_websocket_client_in_a_page() {
                    await wait(() => texts().includes(\"#1: hello from the page\"), \"the page's own message, back from the room\");\n\
                    t.click(\"Leave\");\n\
                    await wait(() => texts().includes(\"(the room closed)\"), \"the close\");\n\
+                   t.click(\"Come back\");\n\
+                   await wait(() => texts().includes(\"(back)\") && texts().includes(\"#2 joined (1 here)\"), \"back, with connectLater\");\n\
                  }};\n",
                 port
             ),

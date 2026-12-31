@@ -193,14 +193,17 @@ pub fn with_std_modules(file: &PathBuf, source: &str, program: ast::Program) -> 
     if used.is_empty() {
         return Ok((program, std::collections::HashSet::new()));
     }
-    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new(), names: std::collections::HashMap::new(), renamed: Vec::new() };
+    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new(), names: std::collections::HashMap::new(), renamed: Vec::new(), files: Vec::new() };
     let span = program.items.first().map(|i| i.span.clone()).unwrap_or_else(|| crate::error::SourceSpan::new(0, 0));
     for name in used {
         let path = format!("std/{}", name);
         import_into(file, &path, &Some(name.to_string()), &mut state)?;
         state.items.push(ast::Node::new(ast::Item::Import(path, Some(name.to_string())), span.clone()));
     }
+    let root_start = state.items.len();
     state.items.extend(program.items);
+    state.files.push((root_start..state.items.len(), false));
+    tell_cases_apart(&mut state.items, &state.files);
     Ok((ast::Program { items: state.items }, state.aliases))
 }
 
@@ -225,7 +228,7 @@ pub fn load_with_imports(file: &PathBuf) -> error::Result<(String, ast::Program,
     let root_program = elyx::parse_file(file, &source)?;
 
     // Resolve imports by loading referenced files
-    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new(), names: std::collections::HashMap::new(), renamed: Vec::new() };
+    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new(), names: std::collections::HashMap::new(), renamed: Vec::new(), files: Vec::new() };
     // The standard modules it uses come first, as an import would.
     for name in std_modules_used(&source) {
         let path = format!("std/{}", name);
@@ -243,6 +246,7 @@ pub fn load_with_imports(file: &PathBuf) -> error::Result<(String, ast::Program,
     let renames = state.renamed.split_off(mark);
     let mut root_program = root_program;
     rename_aliases(&mut root_program, &renames);
+    let root_start = state.items.len();
     for item in &root_program.items {
         match &item.value {
             // Kept (the backends skip it), so errors can say `lib.Box`; not
@@ -256,6 +260,8 @@ pub fn load_with_imports(file: &PathBuf) -> error::Result<(String, ast::Program,
         }
     }
 
+    state.files.push((root_start..state.items.len(), false));
+    tell_cases_apart(&mut state.items, &state.files);
     component_names(&mut state.items);
 
     // Style sheets become the views' props and the theme's roles.
@@ -293,6 +299,62 @@ struct Loading {
     renamed: Vec<(String, String)>,
     /// The style sheets imported (`import "styles.css"`), in order.
     sheets: Vec<super::stylesheet::Sheet>,
+    /// Which of `items` each file wrote, and whether it was imported without a
+    /// name (its cases are then its importers' too).
+    files: Vec<(std::ops::Range<usize>, bool)>,
+}
+
+/// Two enums may each have a case of the same name (two modules' `SlowDown`).
+/// Such a case goes by a name of its own (`ast::case_name`), and a bare
+/// `SlowDown` in a file is that file's, or else that of a file imported
+/// without a name. One that could be either is left for the checker to refuse.
+pub(super) fn tell_cases_apart(items: &mut [ast::Node<ast::Item>], files: &[(std::ops::Range<usize>, bool)]) {
+    let mut owners: HashMap<String, Vec<(usize, String)>> = HashMap::new();
+    for (i, item) in items.iter().enumerate() {
+        if let ast::Item::Enum(e) = &item.value {
+            for v in &e.variants {
+                owners.entry(v.name.clone()).or_default().push((i, e.name.clone()));
+            }
+        }
+    }
+    owners.retain(|_, enums| enums.len() > 1);
+    if owners.is_empty() {
+        return;
+    }
+    for item in items.iter_mut() {
+        if let ast::Item::Enum(e) = &mut item.value {
+            for v in &mut e.variants {
+                if owners.contains_key(&v.name) {
+                    v.name = ast::case_name(&v.name, &e.name);
+                }
+            }
+        }
+    }
+    for (range, _) in files {
+        let bare: HashMap<&String, String> = owners
+            .iter()
+            .filter_map(|(case, enums)| {
+                let only = |found: Vec<&(usize, String)>| if found.len() == 1 { Some(ast::case_name(case, &found[0].1)) } else { None };
+                let own: Vec<_> = enums.iter().filter(|(i, _)| range.contains(i)).collect();
+                if !own.is_empty() {
+                    return only(own).map(|name| (case, name));
+                }
+                let plain = enums.iter().filter(|(i, _)| files.iter().any(|(r, plain)| *plain && r.contains(i))).collect();
+                only(plain).map(|name| (case, name))
+            })
+            .collect();
+        for item in &mut items[range.clone()] {
+            let mut hidden = std::collections::HashSet::new();
+            super::desugar::declared_in_item(&item.value, &mut hidden);
+            super::desugar::walk_item_exprs(&mut item.value, &mut |e: &mut ast::Expr| {
+                if let ast::Expr::Identifier(n) = e {
+                    if let Some(name) = bare.get(n).filter(|_| !hidden.contains(n.as_str())) {
+                        *n = name.clone();
+                    }
+                }
+            });
+        }
+    }
 }
 
 /// The component names written in a `game.ui("Score", ...)` or
@@ -829,6 +891,7 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                         _ => None,
                     })
                     .collect();
+                let own_enums: std::collections::HashSet<String> = imported_program.items.iter().filter_map(|it| if let ast::Item::Enum(e) = &it.value { Some(e.name.clone()) } else { None }).collect();
                 // Its own type names (typealiases, classes, enums), which get the
                 // prefix in its signatures too.
                 let own_types: std::collections::HashSet<String> = imported_program
@@ -869,6 +932,7 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                 if alias.is_none() {
                     hide_private_lets(&mut imported_program, setup_name, &format!("__f{}", state.init_count));
                 }
+                let first_item = all_items.len();
                 // Add all items from the imported file (skip its own imports for now)
                 for imported_item in &imported_program.items {
                     let skipped_main = has_setup
@@ -990,6 +1054,9 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                                         if let ast::Expr::Identifier(n) = &mut target.value {
                                             if let Some(a) = n.strip_prefix(&format!("{}_", alias_name)).filter(|a| file_aliases.contains(*a)) {
                                                 *n = a.to_string();
+                                            } else if own_enums.contains(n.as_str()) && !locals.contains(n.as_str()) && !in_lambdas.contains(n.as_str()) {
+                                                // `CarGoal.SlowDown`, a case through its enum's name.
+                                                *n = format!("{}_{}", alias_name, n);
                                             }
                                         }
                                     }
@@ -1226,6 +1293,7 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                         all_items.push(renamed);
                     }
                 }
+                state.files.push((first_item..state.items.len(), alias.is_none()));
             }
         }
     }

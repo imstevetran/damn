@@ -30,8 +30,8 @@ fn check_board(fqbn: &str) -> Result<()> {
 
 /// Write the sketch: `<dir>/<dir name>.ino` and the runtime beside it.
 pub fn write_sketch(file: &PathBuf, dir: &Path, env: &str) -> Result<PathBuf> {
-    let (program, _) = load_checked(file, env, "arduino")?;
-    let code = arduino::emit_program(&program)?;
+    let (program, types) = load_checked(file, env, "arduino")?;
+    let code = arduino::emit_program(&program, &types)?;
     let name = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "sketch".into());
     std::fs::create_dir_all(dir).map_err(|e| CompileError::new(format!("couldn't make {}: {}", dir.display(), e)))?;
     let ino = dir.join(format!("{}.ino", name));

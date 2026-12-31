@@ -260,6 +260,8 @@ const __ely = (() => {
     if (typeof x === "number") return range(0, x, false);
     return Object.keys(x);
   }
+  // The items there when a loop starts, whatever its body does to the list.
+  function iterCopy(x) { return Array.isArray(x) ? x.slice() : iter(x); }
   function enumerate(x) { return [...iter(x)].map((v, i) => [i, v]); }
   function destruct(v, i, name) {
     if (Array.isArray(v)) return at(v, i);
@@ -1110,7 +1112,7 @@ const __ely = (() => {
       if (a.startsWith("--")) {
         const name = a.slice(2), eq = name.indexOf("=");
         if (eq >= 0) out[name.slice(0, eq)] = name.slice(eq + 1);
-        else if (name.startsWith("no-")) out[name.slice(3)] = false;
+        else if (name.startsWith("no-") && !switches.includes(name)) out[name.slice(3)] = false;
         else if (!switches.includes(name) && i + 1 < args.length && !String(args[i + 1]).startsWith("-")) out[name] = String(args[++i]);
         else out[name] = true;
       } else if (a.length > 1 && a[0] === "-" && !/^[0-9]/.test(a.slice(1))) {
@@ -1596,7 +1598,14 @@ const __ely = (() => {
         if (Object.prototype.hasOwnProperty.call(o, key)) return o[key];
         // A method of its class, read as a value: it keeps the object.
         const m = jsClassMethod(o, key);
-        return m === undefined ? null : (...args) => m(o, ...args);
+        if (m !== undefined) return (...args) => m(o, ...args);
+        // An object of a Damn class: what a getter gives, or a method.
+        const proto = Object.getPrototypeOf(o);
+        if (proto && proto !== Object.prototype && key !== "constructor" && Object.prototype.hasOwnProperty.call(proto, key)) {
+          const v = o[key];
+          return typeof v === "function" ? (...args) => o[key](...args) : v ?? null;
+        }
+        return null;
       }
       return null;
     },
@@ -2383,48 +2392,73 @@ const __ely = (() => {
       s.on("end", () => { c.ended = true; if (c.waiting) c.waiting(); });
       s.on("error", (e) => { c.error = e.message; if (c.waiting) c.waiting(); });
     };
-    port.on("message", ([op, a, b]) => {
+    // (Refused at each of a host's addresses, the error's message is empty.)
+    const why = (e) => e.message || e.code || "it failed";
+    // TLS over an open connection; `then` gets what went wrong, or nothing.
+    const startTls = (c, o, wait, then) => {
+      c.s.removeAllListeners("data"); c.s.removeAllListeners("end"); c.s.removeAllListeners("error");
+      // A device's certificate is its own (self-signed): it isn't checked
+      // against the web's authorities, unless `verify` asks (a public
+      // server's, as wss:// is: the authorities and the host's name).
+      const tls = require("tls");
+      // (DAMN_CA_FILE adds an authority to trust, as natively.)
+      const caFile = o.verify === true ? (process.env.DAMN_CA_FILE || process.env.ELYSIUM_CA_FILE) : null;
+      const ca = caFile ? [...tls.rootCertificates, require("fs").readFileSync(caFile, "utf8")] : undefined;
+      const t = tls.connect({ socket: c.s, cert: o.cert || undefined, key: o.key || undefined, servername: o.host || undefined, rejectUnauthorized: o.verify === true, ca });
+      let done = false;
+      const end = (e) => { if (done) return; done = true; clearTimeout(late); if (e) t.destroy(); else { c.tls = true; wire(c, t); } then(e); };
+      const late = setTimeout(() => end("the other end didn't answer"), wait);
+      t.once("secureConnect", () => end(null));
+      t.on("error", (e) => end(why(e)));
+    };
+    // A new connection, wired as `c`; `then` gets what went wrong, or nothing.
+    const connect = (c, address, wait, then) => {
+      const colon = address.lastIndexOf(":");
+      const unix = address.startsWith("unix:") ? address.slice(5) : null;
+      const host = colon > 0 ? address.slice(0, colon).replace(/^\[|\]$/g, "") : address, p = colon > 0 ? Number(address.slice(colon + 1)) : NaN;
+      if (unix == null && !(p > 0)) return then("an address is host:port or unix:/path");
+      let done = false;
+      const s = unix != null ? net.connect({ path: unix }) : net.connect(p, host);
+      const end = (e) => { if (done) return; done = true; clearTimeout(timer); if (e) s.destroy(); else { if (unix == null) s.setNoDelay(true); wire(c, s); } then(e); };
+      const timer = setTimeout(() => end("it didn't answer"), wait);
+      s.on("error", (e) => end(why(e)));
+      s.once("connect", () => end(null));
+    };
+    const fresh = () => ({ s: null, chunks: [], ended: false, error: null, waiting: null, state: "connecting" });
+    port.on("message", ([op, a, b, tlsOptions]) => {
       if (op === "startTls") {
         const c = conns.get(a);
         if (!c || c.tls || c.error || c.ended) return reply(null, false);
-        const o = b || {};
-        c.s.removeAllListeners("data"); c.s.removeAllListeners("end"); c.s.removeAllListeners("error");
-        // A device's certificate is its own (self-signed): it isn't checked
-        // against the web's authorities, unless `verify` asks (a public
-        // server's, as wss:// is: the authorities and the host's name).
-        const tls = require("tls");
-        // (DAMN_CA_FILE adds an authority to trust, as natively.)
-        const caFile = o.verify === true ? (process.env.DAMN_CA_FILE || process.env.ELYSIUM_CA_FILE) : null;
-        const ca = caFile ? [...tls.rootCertificates, require("fs").readFileSync(caFile, "utf8")] : undefined;
-        const t = tls.connect({ socket: c.s, cert: o.cert || undefined, key: o.key || undefined, servername: o.host || undefined, rejectUnauthorized: o.verify === true, ca });
-        let done = false;
-        t.once("secureConnect", () => { if (!done) { done = true; c.tls = true; wire(c, t); reply(null, true); } });
-        t.once("error", (e) => { if (!done) { done = true; reply("tcp startTls failed: " + e.message, false); } });
+        startTls(c, b || {}, 10000, (e) => { if (e) reply("tcp startTls failed: " + e, false); else reply(null, true); });
         return;
       }
       if (op === "connect") {
-        const address = String(a), colon = address.lastIndexOf(":");
-        const unix = address.startsWith("unix:") ? address.slice(5) : null;
-        const host = colon > 0 ? address.slice(0, colon).replace(/^\[|\]$/g, "") : address, p = colon > 0 ? Number(address.slice(colon + 1)) : NaN;
-        if (unix == null && !(p > 0)) return reply("tcp connect to " + address + " failed: an address is host:port or unix:/path", null);
-        let done = false;
-        const s = unix != null ? net.connect({ path: unix }) : net.connect(p, host);
-        const timer = setTimeout(() => { if (!done) { done = true; s.destroy(); reply("tcp connect to " + address + " failed: it didn't answer", null); } }, b);
-        s.once("error", (e) => { if (!done) { done = true; clearTimeout(timer); reply("tcp connect to " + address + " failed: " + e.message, null); } });
-        s.once("connect", () => {
-          if (done) return;
-          done = true;
-          clearTimeout(timer);
-          if (unix == null) s.setNoDelay(true);
-          const c = { s, chunks: [], ended: false, error: null, waiting: null };
-          wire(c, s);
+        const c = fresh();
+        connect(c, String(a), b, (e) => {
+          if (e) return reply("tcp connect to " + a + " failed: " + e, null);
+          c.state = "open";
           const id = next++;
           conns.set(id, c);
           reply(null, id);
         });
+      } else if (op === "open") {
+        // The same without waiting: `opened` says how it went.
+        const c = fresh(), id = next++;
+        conns.set(id, c);
+        const failed = (state, text) => { c.state = state; c.problem = text; c.ended = true; };
+        connect(c, String(a), b, (e) => {
+          if (e) return failed("unreachable", "tcp connect to " + a + " failed: " + e);
+          if (!tlsOptions) { c.state = "open"; return; }
+          startTls(c, tlsOptions, b, (e) => { if (e) failed("untrusted", "tcp startTls failed: " + e); else c.state = "open"; });
+        });
+        reply(null, id);
+      } else if (op === "opened") {
+        const c = conns.get(a), problem = c && c.problem;
+        if (problem) c.problem = null;
+        reply(problem || null, c ? c.state : "closed");
       } else if (op === "send") {
         const c = conns.get(a);
-        if (!c || c.error || c.ended) return reply(null, false);
+        if (!c || !c.s || c.error || c.ended) return reply(null, false);
         c.s.write(Buffer.from(b.map((x) => x & 255)), (e) => reply(null, !e));
       } else if (op === "receive") {
         const c = conns.get(a);
@@ -2440,12 +2474,12 @@ const __ely = (() => {
         c.waiting = () => { if (give()) { clearTimeout(timer); c.waiting = null; } };
       } else if (op === "close") {
         const c = conns.get(a);
-        if (c) { c.s.destroy(); conns.delete(a); }
+        if (c) { if (c.s) c.s.destroy(); conns.delete(a); }
         reply(null, null);
       }
     });
   }
-  function tcpCall(op, a, b) {
+  function tcpCall(op, a, b, c) {
     if (!isNode || !nodeThreads) panic("tcp needs a computer: a page can't open a connection (run it natively or on Node)");
     if (!tcpWorker) {
       const { port1, port2 } = new nodeThreads.MessageChannel();
@@ -2455,7 +2489,7 @@ const __ely = (() => {
       tcpWorker = { port: port1, flag };
     }
     Atomics.store(tcpWorker.flag, 0, 0);
-    tcpWorker.port.postMessage([op, a, b]);
+    tcpWorker.port.postMessage([op, a, b, c]);
     Atomics.wait(tcpWorker.flag, 0, 0);
     const m = nodeThreads.receiveMessageOnPort(tcpWorker.port);
     const [err, value] = m ? m.message : ["tcp " + op + " failed", null];
@@ -2470,11 +2504,14 @@ const __ely = (() => {
     close: () => null,
     ports: () => [],
   };
+  const tcpTls = (opts) => ({ cert: opts.cert == null ? null : String(opts.cert), key: opts.key == null ? null : String(opts.key), host: opts.host == null ? null : String(opts.host), verify: opts.verify === true });
   const tcp = {
     connect: (address, wait) => tcpCall("connect", String(address), wait == null ? 10000 : Math.max(1, Number(wait))),
     send: (conn, bytes) => tcpCall("send", conn, Array.from(bytes || [], Number)),
     receive: (conn, wait) => tcpCall("receive", conn, wait == null ? 10000 : Math.max(1, Number(wait))),
-    startTls: (conn, opts) => tcpCall("startTls", conn, opts == null ? {} : { cert: opts.cert == null ? null : String(opts.cert), key: opts.key == null ? null : String(opts.key), host: opts.host == null ? null : String(opts.host), verify: opts.verify === true }) === true,
+    startTls: (conn, opts) => tcpCall("startTls", conn, tcpTls(opts ?? {})) === true,
+    open: (address, wait, opts) => tcpCall("open", String(address), wait == null ? 10000 : Math.max(1, Number(wait)), opts == null ? null : tcpTls(opts)),
+    opened: (conn) => tcpCall("opened", conn),
     close: (conn) => { if (tcpWorker) tcpCall("close", conn); return null; },
   };
 
@@ -2662,6 +2699,8 @@ const __ely = (() => {
   let pageSocketNext = 1;
   const pagesocket = {
     available: () => !isNode && typeof WebSocket !== "undefined",
+    // Whether connectLater goes over it (a Dart program's does, too).
+    later: () => !isNode && typeof WebSocket !== "undefined",
     open: (url) => {
       const id = pageSocketNext++;
       const p = { ws: null, early: [], queue: [], onMessage: null, onClose: null, closed: false };
@@ -3223,7 +3262,8 @@ const __ely = (() => {
   };
 
   // bits: a 64-bit Int's bits, as natively. JavaScript's own operators work
-  // on 32 bits, so these go through BigInt.
+  // on 32 bits, so numbers past those go through BigInt.
+  const bits32 = (a, b) => a >= 0 && b >= 0 && a <= 0xffffffff && b <= 0xffffffff && Number.isInteger(a) && Number.isInteger(b);
   const bitsInt = (name, v) => {
     if (!Number.isInteger(v)) panic("bits." + name + " works on Ints, not " + (v === undefined ? "nothing" : show(v)));
     return BigInt(v);
@@ -3234,12 +3274,12 @@ const __ely = (() => {
   };
   const bitsOut = (b) => Number(BigInt.asIntN(64, b));
   const bits = {
-    and: (a, b) => bitsOut(bitsInt("and", a) & bitsInt("and", b)),
-    or: (a, b) => bitsOut(bitsInt("or", a) | bitsInt("or", b)),
-    xor: (a, b) => bitsOut(bitsInt("xor", a) ^ bitsInt("xor", b)),
+    and: (a, b) => bits32(a, b) ? (a & b) >>> 0 : bitsOut(bitsInt("and", a) & bitsInt("and", b)),
+    or: (a, b) => bits32(a, b) ? (a | b) >>> 0 : bitsOut(bitsInt("or", a) | bitsInt("or", b)),
+    xor: (a, b) => bits32(a, b) ? (a ^ b) >>> 0 : bitsOut(bitsInt("xor", a) ^ bitsInt("xor", b)),
     not: (a) => bitsOut(~bitsInt("not", a)),
-    shiftLeft: (a, n) => bitsOut(bitsInt("shiftLeft", a) << bitsPlaces(n, 63, "a shift")),
-    shiftRight: (a, n) => bitsOut(BigInt.asIntN(64, bitsInt("shiftRight", a)) >> bitsPlaces(n, 63, "a shift")),
+    shiftLeft: (a, n) => bits32(a, n) && n < 32 && a * 2 ** n <= Number.MAX_SAFE_INTEGER ? a * 2 ** n : bitsOut(bitsInt("shiftLeft", a) << bitsPlaces(n, 63, "a shift")),
+    shiftRight: (a, n) => bits32(a, n) && n < 32 ? a >>> n : bitsOut(BigInt.asIntN(64, bitsInt("shiftRight", a)) >> bitsPlaces(n, 63, "a shift")),
     signed: (v, width) => {
       const w = bitsPlaces(width, 64, "a width in bits");
       if (w === 0n) panic("a width in bits is from 1 to 64, not 0");
@@ -6776,7 +6816,7 @@ const __ely = (() => {
 
   return {
     Panic, Propagate, print, show, write, iadd, isub, imul, idiv, imod, div, mod, add, eq, is, typeName,
-    length, at, ati, setAt, setAti, member, range, iter, enumerate, destruct, method, ok, err, isOk, isErr, propagate,
+    length, at, ati, setAt, setAti, member, range, iter, iterCopy, enumerate, destruct, method, ok, err, isOk, isErr, propagate,
     toThrow, caught, isPanic, checkFailed, noMatch, panic, expect, todo, question, runSpecs, sleep, sleepAsync, resumed, httpAsync,
     benchStart, benchEnd, schedule, toInt, toFloat, str, runMain, keep, restoreKept, globals, seal, spawn, tasks, asTask,
     floor: Math.floor, ceil: Math.ceil, round: Math.round,

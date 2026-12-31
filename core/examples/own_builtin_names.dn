@@ -1,0 +1,96 @@
+// A program's own function, class, enum case or value is the one its name
+// means, even when the language, JavaScript, Dart or Rust has something of
+// that name: `round` here takes the number of decimals.
+
+/// Summary: A number rounded to so many decimals.
+func round(x: Float, decimals: Int) -> Float {
+    let p = math.pow(10.0, decimals)
+    math.round(x * p) / p
+}
+
+/// Summary: The length of a pair.
+func len(x: Float, y: Float) -> Float {
+    math.sqrt(x * x + y * y)
+}
+
+/// Summary: How many are over the limit.
+func sum(xs: [Int], limit: Int) -> Int {
+    xs.filter((x) -> x > limit).length
+}
+
+func abs(x: Int) -> String { "abs " + x }
+func min(a: Int) -> Int { a - 1 }
+func max(a: Int) -> Int { a + 1 }
+func sqrt(a: Int) -> String { "root of " + a }
+func floor(a: Int) -> String { "floor " + a }
+func ceil(a: Int) -> String { "ceiling " + a }
+func length(a: Int) -> String { "length " + a }
+func toString(a: Int) -> String { "text of " + a }
+func str(a: Int) -> String { "str " + a }
+func toInt(a: Int) -> String { "int of " + a }
+func parseInt(a: Int) -> String { "parsed " + a }
+func toFloat(a: Int) -> String { "float of " + a }
+func typeOf(a: Int) -> String { "kind of " + a }
+func assert(a: Int) -> String { "sure of " + a }
+func panic(a: Int) -> String { "calm at " + a }
+func unique(a: Int) -> String { "only " + a }
+func not(a: Int) -> String { "not " + a }
+func fetch(a: Int) -> String { "fetched " + a }
+func setTimeout(a: Int) -> String { "in " + a }
+func isNaN(a: Int) -> String { "number " + a }
+func console(a: Int) -> String { "console " + a }
+func list(a: Int) -> String { "list " + a }
+func rec(a: Int) -> String { "rec " + a }
+func show(a: Int) -> String { "shows " + a }
+func vec(a: Int) -> String { "vec " + a }
+func dynamic(a: Int) -> String { "dynamic " + a }
+
+/// Summary: A place in a tree (the browser has a Node too).
+class Node {
+    let v: Int
+    func twice() -> Int { v * 2 }
+}
+
+enum Reply {
+    Ok(text: String)
+    Err(code: Int)
+    None
+}
+
+/// Summary: What a reply says.
+func said(r: Reply) -> String {
+    match r {
+        case Ok(t) => "said " + t
+        case Err(c) => "code " + c
+        case None => "nothing"
+    }
+}
+
+let floats: (Int) -> String = (a) -> "floats " + a
+let float: (Int) -> String = (a) -> "float " + a
+
+func main() {
+    print(round(1.234, 2))
+    print(len(3.0, 4.0))
+    print(sum([1, 5, 9], 4))
+    print(abs(1) + ", " + min(5) + ", " + max(5) + ", " + sqrt(4) + ", " + floor(1) + ", " + ceil(2) + ", " + length(3))
+    print(toString(1) + ", " + str(1) + ", " + toInt(2) + ", " + parseInt(3) + ", " + toFloat(4) + ", " + typeOf(5))
+    print(assert(1) + ", " + panic(2) + ", " + unique(3) + ", " + not(4))
+    print(fetch(1) + ", " + setTimeout(2) + ", " + isNaN(3) + ", " + console(4))
+    print(list(1) + ", " + rec(2) + ", " + show(3) + ", " + vec(4) + ", " + dynamic(5))
+    print(floats(1) + ", " + float(2))
+    print([1, 2].map(abs))
+    let n = Node(4)
+    let any: Any = n
+    print(n)
+    print("" + n.twice() + " " + (any is Node))
+    print(said(Ok("hi")) + ", " + said(Err(4)) + ", " + said(None))
+    timer.after(1, () -> { print("later") })
+}
+
+spec "a name of its own" {
+    it "is the program's" {
+        expect round(1.25, 1) == 1.3
+        expect len(3.0, 4.0) == 5.0
+    }
+}

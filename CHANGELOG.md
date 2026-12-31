@@ -37,6 +37,21 @@
 - Fixed: `game.padAxis` was always 0 in Android builds of Flutter games (issue 22), and a controller there only showed up at its first button. The build writes the `MainActivity.kt` that hands controllers to the plugin.
 - `screen.simulateFold("half")`, for specs: `screen.fold()` gives that fold (or a record's `state`, `angle`, `panels` and `hinges`) instead of the device's, so a spec can test a layout for a foldable.
 - `game.line3d(points, colour, width?, dash?)` draws a line through points in 3D, on every target: hidden by what is in front of it, as many pixels wide near as far, in its own colour whatever the light, and dashed in metres with `"0.3 0.2"`. See `examples/game3d/lines.dn`.
+- Two enums may have a case of the same name (two files' `SlowDown`): each file's bare `SlowDown` is its own. It was the wrong enum's, or a web page that stayed blank. A bare case that could be two enums' is an error that says which to write, and a file imported under a name can write `Goal.SlowDown` for its own enum.
+- A parameter or variable may be named `self` (`func twice(self: Int)`): it broke the native build and gave wrong results on the web.
+- A background task (`spawn`) has the top-level values of the modules it uses (`plist.parse` in a task failed natively), and in a program without a `func main`, those its function reads.
+- `js.get`, `js.set`, `js.keys`, `js.hasKey` and `js.merge` take an object of a class on every target (they failed natively and on Dart).
+- `env.flags(["no-open"])` with `--no-open` gives `"no-open": true`, not `"open": false`.
+- `tcp.startTls` waits up to 10 seconds for its handshake, whatever the last `tcp.receive` waited (after `receive(conn, 0)` it failed at once natively).
+- `websocket.connectLater(url, headers, waitMs, onDone)` connects while the program goes on: a game keeps drawing, and `onDone` gets the socket once it's open or couldn't be. Under it, `tcp.open` and `tcp.opened`. Also, a class's `init` may `return` early on Dart.
+- A function, class, enum case or top-level value of the program is the one its name means on every target, whatever built-in one has that name: on JavaScript `round`, `len`, `sum`, `min` and others lost to the built-in ones without a word, and a function named `fetch` or `setTimeout` was the one the runtime called. An enum may have cases `Ok`, `Err`, `Some` and `None`. Nothing at the top of a file can be named `self`, which check now says.
+- Natively, functions of number lists run on plain numbers (G156): a function whose parameters, locals and result are `Int`, `Float`, `Bool` or lists of them reads, sets, pushes and loops over the items where they are, with the same checks and messages. A dot product of 1000 items, 10000 times: 9 ms (79 ms before; 20 ms on Node).
+- Natively, a list of numbers is kept packed (G157): 8 bytes an item (1 for a `Bool`) instead of 24, with nothing to change in a program.
+- `[1, 2.5]` is a `[Float]` on every target: it prints `[1.0, 2.5]` natively and on Dart too.
+- A `for` over a list goes over the items there when it starts, on every target, even if its body adds to the list (it never ended on JavaScript, and stopped with an error on Dart).
+- Hashes and checksums are quick natively: `hash.sha256` of 16 MB takes 0.8 s and `compress.crc32` 0.05 s in a release build (56 s and 20 s before), since `bits` works in number code. `bits` is quicker on JavaScript too, for numbers up to 2^32. New: `hash.sha256File(path)`, for a file of any size.
+- `plist.parse` reads a document in one pass: 80 KB of `<data>` takes 22 ms natively (8.9 s before).
+- Natively, filling and reading a record or a `dict` of many keys, and parsing JSON with one, no longer slows down with each key: 20,000 keys take 11 ms in a record and 12 ms in a `dict` (531 ms and 1.3 s before).
 
 ## 0.7.2
 

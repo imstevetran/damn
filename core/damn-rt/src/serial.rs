@@ -101,12 +101,12 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "read" => {
             let id = int(a.first()).unwrap_or(0);
             let bytes = PORTS.with(|ports| ports.borrow_mut().get_mut(&id).map(|p| p.read()).unwrap_or_default());
-            list(bytes.into_iter().map(|b| V::Int(b as i64)).collect())
+            crate::value::byte_list(&bytes)
         }
         "write" => {
             let id = int(a.first()).unwrap_or(0);
             let bytes: Vec<u8> = match a.get(1) {
-                Some(V::List(l)) => l.borrow().iter().map(|v| int(Some(v)).unwrap_or(0) as u8).collect(),
+                Some(V::List(l)) => l.to_vec().iter().map(|v| int(Some(v)).unwrap_or(0) as u8).collect(),
                 _ => Vec::new(),
             };
             V::Bool(PORTS.with(|ports| ports.borrow_mut().get_mut(&id).map(|p| p.write(&bytes)).unwrap_or(false)))

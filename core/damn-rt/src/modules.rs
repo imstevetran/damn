@@ -159,12 +159,12 @@ fn fs(name: &str, a: &[V]) -> Option<R> {
         // Bytes as numbers from 0 to 255 (a picture, a sound): a number past
         // that keeps its lowest 8 bits.
         "readBytes" => Ok(match sfs::read(&p) {
-            Ok(bytes) => list(bytes.into_iter().map(|b| V::Int(b as i64)).collect()),
+            Ok(bytes) => crate::value::byte_list(&bytes),
             Err(_) => V::Nil,
         }),
         "writeBytes" => {
             let bytes: Vec<u8> = match arg(a, 1) {
-                V::List(l) => l.borrow().iter().map(|v| match v {
+                V::List(l) => l.to_vec().iter().map(|v| match v {
                     V::Int(i) => *i as u8,
                     V::Float(f) => *f as i64 as u8,
                     _ => 0,
@@ -204,7 +204,7 @@ fn fs(name: &str, a: &[V]) -> Option<R> {
                 Ok(mut f) => {
                     let mut buf = Vec::new();
                     match f.seek(std::io::SeekFrom::Start(start)).and_then(|_| f.take(count).read_to_end(&mut buf)) {
-                        Ok(_) => list(buf.into_iter().map(|b| V::Int(b as i64)).collect()),
+                        Ok(_) => crate::value::byte_list(&buf),
                         Err(_) => V::Nil,
                     }
                 }
@@ -365,10 +365,10 @@ fn string_mod(name: &str, a: &[V]) -> Option<R> {
         }
         "uuid" => Ok(string(uuid())),
         // Text as its UTF-8 bytes, and back (nil for bytes that aren't UTF-8).
-        "toBytes" => Ok(list(bytes_of(&first).into_iter().map(|b| V::Int(b as i64)).collect())),
+        "toBytes" => Ok(crate::value::byte_list(&bytes_of(&first))),
         "fromBytes" => {
             let bytes: Vec<u8> = match &first {
-                V::List(l) => l.borrow().iter().map(|v| match v {
+                V::List(l) => l.to_vec().iter().map(|v| match v {
                     V::Int(i) => *i as u8,
                     V::Float(f) => *f as i64 as u8,
                     _ => 0,
@@ -562,10 +562,10 @@ fn datetime(name: &str, a: &[V]) -> Option<R> {
 fn nums_of(v: &V) -> Result<Vec<f64>, Ctl> {
     let items = match v {
         V::Str(t) => match json_parse(t) {
-            V::List(l) => l.borrow().clone(),
+            V::List(l) => l.to_vec(),
             _ => vec![],
         },
-        V::List(l) => l.borrow().clone(),
+        V::List(l) => l.to_vec(),
         _ => vec![],
     };
     items.iter().map(|x| f(std::slice::from_ref(x), 0)).collect()
@@ -691,7 +691,7 @@ impl<'a> JsonParser<'a> {
         match *self.b.get(self.i)? {
             b'{' => {
                 self.i += 1;
-                let mut fields: Vec<(Str, V)> = Vec::new();
+                let mut fields = crate::fields::Fields::default();
                 self.ws();
                 if !self.eat("}") {
                     loop {
@@ -702,10 +702,7 @@ impl<'a> JsonParser<'a> {
                             return None;
                         }
                         let v = self.value()?;
-                        match fields.iter_mut().find(|(key, _)| *key == k) {
-                            Some(slot) => slot.1 = v,
-                            None => fields.push((k, v)),
-                        }
+                        fields.put(&k, v);
                         self.ws();
                         if self.eat(",") {
                             continue;
@@ -961,8 +958,8 @@ fn json(name: &str, a: &[V]) -> Option<R> {
             };
             for p in path {
                 let next = match &o {
-                    V::Rec(r) => r.borrow().iter().find(|(key, _)| **key == *p).map(|(_, v)| v.clone()),
-                    V::List(l) => p.parse::<usize>().ok().and_then(|i| l.borrow().get(i).cloned()),
+                    V::Rec(r) => r.borrow().get(&p).cloned(),
+                    V::List(l) => p.parse::<usize>().ok().and_then(|i| l.get(i)),
                     _ => None,
                 };
                 match next {
@@ -974,7 +971,7 @@ fn json(name: &str, a: &[V]) -> Option<R> {
         }
         "buildObject" => {
             let fields: Vec<(Str, V)> = a.chunks_exact(2).map(|kv| (Rc::from(show(&kv[0]).as_str()), kv[1].clone())).collect();
-            Ok(V::Rec(Rc::new(RefCell::new(fields))))
+            Ok(V::Rec(Rc::new(RefCell::new(fields.into()))))
         }
         "buildMessage" => Ok(rec(vec![("role", arg(a, 0)), ("content", arg(a, 1))])),
         _ => return None,
@@ -997,7 +994,7 @@ fn set_of(items: Vec<V>) -> V {
             out.push(x);
         }
     }
-    V::Set(Rc::new(RefCell::new(out)))
+    V::Set(Rc::new(crate::list::ListCell::new(out)))
 }
 
 fn set(name: &str, a: &[V]) -> Option<R> {
@@ -1044,7 +1041,7 @@ fn set(name: &str, a: &[V]) -> Option<R> {
 // ---------- dict: values are handles (strings), as on the other targets ----------
 
 thread_local! {
-    static DICTS: RefCell<HashMap<String, Vec<(V, V)>>> = RefCell::new(HashMap::new());
+    static DICTS: RefCell<HashMap<String, crate::fields::Dict>> = RefCell::new(HashMap::new());
     static COUNTS: RefCell<HashMap<&'static str, u64>> = RefCell::new(HashMap::new());
 }
 
@@ -1057,7 +1054,7 @@ fn next(kind: &'static str) -> u64 {
     })
 }
 
-fn with_dict<T>(h: &V, f: impl FnOnce(&mut Vec<(V, V)>) -> T) -> Result<T, Ctl> {
+fn with_dict<T>(h: &V, f: impl FnOnce(&mut crate::fields::Dict) -> T) -> Result<T, Ctl> {
     let key = show(h);
     let found = DICTS.with(|d| d.borrow_mut().get_mut(&key).map(f));
     match found {
@@ -1072,31 +1069,22 @@ fn dict(name: &str, a: &[V]) -> Option<R> {
     Some(match name {
         "create" => {
             let id = format!("dict_{}", next("dict"));
-            DICTS.with(|d| d.borrow_mut().insert(id.clone(), Vec::new()));
+            DICTS.with(|d| d.borrow_mut().insert(id.clone(), Default::default()));
             Ok(string(id))
         }
         "set" => with_dict(&h, |d| {
             let v = arg(a, 2);
-            match d.iter_mut().find(|(key, _)| eq(key, &k)) {
-                Some(slot) => slot.1 = v,
-                None => d.push((k.clone(), v)),
-            }
+            d.put(k.clone(), v);
             V::Nil
         }),
-        "get" => with_dict(&h, |d| d.iter().find(|(key, _)| eq(key, &k)).map(|(_, v)| v.clone()).unwrap_or(V::Nil)),
-        "has" => with_dict(&h, |d| V::Bool(d.iter().any(|(key, _)| eq(key, &k)))),
-        "delete" => with_dict(&h, |d| {
-            let pos = d.iter().position(|(key, _)| eq(key, &k));
-            if let Some(i) = pos {
-                d.remove(i);
-            }
-            V::Bool(pos.is_some())
-        }),
+        "get" => with_dict(&h, |d| d.get(&k).cloned().unwrap_or(V::Nil)),
+        "has" => with_dict(&h, |d| V::Bool(d.get(&k).is_some())),
+        "delete" => with_dict(&h, |d| V::Bool(d.remove(&k))),
         "keys" => with_dict(&h, |d| list(d.iter().map(|(key, _)| key.clone()).collect())),
         "values" => with_dict(&h, |d| list(d.iter().map(|(_, v)| v.clone()).collect())),
         "length" => with_dict(&h, |d| V::Int(d.len() as i64)),
         "clear" => with_dict(&h, |d| {
-            d.clear();
+            *d = Default::default();
             V::Nil
         }),
         "free" => {
@@ -1135,7 +1123,7 @@ fn process(name: &str, a: &[V]) -> Option<R> {
     }
     let cmd = text(a, 0);
     let args: Vec<String> = match a.get(1) {
-        Some(V::List(l)) => l.borrow().iter().map(|x| match x {
+        Some(V::List(l)) => l.to_vec().iter().map(|x| match x {
             V::Str(t) => t.to_string(),
             other => show(other),
         }).collect(),
@@ -1271,7 +1259,7 @@ fn env(name: &str, a: &[V]) -> Option<R> {
         }
         "flags" => {
             let switches: Vec<String> = match a.first() {
-                Some(V::List(l)) => l.borrow().iter().map(show).collect(),
+                Some(V::List(l)) => l.to_vec().iter().map(show).collect(),
                 _ => Vec::new(),
             };
             Ok(flags(&program_args(), &switches))
@@ -1285,7 +1273,7 @@ fn env(name: &str, a: &[V]) -> Option<R> {
 pub fn program_args() -> Vec<String> {
     if let Ok(given) = crate::setting("ELYSIUM_ARGS") {
         if let V::List(xs) = json_parse(&given) {
-            return xs.borrow().iter().map(show).collect();
+            return xs.to_vec().iter().map(show).collect();
         }
     }
     std::env::args().skip(1).collect()
@@ -1313,7 +1301,7 @@ pub fn flags(args: &[String], switches: &[String]) -> V {
         if let Some(name) = a.strip_prefix("--") {
             if let Some((k, v)) = name.split_once('=') {
                 set(&mut out, k, string(v.to_string()));
-            } else if let Some(k) = name.strip_prefix("no-") {
+            } else if let Some(k) = name.strip_prefix("no-").filter(|_| !switches.iter().any(|s| s == name)) {
                 set(&mut out, k, V::Bool(false));
             } else if !switches.iter().any(|s| s == name) && args.get(i + 1).is_some_and(|n| !n.starts_with('-')) {
                 set(&mut out, name, string(args[i + 1].clone()));
@@ -1436,7 +1424,7 @@ fn flatten(a: &[V]) -> Vec<V> {
     let mut out: Vec<V> = Vec::new();
     for x in a {
         let items = match x {
-            V::List(l) => l.borrow().clone(),
+            V::List(l) => l.to_vec(),
             other => vec![other.clone()],
         };
         for i in items {

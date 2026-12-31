@@ -49,6 +49,24 @@ fn reads_arguments_and_lines_on_dart() {
     }
 }
 
+/// A switch the program lists is that switch, though it starts with "no-"
+/// (`--no-open`); one it doesn't list turns its name off (`--no-color`).
+#[test]
+fn a_listed_switch_may_start_with_no() {
+    let work = std::env::temp_dir().join(format!("ely-cli-no-{}", std::process::id()));
+    std::fs::create_dir_all(&work).unwrap();
+    let file = work.join("flags.dn");
+    std::fs::write(&file, "func main() {\n    print(json.stringify(env.flags([\"no-open\"])))\n}\n").unwrap();
+    for (target, tool) in [("js", "node"), ("native", "cargo"), ("dart", "dart")] {
+        if have(tool) {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_elysium"));
+            cmd.args(["run", "--target", target]).arg(&file).args(["--", "--no-open", "--no-color", "a"]);
+            assert_eq!(piped(cmd, ""), "{\"_\":[\"a\"],\"no-open\":true,\"color\":false}\n", "{}", target);
+        }
+    }
+    let _ = std::fs::remove_dir_all(&work);
+}
+
 /// A built program gets its own arguments, and `readAll` takes the rest of
 /// the input after `readLine`.
 #[test]

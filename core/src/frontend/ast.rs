@@ -632,6 +632,29 @@ pub enum TypeExpr {
 
 // ==================== Walking ====================
 
+/// The name a case goes by in the program when another enum has one of the
+/// same name (two modules' `SlowDown`): `SlowDown__of_a_Goal`.
+pub fn case_name(case: &str, enum_name: &str) -> String {
+    format!("{}__of_{}", case, enum_name)
+}
+
+/// A case's name as written, from the one it goes by (see `case_name`).
+pub fn case_tag(name: &str) -> &str {
+    name.split_once("__of_").map_or(name, |(case, _)| case)
+}
+
+/// Adds a case to a backend's table: the enum it's of and its fields' names,
+/// by the name it goes by. A pattern names a case as written (`case SlowDown`),
+/// so one that goes by another name is there as written too, one without
+/// fields first (`case X` is a test for it, not a new variable).
+pub fn add_case(table: &mut std::collections::HashMap<String, (String, Vec<String>)>, name: &str, enum_name: &str, fields: Vec<String>) {
+    let tag = case_tag(name);
+    if tag != name && (fields.is_empty() || !table.contains_key(tag)) {
+        table.insert(tag.to_string(), (enum_name.to_string(), fields.clone()));
+    }
+    table.insert(name.to_string(), (enum_name.to_string(), fields));
+}
+
 /// Call `f` on every expression in a block, children first, including those
 /// inside nested blocks, lambdas and match arms.
 /// A file's top-level `let`/`var` names: they live in its `main` (or, for an
@@ -679,6 +702,29 @@ pub fn declared_names(block: &Block, out: &mut std::collections::HashSet<String>
             _ => {}
         }
     }
+}
+
+/// Whether a `for`'s body may change the list it goes over: it sets an item
+/// or calls something that may (a method, a function). The loop goes over the
+/// items there when it starts, so then it's given a copy.
+pub fn may_change_lists(f: &For) -> bool {
+    match &f.iterable.value {
+        Expr::Range { .. } | Expr::Array(_) => return false,
+        // Ported JavaScript's `for ... of`, which sees what's added.
+        Expr::MethodCall { object, .. } if matches!(&object.value, Expr::Identifier(m) if m == "js") => return false,
+        _ => {}
+    }
+    if format!("{:?}", f.body).contains("Assign { target: Node { value: Index {") {
+        return true;
+    }
+    let mut calls = false;
+    walk_block_exprs_mut(&mut f.body.clone(), &mut |e| match e {
+        Expr::MethodCall { object, .. } => calls |= !matches!(&object.value, Expr::Identifier(m) if matches!(m.as_str(), "math" | "string" | "game" | "console" | "bits")),
+        Expr::Call { callee, .. } => calls |= !matches!(&callee.value, Expr::Identifier(n) if n == "print" || n.starts_with("__math_") || n.starts_with("__string_")),
+        Expr::Await(_) => calls = true,
+        _ => {}
+    });
+    calls
 }
 
 pub fn walk_block_exprs_mut(block: &mut Block, f: &mut dyn FnMut(&mut Expr)) {

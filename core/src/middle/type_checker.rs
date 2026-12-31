@@ -1176,6 +1176,25 @@ impl TypeChecker {
         &self.runtime_checks
     }
 
+    /// `func self()`, a case or a top-level value of that name: every target
+    /// would read `self` as the object a method runs on.
+    fn refuse_self(&mut self, program: &Program) {
+        for item in &program.items {
+            let names: Vec<&String> = match &item.value {
+                Item::Function(f) if crate::ast::is_module_main(&f.name) => {
+                    f.body.statements.iter().filter_map(|s| if let Stmt::Let(l) = &s.value { Some(&l.value.name) } else { None }).collect()
+                }
+                Item::Function(f) => vec![&f.name],
+                Item::Class(c) => vec![&c.name],
+                Item::Enum(e) => e.variants.iter().map(|v| &v.name).chain([&e.name]).collect(),
+                _ => vec![],
+            };
+            if names.iter().any(|n| *n == "self") {
+                self.errors.push(CompileError::with_span("`self` means the object a method runs on, so nothing at the top of a file can have that name. Pick another one", item.span.clone()));
+            }
+        }
+    }
+
     pub fn check_program(&mut self, program: &Program) -> Result<()> {
         // A theme block is a function `theme_light` (or `theme_dark`) giving a record.
         self.theme_roles = program
@@ -1396,6 +1415,7 @@ impl TypeChecker {
                 self.runtime_checks.clear();
             }
         }
+        self.refuse_self(program);
 
         // Each class has what the interfaces it names promise.
         for item in &program.items {
@@ -3835,7 +3855,7 @@ impl TypeChecker {
                 };
                 fields.push(t);
             }
-            names.push(v.name.clone());
+            names.push(case_tag(&v.name).to_string());
             // Variants with fields are constructors: `Circle(2.0)`.
             if !fields.is_empty() && !self.functions.contains_key(&v.name) {
                 self.functions.insert(
@@ -3850,6 +3870,32 @@ impl TypeChecker {
             self.variants.insert(v.name.clone(), (e.name.clone(), fields));
         }
         self.enums.insert(e.name.clone(), names);
+    }
+
+    /// The enum a pattern's case is of, and its fields: the enum of the value
+    /// being matched, where two enums have a case of that name.
+    fn case_in(&self, name: &str, value_ty: &Type) -> Option<(String, Vec<Type>)> {
+        if let Some(found) = self.variants.get(name) {
+            return Some(found.clone());
+        }
+        fn enums(t: Type, me: &TypeChecker, out: &mut Vec<String>) {
+            match me.shallow(&t) {
+                Type::Named(n, _) => out.push(n),
+                Type::Option(i) => enums(*i, me, out),
+                Type::Union(ts) => ts.into_iter().for_each(|t| enums(t, me, out)),
+                _ => {}
+            }
+        }
+        let mut of = Vec::new();
+        enums(value_ty.clone(), self, &mut of);
+        of.iter().find_map(|e| self.variants.get(&case_name(name, e)).cloned())
+    }
+
+    /// The enums that have a case of this name, when more than one does.
+    fn enums_with_case(&self, name: &str) -> Vec<String> {
+        let mut found: Vec<String> = self.variants.iter().filter(|(k, _)| k.as_str() != name && case_tag(k) == name).map(|(_, (e, _))| e.clone()).collect();
+        found.sort();
+        found
     }
 
     /// Check a `match` (or `switch`): bind each arm's pattern variables,
@@ -3873,7 +3919,7 @@ impl TypeChecker {
             match &arm.pattern {
                 Pattern::Wildcard => catch_all = true,
                 Pattern::Binding(name) => {
-                    if let Some((en, fields)) = self.variants.get(name).cloned().filter(|(_, f)| f.is_empty()) {
+                    if let Some((en, fields)) = self.case_in(name, value_ty).filter(|(_, f)| f.is_empty()) {
                         // A unit variant: `case Red`.
                         let _ = fields;
                         enum_name.get_or_insert(en);
@@ -3886,7 +3932,7 @@ impl TypeChecker {
                     }
                 }
                 Pattern::EnumVariant { name, bindings } => {
-                    let field_tys: Vec<Type> = if let Some((en, fields)) = self.variants.get(name).cloned() {
+                    let field_tys: Vec<Type> = if let Some((en, fields)) = self.case_in(name, value_ty) {
                         enum_name.get_or_insert(en.clone());
                         let _ = self.check_type_equality(value_ty, &Type::Named(en, vec![]));
                         fields
@@ -4064,6 +4110,12 @@ impl TypeChecker {
                     return ty.clone();
                 }
                 if !self.is_declared_elsewhere(name) {
+                    let enums = self.enums_with_case(name);
+                    if !enums.is_empty() {
+                        let written: Vec<String> = enums.iter().map(|e| format!("`{}.{}`", self.type_display(&Type::Named(e.clone(), vec![])), name)).collect();
+                        self.errors.push(CompileError::new(format!("`{}` is a case of more than one enum. Say which: {}", name, written.join(" or "))));
+                        return Type::Error;
+                    }
                     let hint = self
                         .closest_name(name)
                         .map(|n| format!(" Did you mean `{}`?", n))
@@ -4275,7 +4327,17 @@ impl TypeChecker {
                     }
                     let contracts = self.refinements.get(&fname).cloned();
                     for (i, arg) in args.iter().enumerate() {
+                        // A lambda's parameter that is given an object is that
+                        // class's in its body, whatever the body does with it first.
+                        if let (Expr::Lambda { .. }, Some(Type::Function(ps, _, _))) = (&arg.value, params.get(i).map(|t| self.shallow(t))) {
+                            let known: Vec<Type> = ps.iter().map(|t| match self.shallow(t) {
+                                Type::Named(n, args) if args.is_empty() => Type::Named(n, args),
+                                _ => self.fresh(),
+                            }).collect();
+                            self.lambda_params = Some(known);
+                        }
                         let arg_ty = self.check_expr(&arg.value);
+                        self.lambda_params = None;
                         if let Expr::Identifier(a) = &arg.value {
                             if let Some((BindKind::Only { .. }, _)) = self.lookup_kind(a) {
                                 self.lends.push((fname.clone(), i, a.clone(), self.current_fn.clone()));
@@ -4514,7 +4576,10 @@ impl TypeChecker {
                         members.push(t);
                     }
                 }
-                if members.len() == 1 {
+                if members.len() == 2 && members.iter().all(Self::is_numeric) {
+                    // `[1, 2.5]` is a list of Floats, 1.0 and 2.5, on every target.
+                    Type::Array(Box::new(Type::Float))
+                } else if members.len() == 1 {
                     Type::Array(Box::new(members.remove(0)))
                 } else {
                     Type::Array(Box::new(Type::Union(members)))

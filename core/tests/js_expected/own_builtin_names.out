@@ -1,0 +1,14 @@
+1.23
+5.0
+2
+abs 1, 4, 6, root of 4, floor 1, ceiling 2, length 3
+text of 1, str 1, int of 2, parsed 3, float of 4, kind of 5
+sure of 1, calm at 2, only 3, not 4
+fetched 1, in 2, number 3, console 4
+list 1, rec 2, shows 3, vec 4, dynamic 5
+floats 1, float 2
+["abs 1", "abs 2"]
+Node(v: 4)
+8 true
+said hi, code 4, nothing
+later

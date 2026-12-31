@@ -690,10 +690,10 @@ fn data(files: &[File]) -> String {
                     let mut body = vec!["        <<enumeration>>".to_string()];
                     for v in &e.variants {
                         if v.fields.is_empty() {
-                            body.push(format!("        {}", v.name));
+                            body.push(format!("        {}", crate::ast::case_tag(&v.name)));
                         } else {
                             let fs: Vec<String> = v.fields.iter().map(|f| format!("{}: {}", f.name, f.type_ann.as_ref().map(type_text).unwrap_or_else(|| "Any".into()))).collect();
-                            body.push(format!("        {}({})", v.name, fs.join(", ")));
+                            body.push(format!("        {}({})", crate::ast::case_tag(&v.name), fs.join(", ")));
                             for fld in &v.fields {
                                 if let Some(t) = &fld.type_ann {
                                     let mut m = Vec::new();

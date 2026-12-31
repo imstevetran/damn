@@ -284,11 +284,11 @@ impl<'a> Linter<'a> {
 
         // Check variant naming
         for variant in &e.variants {
-            if !is_pascal_case(&variant.name) {
+            if !is_pascal_case(case_tag(&variant.name)) {
                 self.add_diag(
                     Severity::Style,
                     "naming-convention",
-                    format!("Enum variant `{}` should use PascalCase naming.", variant.name),
+                    format!("Enum variant `{}` should use PascalCase naming.", case_tag(&variant.name)),
                     item.span.offset,
                     item.span.length,
                     None,

@@ -24,6 +24,8 @@ pub const RUNTIME_FILES: &[(&str, &str)] = &[
     ("src/lib.rs", include_str!("../../damn-rt/src/lib.rs")),
     ("src/value.rs", include_str!("../../damn-rt/src/value.rs")),
     ("src/fast.rs", include_str!("../../damn-rt/src/fast.rs")),
+    ("src/fields.rs", include_str!("../../damn-rt/src/fields.rs")),
+    ("src/list.rs", include_str!("../../damn-rt/src/list.rs")),
     ("src/ffi.rs", include_str!("../../damn-rt/src/ffi.rs")),
     ("src/fiber.rs", include_str!("../../damn-rt/src/fiber.rs")),
     ("src/game.rs", include_str!("../../damn-rt/src/game.rs")),
@@ -92,11 +94,13 @@ struct Local {
 pub struct RustEmitter<'a> {
     tc: Option<&'a TypeChecker>,
     /// Functions with a typed fast path: their code (see `rust_fast`).
-    fast: HashMap<String, String>,
+    fast: HashMap<String, super::rust_fast::Fast>,
     out: String,
     indent: usize,
     /// variant name → (enum name, field names)
     variants: HashMap<String, (String, Vec<String>)>,
+    /// Whether the program starts background tasks (`spawn`).
+    spawns: bool,
     /// class name → field names
     classes: HashMap<String, Vec<String>>,
     /// class name → method name → param count
@@ -268,6 +272,7 @@ pub fn emit_program(program: &Program, tc: Option<&TypeChecker>, mode: RustMode)
         out: String::new(),
         indent: 0,
         variants: HashMap::new(),
+        spawns: false,
         classes: HashMap::new(),
         methods: HashMap::new(),
         fns: HashMap::new(),
@@ -446,7 +451,7 @@ impl<'a> RustEmitter<'a> {
                             .enumerate()
                             .map(|(i, f)| if f.name.is_empty() { format!("_{}", i) } else { f.name.clone() })
                             .collect();
-                        self.variants.insert(v.name.clone(), (en.name.clone(), fields));
+                        add_case(&mut self.variants, &v.name, &en.name, fields);
                     }
                 }
                 Item::Class(c) => {
@@ -589,6 +594,26 @@ impl<'a> RustEmitter<'a> {
             let call = |has: bool, n: &str| if has { format!("f_{}()?", n) } else { "V::Nil".into() };
             init_calls.push_str(&format!(" damn_rt::theme::set({}, {});", call(light, "theme_light"), call(dark, "theme_dark")));
         }
+        if self.spawns {
+            // A task's thread starts with empty top-level variables (its
+            // imported files' too) and no methods: it sets them up first.
+            self.line("fn __task_init() -> R {");
+            self.indent += 1;
+            self.line("__register();");
+            if !inits.is_empty() {
+                self.line(&inits.join(" "));
+            }
+            if let Some(m) = root_main.filter(|m| m.top_level) {
+                self.push_scope();
+                for s in super::task_values(program, m) {
+                    self.emit_stmt(&s.value, &Tail::None);
+                }
+                self.pop_scope();
+            }
+            self.line("Ok(V::Nil)");
+            self.indent -= 1;
+            self.line("}");
+        }
         match mode {
             RustMode::Run => {
                 self.line("fn main() {");
@@ -727,7 +752,7 @@ impl<'a> RustEmitter<'a> {
                 ident(&v.name),
                 params.iter().map(|p| format!("{}: V", p)).collect::<Vec<_>>().join(", "),
                 rust_str(&en.name),
-                rust_str(&v.name),
+                rust_str(case_tag(&v.name)),
                 params.join(", "),
                 names.join(", ")
             );
@@ -854,13 +879,17 @@ impl<'a> RustEmitter<'a> {
 
     fn emit_function(&mut self, f: &Function, class_fields: Option<&HashSet<String>>) {
         if class_fields.is_none() && self.current_class.is_none() {
-            if let Some(code) = self.fast.get(&f.name) {
-                self.out.push_str(code);
-                return;
+            if let Some(fast) = self.fast.get(&f.name) {
+                self.out.push_str(&fast.code);
+                if !fast.keeps_usual {
+                    return;
+                }
             }
         }
         let name = match (&self.current_class, class_fields) {
             (Some(c), Some(_)) => format!("m_{}_{}", ident(c), ident(&f.name)),
+            // (Its fast version takes it over: `f_name` calls one or the other.)
+            _ if self.fast.contains_key(&f.name) => format!("s_{}", ident(&f.name)),
             _ => format!("f_{}", ident(&f.name)),
         };
         let saved_fields = self.class_fields.take();
@@ -1402,7 +1431,7 @@ impl<'a> RustEmitter<'a> {
         match p {
             Pattern::Wildcard => ("true".into(), vec![]),
             Pattern::Binding(name) => {
-                if name == "nil" || name == "none" || name == "None" {
+                if name == "nil" || (matches!(name.as_str(), "none" | "None") && !self.variants.contains_key(name)) {
                     return (format!("{}.is_nil()", m), vec![]);
                 }
                 if let Some((_, fields)) = self.variants.get(name) {
@@ -1423,7 +1452,8 @@ impl<'a> RustEmitter<'a> {
                         .map(|(b, v)| (b.clone(), v))
                         .collect()
                 };
-                match name.as_str() {
+                // (The program's own case of the name first: `enum Reply { Ok(text: String), ... }`.)
+                match if self.variants.contains_key(name) { "" } else { name.as_str() } {
                     "ok" | "Ok" => (format!("is_ok(&{})", m), bind_each(vec![format!("res_value(&{})", m)])),
                     "err" | "Err" => (format!("is_err(&{})", m), bind_each(vec![format!("res_value(&{})", m)])),
                     "some" | "Some" => (format!("!{}.is_nil()", m), bind_each(vec![format!("{}.clone()", m)])),
@@ -1492,6 +1522,13 @@ impl<'a> RustEmitter<'a> {
         }
     }
 
+    /// Whether a list literal is one of Floats with whole numbers among them.
+    fn widens(&self, e: &Expr, items: &[Node<Expr>]) -> bool {
+        matches!(self.type_of(e), Type::Array(t) if matches!(*t, Type::Float))
+            && items.iter().any(|x| matches!(self.type_of(&x.value), Type::Int))
+            && !items.iter().any(|x| matches!(x.value, Expr::Spread(_)))
+    }
+
     fn float_result(&self, e: &Expr, code: String) -> String {
         if matches!(self.type_of(e), Type::Float) {
             format!("to_d({})", code)
@@ -1541,6 +1578,17 @@ impl<'a> RustEmitter<'a> {
                 let inner = std::mem::replace(&mut self.out, saved);
                 self.indent = saved_indent;
                 format!("{{\n    let mut {r}: V = V::Nil;\n{inner}    {r}\n}}")
+            }
+            // `[1, 2.5]`: a list of Floats, so its 1 is 1.0.
+            Expr::Array(items) if self.widens(e, items) => {
+                let items: Vec<String> = items
+                    .iter()
+                    .map(|x| {
+                        let v = self.expr(&x.value);
+                        if matches!(self.type_of(&x.value), Type::Int) { format!("to_d({})", v) } else { v }
+                    })
+                    .collect();
+                format!("list(vec![{}])", items.join(", "))
             }
             Expr::Array(items) | Expr::Tuple(items) => format!("list({})", self.vec_of(items)),
             Expr::Record(fields) => {
@@ -2184,11 +2232,10 @@ impl<'a> RustEmitter<'a> {
             return "panic(\"`spawn` needs a function call\")?".into();
         };
         let given: Vec<String> = (0..args.len() - 1).map(|i| format!("__a[{}].clone()", i)).collect();
-        let init = if self.fns.contains_key("__init_main") { "f___init_main" } else { "|| -> R { Ok(V::Nil) }" };
+        self.spawns = true;
         let values = self.vec_of(&args[1..]);
         format!(
-            "spawn_task({}, |__a: Vec<V>| f_{}({}), {})?",
-            init,
+            "spawn_task(__task_init, |__a: Vec<V>| f_{}({}), {})?",
             ident(name),
             given.join(", "),
             values
@@ -2199,7 +2246,7 @@ impl<'a> RustEmitter<'a> {
         if let Expr::Identifier(name) = callee {
             if !self.is_local(name) && !self.globals.contains(name) {
                 // The program's own function of a built-in one's name is the one called.
-                match if self.fns.contains_key(name) { "" } else { name.as_str() } {
+                match if self.fns.contains_key(name) || self.variants.contains_key(name) || self.classes.contains_key(name) { "" } else { name.as_str() } {
                     "print" => return format!("print({})?", self.vec_of(args)),
                     "not" if args.len() == 1 => return format!("not({})", self.expr(&args[0].value)),
                     "ok" | "Ok" => {
@@ -2459,7 +2506,7 @@ fn __start() -> Result<(), Error> {\n    if !__STARTED.with(|s| s.replace(true))
             let args: Vec<String> = v.fields.iter().map(|f| format!("{}.into_value()", rust_ident(&snake(&f.name)))).collect();
             code.push_str(&format!(
                 "    pub fn {}({}) -> Value {{\n        e_{}({})\n    }}\n",
-                rust_ident(&snake(&v.name)),
+                rust_ident(&snake(case_tag(&v.name))),
                 params.join(", "),
                 ident(&v.name),
                 args.join(", ")

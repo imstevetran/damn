@@ -2476,7 +2476,7 @@ fn shape(name: &str, a: &[V]) -> Option<R> {
                 _ => 0.0,
             };
             let list = |v: Option<&V>| match v {
-                Some(V::List(l)) => l.borrow().iter().map(num).collect::<Vec<f32>>(),
+                Some(V::List(l)) => l.to_vec().iter().map(num).collect::<Vec<f32>>(),
                 _ => Vec::new(),
             };
             let (pts, idx) = (list(a.first()), list(a.get(1)));

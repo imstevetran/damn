@@ -32,6 +32,19 @@ component Room {
                     ws.close()
                 }
             } />
+            <Button label="Come back" onClick={
+                // connectLater gives the socket once it's open (or couldn't be).
+                let port = nav.query().port ?? "8080"
+                websocket.connectLater("ws://localhost:" + port + "/room", {}, 5000, (ws) -> {
+                    lines = lines + [if ws.open { "(back)" } else { ws.problem ?? "" }]
+                    ws.listen((text) -> {
+                        lines = lines + [text]
+                        }, () -> {
+                            lines = lines + ["(the room closed)"]
+                    })
+                    socket = ws
+                })
+            } />
             for l in lines {
                 <Text>{l}</Text>
             }

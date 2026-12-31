@@ -12,7 +12,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 /// A plain connection: TCP, or a Unix socket.
-trait Pipe: Read + Write {
+trait Pipe: Read + Write + Send {
     fn wait_for(&self, d: Duration);
 }
 
@@ -58,6 +58,19 @@ impl<T: Read + Write + ?Sized> ReadWrite for T {}
 thread_local! {
     static CONNECTIONS: RefCell<HashMap<i64, Conn>> = RefCell::new(HashMap::new());
     static NEXT: Cell<i64> = const { Cell::new(1) };
+    /// Connections `open` is still making, on threads of their own.
+    static OPENING: RefCell<HashMap<i64, Opening>> = RefCell::new(HashMap::new());
+}
+
+/// A connection being made: where its thread puts it, or why there's none
+/// ("unreachable", or "untrusted" when TLS failed), which stays.
+enum Opening {
+    Going(std::sync::mpsc::Receiver<Result<Conn, (&'static str, String)>>),
+    Failed(&'static str),
+}
+
+fn next_id() -> i64 {
+    NEXT.with(|n| n.replace(n.get() + 1))
 }
 
 fn int(v: Option<&V>) -> Option<i64> {
@@ -99,11 +112,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             let address = a.first().map(show).unwrap_or_default();
             match connect(&address, wait(a.get(1))) {
                 Ok(s) => {
-                    let id = NEXT.with(|n| {
-                        let id = n.get();
-                        n.set(id + 1);
-                        id
-                    });
+                    let id = next_id();
                     CONNECTIONS.with(|c| c.borrow_mut().insert(id, Conn::Plain(s)));
                     V::Int(id)
                 }
@@ -113,10 +122,61 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                 }
             }
         }
+        // The same without waiting: a thread connects (and does the TLS
+        // handshake, when options for it are given), and `opened` says how
+        // it went. A program that draws goes on meanwhile.
+        "open" => {
+            let address = a.first().map(show).unwrap_or_default();
+            let timeout = wait(a.get(1));
+            let tls = a.get(2).filter(|v| !v.is_nil()).map(TlsOptions::of);
+            let id = next_id();
+            let (done, state) = std::sync::mpsc::channel();
+            let started = std::thread::Builder::new().spawn(move || {
+                let made = match connect(&address, timeout) {
+                    Err(e) => Err(("unreachable", format!("tcp connect to {} failed: {}\n", address, e))),
+                    Ok(p) => match &tls {
+                        None => Ok(Conn::Plain(p)),
+                        Some(o) => start_tls(p, o, timeout).map_err(|e| ("untrusted", format!("tcp startTls failed: {}\n", e))),
+                    },
+                };
+                let _ = done.send(made);
+            });
+            let state = if started.is_ok() { Opening::Going(state) } else { Opening::Failed("unreachable") };
+            OPENING.with(|o| o.borrow_mut().insert(id, state));
+            V::Int(id)
+        }
+        "opened" => {
+            let id = int(a.first()).unwrap_or(0);
+            if CONNECTIONS.with(|c| c.borrow().contains_key(&id)) {
+                return Some(Ok(s("open")));
+            }
+            OPENING.with(|o| {
+                let mut o = o.borrow_mut();
+                let state = match o.get(&id) {
+                    None => return s("closed"),
+                    Some(Opening::Failed(why)) => return s(why),
+                    Some(Opening::Going(r)) => r.try_recv(),
+                };
+                match state {
+                    Err(std::sync::mpsc::TryRecvError::Empty) => s("connecting"),
+                    Ok(Ok(conn)) => {
+                        o.remove(&id);
+                        CONNECTIONS.with(|c| c.borrow_mut().insert(id, conn));
+                        s("open")
+                    }
+                    Ok(Err((why, text))) => {
+                        write_err(&text);
+                        o.insert(id, Opening::Failed(why));
+                        s(why)
+                    }
+                    Err(_) => s("unreachable"),
+                }
+            })
+        }
         "send" => {
             let id = int(a.first()).unwrap_or(0);
             let bytes: Vec<u8> = match a.get(1) {
-                Some(V::List(l)) => l.borrow().iter().map(|v| int(Some(v)).unwrap_or(0) as u8).collect(),
+                Some(V::List(l)) => l.to_vec().iter().map(|v| int(Some(v)).unwrap_or(0) as u8).collect(),
                 _ => Vec::new(),
             };
             V::Bool(CONNECTIONS.with(|c| match c.borrow_mut().get_mut(&id) {
@@ -135,7 +195,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                     s.wait_for(timeout);
                     let mut buf = vec![0u8; 65536];
                     match s.io().read(&mut buf) {
-                        Ok(n) => list(buf[..n].iter().map(|b| V::Int(*b as i64)).collect()),
+                        Ok(n) => crate::value::byte_list(&buf[..n]),
                         Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => V::Nil,
                         Err(e) => {
                             write_err(&format!("tcp receive failed: {}\n", e));
@@ -151,7 +211,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             let opts = a.get(1).cloned().unwrap_or(V::Nil);
             let taken = CONNECTIONS.with(|c| c.borrow_mut().remove(&id));
             match taken {
-                Some(Conn::Plain(p)) => match start_tls(p, &opts) {
+                Some(Conn::Plain(p)) => match start_tls(p, &TlsOptions::of(&opts), Duration::from_secs(10)) {
                     Ok(t) => {
                         CONNECTIONS.with(|c| c.borrow_mut().insert(id, t));
                         V::Bool(true)
@@ -171,6 +231,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "close" => {
             let id = int(a.first()).unwrap_or(0);
             CONNECTIONS.with(|c| c.borrow_mut().remove(&id));
+            OPENING.with(|o| o.borrow_mut().remove(&id));
             V::Nil
         }
         _ => return None,
@@ -191,13 +252,36 @@ fn text_field(v: &V, k: &str) -> Option<String> {
     }
 }
 
+/// What `startTls` was given, as text a thread can take.
+struct TlsOptions {
+    #[cfg_attr(not(feature = "tls"), allow(dead_code))]
+    cert: Option<String>,
+    #[cfg_attr(not(feature = "tls"), allow(dead_code))]
+    key: Option<String>,
+    #[cfg_attr(not(feature = "tls"), allow(dead_code))]
+    host: Option<String>,
+    #[cfg_attr(not(feature = "tls"), allow(dead_code))]
+    verify: bool,
+}
+
+impl TlsOptions {
+    fn of(v: &V) -> TlsOptions {
+        TlsOptions {
+            cert: text_field(v, "cert"),
+            key: text_field(v, "key"),
+            host: text_field(v, "host"),
+            verify: matches!(v_field(v, "verify"), Some(V::Bool(true))),
+        }
+    }
+}
+
 /// TLS over an open connection, as a client: with a certificate of its own
 /// when `cert` and `key` (PEM text) are given. A device's own certificate
 /// (a phone's, made at pairing) is self-signed, so the other end's
 /// certificate isn't checked against the web's authorities; its handshake
 /// signatures still are.
 #[cfg(feature = "tls")]
-fn start_tls(sock: Box<dyn Pipe>, opts: &V) -> Result<Conn, String> {
+fn start_tls(sock: Box<dyn Pipe>, opts: &TlsOptions, timeout: Duration) -> Result<Conn, String> {
     use rustls::pki_types::pem::PemObject;
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
     let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
@@ -207,8 +291,7 @@ fn start_tls(sock: Box<dyn Pipe>, opts: &V) -> Result<Conn, String> {
     // `verify: true` (a public server, as wss:// is): its certificate is
     // checked against the web's authorities (and ELYSIUM_CA_FILE's) and
     // the host's name. Otherwise a device's own is taken as it is.
-    let verify = matches!(v_field(opts, "verify"), Some(V::Bool(true)));
-    let builder = if verify {
+    let builder = if opts.verify {
         let mut roots = rustls::RootCertStore::empty();
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
         if let Ok(path) = crate::setting("ELYSIUM_CA_FILE") {
@@ -219,14 +302,14 @@ fn start_tls(sock: Box<dyn Pipe>, opts: &V) -> Result<Conn, String> {
                 roots.add(c).map_err(|e| format!("the certificate in ELYSIUM_CA_FILE ({}) isn't usable: {}", path, e))?;
             }
         }
-        if text_field(opts, "host").is_none() {
+        if opts.host.is_none() {
             return Err("checking a certificate needs the server's name: give host".into());
         }
         versions.with_root_certificates(roots)
     } else {
         versions.dangerous().with_custom_certificate_verifier(std::sync::Arc::new(AnyCertificate(provider)))
     };
-    let config = match (text_field(opts, "cert"), text_field(opts, "key")) {
+    let config = match (&opts.cert, &opts.key) {
         (Some(cert), Some(key)) => {
             let certs: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(cert.as_bytes()).collect::<Result<_, _>>().map_err(|e| format!("its cert: {}", e))?;
             let key = PrivateKeyDer::from_pem_slice(key.as_bytes()).map_err(|e| format!("its key: {}", e))?;
@@ -234,11 +317,14 @@ fn start_tls(sock: Box<dyn Pipe>, opts: &V) -> Result<Conn, String> {
         }
         _ => builder.with_no_client_auth(),
     };
-    let name = match text_field(opts, "host") {
+    let name = match opts.host.clone() {
         Some(h) => ServerName::try_from(h).map_err(|e| e.to_string())?,
         None => ServerName::IpAddress(std::net::IpAddr::from([127, 0, 0, 1]).into()),
     };
     let conn = rustls::ClientConnection::new(std::sync::Arc::new(config), name).map_err(|e| e.to_string())?;
+    // The handshake has a wait of its own: the last `receive`'s may have been
+    // a glance (`tcp.receive(conn, 0)`).
+    sock.wait_for(timeout);
     let mut t = rustls::StreamOwned::new(conn, sock);
     while t.conn.is_handshaking() {
         t.conn.complete_io(&mut t.sock).map_err(|e| e.to_string())?;
@@ -247,7 +333,7 @@ fn start_tls(sock: Box<dyn Pipe>, opts: &V) -> Result<Conn, String> {
 }
 
 #[cfg(not(feature = "tls"))]
-fn start_tls(_sock: Box<dyn Pipe>, _opts: &V) -> Result<Conn, String> {
+fn start_tls(_sock: Box<dyn Pipe>, _opts: &TlsOptions, _timeout: Duration) -> Result<Conn, String> {
     Err("this program was built without TLS".into())
 }
 

@@ -57,7 +57,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         // nil, extra ones left out, as in JavaScript.
         "invoke" => {
             let args = match v(1) {
-                V::List(l) => l.borrow().clone(),
+                V::List(l) => l.to_vec(),
                 _ => Vec::new(),
             };
             return Some(match v(0) {
@@ -99,7 +99,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         // else isn't a constructor, as JavaScript says.
         "construct" => {
             let args = match v(1) {
-                V::List(l) => l.borrow().clone(),
+                V::List(l) => l.to_vec(),
                 _ => Vec::new(),
             };
             return Some(match v(0) {
@@ -115,12 +115,12 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         }
         // `new Date(...)`, `Date.now()`, `Date.UTC(...)`, `Date.parse(text)`.
         "date" => crate::jsdate::construct(&match v(0) {
-            V::List(l) => l.borrow().clone(),
+            V::List(l) => l.to_vec(),
             _ => Vec::new(),
         }),
         "dateNow" => V::Float(crate::host::now_ms().floor()),
         "dateUTC" => V::Float(crate::jsdate::utc_of(&match v(0) {
-            V::List(l) => l.borrow().clone(),
+            V::List(l) => l.to_vec(),
             _ => Vec::new(),
         })),
         "dateParse" => V::Float(crate::jsdate::parse(&to_str(&v(0)))),
@@ -148,7 +148,8 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         },
         "keys" => match v(0) {
             V::Rec(r) => list(key_order(r.borrow().iter().map(|(k, _)| k).filter(|k| &***k != "__class")).into_iter().map(|k| s(&k)).collect()),
-            V::List(items) => list((0..items.borrow().len()).map(|i| string(i.to_string())).collect()),
+            V::Obj(o) => list(o.fields.borrow().iter().map(|(k, _)| s(k)).collect()),
+            V::List(items) => list((0..items.len()).map(|i| string(i.to_string())).collect()),
             V::Str(t) => list((0..t.encode_utf16().count()).map(|i| string(i.to_string())).collect()),
             other => return Some(panic(format!("Object.keys needs an object, got {}", type_of(&other)))),
         },
@@ -156,8 +157,8 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "sort" => return Some(sort(&v(0), &v(1))),
         "push" => match v(0) {
             V::List(items) => {
-                items.borrow_mut().extend(a.iter().skip(1).cloned());
-                V::Float(items.borrow().len() as f64)
+                a.iter().skip(1).for_each(|x| items.push(x.clone()));
+                V::Float(items.len() as f64)
             }
             other => return Some(panic(format!("push needs a list, got {}", type_of(&other)))),
         },
@@ -167,7 +168,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "merge" => {
             let out = rec(vec![]);
             let parts = match v(0) {
-                V::List(xs) => xs.borrow().clone(),
+                V::List(xs) => xs.to_vec(),
                 _ => vec![],
             };
             for p in parts {
@@ -183,8 +184,16 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                             }
                         }
                     }
+                    V::Obj(o) => {
+                        let fields: Vec<(&'static str, V)> = o.fields.borrow().clone();
+                        for (k, v) in fields {
+                            if let Err(e) = set(&out, &s(k), v) {
+                                return Some(Err(e));
+                            }
+                        }
+                    }
                     V::List(items) => {
-                        let items: Vec<V> = items.borrow().clone();
+                        let items: Vec<V> = items.to_vec();
                         for (i, v) in items.into_iter().enumerate() {
                             if let Err(e) = set(&out, &string(i.to_string()), v) {
                                 return Some(Err(e));
@@ -207,8 +216,9 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "hasKey" => {
             let k = to_str(&v(1));
             match v(0) {
-                V::Rec(r) => V::Bool(k != "__class" && r.borrow().iter().any(|(n, _)| **n == *k)),
-                V::List(items) => V::Bool(k == "length" || k.parse::<usize>().is_ok_and(|i| i < items.borrow().len() && i.to_string() == k)),
+                V::Rec(r) => V::Bool(k != "__class" && r.borrow().has(&k)),
+                V::Obj(o) => V::Bool(o.fields.borrow().iter().any(|(n, _)| **n == *k)),
+                V::List(items) => V::Bool(k == "length" || k.parse::<usize>().is_ok_and(|i| i < items.len() && i.to_string() == k)),
                 other => return Some(thrown(format!("TypeError: Cannot use 'in' operator to search for '{}' in {}", k, to_str(&other)))),
             }
         }
@@ -232,7 +242,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "collection" => collection(&to_str(&v(0)), &v(1)),
         "fromCharCode" => match v(0) {
             V::List(xs) => {
-                let units: Vec<u16> = xs.borrow().iter().map(|x| { let n = number(x); if n.is_finite() { (n as i64 & 0xFFFF) as u16 } else { 0 } }).collect();
+                let units: Vec<u16> = xs.to_vec().iter().map(|x| { let n = number(x); if n.is_finite() { (n as i64 & 0xFFFF) as u16 } else { 0 } }).collect();
                 string(String::from_utf16_lossy(&units))
             }
             _ => string(String::new()),
@@ -272,7 +282,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "fillRandom" => {
             let xs = v(0);
             if let V::List(items) = &xs {
-                let n = items.borrow().len();
+                let n = items.len();
                 let at = |x: V, d: usize| match x {
                     V::Nil => d,
                     x => { let f = number(&x); if f.is_finite() && f > 0.0 { (f as usize).min(n) } else { 0 } }
@@ -280,9 +290,8 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                 let from = at(v(1), 0);
                 let to = at(v(2), n).max(from);
                 let bytes = crate::host::secure_bytes(to - from).unwrap_or_else(|_| vec![0; to - from]);
-                let mut list = items.borrow_mut();
                 for (i, b) in bytes.into_iter().enumerate() {
-                    list[from + i] = V::Float(b as f64);
+                    items.set(from + i, V::Float(b as f64));
                 }
             }
             xs
@@ -297,16 +306,16 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             V::Int(n) if !(0..=4294967295).contains(&n) => return Some(throw(exc(format!("Invalid typed array length: {}", n)))),
             V::Float(f) => list(vec![V::Float(0.0); f as usize]),
             V::Int(n) => list(vec![V::Float(0.0); n as usize]),
-            V::List(xs) => list(xs.borrow().iter().map(|x| V::Float(number(x))).collect()),
+            V::List(xs) => list(xs.to_vec().iter().map(|x| V::Float(number(x))).collect()),
             _ => list(vec![]),
         },
         "arrayFrom" => {
             let x = v(0);
             let items: Vec<V> = match &x {
-                V::List(xs) => xs.borrow().clone(),
+                V::List(xs) => xs.to_vec(),
                 V::Str(t) => t.chars().map(|c| string(c.to_string())).collect(),
                 c if collection_of(c).is_some() => match call("iterate", std::slice::from_ref(c)) {
-                    Some(Ok(V::List(xs))) => xs.borrow().clone(),
+                    Some(Ok(V::List(xs))) => xs.to_vec(),
                     _ => vec![],
                 },
                 V::Rec(_) => {
@@ -337,8 +346,8 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "iterate" => match v(0) {
             ref m if matches_of(m).is_some() => {
                 let (items, at) = matches_of(m).expect("checked");
-                let rest: Vec<V> = items.borrow().iter().skip(at).cloned().collect();
-                let _ = set(m, &s("\u{0}at"), V::Float(items.borrow().len() as f64));
+                let rest: Vec<V> = items.to_vec().iter().skip(at).cloned().collect();
+                let _ = set(m, &s("\u{0}at"), V::Float(items.len() as f64));
                 list(rest)
             }
             ref c if collection_of(c).is_some() => {
@@ -346,13 +355,13 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                 let items = items.borrow();
                 list(if is_set { items.clone() } else { items.chunks(2).map(|p| list(p.to_vec())).collect() })
             }
-            V::List(items) => list(items.borrow().clone()),
+            V::List(items) => list(items.to_vec()),
             V::Str(t) => list(t.chars().map(|c| string(c.to_string())).collect()),
             other => return Some(thrown(format!("TypeError: {} is not iterable", to_str(&other)))),
         },
         "method" => {
             let args = match v(2) {
-                V::List(xs) => xs.borrow().clone(),
+                V::List(xs) => xs.to_vec(),
                 _ => vec![],
             };
             return Some(method(&v(0), &to_str(&v(1)), &args));
@@ -537,7 +546,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                             }
                         }
                         V::List(items) => {
-                            let items: Vec<V> = items.borrow().clone();
+                            let items: Vec<V> = items.to_vec();
                             for (i, x) in items.into_iter().enumerate() {
                                 if let Err(e) = set(&target, &string(i.to_string()), x) {
                                     return Some(Err(e));
@@ -554,7 +563,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "join" => match v(0) {
             V::List(items) => {
                 let sep = if matches!(v(1), V::Nil) { ",".to_string() } else { to_str(&v(1)) };
-                string(items.borrow().iter().map(|x| if empty(x) { String::new() } else { to_str(x) }).collect::<Vec<_>>().join(&sep))
+                string(items.to_vec().iter().map(|x| if empty(x) { String::new() } else { to_str(x) }).collect::<Vec<_>>().join(&sep))
             }
             other => return Some(panic(format!("join needs a list, got {}", type_of(&other)))),
         },
@@ -568,7 +577,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         }
         "map" => {
             let V::List(items) = v(0) else { return Some(panic(format!("map needs a list, got {}", type_of(&v(0))))) };
-            let items: Vec<V> = items.borrow().clone();
+            let items: Vec<V> = items.to_vec();
             let mut out = Vec::with_capacity(items.len());
             for (i, x) in items.iter().enumerate() {
                 match crate::value::call(&v(1), vec![x.clone(), V::Int(i as i64), v(0)]) {
@@ -915,7 +924,7 @@ fn index(key: &V) -> Option<usize> {
 /// A locale (or the first of a list) whose dotted and dotless i differ: Turkish, Azerbaijani.
 fn turkic(locale: &V) -> bool {
     let first = match locale {
-        V::List(items) => items.borrow().first().cloned().unwrap_or(V::Nil),
+        V::List(items) => items.get(0).unwrap_or(V::Nil),
         other => other.clone(),
     };
     if matches!(first, V::Nil) {
@@ -964,7 +973,7 @@ thread_local! {
 /// `f` called with `self` as its `this` (when it reads one) and `args`.
 fn call_with(f: &V, this: &V, args: V) -> R {
     let args = match args {
-        V::List(l) => l.borrow().clone(),
+        V::List(l) => l.to_vec(),
         _ => Vec::new(),
     };
     let V::Fun(rc) = f else {
@@ -1001,7 +1010,7 @@ pub fn get(obj: &V, key: &V) -> R {
         }
     }
     if let Some((is_set, items)) = collection_of(obj) {
-        return Ok(if to_str(key) == "size" { V::Float((items.borrow().len() / if is_set { 1 } else { 2 }) as f64) } else { V::Nil });
+        return Ok(if to_str(key) == "size" { V::Float((items.len() / if is_set { 1 } else { 2 }) as f64) } else { V::Nil });
     }
     // A value's prototype: a port never changes one, so an empty record.
     // (One it holds as its own key, an object with no prototype's: that.)
@@ -1014,8 +1023,8 @@ pub fn get(obj: &V, key: &V) -> R {
     }
     Ok(match obj {
         V::List(items) => match index(key) {
-            Some(i) => items.borrow().get(i).cloned().unwrap_or(V::Nil),
-            None if to_str(key) == "length" => V::Float(items.borrow().len() as f64),
+            Some(i) => items.get(i).unwrap_or(V::Nil),
+            None if to_str(key) == "length" => V::Float(items.len() as f64),
             None => list_field(items, &to_str(key)).unwrap_or(V::Nil),
         },
         V::Str(_) => match index(key) {
@@ -1025,7 +1034,7 @@ pub fn get(obj: &V, key: &V) -> R {
         },
         V::Rec(r) => {
             let k = to_str(key);
-            let own = r.borrow().iter().find(|(n, _)| **n == *k).map(|(_, x)| x.clone());
+            let own = r.borrow().get(&k).cloned();
             match own {
                 Some(x) => x,
                 // A method of its class, read as a value: it keeps the object.
@@ -1042,21 +1051,41 @@ pub fn get(obj: &V, key: &V) -> R {
                 },
             }
         }
+        // An object of a Damn class: its field, what a getter gives, or a
+        // method (which keeps the object).
+        V::Obj(o) => {
+            let k = to_str(key);
+            let own = o.fields.borrow().iter().find(|(n, _)| **n == *k).map(|(_, x)| x.clone());
+            match own {
+                Some(x) => x,
+                None => {
+                    if let Some(m) = crate::value::find_method(o.ty, &format!("get:{}", k)) {
+                        return (m.0)(obj.clone(), vec![]);
+                    }
+                    match crate::value::find_method(o.ty, &k) {
+                        Some(m) => {
+                            let this = obj.clone();
+                            crate::value::fun(move |args| (m.0)(this.clone(), args))
+                        }
+                        None => V::Nil,
+                    }
+                }
+            }
+        }
         V::Nil => return panic(format!("Cannot read properties of undefined (reading '{}')", to_str(key))),
         other if is_null(other) => return panic(format!("Cannot read properties of null (reading '{}')", to_str(key))),
         _ => V::Nil,
     })
 }
 
-/// `obj[key] = value`: a list grows to take it.
 thread_local! {
     /// The named fields a port gives a list (`tokens.links`, a match's
     /// `index`), by the list's address. (A list's Weak keeps its address
     /// from being reused; dead ones are dropped as the table grows.)
-    static LIST_FIELDS: std::cell::RefCell<(std::collections::HashMap<usize, (std::rc::Weak<std::cell::RefCell<Vec<V>>>, Vec<(String, V)>)>, usize)> = std::cell::RefCell::new((std::collections::HashMap::new(), 64));
+    static LIST_FIELDS: std::cell::RefCell<(std::collections::HashMap<usize, (std::rc::Weak<crate::list::ListCell>, Vec<(String, V)>)>, usize)> = std::cell::RefCell::new((std::collections::HashMap::new(), 64));
 }
 
-fn list_field(items: &std::rc::Rc<std::cell::RefCell<Vec<V>>>, key: &str) -> Option<V> {
+fn list_field(items: &std::rc::Rc<crate::list::ListCell>, key: &str) -> Option<V> {
     LIST_FIELDS.with(|l| {
         let l = l.borrow();
         let (_, fields) = l.0.get(&(std::rc::Rc::as_ptr(items) as usize))?;
@@ -1064,7 +1093,7 @@ fn list_field(items: &std::rc::Rc<std::cell::RefCell<Vec<V>>>, key: &str) -> Opt
     })
 }
 
-fn set_list_field(items: &std::rc::Rc<std::cell::RefCell<Vec<V>>>, key: &str, value: V) {
+fn set_list_field(items: &std::rc::Rc<crate::list::ListCell>, key: &str, value: V) {
     LIST_FIELDS.with(|l| {
         let mut l = l.borrow_mut();
         let (table, limit) = &mut *l;
@@ -1085,23 +1114,25 @@ pub fn set(obj: &V, key: &V, value: V) -> R {
     match obj {
         V::List(items) => match index(key) {
             Some(i) => {
-                let mut items = items.borrow_mut();
-                if i >= items.len() {
-                    items.resize(i + 1, V::Nil);
+                let n = items.len();
+                if i < n {
+                    items.set(i, value.clone());
+                } else {
+                    // (Straight after the last one is a push; past it, empty places first.)
+                    if i > n {
+                        items.borrow_mut().resize(i, V::Nil);
+                    }
+                    items.push(value.clone());
                 }
-                items[i] = value.clone();
             }
             // A named field, as `tokens.links = {}`: beside the items, as in JavaScript.
             None => set_list_field(items, &to_str(key), value.clone()),
         },
         V::Rec(r) => {
             let k = to_str(key);
-            let mut r = r.borrow_mut();
-            match r.iter_mut().find(|(n, _)| **n == *k) {
-                Some((_, x)) => *x = value.clone(),
-                None => r.push((std::rc::Rc::from(k.as_str()), value.clone())),
-            }
+            r.borrow_mut().put(&k, value.clone());
         }
+        V::Obj(_) => return crate::value::set_field_r(obj, &to_str(key), value),
         other => return panic(format!("Cannot set properties of {} (setting '{}')", type_of(other), to_str(key))),
     }
     Ok(value)
@@ -1111,10 +1142,10 @@ pub fn set(obj: &V, key: &V, value: V) -> R {
 /// `xs.reduce(f, start)` (start: `[]` when not given) and `reduceRight`.
 fn reduce(xs: &V, f: &V, start: &V, right: bool) -> R {
     let V::List(items) = xs else { return thrown(format!("TypeError: {}.reduce is not a function", to_str(xs))) };
-    let items: Vec<V> = items.borrow().clone();
+    let items: Vec<V> = items.to_vec();
     let order: Vec<usize> = if right { (0..items.len()).rev().collect() } else { (0..items.len()).collect() };
     let given = match start {
-        V::List(s) => s.borrow().first().cloned(),
+        V::List(s) => s.get(0),
         _ => None,
     };
     let (mut acc, skip) = match given {
@@ -1132,7 +1163,7 @@ fn reduce(xs: &V, f: &V, start: &V, right: bool) -> R {
 
 fn each(name: &str, xs: &V, f: &V) -> R {
     let V::List(items) = xs else { return panic(format!("{} needs a list, got {}", name, type_of(xs))) };
-    let items: Vec<V> = items.borrow().clone();
+    let items: Vec<V> = items.to_vec();
     let mut kept = Vec::new();
     for (i, x) in items.iter().enumerate() {
         let r = truthy(&crate::value::call(f, vec![x.clone(), V::Float(i as f64), xs.clone()])?);
@@ -1158,7 +1189,7 @@ fn each(name: &str, xs: &V, f: &V) -> R {
 /// `compare`, by the items as text.
 fn sort(xs: &V, f: &V) -> R {
     let V::List(items) = xs else { return panic(format!("sort needs a list, got {}", type_of(xs))) };
-    let mut v: Vec<V> = items.borrow().clone();
+    let mut v: Vec<V> = items.to_vec();
     // A merge sort, so a comparison that fails can stop it.
     fn merge(v: &mut Vec<V>, less: &mut dyn FnMut(&V, &V) -> Result<bool, Ctl>) -> Result<(), Ctl> {
         if v.len() < 2 {
@@ -1255,10 +1286,10 @@ fn collection(kind: &str, init: &V) -> V {
     let from = match init {
         V::Nil => vec![],
         c if collection_of(c).is_some() => match crate::jscompat::call("iterate", std::slice::from_ref(c)) {
-            Some(Ok(V::List(xs))) => xs.borrow().clone(),
+            Some(Ok(V::List(xs))) => xs.to_vec(),
             _ => vec![],
         },
-        V::List(xs) => xs.borrow().clone(),
+        V::List(xs) => xs.to_vec(),
         V::Str(t) => t.chars().map(|c| string(c.to_string())).collect(),
         _ => vec![],
     };
@@ -1269,7 +1300,7 @@ fn collection(kind: &str, init: &V) -> V {
             }
         } else {
             let (k, val) = match &x {
-                V::List(p) => (p.borrow().first().cloned().unwrap_or(V::Nil), p.borrow().get(1).cloned().unwrap_or(V::Nil)),
+                V::List(p) => (p.get(0).unwrap_or(V::Nil), p.get(1).unwrap_or(V::Nil)),
                 _ => (V::Nil, V::Nil),
             };
             match items.chunks(2).position(|p| same_value(&p[0], &k)) {
@@ -1282,7 +1313,7 @@ fn collection(kind: &str, init: &V) -> V {
 }
 
 /// A set (true) or a map, and its items, if `v` is one.
-fn collection_of(v: &V) -> Option<(bool, std::rc::Rc<std::cell::RefCell<Vec<V>>>)> {
+fn collection_of(v: &V) -> Option<(bool, std::rc::Rc<crate::list::ListCell>)> {
     let V::Rec(r) = v else { return None };
     let r = r.borrow();
     if r.len() != 1 {
@@ -1307,10 +1338,10 @@ fn same_value(a: &V, b: &V) -> bool {
     }
 }
 
-fn collection_method(t: &V, is_set: bool, items: &std::rc::Rc<std::cell::RefCell<Vec<V>>>, name: &str, a: &[V]) -> R {
+fn collection_method(t: &V, is_set: bool, items: &std::rc::Rc<crate::list::ListCell>, name: &str, a: &[V]) -> R {
     let v = |i: usize| a.get(i).cloned().unwrap_or(V::Nil);
     let step = if is_set { 1 } else { 2 };
-    let find = |k: &V| items.borrow().iter().step_by(step).position(|x| same_value(x, k));
+    let find = |k: &V| items.to_vec().iter().step_by(step).position(|x| same_value(x, k));
     Ok(match name {
         "has" => V::Bool(find(&v(0)).is_some()),
         "add" if is_set => {
@@ -1341,11 +1372,11 @@ fn collection_method(t: &V, is_set: bool, items: &std::rc::Rc<std::cell::RefCell
             items.borrow_mut().clear();
             V::Nil
         }
-        "keys" => list(items.borrow().iter().step_by(step).cloned().collect()),
-        "values" => list(if is_set { items.borrow().clone() } else { items.borrow().iter().skip(1).step_by(2).cloned().collect() }),
-        "entries" => list(if is_set { items.borrow().iter().map(|x| list(vec![x.clone(), x.clone()])).collect() } else { items.borrow().chunks(2).map(|p| list(p.to_vec())).collect() }),
+        "keys" => list(items.to_vec().iter().step_by(step).cloned().collect()),
+        "values" => list(if is_set { items.to_vec() } else { items.to_vec().iter().skip(1).step_by(2).cloned().collect() }),
+        "entries" => list(if is_set { items.to_vec().iter().map(|x| list(vec![x.clone(), x.clone()])).collect() } else { items.borrow().chunks(2).map(|p| list(p.to_vec())).collect() }),
         "forEach" => {
-            let all = items.borrow().clone();
+            let all = items.to_vec();
             for p in all.chunks(step) {
                 let (k, x) = (p[0].clone(), p.get(1).cloned().unwrap_or_else(|| p[0].clone()));
                 crate::value::call(&v(0), vec![x, k, t.clone()])?;
@@ -1358,7 +1389,7 @@ fn collection_method(t: &V, is_set: bool, items: &std::rc::Rc<std::cell::RefCell
 
 /// `text.matchAll(re)`'s matches (a record of its own, gone through by
 /// `next()` or a `for ... of`), and how many were gone through.
-fn matches_of(v: &V) -> Option<(std::rc::Rc<std::cell::RefCell<Vec<V>>>, usize)> {
+fn matches_of(v: &V) -> Option<(std::rc::Rc<crate::list::ListCell>, usize)> {
     let V::Rec(r) = v else { return None };
     let r = r.borrow();
     let items = r.iter().find(|(k, _)| &**k == "\u{0}matches").and_then(|(_, x)| match x {
@@ -1402,7 +1433,7 @@ fn match_all(text: &V, re: &V) -> R {
 fn method(t: &V, name: &str, a: &[V]) -> R {
     if name == "next" {
         if let Some((items, at)) = matches_of(t) {
-            let item = items.borrow().get(at).cloned();
+            let item = items.get(at);
             set(t, &s("\u{0}at"), V::Float((at + 1) as f64))?;
             return Ok(match item {
                 Some(x) => crate::value::rec(vec![("value", x), ("done", V::Bool(false))]),
@@ -1483,19 +1514,19 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
         (if i < 0.0 { (len as f64 + i).max(0.0) } else { i.min(len as f64) }) as usize
     };
     if let V::List(items) = t {
-        let len = items.borrow().len();
+        let len = items.len();
         return Ok(match name {
             "includes" => V::Bool(index_of(t, &v(0), &v(1)) >= 0.0),
             "at" => {
                 let i = integer(&v(0));
                 let i = if i < 0.0 { len as f64 + i } else { i };
-                if i < 0.0 || i >= len as f64 { V::Nil } else { items.borrow()[i as usize].clone() }
+                if i < 0.0 || i >= len as f64 { V::Nil } else { items.get(i as usize).unwrap_or(V::Nil) }
             }
             "concat" => {
-                let mut out = items.borrow().clone();
+                let mut out = items.to_vec();
                 for x in a {
                     match x {
-                        V::List(more) => out.extend(more.borrow().iter().cloned()),
+                        V::List(more) => out.extend(more.to_vec().into_iter()),
                         other => out.push(other.clone()),
                     }
                 }
@@ -1503,9 +1534,9 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
             }
             "flat" => {
                 let mut out = Vec::new();
-                for x in items.borrow().iter() {
+                for x in items.to_vec().iter() {
                     match x {
-                        V::List(more) => out.extend(more.borrow().iter().cloned()),
+                        V::List(more) => out.extend(more.to_vec().into_iter()),
                         other => out.push(other.clone()),
                     }
                 }
@@ -1515,15 +1546,14 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
                 items.borrow_mut().reverse();
                 t.clone()
             }
-            "toReversed" => list(items.borrow().iter().rev().cloned().collect()),
-            "pop" => items.borrow_mut().pop().unwrap_or(V::Nil),
+            "toReversed" => list(items.to_vec().iter().rev().cloned().collect()),
+            "pop" => items.pop().unwrap_or(V::Nil),
             "shift" => {
-                if len == 0 { V::Nil } else { items.borrow_mut().remove(0) }
+                if len == 0 { V::Nil } else { items.remove(0) }
             }
             "push" => {
-                let mut b = items.borrow_mut();
-                b.extend(a.iter().cloned());
-                V::Float(b.len() as f64)
+                a.iter().for_each(|x| items.push(x.clone()));
+                V::Float(items.len() as f64)
             }
             "unshift" => {
                 let mut b = items.borrow_mut();

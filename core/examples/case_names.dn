@@ -1,0 +1,37 @@
+// Enums of two files (or of one) may have a case of the same name: each file's
+// bare `SlowDown` is its own, and `car.CarGoal.SlowDown` says whose it is.
+import "./case_names/car.dn" as car
+import "./case_names/train.dn" as train
+
+enum Light { Turn, Off }
+
+func light(l: Light) -> String {
+    match l {
+        case Turn => "the light turns"
+        case Off => "the light is off"
+    }
+}
+
+func main() {
+    print(car.say(car.first()) + ", " + car.say(car.named()))
+    print(car.first() == car.CarGoal.SlowDown)
+    print(car.say(car.CarGoal.Turn(90)) + ", " + car.say(car.Park))
+    let t = train.Train()
+    print(t.say())
+    t.goal = train.TrainGoal.Turn
+    print(t.say())
+    t.goal = train.Whistle
+    print(t.say())
+    print(light(Turn) + ", " + light(Light.Off))
+    print(car.first())
+    print(train.TrainGoal.SlowDown(5))
+    let mine: Any = Turn
+    print(mine == car.CarGoal.Turn(90))
+    print(mine == Light.Turn)
+}
+
+spec "cases" {
+    it "are told apart" {
+        expect light(Turn) == "the light turns"
+    }
+}

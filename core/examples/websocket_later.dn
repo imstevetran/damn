@@ -1,0 +1,43 @@
+// A WebSocket that connects while the program goes on (a game keeps drawing):
+// connectLater calls its function once the socket is open, or couldn't be.
+//   PORT=8080 damn run examples/server/chat.dn          (in one terminal)
+//   damn run examples/websocket_later.dn -- ws://localhost:8080/room
+
+/// Summary: What a socket that isn't open says.
+func why(ws: websocket.Socket) -> String {
+    if ws.open { "open" } else { ws.problem ?? "closed" }
+}
+
+/// Summary: Two that can't open.
+func others() {
+    websocket.connectLater("ws://localhost:1/room", {}, 2000, (ws) -> {
+        print("no server: " + why(ws))
+        websocket.connectLater("http://localhost/room", {}, 2000, (ws) -> {
+            print("bad address: " + why(ws))
+        })
+    })
+}
+
+func main() {
+    let args = env.args()
+    let url = if args.length > 0 { args[0] } else { "ws://localhost:8080/room" }
+    websocket.connectLater(url, {}, 5000, (ws) -> {
+        if !ws.open {
+            print("couldn't connect: " + why(ws))
+            return
+        }
+        ws.listen((text) -> {
+            print(text)
+            if text.contains("joined") {
+                ws.send("hello from Damn")
+            }
+            if text.contains("hello") {
+                ws.close()
+            }
+            }, () -> {
+                print("closed")
+                others()
+        })
+    })
+    print("the program goes on")
+}

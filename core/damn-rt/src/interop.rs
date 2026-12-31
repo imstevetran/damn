@@ -161,7 +161,7 @@ impl<T: IntoValue + Clone> IntoValue for &[T] {
 impl<T: FromValue> FromValue for Vec<T> {
     fn from_value(v: V) -> Result<Self, Error> {
         match v {
-            V::List(items) | V::Set(items) => items.borrow().iter().cloned().map(T::from_value).collect(),
+            V::List(items) | V::Set(items) => items.to_vec().into_iter().map(T::from_value).collect(),
             other => wrong("List", &other),
         }
     }

@@ -33,14 +33,14 @@ mod db {
             V::Bool(b) => Value::Integer(*b as i64),
             V::Int(n) => Value::Integer(*n),
             V::Float(f) => Value::Real(*f),
-            V::List(l) => Value::Blob(l.borrow().iter().map(|x| int(Some(x)) as u8).collect()),
+            V::List(l) => Value::Blob(l.to_vec().iter().map(|x| int(Some(x)) as u8).collect()),
             other => Value::Text(show(other)),
         }
     }
 
     fn params(v: Option<&V>) -> Vec<Value> {
         match v {
-            Some(V::List(l)) => l.borrow().iter().map(param).collect(),
+            Some(V::List(l)) => l.to_vec().iter().map(param).collect(),
             _ => Vec::new(),
         }
     }
@@ -123,7 +123,7 @@ mod db {
                             for (i, n) in names.iter().enumerate() {
                                 fields.push((n.clone(), row.get_ref(i).map(value).unwrap_or(V::Nil)));
                             }
-                            out.push(V::Rec(Rc::new(RefCell::new(fields))));
+                            out.push(V::Rec(Rc::new(RefCell::new(fields.into()))));
                         }
                         Ok(None) => break,
                         Err(e) => return failed(id, e),

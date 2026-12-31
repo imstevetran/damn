@@ -165,58 +165,180 @@ func connect(url: String) -> Socket {
 
 /// Summary: Connect, sending these headers too (a record: {"authorization": "Bearer ..."}) and waiting at most waitMs for the server.
 func connectWith(url: String, headers: Any, waitMs: Int) -> Socket {
-    let secure = url.startsWith("wss://")
-    if !secure && !url.startsWith("ws://") {
-        return failed(url, "a WebSocket address starts with ws:// or wss://, not " + url)
+    let to = Opening(url, headers)
+    if to.problem != nil {
+        return failed(url, to.problem ?? "")
     }
     if pagesocket.available() {
         // In a web page or a Flutter app: the platform's own WebSocket (a
         // browser sends its own headers, so these aren't sent there).
         return Socket(-1, url, [], true, nil, 0, [], 0, pagesocket.open(url, headers))
     }
-    let rest = url.substring((if secure { 6 } else { 5 }), url.length)
-    let slash = rest.indexOf("/")
-    let place = if slash >= 0 { rest.substring(0, slash) } else { rest }
-    let path = if slash >= 0 { rest.substring(slash, rest.length) } else { "/" }
-    var colon = -1
-    var k = 0
-    while k < place.length {
-        if place.substring(k, k + 1) == ":" {
-            colon = k
-        }
-        k = k + 1
-    }
-    let host = if colon > 0 && !place.endsWith("]") { place.substring(0, colon) } else { place }
-    let port = if colon > 0 && !place.endsWith("]") { place.substring(colon + 1, place.length) } else if secure { "443" } else { "80" }
-    let c = tcp.connect(host + ":" + port, waitMs)
+    let c = tcp.connect(to.address, waitMs)
     if c == nil {
-        return failed(url, "couldn't connect to " + host + ":" + port)
+        return failed(url, to.unreachable())
     }
     let conn: Int = c ?? -1
-    if secure {
-        if !tcp.startTls(conn, {"host": host.replace("[", "").replace("]", ""), "verify": true}) {
+    if to.secure {
+        if !tcp.startTls(conn, to.tls()) {
             tcp.close(conn)
-            return failed(url, "the TLS handshake with " + host + " failed (its certificate, or TLS isn't here)")
+            return failed(url, to.untrusted())
         }
     }
-    let key = base64(crypto.randomBytes(16))
-    var request = "GET " + path + " HTTP/1.1\r\nhost: " + place + "\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-key: " + key + "\r\nsec-websocket-version: 13\r\n"
-    for k in js.keys(headers) {
-        let name: String = k
-        request = request + name + ": " + js.get(headers, k) + "\r\n"
+    tcp.send(conn, to.request())
+    var done: Socket? = nil
+    while done == nil {
+        done = to.answer(conn, tcp.receive(conn, waitMs) ?? [])
     }
-    tcp.send(conn, string.toBytes(request + "\r\n"))
-    // The answer's head, up to the empty line; what comes after is frames.
+    done ?? failed(url, "")
+}
+
+/// Summary: Connect while the program goes on, as a game or an app must: onDone is called with the Socket once it's open, or with one that isn't (see its problem) once it failed or waitMs went by. Then listen to it. Headers as connectWith's ({} for none).
+func connectLater(url: String, headers: Any, waitMs: Int, onDone: (Socket) -> Any) {
+    let to = Opening(url, headers)
+    if to.problem != nil {
+        timer.after(0, () -> { onDone(failed(url, to.problem ?? "")) })
+        return
+    }
+    let started = datetime.now()
+    var id = 0
+    let finish = (s: Socket) -> {
+        timer.cancel(id)
+        onDone(s)
+    }
+    if pagesocket.later() {
+        let page = pagesocket.open(url, headers)
+        id = timer.every(10, () -> {
+            let state = pagesocket.state(page)
+            if state == "open" {
+                finish(Socket(-1, url, [], true, nil, 0, [], 0, page))
+            } else if state == "closed" {
+                finish(failed(url, to.unreachable()))
+            } else if datetime.now() - started > waitMs {
+                pagesocket.close(page)
+                finish(failed(url, to.unreachable()))
+            }
+        })
+        return
+    }
+    let conn = tcp.open(to.address, waitMs, if to.secure { to.tls() } else { nil })
+    var asked = false
+    id = timer.every(10, () -> {
+        if asked {
+            let bytes = tcp.receive(conn, 0)
+            if bytes != nil {
+                let s = to.answer(conn, bytes ?? [])
+                if s != nil {
+                    finish(s ?? failed(url, ""))
+                }
+                return
+            }
+        } else {
+            let state = tcp.opened(conn)
+            if state == "open" {
+                asked = true
+                tcp.send(conn, to.request())
+            } else if state != "connecting" {
+                tcp.close(conn)
+                finish(failed(url, if state == "untrusted" { to.untrusted() } else { to.unreachable() }))
+                return
+            }
+        }
+        if datetime.now() - started > waitMs {
+            tcp.close(conn)
+            finish(failed(url, if asked { "the server didn't answer the WebSocket request" } else { to.unreachable() }))
+        }
+    })
+}
+
+/// Summary: A connection being opened: where to, what to ask, and what has come of the answer.
+class Opening {
+    /// Summary: The address, as given.
+    let url: String
+    /// Summary: The headers to send too.
+    let headers: Any
+    /// Summary: Whether it's wss://.
+    var secure: Bool = false
+    /// Summary: The host, with its port when one was given.
+    var place: String = ""
+    /// Summary: The host.
+    var host: String = ""
+    /// Summary: The host and port to connect to.
+    var address: String = ""
+    /// Summary: Why the address isn't one, or nil.
+    var problem: String? = nil
+    /// Summary: The key the server's answer is checked with.
+    var key: String = ""
+    /// Summary: The answer's head so far, up to its empty line.
     var head: [Int] = []
-    var after: [Int] = []
-    var done = false
-    while !done {
-        let bytes = tcp.receive(conn, waitMs)
-        let more: [Int] = bytes ?? []
-        if bytes == nil || more.length == 0 {
-            tcp.close(conn)
-            return failed(url, "the server didn't answer the WebSocket request")
+
+    func init(url: String, headers: Any) {
+        this.url = url
+        this.headers = headers
+        this.head = []
+        this.key = base64(crypto.randomBytes(16))
+        this.problem = nil
+        this.secure = url.startsWith("wss://")
+        this.place = ""
+        this.host = ""
+        this.address = ""
+        if !secure && !url.startsWith("ws://") {
+            this.problem = "a WebSocket address starts with ws:// or wss://, not " + url
+            return
         }
+        let rest = url.substring((if this.secure { 6 } else { 5 }), url.length)
+        let slash = rest.indexOf("/")
+        let at = if slash >= 0 { rest.substring(0, slash) } else { rest }
+        var colon = -1
+        var k = 0
+        while k < at.length {
+            if at.substring(k, k + 1) == ":" {
+                colon = k
+            }
+            k = k + 1
+        }
+        let named = if colon > 0 && !at.endsWith("]") { at.substring(0, colon) } else { at }
+        let port = if colon > 0 && !at.endsWith("]") { at.substring(colon + 1, at.length) } else if this.secure { "443" } else { "80" }
+        this.place = at
+        this.host = named
+        this.address = named + ":" + port
+    }
+
+    /// Summary: Why there's no connection.
+    func unreachable() -> String {
+        "couldn't connect to " + address
+    }
+
+    /// Summary: Why there's no TLS.
+    func untrusted() -> String {
+        "the TLS handshake with " + host + " failed (its certificate, or TLS isn't here)"
+    }
+
+    /// Summary: What startTls needs.
+    func tls() -> Any {
+        {"host": host.replace("[", "").replace("]", ""), "verify": true}
+    }
+
+    /// Summary: The request that asks for a WebSocket, in bytes.
+    func request() -> [Int] {
+        let rest = url.substring((if secure { 6 } else { 5 }), url.length)
+        let slash = rest.indexOf("/")
+        let path = if slash >= 0 { rest.substring(slash, rest.length) } else { "/" }
+        var text = "GET " + path + " HTTP/1.1\r\nhost: " + place + "\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-key: " + key + "\r\nsec-websocket-version: 13\r\n"
+        for k in js.keys(headers) {
+            let name: String = k
+            text = text + name + ": " + js.get(headers, k) + "\r\n"
+        }
+        string.toBytes(text + "\r\n")
+    }
+
+    /// Summary: Takes in more of the server's answer (none: it hung up): the Socket once its head is whole (open, or saying why not), nil until then. What comes after the head is frames.
+    func answer(conn: Int, more: [Int]) -> Socket? {
+        if more.length == 0 {
+            return refused(conn, "the server didn't answer the WebSocket request")
+        }
+        var after: [Int] = []
+        var done = false
         for b in more {
             if done {
                 after.push(b)
@@ -229,22 +351,28 @@ func connectWith(url: String, headers: Any, waitMs: Int) -> Socket {
             }
         }
         if head.length > 65536 {
-            tcp.close(conn)
-            return failed(url, "the server's answer has no end")
+            return refused(conn, "the server's answer has no end")
         }
+        if !done {
+            return nil
+        }
+        let text = (string.fromBytes(head) ?? "").toLower()
+        let status = text.split("\r\n")[0]
+        if !status.contains(" 101") {
+            return refused(conn, "the server didn't take the WebSocket: " + status.trim())
+        }
+        let accept = base64(hash.sha1(string.toBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))).toLower()
+        if !text.contains("sec-websocket-accept: " + accept) {
+            return refused(conn, "the server's answer has the wrong sec-websocket-accept")
+        }
+        Socket(conn, url, after, true, nil, 0, [], 0, 0)
     }
-    let text = (string.fromBytes(head) ?? "").toLower()
-    let status = text.split("\r\n")[0]
-    if !status.contains(" 101") {
+
+    /// Summary: Let the connection go, and say why.
+    func refused(conn: Int, why: String) -> Socket {
         tcp.close(conn)
-        return failed(url, "the server didn't take the WebSocket: " + status.trim())
+        failed(url, why)
     }
-    let accept = base64(hash.sha1(string.toBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))).toLower()
-    if !text.contains("sec-websocket-accept: " + accept) {
-        tcp.close(conn)
-        return failed(url, "the server's answer has the wrong sec-websocket-accept")
-    }
-    Socket(conn, url, after, true, nil, 0, [], 0, 0)
 }
 
 /// Summary: A socket that couldn't open, saying why.

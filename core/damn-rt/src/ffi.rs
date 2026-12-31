@@ -123,7 +123,7 @@ pub fn call_json(init: fn() -> R, dispatch: Dispatch, name: &str, args: &str) ->
             finish(init())?;
         }
         let args = match json_parse(args) {
-            V::List(l) => l.borrow().iter().cloned().map(callbacks).collect(),
+            V::List(l) => l.to_vec().into_iter().map(callbacks).collect(),
             _ => return panic("the arguments must be a JSON list"),
         };
         match dispatch(name, args) {
@@ -154,7 +154,7 @@ pub fn coerce(v: V, ty: &str) -> V {
             let inner = ty.strip_prefix("List<").and_then(|t| t.strip_suffix('>'));
             match (inner, &v) {
                 (Some(t), V::List(l)) => {
-                    let items: Vec<V> = l.borrow().iter().cloned().map(|x| coerce(x, t)).collect();
+                    let items: Vec<V> = l.to_vec().into_iter().map(|x| coerce(x, t)).collect();
                     list(items)
                 }
                 _ => v,
