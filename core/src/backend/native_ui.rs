@@ -120,6 +120,7 @@ fn class_of(c: &Component, props: &std::collections::HashMap<String, Vec<String>
         ],
         doc_comment: Some(MARK.into()),
         implements: vec![],
+        durable: None,
     }
 }
 

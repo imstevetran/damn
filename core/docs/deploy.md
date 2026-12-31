@@ -140,7 +140,8 @@ Know these before you choose it:
 - **The build keeps your changes to `wrangler.toml`**, except between `# damn:start` and `# damn:end`, which it writes again. If `build/` isn't in git, neither are they: set variables with `npx wrangler secret put` or in the dashboard.
 - **Limit how often someone may ask** with `ratelimit.check("LOGIN", email)`, and `"worker": {"ratelimits": {"LOGIN": {"limit": 5, "period": 60}}}` in damn.json.
 - **Work after the reply** has about 30 seconds. An async function called without `await` finishes in that time, and so does a `timer.after`.
-- **No WebSockets.**
+- **WebSockets need a `durable class`**, which holds them (`durable.connect("Room", name, req)`); `server.listen`'s `live` doesn't run there.
+- **Data and shared state** go in a `durable class` too: a Durable Object, with a SQLite database of its own. A Worker's variables can be gone at any time.
 - **A handler that makes requests is an `async func`.** The build tells you if it isn't.
 
 ## A server on a host that runs Node

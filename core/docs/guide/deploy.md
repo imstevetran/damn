@@ -10,7 +10,7 @@ description: hosting a web app or a server on Cloudflare, GitHub Pages, Netlify,
   - GitHub Pages: build in a workflow, and publish with `actions/upload-pages-artifact` and `actions/deploy-pages`.
   - Screens are after a `#` unless built with `--paths`; a site in a folder also takes `--base /folder/`.
 - **A server on Cloudflare**: `damn build --target worker src/main.dn -o build/worker`, then `npx wrangler deploy` there.
-  - It has no disk, no `sql` and no WebSockets, and a `var` doesn't last between requests.
+  - It has no disk, no `sql.open` and no `live` WebSockets, and a `var` doesn't last between requests: keep data and sockets in a `durable class` (`damn guide durable`).
   - A `schedule` is a cron trigger, in UTC, at most once a minute.
   - Files in `public/` are served with `"worker": {"assets": "public"}` in damn.json. The build writes it in `wrangler.toml`.
 - **A server on a Node host or in a container**: `damn build --target js --release src/main.dn -o build/server.js`, then `HOST=0.0.0.0 node build/server.js`.

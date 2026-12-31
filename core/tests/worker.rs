@@ -192,3 +192,56 @@ fn rate_limits_and_files_come_from_damn_json() {
     let said = refused("limit", "async func handle(req: Any) -> Any {\n    ratelimit.check(\"LOGIN\", \"x\")\n}\n\nfunc main() {\n    server.listen(8080, handle)\n}\n");
     assert!(said.contains("damn.json has no rate limit \"LOGIN\"") && said.contains("main.dn:2:"), "{}", said);
 }
+
+/// `durable class`: a Durable Object in a Worker, an object in memory on
+/// Node, natively and in Dart.
+#[test]
+fn a_durable_class_is_a_durable_object() {
+    let (said, toml) = run_built("rooms/rooms", &[]);
+    let expected = "\
+/say?text=one 200 {\"count\":1}
+/all 200 {\"good\":true,\"bad\":false,\"lines\":[\"one\",\"a\",\"b\"]}
+/set 200 [{\"key\":\"theme\",\"value\":{\"dark\":true}}]
+/read?key=theme 200 {\"value\":{\"dark\":true}}
+/refuse 200 refused: not today
+/ws 426 This address is a WebSocket
+/remind 200 ok
+an alarm within 300 ms: true
+subprotocol chat
+subprotocol chat
+ann hello Ann at /ws | Ann: hi | ring
+bo hello Bo at /ws | Ann: hi
+200 [\"one\",\"a\",\"b\"] 200 {\"value\":\"Bo\"} 200 {\"value\":true}
+";
+    assert_eq!(said, expected);
+    // The names and the steps of damn.json, so it takes over a deployed class.
+    assert!(toml.contains("[[durable_objects.bindings]]\nname = \"CHAT\"\nclass_name = \"ChatRoom\"\n"), "{}", toml);
+    assert!(toml.contains("deleted_classes = [\"Old\"]\nrenamed_classes = [{ from = \"Lounge\", to = \"ChatRoom\" }]\ntag = \"second\"\n"), "{}", toml);
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/worker/rooms/rooms.dn");
+    for target in ["js", "native"] {
+        let ran = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["test", "--target", target]).arg(&file).output().unwrap();
+        let said = String::from_utf8_lossy(&ran.stdout).to_string() + &String::from_utf8_lossy(&ran.stderr);
+        assert!(ran.status.success() && said.contains("ALL TESTS PASSED"), "{}: {}", target, said);
+    }
+}
+
+#[test]
+fn a_durable_class_that_cant_work_is_refused() {
+    let main = "func main() {\n    server.listen(8080, (req) -> nil)\n}\n";
+    for (n, (source, why)) in [
+        ("durable class R {\n    var n: Int\n}\n", "nothing gives it `n`"),
+        ("durable class R {\n    func a() {\n        this.alarm(5)\n    }\n}\n", "sets when its `func alarm()` runs"),
+        ("durable class R {\n    func a() -> Result<Int, String> { ok(1) }\n}\n", "gives a Result"),
+        ("durable class R {\n    func a() -> Int { 1 }\n}\nfunc f() -> Any { R() }\n", "isn't made with `R(...)`"),
+        ("func f() -> Any { durable.get(\"Q\", \"x\") }\n", "there's no `durable class Q`"),
+        ("durable class R {\n    func a() -> Int { 1 }\n}\nfunc f(req: Any) -> Any { durable.connect(\"R\", \"x\", req) }\n", "to take a WebSocket"),
+        ("durable class R {\n    func a() -> Int { 1 }\n}\nfunc f() -> Any { durable.get(\"R\", \"x\").a() }\n", "`async func`"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let source = format!("{}{}", source, main.replace("nil", if source.contains("f()") { "f()" } else if source.contains("f(req") { "f(req)" } else { "nil" }));
+        let said = refused(&format!("durable{}", n), &source);
+        assert!(said.contains(why), "{} isn't in: {}", why, said);
+    }
+}

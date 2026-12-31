@@ -23,6 +23,7 @@ pub const CARDS: &[(&str, &str)] = &[
     ("http", include_str!("../../docs/guide/http.md")),
     ("server", include_str!("../../docs/guide/server.md")),
     ("service", include_str!("../../docs/guide/service.md")),
+    ("durable", include_str!("../../docs/guide/durable.md")),
     ("sql", include_str!("../../docs/guide/sql.md")),
     ("deploy", include_str!("../../docs/guide/deploy.md")),
     ("numbers", include_str!("../../docs/guide/numbers.md")),
@@ -50,7 +51,7 @@ const ALSO: &[(&str, &str)] = &[
     ("image", "images"), ("picture", "images"), ("png", "images"), ("jpeg", "images"), ("photo", "images"),
     ("fetch", "http"), ("request", "http"), ("multipart", "http"),
     ("api", "server"), ("web", "server"), ("routing", "server"),
-    ("ratelimit", "server"), ("cloudflare", "deploy"), ("worker", "deploy"),
+    ("ratelimit", "server"), ("websocket", "durable"), ("cloudflare", "deploy"), ("worker", "deploy"),
     ("schedule", "service"), ("cron", "service"), ("jobs", "service"),
     ("database", "sql"), ("sqlite", "sql"), ("postgres", "sql"), ("orm", "sql"),
     ("math", "numbers"), ("big", "numbers"), ("money", "numbers"), ("decimal", "numbers"), ("bits", "numbers"),
@@ -140,6 +141,7 @@ fn ely_functions(source: &str) -> Vec<(String, String, String)> {
             summary = s.trim().to_string();
             continue;
         }
+        let text = text.strip_prefix("expect ").unwrap_or(text);
         if let Some((rest, is_async)) = text.strip_prefix("func ").map(|r| (r, false)).or_else(|| text.strip_prefix("async func ").map(|r| (r, true))) {
             let sig = rest.trim_end().trim_end_matches('{').trim_end();
             let sig_shown = if is_async { format!("{}   (async: await it)", sig) } else { sig.to_string() };

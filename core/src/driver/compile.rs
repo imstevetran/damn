@@ -364,6 +364,10 @@ pub fn build_worker(file: &PathBuf, dir: &Path, env: &str) -> error::Result<(Pat
 pub fn run_worker(file: &PathBuf, env: &str) -> error::Result<()> {
     let dir = std::env::temp_dir().join(format!("ely-worker-{}", std::process::id()));
     let (_, config) = build_worker(file, &dir, env)?;
+    if config.has_durable() {
+        let _ = fs::remove_dir_all(&dir);
+        return Err(error::CompileError::new("a Worker with a durable class runs here with `npx wrangler dev`, in the folder `damn build --target worker` writes. (`damn run --target js` runs the program itself, its objects kept in memory)"));
+    }
     write_file(&dir.join("package.json"), "{\"type\": \"module\"}\n")?;
     write_file(&dir.join("here.mjs"), &config.here(WORKER_HERE))?;
     let node = which("node").ok_or_else(|| error::CompileError::new("running a Worker here needs Node (or `npx wrangler dev` in the built folder)".to_string()))?;

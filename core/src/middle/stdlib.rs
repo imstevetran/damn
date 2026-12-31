@@ -569,6 +569,11 @@ const TABLE: &[(&str, &str, &str)] = &[
     // On Cloudflare: the site this Worker stands in front of answers.
     ("server", "pass", "(Any=) -> Any"),
     ("server", "page", "(String, Any) -> Any"),
+    // (for std/durable and std/sql, in a Worker only)
+    ("server", "_durable", "(String, String) -> Any"),
+    ("server", "_durableState", "(Any) -> Any"),
+    ("server", "_durableJoin", "(Any, Any) -> Any"),
+    ("server", "_atomic", "(Int, Any) -> Bool"),
     // (for std/ratelimit, in a Worker only)
     ("server", "_ratelimit", "(String, String, Any) -> Any"),
     ("server", "_page", "(Any, Any) -> Any"),

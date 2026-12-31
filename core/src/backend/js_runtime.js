@@ -2497,7 +2497,7 @@ const __ely = (() => {
   const sqliteDbs = new Map(), sqliteErrors = new Map();
   let sqliteNext = 1, sqliteMod = null;
   const sqliteParam = (v) => (v == null ? null : v === true ? 1 : v === false ? 0 : Array.isArray(v) ? Uint8Array.from(v, (x) => x & 255) : typeof v === "number" || typeof v === "bigint" ? v : show(v));
-  const sqliteValue = (v) => (v instanceof Uint8Array ? Array.from(v) : typeof v === "bigint" ? Number(v) : v === undefined ? null : v);
+  const sqliteValue = (v) => (v instanceof ArrayBuffer ? Array.from(new Uint8Array(v)) : v instanceof Uint8Array ? Array.from(v) : typeof v === "bigint" ? Number(v) : v === undefined ? null : v);
   const sqliteWith = (id, f) => {
     sqliteErrors.delete(id);
     const d = sqliteDbs.get(id);
@@ -3359,6 +3359,8 @@ const __ely = (() => {
   function serverToReply(v) {
     const plain = "text/plain; charset=utf-8";
     if (v == null) return [404, { "content-type": plain }, "Not found"];
+    // (durable.connect's reply, to a request that isn't a WebSocket's.)
+    if (typeof v.__connect === "function") return [426, { "content-type": plain }, "This address is a WebSocket"];
     if (typeof v === "string") return [200, { "content-type": plain }, v];
     // A reply record (from server.text, html, json, response or file) has
     // exactly a whole-number status, headers and a body; any other record,
@@ -3474,6 +3476,141 @@ const __ely = (() => {
     socket.on("error", close);
     wsEvent(live, "open", sk, "");
   }
+  // ---------- Durable objects (a `durable class` in a Worker) ----------
+  // How to make each class's object, and its binding in the Worker's env.
+  const durableMakers = {}, durableBindings = {};
+  const durableMake = (kind, make) => { durableMakers[kind] = make; };
+  // The Durable Object whose Damn object is being made.
+  let durableMaking = null;
+  const durablePlain = (v) => {
+    const bad = notPlain(v);
+    if (bad) panic("a durable object takes, gives and keeps plain data (numbers, strings, lists, records), not a " + bad);
+    return v === undefined ? null : v;
+  };
+  // A call on `durable.get("Room", name)`: asked of the object, wherever it runs.
+  async function durableCall(object, method, args) {
+    const r = await object.$stub.damnCall(method, args.map(durablePlain));
+    if ("value" in r) return r.value;
+    if ("thrown" in r) throw new Thrown(r.exception ? createException(r.thrown) : r.thrown);
+    return panic(r.panic);
+  }
+  function durableStub(kind, name) {
+    const space = workerEnv && workerEnv[durableBindings[kind]];
+    if (!space || typeof space.idFromName !== "function") panic("the Worker has no durable object binding " + durableBindings[kind] + " (the build writes it in wrangler.toml)");
+    const stub = space.get(space.idFromName(String(name)));
+    return new Proxy({}, { get: (_, k) => (k === "$stub" ? stub : typeof k === "string" && k !== "then" ? (...a) => durableCall({ $stub: stub }, k, a) : undefined) });
+  }
+  // durable.connect's reply: the object answers the request itself.
+  class Joined { constructor(stub) { this.stub = stub; } }
+  // A socket of a Durable Object as the program sees it. What it knows is
+  // kept with the socket (an attachment), so it's there after the object slept.
+  const durableOpen = (ws) => ws.readyState === undefined || ws.readyState === 1;
+  function durableSocket(ws) {
+    const own = () => { let a = null; try { a = ws.deserializeAttachment(); } catch {} return a && a.damn ? a : { damn: true, id: 0, path: "", query: {}, kept: a ?? null }; };
+    const { id, path, query } = own();
+    return {
+      id, path, query,
+      send: (text) => { if (!durableOpen(ws)) return false; try { ws.send(String(text)); return true; } catch { return false; } },
+      close: () => { try { ws.close(1000); } catch {} return null; },
+      keep: (v) => { ws.serializeAttachment({ ...own(), kept: durablePlain(v) }); return null; },
+      kept: () => own().kept,
+    };
+  }
+  // `this.storage`, `this.sql`, `this.alarm(ms)` and `this.sockets()` there.
+  function durableState(database) {
+    const ctx = durableMaking, kv = ctx.storage.kv, sql = ctx.storage.sql;
+    let db = null;
+    return {
+      storage: {
+        get: (k) => kv.get(k) ?? null,
+        set: (k, v) => { kv.put(k, durablePlain(v)); return null; },
+        delete: (k) => kv.delete(k),
+        list: (prefix) => [...kv.list({ prefix })].map(([key, value]) => ({ key, value: value ?? null })),
+      },
+      sql: () => {
+        if (db) return db;
+        const id = sqliteNext++;
+        sqliteDbs.set(id, {
+          exec: (text) => { sql.exec(text).toArray(); },
+          prepare: (text) => ({
+            all: (...p) => sql.exec(text, ...p).toArray(),
+            run: (...p) => {
+              sql.exec(text, ...p).toArray();
+              const r = sql.exec("SELECT changes() AS n, last_insert_rowid() AS id").one();
+              return { changes: r.n, lastInsertRowid: r.id };
+            },
+          }),
+          atomic: (work) => {
+            const undo = {};
+            try { return ctx.storage.transactionSync(() => { if (work() !== true) throw undo; return true; }); } catch (e) { if (e === undo) return false; throw e; }
+          },
+          close: () => {},
+        });
+        return (db = database(id));
+      },
+      alarm: (ms) => {
+        const done = running();
+        const set = ms == null ? ctx.storage.deleteAlarm() : ctx.storage.setAlarm(Date.now() + Math.max(0, Number(ms)));
+        set.catch(report).then(done);
+        return null;
+      },
+      sockets: () => ctx.getWebSockets().filter(durableOpen).map(durableSocket),
+    };
+  }
+  // The class Cloudflare runs for a `durable class`.
+  function durableClass(Base, kind, binding) {
+    durableBindings[kind] = binding;
+    return class extends Base {
+      constructor(ctx, env) {
+        super(ctx, env);
+        // The program's main first (it sets its variables), then the object.
+        ctx.blockConcurrencyWhile(async () => {
+          await workerStart(env);
+          durableMaking = ctx;
+          try { this.object = durableMakers[kind](); } finally { durableMaking = null; }
+        });
+      }
+      damnCall(method, args) {
+        return workerIn(this.ctx, async () => {
+          try {
+            return { value: durablePlain(await this.object[method](...args)) };
+          } catch (e) {
+            if (!(e instanceof Thrown)) { report(e); return { panic: errorText(e) }; }
+            return notPlain(e.value) ? { thrown: messageOf(e.value), exception: true } : { thrown: e.value };
+          }
+        });
+      }
+      fetch(request) {
+        return workerIn(this.ctx, async () => {
+          if (String(request.headers.get("upgrade") || "").toLowerCase() !== "websocket") return new Response("This address is a WebSocket", { status: 426 });
+          const [client, ws] = Object.values(new WebSocketPair());
+          const url = new URL(request.url), query = {};
+          for (const [k, v] of url.searchParams) Object.defineProperty(query, k, { value: v, enumerable: true, writable: true, configurable: true });
+          const last = Math.max(0, ...this.ctx.getWebSockets().map((s) => durableSocket(s).id));
+          this.ctx.acceptWebSocket(ws);
+          ws.serializeAttachment({ damn: true, id: last + 1, path: serverDecode(url.pathname), query, kept: null });
+          await this.heard(ws, "open", "");
+          // A browser that asked for subprotocols wants one of them back.
+          const asked = (request.headers.get("sec-websocket-protocol") || "").split(",")[0].trim();
+          return new Response(null, { status: 101, webSocket: client, headers: asked ? { "sec-websocket-protocol": asked } : {} });
+        });
+      }
+      async heard(ws, event, text) {
+        try { await this.object.socket(durableSocket(ws), event, text); } catch (e) { writeErr("error in the socket handler: " + errorText(e) + "\n"); tellError(e); }
+      }
+      webSocketMessage(ws, message) {
+        return workerIn(this.ctx, () => this.heard(ws, "message", typeof message === "string" ? message : new TextDecoder().decode(message)));
+      }
+      webSocketClose(ws, code) {
+        return workerIn(this.ctx, async () => {
+          await this.heard(ws, "close", "");
+          try { ws.close(code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code) ? code : 1000); } catch {}
+        });
+      }
+      webSocketError(ws) { return workerIn(this.ctx, () => this.heard(ws, "close", "")); }
+      alarm() { return workerIn(this.ctx, () => this.object.alarm()); }
+    };
+  }
   // A Worker's fetch(request, env): the program's main runs on the first
   // request; each request becomes the same record as on Node, and the
   // handler's reply a Response.
@@ -3561,6 +3698,7 @@ const __ely = (() => {
     try {
       let got = workerServer.table ? workerServer.table(record, url.pathname) : workerServer.handler(record);
       if (got != null && typeof got.then === "function") got = await got;
+      if (got instanceof Joined) { flush(); return await got.stub.fetch(request); }
       if (got instanceof Passed) { flush(); return await workerPass(request, whole, got.headers); }
       out = serverToReply(got);
       if (request.method === "GET" && typeof Buffer !== "undefined") out = serverRanged(String(headers.range || ""), String(headers["if-range"] || ""), out);
@@ -3600,6 +3738,20 @@ const __ely = (() => {
       }
       // A record of routes in place of a handler (server.route's table).
       const table = handler != null && typeof handler === "object" ? serverTable(handler) : null;
+      // A request as the handler gets it, and its path as it was sent.
+      const recordOf = (req, whole) => {
+        const [path, q = ""] = String(req.url).split(/\?(.*)/s);
+        const asked = new Map(), fields = new Map();
+        for (const p of q.split("&")) if (p) { const i = p.indexOf("="); asked.set(serverDecode(i < 0 ? p : p.slice(0, i)), i < 0 ? "" : serverDecode(p.slice(i + 1))); }
+        // (HTTP/2's own fields, `:path` and the rest, aren't headers: its
+        // `:authority` is the host.)
+        for (const [k, x] of Object.entries(req.headers)) if (k[0] !== ":") fields.set(k, Array.isArray(x) ? x.join(", ") : String(x));
+        if (!fields.has("host") && req.headers[":authority"] != null) fields.set("host", String(req.headers[":authority"]));
+        // Names from the request are plain keys, `__proto__` too.
+        const query = Object.fromEntries(asked), headers = Object.fromEntries(fields);
+        // The body as text, and its exact bytes (an upload, a picture).
+        return [{ method: req.method, path: serverDecode(path), query, headers, body: whole.toString("utf8"), bytes: Array.from(whole) }, path];
+      };
       const onRequest = (req, res) => {
         const chunks = [];
         let size = 0, refused = false;
@@ -3614,18 +3766,7 @@ const __ely = (() => {
         req.on("data", (c) => { if (refused) return; size += c.length; if (size > maxBody) { chunks.length = 0; tooLarge(); return; } chunks.push(c); });
         req.on("end", () => {
           if (refused) return;
-          const [path, q = ""] = String(req.url).split(/\?(.*)/s);
-          const asked = new Map(), fields = new Map();
-          for (const p of q.split("&")) if (p) { const i = p.indexOf("="); asked.set(serverDecode(i < 0 ? p : p.slice(0, i)), i < 0 ? "" : serverDecode(p.slice(i + 1))); }
-          // (HTTP/2's own fields, `:path` and the rest, aren't headers: its
-          // `:authority` is the host.)
-          for (const [k, x] of Object.entries(req.headers)) if (k[0] !== ":") fields.set(k, Array.isArray(x) ? x.join(", ") : String(x));
-          if (!fields.has("host") && req.headers[":authority"] != null) fields.set("host", String(req.headers[":authority"]));
-          // Names from the request are plain keys, `__proto__` too.
-          const query = Object.fromEntries(asked), headers = Object.fromEntries(fields);
-          const whole = Buffer.concat(chunks);
-          // The body as text, and its exact bytes (an upload, a picture).
-          const record = { method: req.method, path: serverDecode(path), query, headers, body: whole.toString("utf8"), bytes: Array.from(whole) };
+          const [record, path] = recordOf(req, Buffer.concat(chunks));
           const fail = (e) => {
             const msg = e instanceof Thrown ? messageOf(e.value) : e.message;
             writeErr("error in the handler: " + msg + "\n");
@@ -3656,8 +3797,16 @@ const __ely = (() => {
       // HTTP/1.1 to the rest.
       const srv = tls ? nodeRequire("http2").createSecureServer(Object.assign({ allowHTTP1: true }, tls), onRequest) : nodeRequire("http").createServer(onRequest);
       srv.on("upgrade", (req, socket) => {
-        if (live == null || String(req.headers.upgrade || "").toLowerCase() !== "websocket") { socket.end("HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n"); return; }
-        wsOpen(live, req, socket);
+        const refuse = () => socket.end("HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n");
+        if (String(req.headers.upgrade || "").toLowerCase() !== "websocket") { refuse(); return; }
+        if (live != null) { wsOpen(live, req, socket); return; }
+        // With no `live`, the handler may hand it to a durable object (durable.connect).
+        (async () => {
+          const [record, path] = recordOf(req, Buffer.alloc(0));
+          const got = await (table ? table(record, path) : handler(record));
+          if (got && typeof got.__connect === "function") wsOpen(got.__connect, req, socket);
+          else refuse();
+        })().catch((e) => { writeErr("error in the handler: " + errorText(e) + "\n"); refuse(); });
       });
       srv.on("error", (e) => { writeErr("can't listen on port " + port + ": " + e.message + "\n");
         // A server that couldn't start ends the program, timers or not.
@@ -3689,6 +3838,11 @@ const __ely = (() => {
       if (key == null || !own(key)) return null;
       return { status: 200, headers: { "content-type": serverTypes[key.split(".").pop().toLowerCase()] || "application/octet-stream" }, body: Array.from(Buffer.from(String(files[key]), "base64")) };
     },
+    // (std/durable, in a Worker: see Durable objects above.)
+    _durable: durableStub,
+    _durableState: durableState,
+    _durableJoin: (object, req) => new Joined(object.$stub),
+    _atomic: (id, work) => sqliteWith(id, (d) => d.atomic(work)) ?? false,
     // Cloudflare's rate limiter, in a Worker that has it.
     async _ratelimit(name, key, rule) {
       const limiter = workerEnv && workerEnv[name];
@@ -6403,7 +6557,7 @@ const __ely = (() => {
     sum: (...xs) => (xs.length === 1 && Array.isArray(xs[0]) ? xs[0] : xs).reduce((a, b) => a + b, 0),
     assert: (c, m) => { if (c !== true) panic("assertion failed" + (m ? ": " + m : "")); return null; },
     console: console_, process: processMod, fs, string, regex, datetime, math, json, js: jsm, set, dict, env, exception, unique, jsobject, jsreflect, auth, screen, storage, share, clipboard, files, filesOfList,
-    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, app, workerFetch, workerScheduled, running, sqlite, timer, pagesocket, pagekey, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
+    transport, http, server, gpio, wifi, i2c, mqtt, tcp, serial, crypto: cryptoMod, tabs, app, workerFetch, workerScheduled, running, durableCall, durableMake, durableClass, sqlite, timer, pagesocket, pagekey, nav, setRedraw, assetUrl, spi, bits, worker, webworker: worker, game, parent,
     langchain: notYet("langchain"), langgraph: notYet("langgraph"),
   };
 })();

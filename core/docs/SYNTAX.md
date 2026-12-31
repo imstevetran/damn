@@ -291,6 +291,9 @@ let fan = Device("fan")              // fan.on is false, fan.level 3
 let heater = Device("heater", true)  // on, level 3
 ```
 
+A method can be an `async func`, called with `await` as an async function is
+(9.0): `let page = await reader.fetchPage()`.
+
 A value that reads the class's other fields (`var area: Float = w * h`) is
 worked out from them, so it isn't given. A class with its own `init` takes
 what that `init` takes, and sets the fields with a value first, before its
@@ -574,6 +577,7 @@ The complete list of functions and their types is in
 | `big` | Big numbers, exact on every target (written in Damn, no import): `big.of(n)`, `big.parse(text) → Integer?`, `big.parseBase(text, 16)`, `big.factorial(n)`; an `Integer` has `plus`, `minus`, `times`, `div` and `rem` (toward zero, as `Int`), `floorDiv` and `mod` (rounded down), `pow(n)`, `gcd`, `sqrt`, `compareTo`, `equals`, `lessThan`, `toString`, `toBase(16)`, `toInt → Int?`, `toFloat`. `big.decimal("19.99") → Decimal?` and `big.decimalOf(n)`: a `Decimal` has `plus`, `minus`, `times`, `div(other, places, mode)`, `round(places, mode)` (modes `"halfEven"`, `"halfUp"`, `"halfDown"`, `"up"`, `"down"`, `"ceiling"`, `"floor"`), `compareTo`, `equals`, `toString`. See `examples/big_numbers.dn` |
 | `compress` | gzip, zlib and raw DEFLATE, the same bytes on every target (written in Damn, no import): `gzip(bytes) → [Int]`, `gunzip(bytes) → [Int]?` (nil when it isn't gzip or is damaged), `zlib`/`unzlib`, `deflate`/`inflate`, `gzipText(text)` and `gunzipText(bytes) → String?`, `crc32(bytes)`, `adler32(bytes)`. See `examples/compress.dn` |
 | `memcache` | caching (written in Damn, no import): `local(capacity) → Cache` keeps values in the program's memory (`set(key, value, seconds)` with 0 for no expiry, `get(key) → Any?`, `has`, `delete`, `remember(key, seconds, () -> value)`, `size`, `clear`), dropping the least recently used when full; `connect("host:port") → Client` talks to a memcached server (`set`, `add`, `replace`, `append`, `prepend`, `get → String?`, `getMany(keys)` (a record), `delete`, `incr`/`decr → Int?`, `touch`, `flush`, `version`, `close`). See `examples/memcache.dn` |
+| `durable` | objects that keep their data and live in one place, one for each name: `durable.get("Room", name)` and `durable.connect("Room", name, req)`, for a `durable class Room` (7.8) |
 | `ratelimit` | how often someone may do something: `check(name, key) → Bool` counts one more for the key and is false once it's past the limit. The limits are in damn.json: `"worker": {"ratelimits": {"LOGIN": {"limit": 5, "period": 60}}}` (seconds: 10 or 60, as Cloudflare has them). In a Cloudflare Worker it asks Cloudflare's rate limiter (call it in an `async func`), whose counts are close, not exact, and separate in each of its locations; elsewhere the program counts in its memory |
 | `tcp` | a connection to another program: `connect("host:port", waitMs?) → Int?`, `send(conn, bytes) → Bool`, `receive(conn, waitMs?) → [Int]?` (what arrived; `[]` when the other end closed, `nil` after the wait), `close(conn)`. `connect("unix:/var/run/x.sock")` opens a Unix socket (natively and on Node). `startTls(conn, {"cert": pem, "key": pem}) → Bool` turns an open connection into TLS, with a certificate of its own (PEM text) when given, as a device's pairing protocol does; the other end's certificate is taken as it is (a device's own is self-signed), its signatures still checked (natively and on Node); with `"verify": true` and `"host"` it's checked as a public server's must be: against the web's authorities (and `DAMN_CA_FILE`'s) and for that name. Natively, on Node and in Flutter apps on a computer |
 | `websocket` | A WebSocket client, written in Damn over `tcp` (no import): `let ws = websocket.connect("wss://example.com/live")` (`connectWith(url, headers, waitMs)` sends headers too, such as a token), then check `ws.open` (`ws.problem` says why not). `ws.send(text)`, `ws.sendBytes(bytes)`, `ws.receive(waitMs) → String?` (the next message's text; nil after the wait or once it closed), `ws.next(waitMs) → Message?` (`kind` "text" or "binary", `text`, `bytes`), `ws.listen(onMessage, onClose)` (a function for each message while the program goes on), `ws.close()` and `ws.closeCode`. Pings are answered for you, and a message in pieces comes whole. `wss://` checks the server's certificate (`DAMN_CA_FILE` adds an authority, natively and on Node). Natively, on Node, in Flutter apps on a computer (`ws://` there) and in a web page, where it's the browser's own WebSocket: there messages come to `listen` (`receive` and `next` can't wait in a page) and `connectWith`'s headers aren't sent. See `examples/websocket_client.dn` and `examples/live_room.dnx` |
@@ -582,7 +586,7 @@ The complete list of functions and their types is in
 | `locale` | The app's language and its text in it (written in Damn, no import): `t(key) → String` is the current language's message `key` from the project's `messages/<language>.json` (`"cart.title"` as a key, or as a path through nested records), `tWith(key, args) → String` fills in its parts (ICU's format: `{name}`, `{n, plural, =0 {none} one {# item} other {# items}}`, `{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}`, `{role, select, admin {...} other {...}}`, `'{'` for a brace), `current() → String` (what `set` chose, else the project's language that best serves the user's: the browser's, phone's or system's, else the default), `set(tag)`, `languages() → [String]` (damn.json's `languages`, the default first; else the catalogs, "en" first), `fallback()`, `plural(lang, n)` (CLDR's category), `normalize(tag)` and `best(tag)`. A message the language lacks comes from its base language (es-MX's from es), then the default, then is the key itself. Numbers, money and dates as the language (and its region) writes them, the same on every target: `number(n)` ("1,234.5", "1.234,5", "1 234,5"), `fixed(n, decimals)`, `percent(share, decimals)`, `currency(amount, code)` ("$1,234.50", "1234,50 US$", "1.234,50 €"; yen and won without decimals), `date(seconds, style)` with style "short", "medium", "long" or "full" ("Monday, January 5, 2026", "lunes, 5 de enero de 2026", "2026年1月5日月曜日"), `time(seconds)` ("7:07 PM", "19:07"), in the computer's time zone or `setZone(minutes)`'s. The region counts (es-US and es-MX write "$362,863.00", Spain "362.863,00 US$"), and `setRegion("US")` pins one for every reader (`""` undoes it). On a web site with a page for each language, `go(tag)` loads the same screen on that language's page, and `page() → String?` is this page's language (nil at the root). `env.languages()` lists the user's languages and `datetime.offset(t)` is the time zone's offset in minutes. See `examples/locale.dn` and `examples/locale_format.dn` |
 | `plist` | Apple's property lists, as XML (written in Damn, no import): `stringify(value) → String` (a record is a `<dict>`, a list an `<array>`, whole numbers `<integer>`, other numbers `<real>`; a nil field is left out), `parse(text) → Any` (nil when it isn't a plist), `data(bytes)` for a `<data>` value and `bytes(value) → [Int]?` to read one, plus `base64(bytes)` and `unbase64(text)` |
 | `timer` | A function later or again and again, the same on every target (no import): `after(ms, f) → Int`, `every(ms, f) → Int`, `cancel(id)`. They run on the program's own thread when it waits (between events, requests or frames); a program waits for its timers before it ends, as Node does. In an app, the screen draws again after each run, so a timer can change what it shows: start one with a view's `onAppear`. See `examples/timer.dn` |
-| `sql` | Databases, the same code for SQLite and PostgreSQL (no import): `open(path) → Database?` opens a SQLite file (`":memory:"` for one that lives while the program runs; built in natively, Node's own on Node, the system's in Flutter apps), and `open("postgres://user:password@host:5432/db")` connects to a PostgreSQL server (the `postgres` module); `lastError` says why an open failed. A `Database` has `query(sql, values) → [Any]?` (rows as records), `one(sql, values) → Any?`, `run(sql, values) → Any?` (`{changes, lastId}`), `exec(sql) → Bool`, `transaction(() -> Bool)`, `error()`, `close()`, `createTable(name, {"col": "type"})` (the type `"id"` is a key the database counts up, on both), `dropTable(name)`, `migrate([steps])` (each step's SQL runs once, in order, in a transaction of its own; the database remembers how many ran), and `table(name)`, a query built a step at a time: `where(col, op, value)`, `whereRaw(sql, values)`, `whereIn`, `whereNull`, `join(table, "a.id", "b.aId")`, `leftJoin`, `groupBy(col)`, `orderBy(col, "asc" \| "desc")`, `limit`, `offset`, `select([cols])` (`table.col` for a joined table's), `selectRaw("COUNT(*) AS n")`, then `all()`, `first()`, `find(id)`, `count()`, `insert(record) → Int?`, `insertMany(records)`, `update(record) → Int?`, `delete() → Int?`. `?` stands for each value, always bound, never pasted into the SQL. See `examples/sql.dn` |
+| `sql` | Databases, the same code for SQLite and PostgreSQL (no import): `open(path) → Database?` opens a SQLite file (`":memory:"` for one that lives while the program runs; built in natively, Node's own on Node, the system's in Flutter apps), and `open("postgres://user:password@host:5432/db")` connects to a PostgreSQL server (the `postgres` module); `lastError` says why an open failed. A `Database` has `query(sql, values) → [Any]?` (rows as records), `one(sql, values) → Any?`, `run(sql, values) → Any?` (`{changes, lastId}`), `exec(sql) → Bool`, `transaction(() -> Bool)`, `batch(["DELETE FROM t", ["INSERT INTO t (a) VALUES (?)", [1]]]) → Bool` (several statements, all or none), `error()`, `close()`, `createTable(name, {"col": "type"})` (the type `"id"` is a key the database counts up, on both), `dropTable(name)`, `migrate([steps])` (each step's SQL runs once, in order, in a transaction of its own; the database remembers how many ran), and `table(name)`, a query built a step at a time: `where(col, op, value)`, `whereRaw(sql, values)`, `whereIn`, `whereNull`, `join(table, "a.id", "b.aId")`, `leftJoin`, `groupBy(col)`, `orderBy(col, "asc" \| "desc")`, `limit`, `offset`, `select([cols])` (`table.col` for a joined table's), `selectRaw("COUNT(*) AS n")`, then `all()`, `first()`, `find(id)`, `count()`, `insert(record) → Int?`, `insertMany(records)`, `update(record) → Int?`, `delete() → Int?`. `?` stands for each value, always bound, never pasted into the SQL. See `examples/sql.dn` |
 | `postgres` | A PostgreSQL client written in Damn, over `tcp` (no import; `sql.open` uses it): `connect(url) → Connection?` signs in with SCRAM-SHA-256, MD5 or a plain password (`lastError` says why it couldn't); a `Connection` has `query(sql, values) → [Any]?`, `run(sql, values) → Any?` (`{changes, rows}`, the rows of a `RETURNING`), `exec(sql) → Bool`, `error()`, `close()`. Values are bound ($1, $2, ... from `?`); integers, floats and booleans come back as numbers and `true`/`false`, `bytea` as bytes, `numeric` as exact text (`big.decimal` reads it). Also `parseUrl`, `numbered`, `base64`, `unbase64` |
 | `hash` | Hashes of bytes, the same on every target (no import; written in Damn): `sha256(bytes)`, `sha1(bytes)`, `md5(bytes)`, `hmac(key, message)` (HMAC-SHA-256), `hmacWith("sha1" \| "md5" \| "sha256", key, message)`, `pbkdf2(password, salt, iterations, length)`, `hex(bytes)`. Bytes are `[Int]` (`string.toBytes(text)`). See `examples/hash.dn` |
 | `console` | `print`, `write` (no line break), `log`, `info`, `debug`, `warn`, `error`; `readLine → String?` (a line typed or piped in, `nil` at the end), `readAll → String` |
@@ -719,6 +723,67 @@ func main() {
 - Port `0` takes a free port. The program prints `Listening on http://localhost:<port>`.
 - Natively and on Node and Dart, the same requests get the same replies. Many connections are open at once, and a slow or silent client holds up no one. A plain `func` handler runs for one request at a time; an `async func` handler that waits (`wait`, `http.*`, `await`) lets other requests be answered meanwhile (section 9). A server listens only on this computer (`127.0.0.1`); `server.listen({"port": 8080, "host": "0.0.0.0"}, handle)`, or the `HOST` environment variable, opens it to other machines. For HTTPS, give a record in place of the port: `server.listen({"port": 443, "host": "0.0.0.0", "cert": "cert.pem", "key": "key.pem"}, handle)` (PEM files; WebSockets become `wss://`). On Node, HTTPS speaks HTTP/2 to a client that offers it (every browser does) and HTTP/1.1 to the rest, on the same port; natively it is HTTP/1.1 for now.
 - WebSockets: `server.listen(port, handle, live)`. A request that asks for one becomes a socket kept open, and `live` gets `{kind: "open" | "message" | "close", id, path, text}`; text it gives back for a message goes to that socket. `server.send(id, text)`, `server.broadcast(text)` (gives how many got it) and `server.close(id)` work anywhere in the program.
+
+### 7.8 Durable Classes
+
+A `durable class` is an object that lives in one place, keeps its data, and
+does one thing at a time: a chat room, a document people edit together, a
+counter. `durable.get("Room", name)` gives the one of that name, made the
+first time anyone asks.
+
+```elysium
+/// Summary: A chat room.
+durable class Room {
+    func init() {
+        this.sql.exec("CREATE TABLE IF NOT EXISTS lines (id INTEGER PRIMARY KEY, body TEXT)")
+    }
+
+    /// Summary: Keep a line; how many there are.
+    func say(body: String) -> Int {
+        this.sql.run("INSERT INTO lines (body) VALUES (?)", [body])
+        this.alarm(60000)
+        this.sql.table("lines").count()
+    }
+
+    /// Summary: A minute after the last line.
+    func alarm() {
+        this.storage.set("quiet", true)
+    }
+
+    /// Summary: Someone's WebSocket opened, said something or closed.
+    func socket(ws: durable.Socket, event: String, text: String) {
+        if event == "open" { ws.keep({"name": ws.query.name}) }
+        if event == "message" {
+            for other in this.sockets() { other.send(ws.kept().name + ": " + text) }
+        }
+    }
+}
+
+async func handle(req: Any) -> Any {
+    if req.path == "/live" { return durable.connect("Room", "lobby", req) }
+    {"lines": durable.get("Room", "lobby").say("hello")}
+}
+
+func main() {
+    server.listen(8080, handle)
+}
+```
+
+- **What it keeps:** `this.sql` is a SQLite database of its own (everything the `sql` module's `Database` does; `this.sql.batch([...])` runs several statements, all or none). `this.storage` keeps plain data by key: `get(key)` (nil when it isn't there), `set(key, value)`, `delete(key)`, `list(prefix)` → `[{key, value}]` (`list()`: all). Its fields are only its memory: Cloudflare puts an object nobody uses to sleep, and `init` runs again when it wakes.
+- **`this.alarm(ms)`** runs its `func alarm()` that long from now, once, in place of the time set before; `this.alarm(nil)` cancels it.
+- **WebSockets:** `durable.connect("Room", name, req)`, given back by the server's handler, hands it the socket. `func socket(ws, event, text)` hears `"open"`, `"message"` and `"close"`. `ws` has `id`, `path`, `query`, `send(text)`, `close()`, and `keep(value)` and `kept()` for what to remember about it. `this.sockets()` are the open ones. On Cloudflare the object sleeps while its sockets stay open, so remember people with `ws.keep`, not in a field.
+- **Calls** may go far: make them in an `async func` (they're waited for by themselves, with no `await`), and pass and give plain data. What a method throws reaches the caller. Making an object by hand (`Room()`) or reading its fields from outside is a compile error. Start every field with a value.
+- **In a Cloudflare Worker** it's a Durable Object. The build writes its binding (`ChatRoom` is `CHAT_ROOM`) and the migration that makes it. When you add a class to a Worker that's already deployed, give the steps in damn.json, the old ones first. The names can be set there too, so a Damn class can take over one that's deployed already, with its data (when that class keeps it in SQLite): give its class name and the migrations of its own config, and add no new step.
+
+  ```json
+  "worker": {
+    "durable": { "Room": { "class": "ChatRoom", "binding": "CHAT" } },
+    "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChatRoom"] }]
+  }
+  ```
+
+  `npx wrangler dev` in the build's folder runs it on this computer.
+- **Everywhere else** the objects live in the program's memory, for `damn run` and specs, and are gone when it ends. In a spec, `timer.settle()` runs the alarms.
 
 ## 8. Memory Model
 

@@ -16,15 +16,26 @@ const START: &str = "# damn:start (written by `damn build`; it replaces this par
 const END: &str = "# damn:end";
 
 /// The settings damn.json's "worker" takes.
-const SETTINGS: &[&str] = &["assets", "ratelimits"];
+const SETTINGS: &[&str] = &["assets", "durable", "migrations", "ratelimits"];
 
 pub struct Config {
+    durable: Vec<Durable>,
+    /// damn.json's "migrations", as wrangler takes them.
+    migrations: Vec<Value>,
     /// Each cron line with the schedules it stands for, in the program's order.
     crons: Vec<(String, Vec<String>)>,
     ratelimits: Vec<Limit>,
     /// The folder of files Cloudflare serves, and wrangler's other settings
     /// for it (`run_worker_first`, `not_found_handling`).
     assets: Option<(PathBuf, serde_json::Map<String, Value>)>,
+}
+
+/// A `durable class`: its name in the program, the class Cloudflare knows it
+/// as, and the binding the Worker reaches it by.
+struct Durable {
+    kind: String,
+    class: String,
+    binding: String,
 }
 
 /// A rate limiter: `"LOGIN": {"limit": 5, "period": 60}`, and its counts' id
@@ -50,7 +61,13 @@ impl Config {
                 None => crons.push((line, vec![spec.clone()])),
             }
         }
-        Ok(Config { crons, ratelimits: ratelimits(&settings, &name)?, assets: assets(&settings, &root)? })
+        let durable = durable(program, &settings)?;
+        let migrations = migrations(&settings, &durable)?;
+        Ok(Config { durable, migrations, crons, ratelimits: ratelimits(&settings, &name)?, assets: assets(&settings, &root)? })
+    }
+
+    pub fn has_durable(&self) -> bool {
+        !self.durable.is_empty()
     }
 
     /// The end of worker.js: what Cloudflare calls.
@@ -60,7 +77,15 @@ impl Config {
             let table: serde_json::Map<String, Value> = self.crons.iter().map(|(c, specs)| (c.clone(), specs.clone().into())).collect();
             handlers.push_str(&format!(", scheduled: (event, env, ctx) => __ely.workerScheduled(event, env, ctx, {})", Value::Object(table)));
         }
-        format!("\nexport default {{ {} }};\n", handlers)
+        let mut out = String::from("\n");
+        if !self.durable.is_empty() {
+            out.push_str("import { DurableObject } from \"cloudflare:workers\";\n");
+        }
+        for (i, d) in self.durable.iter().enumerate() {
+            out.push_str(&format!("const $durable{} = __ely.durableClass(DurableObject, {}, {});\nexport {{ $durable{} as {} }};\n", i, Value::from(d.kind.as_str()), Value::from(d.binding.as_str()), i, d.class));
+        }
+        out.push_str(&format!("export default {{ {} }};\n", handlers));
+        out
     }
 
     /// The script that serves the Worker on this computer, with its triggers.
@@ -89,6 +114,21 @@ impl Config {
         if !self.crons.is_empty() {
             let list: Vec<String> = self.crons.iter().map(|(c, _)| toml_text(c)).collect();
             tables.push(("triggers", format!("# The program's schedules, in UTC.\n[triggers]\ncrons = [{}]\n", list.join(", "))));
+        }
+        if !self.durable.is_empty() {
+            let bindings: Vec<String> = self.durable.iter().map(|d| format!("[[durable_objects.bindings]]\nname = {}\nclass_name = {}\n", toml_text(&d.binding), toml_text(&d.class))).collect();
+            tables.push(("durable_objects", format!("# The program's durable classes.\n{}", bindings.join("\n"))));
+        }
+        if !self.migrations.is_empty() {
+            let steps: Vec<String> = self
+                .migrations
+                .iter()
+                .map(|m| {
+                    let fields: Vec<String> = m.as_object().into_iter().flatten().map(|(k, v)| format!("{} = {}\n", k, toml_value(v))).collect();
+                    format!("[[migrations]]\n{}", fields.concat())
+                })
+                .collect();
+            tables.push(("migrations", steps.join("\n")));
         }
         for l in &self.ratelimits {
             tables.push(("ratelimits", format!("[[ratelimits]]\nname = {}\nnamespace_id = {}\nsimple = {{ limit = {}, period = {} }}\n", toml_text(&l.name), toml_text(&l.id), l.limit, l.period)));
@@ -146,6 +186,15 @@ fn table_name(line: &str) -> Option<&str> {
     t.split(']').next().map(str::trim)
 }
 
+/// A value of damn.json in TOML, on one line.
+fn toml_value(v: &Value) -> String {
+    match v {
+        Value::Array(xs) => format!("[{}]", xs.iter().map(toml_value).collect::<Vec<_>>().join(", ")),
+        Value::Object(o) => format!("{{ {} }}", o.iter().map(|(k, v)| format!("{} = {}", k, toml_value(v))).collect::<Vec<_>>().join(", ")),
+        other => other.to_string(),
+    }
+}
+
 fn toml_text(s: &str) -> String {
     // (A JSON string is a TOML one.)
     Value::from(s).to_string()
@@ -178,7 +227,8 @@ fn project(file: &Path) -> Result<Project> {
 
 /// What the program writes for Cloudflare, checked and put in plain Damn,
 /// on every target (`target` as `select_platform` takes it).
-pub fn lower(program: &mut ast::Program, file: &Path, _target: Option<&str>) -> Result<()> {
+pub fn lower(program: &mut ast::Program, file: &Path, target: Option<&str>) -> Result<()> {
+    super::durable::lower(program, target == Some("worker"))?;
     let mut limits: Vec<(String, SourceSpan)> = Vec::new();
     each_expr(program, &mut |e, at| {
         let Expr::Call { callee, args } = e else { return };
@@ -200,7 +250,7 @@ pub fn lower(program: &mut ast::Program, file: &Path, _target: Option<&str>) -> 
 }
 
 /// The text of a string written out.
-fn written(e: &Expr) -> Option<String> {
+pub(super) fn written(e: &Expr) -> Option<String> {
     match e {
         Expr::Literal(l) => match &l.value {
             ast::Literal::String(s) => Some(s.clone()),
@@ -210,9 +260,101 @@ fn written(e: &Expr) -> Option<String> {
     }
 }
 
+/// The program's durable classes, with damn.json's names for them:
+/// `"durable": {"Room": {"class": "ChatRoom", "binding": "CHAT"}}`.
+fn durable(program: &ast::Program, settings: &serde_json::Map<String, Value>) -> Result<Vec<Durable>> {
+    let given = settings.get("durable").and_then(Value::as_object).cloned().unwrap_or_default();
+    let wrong = |what: String| CompileError::new(format!("damn.json's \"durable\": {}. It names the program's durable classes: {{\"Room\": {{\"class\": \"ChatRoom\", \"binding\": \"CHAT\"}}}}", what));
+    let mut all: Vec<Durable> = Vec::new();
+    let mut names: Vec<&String> = Vec::new();
+    for item in &program.items {
+        let Item::Class(c) = &item.value else { continue };
+        let Some(name) = &c.durable else { continue };
+        let rule = given.get(name).cloned().unwrap_or_else(|| serde_json::json!({}));
+        if let Some(k) = rule.as_object().ok_or_else(|| wrong(format!("{} isn't a record", name)))?.keys().find(|k| *k != "class" && *k != "binding") {
+            return Err(wrong(format!("{} has no setting {:?}", name, k)));
+        }
+        let word = |k: &str, or: String| -> Result<String> {
+            let v = match rule.get(k) {
+                None => return Ok(or),
+                Some(v) => v.as_str().unwrap_or_default(),
+            };
+            let fits = v.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && v.chars().next().is_some_and(|c| !c.is_ascii_digit());
+            if fits { Ok(v.to_string()) } else { Err(wrong(format!("the {} of {} is a name in letters, digits and _", k, name))) }
+        };
+        let d = Durable { kind: c.name.clone(), class: word("class", name.clone())?, binding: word("binding", shout(name))? };
+        if let Some(other) = all.iter().find(|o| o.class == d.class || o.binding == d.binding) {
+            return Err(wrong(format!("{} and {} have the same class or binding", other.kind, d.kind)));
+        }
+        names.push(name);
+        all.push(d);
+    }
+    if let Some(k) = given.keys().find(|k| !names.contains(k)) {
+        return Err(wrong(format!("the program has no `durable class {}`", k)));
+    }
+    Ok(all)
+}
+
+/// `ChatRoom` as a binding: `CHAT_ROOM`.
+fn shout(name: &str) -> String {
+    let mut out = String::new();
+    let mut before = ' ';
+    for c in name.chars() {
+        if c.is_uppercase() && before.is_lowercase() {
+            out.push('_');
+        }
+        out.extend(c.to_uppercase());
+        before = c;
+    }
+    out
+}
+
+/// The steps that made the Worker's durable classes on Cloudflare. A deployed
+/// Worker's steps can't change, so damn.json's are used as they are, and
+/// have to make every class; with none, one step makes them all.
+fn migrations(settings: &serde_json::Map<String, Value>, durable: &[Durable]) -> Result<Vec<Value>> {
+    let classes: Vec<&str> = durable.iter().map(|d| d.class.as_str()).collect();
+    let Some(given) = settings.get("migrations") else {
+        return Ok(if classes.is_empty() { Vec::new() } else { vec![serde_json::json!({"tag": "v1", "new_sqlite_classes": classes})] });
+    };
+    let wrong = |what: String| CompileError::new(format!("damn.json's \"migrations\": {}", what));
+    let steps = given.as_array().ok_or_else(|| wrong("it's a list of wrangler's migrations: [{\"tag\": \"v1\", \"new_sqlite_classes\": [\"Room\"]}]".into()))?;
+    let mut there: Vec<String> = Vec::new();
+    let mut keyed: Vec<String> = Vec::new();
+    for step in steps {
+        let tag = step.get("tag").and_then(Value::as_str).ok_or_else(|| wrong("each has a \"tag\"".into()))?;
+        let list = |k: &str| -> Vec<Value> { step.get(k).and_then(Value::as_array).cloned().unwrap_or_default() };
+        if let Some(k) = step.as_object().into_iter().flatten().map(|(k, _)| k).find(|k| !["tag", "new_classes", "new_sqlite_classes", "renamed_classes", "deleted_classes", "transferred_classes"].contains(&k.as_str())) {
+            return Err(wrong(format!("the step {:?} has {:?}, which wrangler doesn't take", tag, k)));
+        }
+        let texts = |k: &str| list(k).iter().filter_map(|v| v.as_str().map(String::from)).collect::<Vec<_>>();
+        there.extend(texts("new_sqlite_classes"));
+        keyed.extend(texts("new_classes"));
+        for r in list("renamed_classes") {
+            let (from, to) = (r["from"].as_str().unwrap_or_default(), r["to"].as_str().unwrap_or_default());
+            for names in [&mut there, &mut keyed] {
+                names.iter_mut().filter(|n| *n == from).for_each(|n| *n = to.to_string());
+            }
+        }
+        there.extend(list("transferred_classes").iter().filter_map(|r| r["to"].as_str().map(String::from)));
+        let gone = texts("deleted_classes");
+        there.retain(|n| !gone.contains(n));
+        keyed.retain(|n| !gone.contains(n));
+    }
+    for c in classes {
+        if keyed.iter().any(|n| n == c) {
+            return Err(wrong(format!("{} was made with \"new_classes\", so it keeps its data in Cloudflare's older key-value storage. A Damn durable class needs one made with \"new_sqlite_classes\"", c)));
+        }
+        if !there.iter().any(|n| n == c) {
+            return Err(wrong(format!("no step makes the class {}. Add one at the end, with a tag of its own: {{\"tag\": \"v{}\", \"new_sqlite_classes\": [\"{}\"]}}", c, steps.len() + 1, c)));
+        }
+    }
+    Ok(steps.clone())
+}
+
 /// Every expression of the program, views and specs too, with the statement
 /// (or the definition) it's in, for errors.
-fn each_expr(program: &mut ast::Program, f: &mut dyn FnMut(&mut Expr, &SourceSpan)) {
+pub(super) fn each_expr(program: &mut ast::Program, f: &mut dyn FnMut(&mut Expr, &SourceSpan)) {
     type Visit<'a> = &'a mut dyn FnMut(&mut Expr, &SourceSpan);
     fn block(b: &mut ast::Block, f: Visit) {
         for s in &mut b.statements {
@@ -501,14 +643,14 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("wrangler.toml");
         std::fs::write(&path, "name = \"mine\"\n\n[vars]\nA = \"1\"\n").unwrap();
-        let with = Config { crons: vec![("* * * * *".into(), vec!["every minute".into()])], ratelimits: vec![], assets: None };
+        let with = Config { durable: vec![], migrations: vec![], crons: vec![("* * * * *".into(), vec!["every minute".into()])], ratelimits: vec![], assets: None };
         with.write(&dir).unwrap();
         let once = std::fs::read_to_string(&path).unwrap();
         assert!(once.starts_with("name = \"mine\"\n\n[vars]\nA = \"1\"\n") && once.contains("crons = [\"* * * * *\"]"), "{}", once);
         with.write(&dir).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), once);
         // Without its schedules, the Worker says so: Cloudflare would keep them.
-        Config { crons: vec![], ratelimits: vec![], assets: None }.write(&dir).unwrap();
+        Config { durable: vec![], migrations: vec![], crons: vec![], ratelimits: vec![], assets: None }.write(&dir).unwrap();
         assert!(std::fs::read_to_string(&path).unwrap().contains("crons = []"));
         // A table the user writes is theirs.
         std::fs::write(&path, "name = \"mine\"\n[triggers]\ncrons = [\"1 2 3 4 *\"]\n").unwrap();

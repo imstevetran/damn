@@ -1,0 +1,126 @@
+// A durable class: calls, storage, SQL, an alarm and sockets.
+
+/// Summary: A chat room: its messages, who's in it, and what it counted.
+durable class Room {
+    var calls: Int = 0
+
+    /// Summary: Its table, made the first time.
+    func init() {
+        this.sql.exec("CREATE TABLE IF NOT EXISTS lines (id INTEGER PRIMARY KEY, body TEXT)")
+    }
+
+    /// Summary: Keep a line; how many there are.
+    func say(body: String) -> Int {
+        calls = calls + 1
+        this.sql.run("INSERT INTO lines (body) VALUES (?)", [body])
+        (this.sql.query("SELECT * FROM lines", []) ?? []).length
+    }
+
+    /// Summary: Every line.
+    func lines() -> [Any] {
+        (this.sql.query("SELECT body FROM lines ORDER BY id", []) ?? []).map((r) -> r.body)
+    }
+
+    /// Summary: Keep several lines, all or none.
+    func sayAll(first: String, last: Any) -> Bool {
+        this.sql.batch([["INSERT INTO lines (body) VALUES (?)", [first]], last])
+    }
+
+    /// Summary: Keep a setting; all of them.
+    func setting(key: String, value: Any) -> [Any] {
+        this.storage.set(key, value)
+        this.storage.set("other", 1)
+        this.storage.delete("other")
+        this.storage.list()
+    }
+
+    /// Summary: A setting.
+    func read(key: String) -> Any {
+        this.storage.get(key)
+    }
+
+    /// Summary: Say something later.
+    func remind(ms: Int) {
+        this.alarm(ms)
+    }
+
+    func alarm() {
+        this.storage.set("rang", true)
+        for ws in this.sockets() { ws.send("ring") }
+    }
+
+    /// Summary: An error for the caller.
+    func refuse() throws -> Int {
+        throw "not today"
+    }
+
+    func socket(ws: durable.Socket, event: String, text: String) {
+        if event == "open" {
+            ws.keep({"name": ws.query.name})
+            ws.send("hello " + ws.query.name + " at " + ws.path)
+        }
+        if event == "message" {
+            let who: String = ws.kept().name
+            for other in this.sockets() { other.send(who + ": " + text) }
+        }
+        if event == "close" {
+            this.storage.set("left", ws.kept().name)
+        }
+    }
+}
+
+async func handle(req: Any) -> Any {
+    let path: String = req.path
+    let room = durable.get("Room", "lobby")
+    if path == "/ws" { return durable.connect("Room", "lobby", req) }
+    if path == "/say" { return {"count": room.say(req.query.text)} }
+    if path == "/lines" { return room.lines() }
+    if path == "/all" {
+        let good = room.sayAll("a", ["INSERT INTO lines (body) VALUES (?)", ["b"]])
+        let bad = room.sayAll("c", "INSERT INTO nowhere VALUES (1)")
+        return {"good": good, "bad": bad, "lines": room.lines()}
+    }
+    if path == "/set" { return room.setting("theme", {"dark": true}) }
+    if path == "/read" { return {"value": room.read(req.query.key)} }
+    if path == "/remind" {
+        room.remind(300)
+        return "ok"
+    }
+    if path == "/refuse" {
+        try {
+            return room.refuse()
+        } catch e {
+            return "refused: " + exception.message(e)
+        }
+    }
+    nil
+}
+
+func main() {
+    let port = string.toInt(env.get("PORT") ?? "8080") ?? 8080
+    server.listen(port, handle)
+}
+
+spec "rooms" {
+    it "keeps each room's own lines" {
+        let a = durable.get("Room", "a")
+        expect a.say("one") == 1
+        expect durable.get("Room", "a").say("two") == 2
+        expect durable.get("Room", "b").say("three") == 1
+        expect a.lines().length == 2
+    }
+    it "batches all or none" {
+        let c = durable.get("Room", "c")
+        expect c.sayAll("x", ["INSERT INTO lines (body) VALUES (?)", ["y"]]) == true
+        expect c.sayAll("z", "INSERT INTO nowhere VALUES (1)") == false
+        expect c.lines().length == 2
+    }
+    it "stores and rings" {
+        let d = durable.get("Room", "d")
+        expect json.stringify(d.setting("theme", [1, 2])) == "[{\"key\":\"theme\",\"value\":[1,2]}]"
+        d.remind(20)
+        expect d.read("rang") == nil
+        timer.settle()
+        expect d.read("rang") == true
+    }
+}

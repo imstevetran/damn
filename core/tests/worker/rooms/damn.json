@@ -1,0 +1,10 @@
+{
+  "name": "rooms",
+  "worker": {
+    "durable": { "Room": { "class": "ChatRoom", "binding": "CHAT" } },
+    "migrations": [
+      { "tag": "first", "new_classes": ["Old"], "new_sqlite_classes": ["Lounge"] },
+      { "tag": "second", "deleted_classes": ["Old"], "renamed_classes": [{ "from": "Lounge", "to": "ChatRoom" }] }
+    ]
+  }
+}

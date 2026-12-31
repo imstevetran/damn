@@ -6126,6 +6126,8 @@ int _status(dynamic v) => v is num ? v.toInt() : 200;
 (int, Map<String, String>, List<int>) _serverToReply(dynamic v) {
   if (v == null) return (404, {'content-type': _plain}, cv.utf8.encode('Not found'));
   if (v is String) return (200, {'content-type': _plain}, cv.utf8.encode(v));
+  // (durable.connect's reply, to a request that isn't a WebSocket's.)
+  if (v is Map && v['__connect'] is Function) return (426, {'content-type': _plain}, cv.utf8.encode('This address is a WebSocket'));
   // A reply record (from server.text, html, json, response or file) has
   // exactly a whole-number status, headers and a body; any other record,
   // such as {"status": "ok"}, is data, sent as JSON.
@@ -6185,6 +6187,22 @@ void _socketEvent(Function? live, String kind, int id, String path, String text)
   }
 }
 
+// A request to upgrade, granted: the socket stays open and tells `live`.
+Future<void> _openSocket(io.HttpRequest req, Function live) async {
+  final path = _serverDecode(req.uri.path);
+  final ws = await io.WebSocketTransformer.upgrade(req);
+  final id = _nextSocket++;
+  _sockets[id] = (ws, path);
+  _socketEvent(live, 'open', id, path, '');
+  ws.listen(
+    (m) => _socketEvent(live, 'message', id, path, m is String ? m : cv.utf8.decode(m as List<int>, allowMalformed: true)),
+    onDone: () {
+      if (_sockets.remove(id) != null) _socketEvent(live, 'close', id, path, '');
+    },
+    onError: (_) {},
+  );
+}
+
 Future<void> _serverListen(dynamic port, Function handler, [Function? live]) async {
   // In place of the port, {port, cert, key} serves HTTPS. Only this
   // computer reaches it, unless "host" (or the HOST variable) opens it up:
@@ -6224,18 +6242,7 @@ Future<void> _serverListen(dynamic port, Function handler, [Function? live]) asy
   io.stdout.writeln('Listening on ${tls != null ? 'https' : 'http'}://localhost:${srv.port}');
   await for (final req in srv) {
     if (live != null && io.WebSocketTransformer.isUpgradeRequest(req)) {
-      final path = _serverDecode(req.uri.path);
-      final ws = await io.WebSocketTransformer.upgrade(req);
-      final id = _nextSocket++;
-      _sockets[id] = (ws, path);
-      _socketEvent(live, 'open', id, path, '');
-      ws.listen(
-        (m) => _socketEvent(live, 'message', id, path, m is String ? m : cv.utf8.decode(m as List<int>, allowMalformed: true)),
-        onDone: () {
-          if (_sockets.remove(id) != null) _socketEvent(live, 'close', id, path, '');
-        },
-        onError: (_) {},
-      );
+      await _openSocket(req, live);
       continue;
     }
     // Each request on its own, so one that waits holds up no other.
@@ -6317,7 +6324,8 @@ Future<void> _serveOne(io.HttpRequest req, Function handler, [int maxBody = 64 <
     return;
   }
   final bytes = <int>[];
-  await for (final chunk in req) {
+  final upgrade = io.WebSocketTransformer.isUpgradeRequest(req);
+  if (!upgrade) await for (final chunk in req) {
     bytes.addAll(chunk);
     if (bytes.length > maxBody) {
       await tooLarge();
@@ -6349,6 +6357,8 @@ Future<void> _serveOne(io.HttpRequest req, Function handler, [int maxBody = 64 <
     _serverRawPath = req.uri.path;
     var got = handler(record);
     if (got is Future) got = await got;
+    // durable.connect: the socket is the durable object's.
+    if (upgrade && got is Map && got['__connect'] is Function) return await _openSocket(req, got['__connect'] as Function);
     out = _serverToReply(got);
   } catch (e) {
     final msg = messageOf(e);
