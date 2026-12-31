@@ -279,6 +279,10 @@ func glide(w: shared.World, dt: Float) {
             }
         }
     }
+    for d in w.drops {
+        d.age = d.age + dt
+    }
+    w.boss.clock = w.boss.clock + dt
     for c in w.creatures {
         let t = trackOf(tracks, "creature", c.id)
         if t != nil {

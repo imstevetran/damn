@@ -6,7 +6,9 @@
 import "./shared.dn" as shared
 
 // What only the server's rules need, so it isn't sent.
-let kept = ["burnTick", "attackIn", "burnBy", "fighters", "landed"]
+let kept = ["burnTick", "attackIn", "burnBy"]
+// What only grows older: told once, then counted on by each game itself.
+let ageing = ["age"]
 
 /// Summary: A number with two decimals, which is all the drawing needs.
 func short(v: Float) -> Float {
@@ -34,7 +36,7 @@ func changes(before: Any, now: Any) -> Any {
     for k in js.keys(now) {
         let key: String = k
         let v: Any = js.get(now, key)
-        if key != "id" && json.stringify(v) != json.stringify(js.get(before, key)) {
+        if key != "id" && !ageing.contains(key) && json.stringify(v) != json.stringify(js.get(before, key)) {
             js.set(out, key, v)
             any = true
         }
@@ -218,6 +220,17 @@ func setCreature(c: shared.Creature, r: Any) {
     c.hp = whole(r, "hp", c.hp)
     c.maxHp = whole(r, "maxHp", c.maxHp)
     c.state = words(r, "state", c.state)
+    c.facing = num(r, "facing", c.facing)
+    c.pack = whole(r, "pack", c.pack)
+    c.timer = num(r, "timer", c.timer)
+    c.aimX = num(r, "aimX", c.aimX)
+    c.aimZ = num(r, "aimZ", c.aimZ)
+    c.landed = yes(r, "landed", c.landed)
+    c.pushX = num(r, "pushX", c.pushX)
+    c.pushZ = num(r, "pushZ", c.pushZ)
+    c.slow = num(r, "slow", c.slow)
+    c.burn = num(r, "burn", c.burn)
+    c.cut = num(r, "cut", c.cut)
 }
 
 /// Summary: A plain record's fields, put into the boss.
@@ -228,6 +241,17 @@ func setBoss(b: shared.Boss, r: Any) {
     b.hp = whole(r, "hp", b.hp)
     b.maxHp = whole(r, "maxHp", b.maxHp)
     b.night = whole(r, "night", b.night)
+    b.clock = num(r, "clock", b.clock)
+    b.facing = num(r, "facing", b.facing)
+    b.attack = words(r, "attack", b.attack)
+    b.wind = num(r, "wind", b.wind)
+    b.aimX = num(r, "aimX", b.aimX)
+    b.aimZ = num(r, "aimZ", b.aimZ)
+    b.bond = whole(r, "bond", b.bond)
+    let who: Any = js.get(r, "fighters")
+    if who != nil {
+        b.fighters = listOf(r, "fighters").map((f) -> math.round(js.number(f)))
+    }
 }
 
 /// Summary: The list in a field of a part of a message ({set, gone}), or an empty one.
@@ -292,7 +316,9 @@ func apply(w: shared.World, m: Any) {
         // A drop doesn't move or change, so only a new one matters.
         let id = whole(r, "id", 0)
         if w.drops.filter((d) -> d.id == id).length == 0 {
-            w.drops.push(shared.Drop(id, words(r, "kind", ""), num(r, "x", 0.0), num(r, "z", 0.0)))
+            let d = shared.Drop(id, words(r, "kind", ""), num(r, "x", 0.0), num(r, "z", 0.0))
+            d.age = num(r, "age", 0.0)
+            w.drops.push(d)
         }
     }
     let taken = goneOf(ds)
@@ -325,6 +351,9 @@ spec "the wire" {
         there.drops.push(shared.Drop(101, "ember", 3.0, 4.0))
         there.boss.phase = "fight"
         there.boss.hp = 900
+        there.boss.attack = "slam"
+        there.boss.fighters = [1, 3]
+        there.creatures[0].facing = 1.25
         there.night = 2
         let out = sender()
         out.news(there)
@@ -337,6 +366,9 @@ spec "the wire" {
         expect here.creatures[0].kind == "wolf"
         expect here.drops[0].kind == "ember"
         expect here.boss.hp == 900
+        expect here.boss.attack == "slam"
+        expect here.boss.fighters.length == 2
+        expect here.creatures[0].facing == 1.25
         expect here.night == 2
 
         there.creatures[0].hp = 12

@@ -118,12 +118,13 @@ func hueOf(id: Int) -> String {
 
 /// Summary: The colour of what a drop does.
 func modHue(kind: String) -> String {
-    if kind == "ember" {
-        "#ff8a3c"
-    } else if kind == "frost" {
-        "#8fdcff"
-    } else {
-        "#c79bff"
+    match kind {
+        case "ember" => "#ff7a3c"
+        case "frost" => "#7fd8ff"
+        case "volt" => "#ffe35a"
+        case "gale" => "#7dffb8"
+        case "moon" => "#d9b8ff"
+        case _ => "#ffffff"
     }
 }
 
