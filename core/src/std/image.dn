@@ -2128,6 +2128,123 @@ func text(img: Image, words: String, x: Int, y: Int, size: Int, color: String) {
     }
 }
 
+/// Summary: A text style as `glyphs` takes it: what's left out of the record filled in.
+private func styleOf(style: Any) -> Any {
+    let align = style.align ?? "left"
+    {
+        "font": style.font ?? "",
+        "size": style.size ?? 16,
+        "weight": style.weight ?? 400,
+        "color": rgba(style.color ?? "black"),
+        "width": style.width ?? 0,
+        "align": if align == "center" { 2 } else if align == "right" { 1 } else { 0 }
+    }
+}
+
+/// Summary: The lines of some text in the small font, broken between words so each fits in `width` pixels (0: only at "\n").
+private func fitted(words: String, size: Int, width: Int) -> [String] {
+    var out: [String] = []
+    for line in words.split("\n") {
+        var now = ""
+        for word in line.split(" ") {
+            let longer = if now == "" { word } else { now + " " + word }
+            if width > 0 && now != "" && textWidth(longer, size) > width {
+                out.push(now)
+                now = word
+            } else {
+                now = longer
+            }
+        }
+        out.push(now)
+    }
+    out
+}
+
+/// Summary: The size some text takes in a style (as drawText's), in whole pixels: {width, height}.
+func measureText(words: String, style: Any) -> {width: Int, height: Int} {
+    let how = styleOf(style)
+    let got = glyphs.measure(words, how)
+    if got != nil {
+        let w: Float = got[0]
+        let h: Float = got[1]
+        return {"width": w.ceil(), "height": h.ceil()}
+    }
+    let size: Int = math.round(how.size)
+    var most = 0
+    let lines = fitted(words, size, math.round(how.width))
+    for line in lines { most = most.max(textWidth(line, size)) }
+    {"width": most, "height": lines.length * 14 * fontScale(size)}
+}
+
+/// Summary: Draws text with the computer's fonts, smooth, its top left at x, y. The style is a record: "font" (a family, a font's name or a font file; the system's if left out), "size" in pixels, "weight" (100 to 900), "color", "width" (lines are broken to fit it) and "align" in it ("left", "center", "right"). Emoji and other scripts come from the fonts that have them. On a Mac, an iPhone and an iPad natively; elsewhere the small font `text` writes with.
+func drawText(img: Image, words: String, x: Int, y: Int, style: Any) {
+    let how = styleOf(style)
+    let got = glyphs.draw(words, how)
+    if got != nil {
+        let pad: Int = got.pad
+        layOver(img.data, img.width, img.height, got.data, got.w, got.h, x - pad, y - pad)
+        return
+    }
+    let size: Int = math.round(how.size)
+    let width: Int = math.round(how.width)
+    let lines = fitted(words, size, width)
+    let across = if width > 0 { width } else { measureText(words, style).width }
+    var cy = y
+    for line in lines {
+        let room = across - textWidth(line, size)
+        let cx = if how.align == 2 { x + room / 2 } else if how.align == 1 { x + room } else { x }
+        text(img, line, cx, cy, size, style.color ?? "black")
+        cy = cy + 14 * fontScale(size)
+    }
+}
+
+/// Summary: One picture's pixels over another's, its top left at x, y: colours mix as their alphas say, and what's see-through stays so.
+private func layOver(data: [Int], w: Int, h: Int, over: [Int], ow: Int, oh: Int, x: Int, y: Int) -> Int {
+    for j in math.max(0, -y)..math.min(oh, h - y) {
+        for i in math.max(0, -x)..math.min(ow, w - x) {
+            let from = (j * ow + i) * 4
+            blendInto(data, ((y + j) * w + x + i) * 4, over[from], over[from + 1], over[from + 2], over[from + 3])
+        }
+    }
+    0
+}
+
+/// Summary: A colour painted over the pixel whose four numbers start at o (blendAt's sums, on a plain list).
+private func blendInto(data: [Int], o: Int, r: Int, g: Int, b: Int, a: Int) -> Int {
+    if a <= 0 { return 0 }
+    let under = data[o + 3] * (255 - a) / 255
+    let all = a + under
+    data[o] = (r * a + data[o] * under + all / 2) / all
+    data[o + 1] = (g * a + data[o + 1] * under + all / 2) / all
+    data[o + 2] = (b * a + data[o + 2] * under + all / 2) / all
+    data[o + 3] = all
+    all
+}
+
+/// Summary: Fills a rectangle with rounded corners (x, y its top left, w by h pixels, radius the corners'), smooth, over what's there: a colour like "#000000b0" lets it show through.
+func roundedRect(img: Image, x: Int, y: Int, w: Int, h: Int, radius: Int, color: String) {
+    let c = rgba(color)
+    let most = math.min(w, h) / 2
+    roundedInto(img.data, img.width, img.height, x, y, w, h, math.max(0, math.min(radius, most)), c)
+}
+
+private func roundedInto(data: [Int], width: Int, height: Int, x: Int, y: Int, w: Int, h: Int, r: Int, c: [Int]) -> Int {
+    for j in math.max(0, -y)..math.min(h, height - y) {
+        for i in math.max(0, -x)..math.min(w, width - x) {
+            // How far into a corner's square the pixel's middle is, across and down.
+            let dx = math.max(r - i, i + 1 - (w - r)).toFloat() - 0.5
+            let dy = math.max(r - j, j + 1 - (h - r)).toFloat() - 0.5
+            var cover = 255
+            if dx > 0.0 && dy > 0.0 {
+                let inside = r.toFloat() + 0.5 - math.sqrt(dx * dx + dy * dy)
+                cover = if inside >= 1.0 { 255 } else if inside <= 0.0 { 0 } else { math.floor(inside * 255.0) }
+            }
+            blendInto(data, ((y + j) * width + x + i) * 4, c[0], c[1], c[2], c[3] * cover / 255)
+        }
+    }
+    0
+}
+
 private func plot(img: Image, x: Int, y: Int, s: Int, c: [Int]) {
     for j in 0..s {
         for i in 0..s {

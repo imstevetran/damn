@@ -2139,6 +2139,8 @@ final Map<String, Map<String, Fn>> modules = {
     'create': (a) => null,
     'get': (a) => null,
   },
+  // Text in the computer's fonts, for the image module: natively on Apple's systems only.
+  'glyphs': {'measure': (a) => null, 'draw': (a) => null},
   'pagesocket': _pagesocket,
   'nav': _nav,
   'sqlite': _sqliteMod,

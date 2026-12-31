@@ -1,0 +1,28 @@
+// A box with rounded corners, drawn smooth over what's there: the same
+// pixels on every target, also where it's partly outside the picture.
+func main() {
+    let img = image.new(40, 24)
+    image.roundedRect(img, 2, 2, 30, 18, 6, "#203040")
+    print(image.get(img, 2, 2) + " " + image.get(img, 3, 3) + " " + image.get(img, 4, 3) + " " + image.get(img, 16, 10))
+    image.roundedRect(img, -8, 12, 20, 40, 9, "#ff000080")
+    print(image.get(img, 0, 12) + " " + image.get(img, 5, 16) + " " + image.get(img, 0, 23))
+    image.roundedRect(img, 34, 0, 4, 4, 99, "white")
+    image.roundedRect(img, 60, 60, 10, 10, 3, "white")
+    image.roundedRect(img, 0, 0, 0, 5, 3, "white")
+    print(image.get(img, 34, 0) + " " + image.get(img, 35, 1))
+    var total = 0
+    for v in img.data { total = total + v }
+    print(total)
+    // Text has a size, an empty one no width, and drawing outside is nothing.
+    let small = image.measureText("Hi", {"size": 20})
+    let wide = image.measureText("Hi there", {"size": 20})
+    print(small.width > 0 && wide.width > small.width && small.height > 0)
+    print(image.measureText("", {"size": 20}).width)
+    let two = image.measureText("one two three four", {"size": 20, "width": 60})
+    print(two.height > small.height && two.width <= 60)
+    image.drawText(img, "far away", 500, 500, {"size": 20})
+    image.drawText(img, "", 0, 0, {})
+    var after = 0
+    for v in img.data { after = after + v }
+    print(after == total)
+}

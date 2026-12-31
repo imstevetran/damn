@@ -1215,3 +1215,78 @@ func main() {{
     }
     let _ = std::fs::remove_dir_all(&work);
 }
+
+/// `image.drawText` with a Mac's own fonts: a weight, a family, wrapping and
+/// alignment, colour in an emoji, marks on Vietnamese letters, characters
+/// of other scripts, and nothing painted where there's no letter.
+#[cfg(target_os = "macos")]
+#[test]
+fn text_is_drawn_with_the_macs_fonts() {
+    let dir = std::env::temp_dir().join(format!("ely-draw-text-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("words.dn");
+    std::fs::write(
+        &file,
+        r##"
+func picture(words: String, style: Any) -> [Int] {
+    let img = image.new(400, 120)
+    image.drawText(img, words, 10, 10, style)
+    img.data
+}
+
+func ink(words: String) -> Int {
+    var sum = 0
+    let data = picture(words, {"size": 60})
+    for i in 0..(data.length / 4) { sum = sum + data[i * 4 + 3] }
+    sum
+}
+
+// The first and last column with something in them.
+func sides(data: [Int]) -> [Int] {
+    var first = 400
+    var last = -1
+    for i in 0..(data.length / 4) {
+        if data[i * 4 + 3] > 0 {
+            first = first.min(i % 400)
+            last = last.max(i % 400)
+        }
+    }
+    [first, last]
+}
+
+func width(style: Any) -> Int { image.measureText("Subtitles", style).width }
+
+func main() {
+    print("weight " + (width({"size": 40, "weight": 800}) > width({"size": 40})))
+    print("family " + (width({"size": 40, "font": "Courier New"}) != width({"size": 40})))
+    print("unknown font " + (width({"size": 40, "font": "No Such Font"}) == width({"size": 40})))
+    print("marks " + (ink("ế") > ink("ê") && ink("ê") > ink("e")))
+    print("scripts " + (ink("字") != ink("幕") && ink("字") != ink("?") && ink("한") != ink("字")))
+    let red = picture("Hi", {"size": 60, "color": "#ff0000"})
+    var smooth = 0
+    var other = 0
+    for i in 0..(red.length / 4) {
+        if red[i * 4 + 3] > 0 && red[i * 4 + 3] < 255 { smooth = smooth + 1 }
+        if red[i * 4 + 1] > 2 || red[i * 4 + 2] > 2 { other = other + 1 }
+    }
+    print("smooth " + (smooth > 20) + ", only red " + (other == 0) + ", see-through " + (red[3] == 0))
+    let film = picture("🎬", {"size": 60, "color": "#ff0000"})
+    var blue = 0
+    for i in 0..(film.length / 4) { if film[i * 4 + 2] > 60 { blue = blue + 1 } }
+    print("emoji in its colours " + (blue > 100))
+    let left = sides(picture("Hi", {"size": 40, "width": 380}))
+    let right = sides(picture("Hi", {"size": 40, "width": 380, "align": "right"}))
+    let middle = sides(picture("Hi", {"size": 40, "width": 380, "align": "center"}))
+    print("aligned " + (left[0] < 20 && right[1] > 380 && math.abs(middle[0] + middle[1] - 400) < 8))
+    let one = image.measureText("one two three four", {"size": 40})
+    let many = image.measureText("one two three four", {"size": 40, "width": 150})
+    print("wrapped " + (many.height >= one.height * 2 && many.width <= 150))
+}
+"##,
+    )
+    .unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["run", "--target", "native"]).arg(&file).output().expect("run damn");
+    let out = String::from_utf8_lossy(&run.stdout);
+    assert!(run.status.success() && out.lines().count() == 9 && !out.contains("false"), "{}{}", out, String::from_utf8_lossy(&run.stderr));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
