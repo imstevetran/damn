@@ -66,6 +66,16 @@ class Boss {
     var hp: Int = 0
     var maxHp: Int = 0
     var night: Int = -1
+    // Seconds in this phase, which way it faces, and its attack ("", "slam" or "wave") with how far along it is (0 to 1) and where it lands.
+    var clock: Float = 0.0
+    var facing: Float = 0.0
+    var attack: String = ""
+    var wind: Float = 0.0
+    var aimX: Float = 0.0
+    var aimZ: Float = 0.0
+    // How many players are striking it together now, and the ids of everyone who has hurt it.
+    var bond: Int = 0
+    var fighters: [Int] = []
 }
 
 /// Summary: Something that happened this frame, for the effects, the sound and the network: a kind ("strike", "hit", "fall", "boss"...), where, how much, who.
