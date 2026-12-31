@@ -23,7 +23,7 @@ async func handle(req: Any) -> Any {
         return "quick"
     }
     note("after the reply")
-    timer.after(20, () -> { print("a timer after the reply") })
+    timer.after(1500, () -> { print("a timer after the reply") })
     "replied"
 }
 

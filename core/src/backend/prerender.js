@@ -246,7 +246,7 @@ const next = (f, id = ++timerSeq) => { if (typeof f === "function") soon.push({ 
 const media = (q) => { reads.screen = true; return { matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }; };
 const noop = () => {};
 const win = {
-  document, location, history, localStorage: storage, sessionStorage: storage,
+  document, location, history, localStorage: storage,
   // The page's language (ELY_PRERENDER_LANG: a site in several languages
   // draws each page in its own).
   navigator: { userAgent: "elysium-prerender", language: process.env.ELY_PRERENDER_LANG || "en", languages: [process.env.ELY_PRERENDER_LANG || "en"], onLine: true },
