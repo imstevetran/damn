@@ -181,6 +181,8 @@ p{margin:0}
 .cmd code::before{content:"$ ";color:var(--p)}
 .cmd button{flex:none;min-height:40px;padding:0 14px;border:0;background:var(--w);color:var(--k);font:800 13px Archivo,sans-serif;text-transform:uppercase;letter-spacing:.04em;cursor:pointer}
 .cmd button:hover{background:var(--p)}
+.code .bar button{border:0;background:none;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:4px 0}
+.code .bar .dim{opacity:.6;margin-left:8px}
 .go .btns{display:flex;flex-wrap:wrap;gap:12px}
 .go small{color:var(--g);font-size:14px}
 .go small a{color:var(--w)}
@@ -308,7 +310,7 @@ footer .me{margin-left:auto}
     <h2 class="big">One file.<br />Real apps.</h2>
     <div class="split">
       <div class="code">
-        <div class="bar"><span>gallery.dnx</span><span>excerpt</span></div>
+        <div class="bar"><span>gallery.dnx <span class="dim">excerpt</span></span><button id="copy-code">Copy</button></div>
 <pre><span class="kw">component</span> <span class="ty">App</span> {
     <span class="kw">state</span> wifi = <span class="kw">true</span>
     <span class="kw">state</span> volume = <span class="nu">3.0</span>
@@ -447,9 +449,9 @@ footer .me{margin-left:auto}
     film.focus();
   });
 
-  $("copy").addEventListener("click", (e) => {
+  for (const [id, text] of [["copy", () => $("copy").dataset.copy], ["copy-code", () => document.querySelector(".code pre").textContent]]) $(id).addEventListener("click", (e) => {
     const b = e.currentTarget;
-    navigator.clipboard.writeText(b.dataset.copy).then(() => { b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1500); });
+    navigator.clipboard.writeText(text()).then(() => { b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1500); });
   });
 }
 </script>

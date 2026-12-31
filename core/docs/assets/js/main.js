@@ -32,37 +32,44 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.querySelectorAll('.animate-on-scroll').forEach(el => observer.observe(el));
 
-  // Copy code blocks
-  document.querySelectorAll('pre code').forEach(block => {
-    const pre = block.parentElement;
-    const btn = document.createElement('button');
-    btn.textContent = 'Copy';
-    btn.style.cssText = `
-      position: absolute; top: 8px; right: 8px;
-      background: var(--bg-card); border: 1px solid var(--border);
-      color: var(--text-dim); padding: 4px 10px; border-radius: var(--radius-xs);
-      font-size: 0.75rem; cursor: pointer; font-family: var(--font-sans);
-      opacity: 0; transition: opacity 0.2s;
-    `;
-    pre.style.position = 'relative';
-    pre.appendChild(btn);
-
-    pre.addEventListener('mouseenter', () => btn.style.opacity = '1');
-    pre.addEventListener('mouseleave', () => btn.style.opacity = '0');
-
-    btn.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(block.textContent);
-        btn.textContent = 'Copied!';
-        btn.style.color = 'var(--green)';
-        setTimeout(() => {
-          btn.textContent = 'Copy';
-          btn.style.color = 'var(--text-dim)';
-        }, 2000);
-      } catch {
-        btn.textContent = 'Failed';
-        setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
-      }
-    });
+  // Every code block can be copied.
+  document.querySelectorAll('pre > code').forEach(block => {
+    codeTools(block.parentElement).append(copyButton(() => block.textContent, 'code-tool'));
   });
 });
+
+// A button that copies what `text()` gives (an editor's code changes as
+// it's edited).
+function copyButton(text, className) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = className;
+  btn.textContent = 'Copy';
+  btn.title = 'Copy this code';
+  let back;
+  btn.addEventListener('click', async () => {
+    let said = 'Copied';
+    try {
+      await navigator.clipboard.writeText(text().replace(/\n$/, ''));
+    } catch {
+      said = 'Failed';
+    }
+    btn.textContent = said;
+    clearTimeout(back);
+    back = setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+  });
+  return btn;
+}
+
+// The corner of a code block that holds its buttons. It stays there while a
+// long line scrolls under it.
+function codeTools(pre) {
+  let tools = pre.querySelector(':scope > .code-tools');
+  if (!tools) {
+    tools = document.createElement('div');
+    tools.className = 'code-tools';
+    pre.appendChild(tools);
+    pre.addEventListener('scroll', () => { tools.style.transform = `translateX(${pre.scrollLeft}px)`; });
+  }
+  return tools;
+}

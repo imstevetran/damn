@@ -44,7 +44,7 @@
     .play-links a { color: var(--accent); }
     .play-links a:hover { color: var(--text); }
     .play-source { background: var(--bg-code); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; max-height: 720px; }
-    .play-source .file { position: sticky; top: 0; font-family: var(--font-mono); font-size: 0.8rem; color: var(--text-dim); background: var(--bg-card); border-bottom: 1px solid var(--border); padding: 8px 14px; }
+    .play-source .file { display: flex; justify-content: space-between; align-items: center; gap: 12px; position: sticky; z-index: 1; top: 0; font-family: var(--font-mono); font-size: 0.8rem; color: var(--text-dim); background: var(--bg-card); border-bottom: 1px solid var(--border); padding: 8px 14px; }
     .play-source pre { margin: 0; padding: 14px; font-size: 0.82rem; line-height: 1.55; background: transparent; border: 0; }
   </style>
   <script src="/assets/js/analytics.js" defer></script>
@@ -87,7 +87,7 @@
         <p class="play-links" id="links"></p>
       </div>
       <div class="play-source">
-        <div class="file" id="file"></div>
+        <div class="file"><span id="file"></span><span id="copy-source"></span></div>
         <div id="source"></div>
       </div>
     </div>
@@ -180,6 +180,7 @@
     show();
   </script>
   <script src="../assets/js/main.js"></script>
+  <script>$("copy-source").append(copyButton(() => $("source").textContent, "code-tool"));</script>
   <script src="../assets/js/playground.js" defer></script>
 </body>
 </html>

@@ -292,7 +292,8 @@
           body.querySelectorAll('.pkg-file').forEach((el) => el.classList.toggle('on', el.dataset.file === String(i)));
           const f = files[i];
           const src = decode(f);
-          document.getElementById('pkg-src').innerHTML = `<pre class="pkg-src"><code>${/\.elyx?$/.test(f.name) ? highlight(src) : esc(src)}</code></pre>`;
+          document.getElementById('pkg-src').innerHTML = `<pre class="pkg-src"><code>${/\.(elyx?|dnx?)$/.test(f.name) ? highlight(src) : esc(src)}</code></pre>`;
+          codeTools(document.querySelector('#pkg-src > pre')).append(copyButton(() => src, 'code-tool'));
         };
         body.querySelectorAll('.pkg-file').forEach((el) => el.addEventListener('click', () => open(Number(el.dataset.file))));
         const first = files.findIndex((f) => code.includes(f));

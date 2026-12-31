@@ -161,6 +161,13 @@ pre code {
 }
 code { font-family: var(--font-mono); font-size: 0.85em; background: var(--bg-code); padding: 2px 6px; border-radius: var(--radius-xs); }
 pre code { background: none; padding: 0; }
+/* A block's buttons (assets/js/main.js): Copy, and Run for Damn code. The
+   room after the code is so its longest line can scroll clear of them. */
+.code-tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
+.code-tool { font: 600 0.75rem/1.4 var(--font-sans); padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--bg-card); color: var(--text-dim); cursor: pointer; }
+.code-tool:hover, .code-tool:focus-visible { color: var(--text); border-color: var(--text-dim); }
+pre:has(> .code-tools) > code { display: inline-block; padding-right: 72px; }
+pre.pg-runnable:has(> .code-tools) > code { padding-right: 144px; }
 
 /* Syntax highlighting colors */
 .hl-kw { color: var(--accent); }       /* keywords */
@@ -379,8 +386,6 @@ tr:hover td { background: rgba(108, 99, 255, 0.03); }
 
 /* The playground (assets/js/playground.js) */
 pre.pg-runnable { position: relative; }
-.pg-run { position: absolute; top: 8px; right: 8px; background: var(--accent); color: #fff; border: 0; padding: 4px 10px; border-radius: var(--radius-xs); font: 600 0.75rem var(--font-sans); cursor: pointer; opacity: 0.85; }
-.pg-run:hover, .pg-run:focus-visible { opacity: 1; }
 .pg { margin: 14px 0 22px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--bg-code); overflow: hidden; }
 .pg-code { position: relative; }
 .pg-editor, .pg-hl { display: block; width: 100%; box-sizing: border-box; min-height: 120px; margin: 0; padding: 14px 16px; border: 0; border-radius: 0; font: 0.85rem/1.6 var(--font-mono); letter-spacing: normal; tab-size: 4; white-space: pre; overflow: auto; }
@@ -465,7 +470,7 @@ tr:hover td { background: rgba(255, 45, 111, 0.04); }
 .footer { text-align: left; padding: 36px max(5vw, 16px); color: var(--text-muted); border-top: 1px solid var(--border); }
 .footer a { color: var(--text-dim); }
 
-.pg-run, .pg-primary { background: var(--accent); border-color: var(--accent); color: #0a0a0a; }
+.code-run, .code-run:hover, .code-run:focus-visible, .pg-primary { background: var(--accent); border-color: var(--accent); color: #0a0a0a; }
 .pg { border: 2px solid var(--accent); }
 .pg-editor::selection { background: rgba(255, 45, 111, 0.35); }
 .pg-output, .pg-error { background: #050505; }

@@ -150,11 +150,11 @@
     // Files, the network, processes, databases and devices aren't there in a
     // browser tab: no Run button for code that needs them.
     if (/\b(fs|http|process|sql|tcp|serial|gpio|i2c|spi|mqtt|wifi)\.[a-zA-Z]|\.md5\(|string\.md5/.test(original)) return;
-    const run = el('button', 'pg-run', '▶ Run');
+    const run = el('button', 'code-tool code-run', '▶ Run');
     run.type = 'button';
     run.title = 'Edit and run this code here';
     pre.classList.add('pg-runnable');
-    pre.appendChild(run);
+    codeTools(pre).append(run);
     run.addEventListener('click', () => open(pre, original));
   }
 
@@ -165,7 +165,7 @@
     editor.value = original.replace(/\n$/, '');
     editor.spellcheck = false;
     editor.setAttribute('autocapitalize', 'off');
-    editor.setAttribute('aria-label', 'Elysium code');
+    editor.setAttribute('aria-label', 'Damn code');
     const code = el('div', 'pg-code');
     const shade = el('pre', 'pg-hl');
     shade.setAttribute('aria-hidden', 'true');
@@ -179,7 +179,7 @@
     const status = el('span', 'pg-status', 'Cmd/Ctrl+Enter runs it');
     [runBtn, reset, close].forEach((b) => { b.type = 'button'; });
     // The hint on the left; the buttons on the right, Run in the corner.
-    bar.append(status, reset, close, runBtn);
+    bar.append(status, copyButton(() => editor.value, 'pg-btn'), reset, close, runBtn);
     const out = el('div', 'pg-out');
     box.append(code, bar, out);
     pre.hidden = true;
