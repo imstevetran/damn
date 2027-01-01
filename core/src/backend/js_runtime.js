@@ -604,13 +604,7 @@ const __ely = (() => {
   function tellError(e) {
     if (!errorHandlers.length || inErrorHandler) return;
     if (e && typeof e === "object") { if (toldErrors.has(e)) return; toldErrors.add(e); }
-    const type = e instanceof Thrown ? "thrown" : "panic";
-    const message = e instanceof Thrown ? messageOf(e.value) : e instanceof Panic ? e.message : e && e.message ? e.message : String(e);
-    let file = null, line = null;
-    const at = where(e);
-    const m = at && /\(([^():]+):(\d+)\)/.exec(at);
-    if (m) { file = m[1].split(/[\\/]/).pop(); line = Number(m[2]); }
-    const record = { type, message, file, line };
+    const record = errorRecord(e);
     inErrorHandler = true;
     try {
       for (const f of errorHandlers) {
@@ -619,6 +613,16 @@ const __ely = (() => {
     } finally { inErrorHandler = false; }
     // A handler may change what an app shows (a message, an error screen).
     resumed();
+  }
+  // An error as the program is told of it.
+  function errorRecord(e) {
+    const type = e instanceof Thrown ? "thrown" : "panic";
+    const message = e instanceof Thrown ? messageOf(e.value) : e instanceof Panic ? e.message : e && e.message ? e.message : String(e);
+    let file = null, line = null;
+    const at = where(e);
+    const m = at && /\(([^():]+):(\d+)\)/.exec(at);
+    if (m) { file = m[1].split(/[\\/]/).pop(); line = Number(m[2]); }
+    return { type, message, file, line };
   }
   // On a page, an error nothing in the program caught (in a click, a timer, a
   // promise) reaches the window: it's told too, once.
@@ -926,6 +930,9 @@ const __ely = (() => {
     // A Cloudflare Worker (--target worker): `main` runs on the first
     // request, where a Worker may do its work (not while it loads).
     if (globalThis.__elyWorker) { workerMain = main; return; }
+    // An error nothing waits for, in an async func called without `await`:
+    // it's reported, and the program goes on.
+    if (isNode) process.on("unhandledRejection", (e) => { report(e); flush(); });
     try {
       const r = main();
       if (r && typeof r.then === "function") r.then(flush, report);
@@ -3637,6 +3644,25 @@ const __ely = (() => {
     h["accept-ranges"] = "bytes";
     return h;
   }
+  // The reply to a request whose handler failed: what the server's onError
+  // gives for it, or a plain 500. What went wrong is printed and told to the
+  // program, never sent: it's not the client's to read.
+  async function serverFailed(e, record, onError) {
+    const note = (x) => { writeErr("error in the handler: " + errorRecord(x).message + "\n"); flush(); };
+    note(e);
+    if (onError == null) tellError(e);
+    else {
+      try {
+        const got = await onError(record, errorRecord(e));
+        if (got != null) {
+          const [status, h, body] = serverToReply(got);
+          // (Given as text or data, with no status of its own.)
+          return [status === 200 ? 500 : status, h, body];
+        }
+      } catch (x) { note(x); }
+    }
+    return [500, { "content-type": "text/plain; charset=utf-8" }, "Internal Server Error"];
+  }
   function serverToReply(v) {
     const plain = "text/plain; charset=utf-8";
     if (v == null) return [404, { "content-type": plain }, "Not found"];
@@ -3969,12 +3995,6 @@ const __ely = (() => {
     for (const [k, x] of request.headers) own(headers, k.toLowerCase(), x);
     const whole = new Uint8Array(await request.arrayBuffer());
     const record = { method: request.method, path: serverDecode(url.pathname), query, headers, body: new TextDecoder().decode(whole), bytes: Array.from(whole) };
-    const fail = (e) => {
-      const msg = e instanceof Thrown ? messageOf(e.value) : e && e.message ? e.message : String(e);
-      writeErr("error in the handler: " + msg + "\n");
-      flush();
-      return [500, { "content-type": "text/plain; charset=utf-8" }, "Server error: " + msg];
-    };
     let out;
     try {
       let got = workerServer.table ? workerServer.table(record, url.pathname) : workerServer.handler(record);
@@ -3984,7 +4004,7 @@ const __ely = (() => {
       out = serverToReply(got);
       if (request.method === "GET" && typeof Buffer !== "undefined") out = serverRanged(String(headers.range || ""), String(headers["if-range"] || ""), out);
     } catch (e) {
-      out = fail(e);
+      out = await serverFailed(e, record, workerServer.onError);
     }
     flush();
     const [status, h, body] = out;
@@ -3994,7 +4014,7 @@ const __ely = (() => {
     listen(port, handler, live) {
       // In a Worker, Cloudflare listens: each request comes to workerFetch.
       if (globalThis.__elyWorker) {
-        workerServer = { handler, table: handler != null && typeof handler === "object" ? serverTable(handler) : null };
+        workerServer = { handler, onError: port != null && typeof port === "object" ? port.onError : null, table: handler != null && typeof handler === "object" ? serverTable(handler) : null };
         return null;
       }
       needNode("server.listen");
@@ -4005,9 +4025,12 @@ const __ely = (() => {
       let host = process.env.HOST || "127.0.0.1";
       // The most a request's body may be ("maxBody"): 64 MB unless given.
       let maxBody = 64 * 1024 * 1024;
+      // What answers a request whose handler failed ("onError").
+      let onError = null;
       if (port != null && typeof port === "object") {
         const o = port;
         if (o.host != null) host = String(o.host);
+        onError = o.onError ?? null;
         if (o.maxBody != null && Number(o.maxBody) >= 0) maxBody = Number(o.maxBody);
         port = o.port ?? (o.cert != null ? 443 : 8080);
         if (o.cert != null || o.key != null) {
@@ -4048,21 +4071,16 @@ const __ely = (() => {
         req.on("end", () => {
           if (refused) return;
           const [record, path] = recordOf(req, Buffer.concat(chunks));
-          const fail = (e) => {
-            const msg = e instanceof Thrown ? messageOf(e.value) : e.message;
-            writeErr("error in the handler: " + msg + "\n");
-            return [500, { "content-type": "text/plain; charset=utf-8" }, "Server error: " + msg];
-          };
           const send = (got) => {
             let out;
-            try { out = serverToReply(got); } catch (e) { out = fail(e); }
+            try { out = serverToReply(got); } catch (e) { failed(e); return; }
             if (req.method === "GET") out = serverRanged(String(req.headers.range || ""), String(req.headers["if-range"] || ""), out);
             const [status, h, body] = out;
             res.writeHead(status, Object.assign(h, { "content-length": Buffer.byteLength(body) }, req.httpVersionMajor >= 2 ? {} : { connection: "close" }));
             res.end(req.method === "HEAD" ? undefined : body);
           };
-          const failed = (e) => {
-            const [status, h, body] = fail(e);
+          const failed = async (e) => {
+            const [status, h, body] = await serverFailed(e, record, onError);
             res.writeHead(status, Object.assign(h, { "content-length": Buffer.byteLength(body) }, req.httpVersionMajor >= 2 ? {} : { connection: "close" }));
             res.end(req.method === "HEAD" ? undefined : body);
           };

@@ -21,6 +21,9 @@
 - `game.sound` and `game.tone` play from a button's click on a web page with no game on it.
 - **Changed:** a class takes its values in the order its fields are written. A field with a value of its own used to move after the others, so `class P { let a: Int = 1  let b: Int }` read `P(5, 7)` as b = 5, a = 7. `P(7)` still gives only `b`; something between the two is an error.
 - `game.filtering("smooth")` blends 2D pictures too when they're scaled (`"pixel"`, the default, keeps them crisp), `game.unload(name)` lets go of a picture, and a width or height below zero mirrors a `game.sprite`, on every target.
+- **Changed:** a server no longer sends an error's own words to the client: the reply is a plain `500`. `server.listen({"port": 8080, "onError": (req, e) -> ...}, handle)` gives the reply yourself, and `app.onError` is told of a handler's errors otherwise.
+- A panic in an `async func` called without `await` reaches `app.onError`, and the program goes on, on Node and Dart as it did natively.
+- A function may be named `only`.
 - **Changed:** importing a file both with and without `as` is an error when it has a variable, a class or an enum: it was quietly two copies, each with its own.
 - `sql` keeps its statements prepared (the last 200 of each open database), so the same query run again is several times faster.
 - A `match` arm may give a record: `case 1 => {"why": "one"}`.

@@ -1,0 +1,45 @@
+// What a client gets when a handler fails: never the error's own words, and
+// whatever reply `onError` makes of it (here, with the headers a page from
+// another address needs).
+let open = {"access-control-allow-origin": "*", "content-type": "application/json"}
+
+/// Summary: A list asked for a place it may not have, and other ways to fail.
+async func handle(req: Any) throws -> Any {
+    let path: String = req.path
+    if path == "/throws" {
+        throw "the password is swordfish"
+    }
+    if path == "/later" {
+        return await late()
+    }
+    let places = ["a"]
+    if path == "/ok" {
+        return places[0]
+    }
+    places[7]
+}
+
+async func late() throws -> String {
+    wait 5
+    throw "too late"
+}
+
+/// Summary: The reply to a request whose handler failed.
+func failed(req: Any, e: Any) throws -> Any {
+    let path: String = req.path
+    if path == "/plain" {
+        return nil
+    }
+    if path == "/worse" {
+        throw "onError failed too"
+    }
+    if path == "/throws" {
+        return {"sorry": true}
+    }
+    server.response(503, json.stringify({"error": "Something broke", "at": path, "kind": e.type}), open)
+}
+
+func main() {
+    let port = string.toInt(env.get("PORT") ?? "8080") ?? 8080
+    server.listen({"port": port, "onError": failed}, handle)
+}

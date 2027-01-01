@@ -1797,6 +1797,7 @@ pub fn report(e: Ctl) {
     write_err(&where_text());
     FAILED.with(|f| f.set(true));
     tell_error(kind, &message);
+    forget_trace();
 }
 
 thread_local! {
@@ -1813,17 +1814,12 @@ pub fn on_error(f: V) {
 /// Tells the `app.onError` functions of an error: `{type, message, file,
 /// line}`, the file by its name only (no folders) and nil where it isn't
 /// known. An error in one of them is printed, not told again.
-fn tell_error(kind: &str, message: &str) {
+pub(crate) fn tell_error(kind: &str, message: &str) {
     let handlers = ERROR_HANDLERS.with(|h| h.borrow().clone());
     if handlers.is_empty() || IN_HANDLER.with(|c| c.get()) {
         return;
     }
-    let at = TRACE.with(|t| t.borrow().first().map(|(_, file, line)| (*file, *line)));
-    let (file, line) = match at {
-        Some((f, l)) => (string(std::path::Path::new(f).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()), V::Int(l as i64)),
-        None => (V::Nil, V::Nil),
-    };
-    let record = rec(vec![("type", s(kind)), ("message", s(message)), ("file", file), ("line", line)]);
+    let record = error_record(kind, message);
     IN_HANDLER.with(|c| c.set(true));
     for f in handlers {
         if let Err(Ctl::Panic(m) | Ctl::Expect(m)) = call(&f, vec![record.clone()]) {
@@ -1831,6 +1827,21 @@ fn tell_error(kind: &str, message: &str) {
         }
     }
     IN_HANDLER.with(|c| c.set(false));
+}
+
+/// An error as the program is told of it: `{type, message, file, line}`.
+pub(crate) fn error_record(kind: &str, message: &str) -> V {
+    let at = TRACE.with(|t| t.borrow().first().map(|(_, file, line)| (*file, *line)));
+    let (file, line) = match at {
+        Some((f, l)) => (string(std::path::Path::new(f).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()), V::Int(l as i64)),
+        None => (V::Nil, V::Nil),
+    };
+    rec(vec![("type", s(kind)), ("message", s(message)), ("file", file), ("line", line)])
+}
+
+/// Forgets where the last error went through (it's been dealt with).
+pub(crate) fn forget_trace() {
+    TRACE.with(|t| t.borrow_mut().clear());
 }
 
 thread_local! {

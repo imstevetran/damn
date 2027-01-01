@@ -11,9 +11,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 17));
     final fits = tester.widgetList<Image>(find.byType(Image)).map((i) => i.fit).toList();
     expect(fits, [BoxFit.contain, BoxFit.cover, BoxFit.fill]);
-    expect(ui.gameDrawn, contains('sprite walker.png 0 0 0 0'));
-    expect(ui.gameDrawn, contains('sprite walker.png 0 0 64 0 #ff0000'));
-    expect(ui.gameDrawn, contains('sprite walker.png 0 0 128 0 #0000ff'));
-    expect(ui.gameDrawn, contains('sprite walker.png 16 0 192 0'));
+    expect(ui.gameViewDrawn, contains('sprite walker.png 0 0 0 0'));
+    expect(ui.gameViewDrawn, contains('sprite walker.png 0 0 64 0 #ff0000'));
+    expect(ui.gameViewDrawn, contains('sprite walker.png 0 0 128 0 #0000ff'));
+    expect(ui.gameViewDrawn, contains('sprite walker.png 16 0 192 0'));
   });
 }

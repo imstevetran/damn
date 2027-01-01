@@ -1016,15 +1016,7 @@ void tellError(Object e, [StackTrace? st]) {
   } catch (_) {
     // A number or a string can't hold the mark: told each time.
   }
-  final type = e is Thrown ? 'thrown' : 'panic';
-  final message = e is Thrown ? messageOf(e.value) : e is Panic ? e.message : e is ExpectFailed ? e.message : messageOf(e);
-  dynamic file, line;
-  final m = RegExp(r'\(([^():]+):(\d+)\)').firstMatch(where(st));
-  if (m != null) {
-    file = m.group(1)!.split(RegExp(r'[\\/]')).last;
-    line = int.parse(m.group(2)!);
-  }
-  final record = <String, dynamic>{'type': type, 'message': message, 'file': file, 'line': line};
+  final record = errorRecord(e, st);
   _inErrorHandler = true;
   try {
     for (final f in List<dynamic>.of(_errorHandlers)) {
@@ -1039,6 +1031,19 @@ void tellError(Object e, [StackTrace? st]) {
   }
   // A handler may change what an app shows (a message, an error screen).
   uiRedraw?.call();
+}
+
+/// An error as the program is told of it.
+Map<String, dynamic> errorRecord(Object e, [StackTrace? st]) {
+  final type = e is Thrown ? 'thrown' : 'panic';
+  final message = e is Thrown ? messageOf(e.value) : e is Panic ? e.message : e is ExpectFailed ? e.message : messageOf(e);
+  dynamic file, line;
+  final m = RegExp(r'\(([^():]+):(\d+)\)').firstMatch(where(st));
+  if (m != null) {
+    file = m.group(1)!.split(RegExp(r'[\\/]')).last;
+    line = int.parse(m.group(2)!);
+  }
+  return {'type': type, 'message': message, 'file': file, 'line': line};
 }
 
 final Map<String, dynamic Function(List<dynamic>)> _app = {
@@ -1237,7 +1242,11 @@ Future<void> _finish() async {
   io.exit(_failed ? 1 : 0);
 }
 
-void runMain(dynamic Function() main) {
+/// (An error nothing waits for, in an async func called without `await`, comes
+/// to the zone: it's reported, and the program goes on.)
+void runMain(dynamic Function() main) => runZonedGuarded(() => _runMain(main), report);
+
+void _runMain(dynamic Function() main) {
   try {
     final r = main();
     if (r is Future) {
@@ -2386,6 +2395,7 @@ final Map<String, dynamic Function(List<dynamic>)> _headlessGame = {
   'filesOver': (a) => 0,
   'loaded': (a) => false,
   'preload': (a) => null,
+  'unload': (a) => null,
   for (final n in ['frame', 'pads']) n: (a) => 0,
   'padName': (a) => '',
   'midiStart': (a) => null,
@@ -6931,8 +6941,11 @@ Future<void> _serverListen(dynamic port, Function handler, [Function? live]) asy
   var host = io.Platform.environment['HOST'] ?? '127.0.0.1';
   // The most a request's body may be ("maxBody"): 64 MB unless given.
   var maxBody = 64 << 20;
+  // What answers a request whose handler failed ("onError").
+  dynamic onError;
   if (port is Map) {
     final o = port;
+    onError = o['onError'];
     if (o['host'] != null) host = '${o['host']}';
     if (o['maxBody'] is num && (o['maxBody'] as num) >= 0) maxBody = (o['maxBody'] as num).toInt();
     port = o['port'] ?? (o['cert'] != null ? 443 : 8080);
@@ -6966,7 +6979,7 @@ Future<void> _serverListen(dynamic port, Function handler, [Function? live]) asy
       continue;
     }
     // Each request on its own, so one that waits holds up no other.
-    _serveOne(req, handler, maxBody).catchError((_) {});
+    _serveOne(req, handler, maxBody, onError).catchError((_) {});
   }
 }
 
@@ -7028,7 +7041,30 @@ Function _serverTable(Map table) {
   return (206, Map<String, String>.of(h)..['content-range'] = 'bytes $a-$b/$len', body.sublist(a, b + 1));
 }
 
-Future<void> _serveOne(io.HttpRequest req, Function handler, [int maxBody = 64 << 20]) async {
+/// The reply to a request whose handler failed: what the server's onError
+/// gives for it, or a plain 500. What went wrong is printed and told to the
+/// program, never sent: it's not the client's to read.
+Future<(int, Map<String, String>, List<int>)> _serverFailed(Object e, StackTrace st, dynamic record, dynamic onError) async {
+  io.stderr.writeln('error in the handler: ${errorRecord(e, st)['message']}');
+  if (onError == null) {
+    tellError(e, st);
+  } else {
+    try {
+      var got = (onError as Function)(record, errorRecord(e, st));
+      if (got is Future) got = await got;
+      if (got != null) {
+        final (status, h, body) = _serverToReply(got);
+        // (Given as text or data, with no status of its own.)
+        return (status == 200 ? 500 : status, h, body);
+      }
+    } catch (x, xt) {
+      io.stderr.writeln('error in the handler: ${errorRecord(x, xt)['message']}');
+    }
+  }
+  return (500, {'content-type': _plain}, cv.utf8.encode('Internal Server Error'));
+}
+
+Future<void> _serveOne(io.HttpRequest req, Function handler, [int maxBody = 64 << 20, dynamic onError]) async {
   Future<void> tooLarge() async {
     final text = cv.utf8.encode('The request is larger than this server takes ($maxBody bytes)');
     final res = req.response;
@@ -7082,10 +7118,8 @@ Future<void> _serveOne(io.HttpRequest req, Function handler, [int maxBody = 64 <
     // durable.connect: the socket is the durable object's.
     if (upgrade && got is Map && got['__connect'] is Function) return await _openSocket(req, got['__connect'] as Function);
     out = _serverToReply(got);
-  } catch (e) {
-    final msg = messageOf(e);
-    io.stderr.writeln('error in the handler: $msg');
-    out = (500, {'content-type': _plain}, cv.utf8.encode('Server error: $msg'));
+  } catch (e, st) {
+    out = await _serverFailed(e, st, record, onError);
   }
   if (req.method == 'GET') out = _serverRanged(req.headers.value('range') ?? '', req.headers.value('if-range') ?? '', out);
   final (status, h, body) = out;

@@ -1,0 +1,30 @@
+// An error in an async func nothing waits for: app.onError hears of it, and
+// the program goes on.
+var calls = 0
+
+async func run(n: Int) -> Int {
+    [1][n]
+}
+
+async func later() throws {
+    wait 20
+    throw "late"
+}
+
+func only(x: Int) -> Int {
+    x * 2
+}
+
+func main() {
+    app.onError((e) -> { print("told: " + e.type + ": " + e.message) })
+    timer.after(10, () -> {
+        run(7)
+        calls = calls + 1
+    })
+    timer.after(40, () -> {
+        later()
+        calls = calls + 1
+    })
+    timer.after(300, () -> { print("still here after " + calls + " calls") })
+    print(only(2))
+}

@@ -572,6 +572,48 @@ fn head_of(port: u16, method: &str, path: &str) -> String {
     text.split_once("\r\n\r\n").map(|(h, _)| h).unwrap_or(&text).to_ascii_lowercase()
 }
 
+/// A handler that fails: `onError` makes the reply (a 500 unless it says
+/// another status), and the error's own words never reach the client.
+fn errors(target: &str) {
+    let (mut child, port) = start_example(target, "examples/server/errors.dn");
+    let result = std::panic::catch_unwind(|| {
+        let plain = (500, "text/plain; charset=utf-8".to_string(), "Internal Server Error".to_string());
+        assert_eq!(ask(port, "GET", "/ok", "").2, "a");
+        assert_eq!(ask(port, "GET", "/index", ""), (503, "application/json".into(), r#"{"error":"Something broke","at":"/index","kind":"panic"}"#.into()));
+        assert!(head_of(port, "GET", "/index").contains("access-control-allow-origin: *"), "{}", head_of(port, "GET", "/index"));
+        assert_eq!(ask(port, "GET", "/later", ""), (503, "application/json".into(), r#"{"error":"Something broke","at":"/later","kind":"thrown"}"#.into()));
+        assert_eq!(ask(port, "GET", "/throws", ""), (500, "application/json".into(), r#"{"sorry":true}"#.into()));
+        assert_eq!(ask(port, "GET", "/plain", ""), plain);
+        assert_eq!(ask(port, "GET", "/worse", ""), plain);
+        assert_eq!(ask(port, "GET", "/ok", "").0, 200);
+    });
+    stop(&mut child);
+    if let Err(e) = result {
+        std::panic::resume_unwind(e);
+    }
+}
+
+#[test]
+fn errors_on_node() {
+    if have("node") {
+        errors("js");
+    }
+}
+
+#[test]
+fn errors_natively() {
+    if have("cargo") {
+        errors("native");
+    }
+}
+
+#[test]
+fn errors_on_dart() {
+    if have("dart") {
+        errors("dart");
+    }
+}
+
 /// A route table: each method and path its own function, the path's parts
 /// decoded once, a 405 with Allow for a path only other methods take, and a
 /// 404 for none.

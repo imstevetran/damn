@@ -8,7 +8,9 @@ export default async (t) => {
     got.push(fetch(this.href).then((r) => r.arrayBuffer()).then((b) => [this.download, [...new Uint8Array(b.slice(0, 4))]]));
   };
   [...document.querySelectorAll("button")].find((b) => b.textContent === "Download picture").click();
-  await new Promise((r) => setTimeout(r, 400));
+  // (Once it came: a busy computer takes its time.)
+  for (let i = 0; i < 100 && !got.length; i++) await new Promise((r) => setTimeout(r, 50));
+  await new Promise((r) => setTimeout(r, 100));
   HTMLAnchorElement.prototype.click = click;
   const files = await Promise.all(got);
   t.eq(files.map((f) => f[0]), ["house.png"], "one download, by its name");

@@ -44,7 +44,7 @@ fn a_server_answers_as_a_worker() {
          POST /echo?q=salt%20%26%20pepper -> 200 text/plain; charset=utf-8 POST hi there salt & pepper\n\
          GET /nope -> 404 text/plain; charset=utf-8 Not found\n\
          GET /far -> 200 application/json {\"status\":200,\"body\":\"far away\"}\n\
-         GET /broken -> 500 text/plain; charset=utf-8 Server error: position 4 is outside the list (it has 2 items)\n\
+         GET /broken -> 500 text/plain; charset=utf-8 Internal Server Error\n\
          GET / -> 200 text/html; charset=utf-8 <!DOCTYPE html>...\n"
     );
     assert!(String::from_utf8_lossy(&ran.stderr).contains("error in the handler: position 4"), "{}", String::from_utf8_lossy(&ran.stderr));

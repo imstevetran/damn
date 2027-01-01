@@ -1692,7 +1692,7 @@ impl Parser {
                 l.value.is_only = true;
             }
             Ok(node)
-        } else if self.peek_is(&Token::Only) {
+        } else if self.peek_is(&Token::Only) && !self.calls_only() {
             self.parse_only_guard_stmt()
         } else if self.peek_is(&Token::Unsafe) {
             self.parse_unsafe_stmt()
@@ -2228,6 +2228,27 @@ impl Parser {
             ))),
             crate::error::SourceSpan::new(start, end - start),
         ))
+    }
+
+    /// Whether a line that starts with `only (` calls a function of that name,
+    /// and isn't a guard (`only (a || b) do { ... }`).
+    fn calls_only(&self) -> bool {
+        if self.peek_at(1) != Some(&Token::LParen) {
+            return false;
+        }
+        let (mut depth, mut i) = (0, 1);
+        while let Some(t) = self.peek_at(i) {
+            i += 1;
+            match t {
+                Token::LParen => depth += 1,
+                Token::RParen => depth -= 1,
+                _ => {}
+            }
+            if depth == 0 {
+                break;
+            }
+        }
+        !matches!(self.peek_at(i), Some(Token::Do | Token::AndAnd | Token::OrOr | Token::EqEq | Token::NotEq | Token::Lt | Token::LtEq | Token::Gt | Token::GtEq | Token::Plus | Token::Minus | Token::Star | Token::Slash | Token::Percent | Token::Dot))
     }
 
     fn parse_only_guard_stmt(&mut self) -> Result<Node<Stmt>> {
@@ -2909,6 +2930,10 @@ impl Parser {
             self.parse_switch_expr()
         } else if self.peek_is(&Token::Match) {
             self.parse_match_expr()
+        } else if self.peek_is(&Token::Only) && self.peek_at(1) == Some(&Token::LParen) {
+            // A function may be named `only`.
+            self.advance();
+            Ok(Expr::Identifier("only".to_string()))
         } else {
             Err(self.error("expected expression"))
         }

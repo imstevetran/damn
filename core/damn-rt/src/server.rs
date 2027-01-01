@@ -10,8 +10,8 @@
 //! - The handler gives text (200, `text/plain`), a reply made with
 //!   `server.text`, `server.html`, `server.json`, `server.response` or
 //!   `server.file`, `nil` (404), or any other value, sent as JSON.
-//! - An error the handler throws is a 500 with its message, and the
-//!   server goes on.
+//! - An error the handler throws is printed and answered with what
+//!   `onError` gives, or a plain 500, and the server goes on.
 //!
 //! Natively it's HTTP/1.1 on `std::net`, a request at a time, each
 //! connection closed after its reply.
@@ -696,13 +696,15 @@ fn serve_sockets() -> Result<bool, Ctl> {
 
 /// What the reply depends on in a request: its method, and the part of the
 /// body it asks for (`Range`, and `If-Range`: only if the file is the same).
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Ask {
     method: String,
     range: String,
     if_range: String,
     /// It asks to be a WebSocket: its key, and its path.
     socket: Option<(String, String)>,
+    /// The request as the handler got it (for `onError`).
+    req: V,
 }
 
 impl Ask {
@@ -713,7 +715,7 @@ impl Ask {
             v => text_of(&v),
         };
         let socket = h("upgrade").eq_ignore_ascii_case("websocket").then(|| (h("sec-websocket-key"), text_of(&field(req, "path"))));
-        Ask { method: text_of(&field(req, "method")), range: h("range"), if_range: h("if-range"), socket }
+        Ask { method: text_of(&field(req, "method")), range: h("range"), if_range: h("if-range"), socket, req: req.clone() }
     }
 }
 
@@ -801,8 +803,35 @@ pub fn http_date(secs: u64) -> String {
     format!("{}, {:02} {} {} {:02}:{:02}:{:02} GMT", wd, d, mn, y, h, m, sec)
 }
 
-/// Write what a handler gave (or the 500 for its error) to its client.
-fn answer(mut stream: Conn, ask: &Ask, out: R) -> Result<(), Ctl> {
+/// The reply to a request whose handler failed: what the server's `onError`
+/// gives for it, or a plain 500. What went wrong is printed and told to the
+/// program, never sent: it's not the client's to read.
+fn failed(kind: &str, msg: &str, ask: &Ask, on_error: &V) -> (i64, Vec<(String, String)>, Vec<u8>) {
+    write_err(&format!("error in the handler: {}\n", msg));
+    if matches!(on_error, V::Nil) {
+        tell_error(kind, msg);
+        forget_trace();
+    } else {
+        let told = error_record(kind, msg);
+        forget_trace();
+        match call(on_error, vec![ask.req.clone(), told]) {
+            Ok(V::Nil) => {}
+            Ok(v) => {
+                let (status, headers, body) = to_reply(&v);
+                // (Given as text or data, with no status of its own.)
+                return (if status == 200 { 500 } else { status }, headers, body);
+            }
+            Err(Ctl::Panic(m)) => write_err(&format!("error in the handler: {}\n", m)),
+            Err(Ctl::Thrown(v)) => write_err(&format!("error in the handler: {}\n", show(&v))),
+            Err(_) => {}
+        }
+        forget_trace();
+    }
+    (500, vec![("content-type".into(), "text/plain; charset=utf-8".into())], b"Internal Server Error".to_vec())
+}
+
+/// Write what a handler gave (or the reply to its error) to its client.
+fn answer(mut stream: Conn, ask: &Ask, on_error: &V, out: R) -> Result<(), Ctl> {
     // `durable.connect`: the socket is the durable object's.
     if let (Ok(v), Some((key, path))) = (&out, &ask.socket) {
         let live = field(v, "__connect");
@@ -813,15 +842,8 @@ fn answer(mut stream: Conn, ask: &Ask, out: R) -> Result<(), Ctl> {
     let method = ask.method.as_str();
     let out = match out {
         Ok(v) => to_reply(&v),
-        Err(Ctl::Panic(msg)) => {
-            write_err(&format!("error in the handler: {}\n", msg));
-            (500, vec![("content-type".into(), "text/plain; charset=utf-8".into())], format!("Server error: {}", msg).into_bytes())
-        }
-        Err(Ctl::Thrown(v)) => {
-            let msg = show(&v);
-            write_err(&format!("error in the handler: {}\n", msg));
-            (500, vec![("content-type".into(), "text/plain; charset=utf-8".into())], format!("Server error: {}", msg).into_bytes())
-        }
+        Err(Ctl::Panic(msg)) => failed("panic", &msg, ask, on_error),
+        Err(Ctl::Thrown(v)) => failed("thrown", &message_of(&v), ask, on_error),
         Err(other) => return Err(other),
     };
     let _ = stream.set_nonblocking(false);
@@ -839,6 +861,7 @@ fn answer(mut stream: Conn, ask: &Ask, out: R) -> Result<(), Ctl> {
 fn listen(a: &[V]) -> R {
     let mut host = std::env::var("HOST").ok().filter(|h| !h.is_empty()).unwrap_or_else(|| "127.0.0.1".to_string());
     let mut max_body = MAX_BODY;
+    let on_error = a.first().map(|o| field(o, "onError")).unwrap_or(V::Nil);
     let (port, cert, key) = match a.first() {
         Some(r @ V::Rec(_)) => {
             if let V::Str(h) = field(r, "host") {
@@ -982,7 +1005,7 @@ fn listen(a: &[V]) -> R {
             let ask = Ask::of(&req);
             let (turn, done) = crate::fiber::Turn::start(move || if matches!(h, V::Rec(_)) { by_table(&h, req, &raw) } else { call(&h, vec![req]) });
             match done {
-                Some(out) => answer(stream, &ask, out)?,
+                Some(out) => answer(stream, &ask, &on_error, out)?,
                 None => running.push((turn, stream, ask)),
             }
         }
@@ -992,7 +1015,7 @@ fn listen(a: &[V]) -> R {
                 Some(out) => {
                     busy = true;
                     let (_, stream, ask) = running.swap_remove(i);
-                    answer(stream, &ask, out)?;
+                    answer(stream, &ask, &on_error, out)?;
                 }
                 None => i += 1,
             }
