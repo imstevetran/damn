@@ -57,4 +57,23 @@ describe('everyday JavaScript', function () {
   it('throws its own errors', function () {
     assert.throws(() => b.fail(), /odd at 3/)
   })
+
+  it('reads what Babel writes', function () {
+    assert.deepEqual(b.greet("Ann"), "hi Ann!")
+    assert.deepEqual(b.greet("Ann", { hi: "yo" }, "?"), "yo Ann?")
+    assert.deepEqual(b.names(), ["String", "Number", "Boolean", "Array", "Object", "Map", "RegExp", "Date"])
+    assert.deepEqual(b.own("k", 1), ["k"])
+    assert.deepEqual(b.proto(), [[true, true], [true, true], [false, false], [false, false], [false, false], [false, false], [false, false], [false, false], [false, false], [false, false], [false, false], [false, false]])
+  })
+
+  it('reads patterns as JavaScript does', function () {
+    assert.deepEqual(b.patterns("12").map(String), ["false", "false", "true", "false", "false", "true", "12", "12"])
+    assert.deepEqual(b.patterns("😀").map(String), ["true", "true", "true", "false", "false", "false", "NaN", "😀"])
+    assert.deepEqual(b.patterns("ｆ").map(String), ["false", "false", "true", "false", "false", "true", "NaN", "ｆ"])
+    assert.deepEqual(b.patterns("a..b...").map(String), ["false", "false", "true", "false", "false", "false", "NaN", "a<2>b<3>"])
+    assert.deepEqual(b.patterns("<").map(String), ["false", "false", "true", "true", "false", "true", "NaN", "<"])
+    assert.deepEqual(b.patterns("0x1F").map(String), ["false", "false", "true", "false", "false", "true", "31", "0x1F"])
+    assert.deepEqual(b.patterns("\n").map(String), ["false", "false", "false", "false", "false", "true", "0", "\n"])
+    assert.deepEqual(b.patterns("a{,2}").map(String), ["false", "false", "true", "false", "true", "false", "NaN", "a{,2}"])
+  })
 })

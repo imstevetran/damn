@@ -925,12 +925,19 @@ fn js_classes(pattern: &str) -> String {
     let mut in_class = false;
     while let Some(c) = chars.next() {
         match c {
-            '\\' => {
-                out.push(c);
-                if let Some(n) = chars.next() {
-                    out.push(n);
+            '\\' => match chars.next() {
+                // `\cJ`: a control character. `\0`: the character 0.
+                Some('c') if chars.peek().is_some_and(|l| l.is_ascii_alphabetic()) => {
+                    let l = chars.next().unwrap_or('@');
+                    out.push_str(&format!("\\x{:02X}", l as u32 % 32));
                 }
-            }
+                Some('0') if !chars.peek().is_some_and(|d| d.is_ascii_digit()) => out.push_str("\\x00"),
+                // What means something after a `\` in Rust's and only itself
+                // in JavaScript's (`\<`, `\a`, `\h`).
+                Some(n @ ('<' | '>' | 'a' | 'e' | 'g' | 'h' | 'i' | 'j' | 'l' | 'm' | 'o' | 'q' | 'y' | 'z' | 'A' | 'C' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'O' | 'Q' | 'R' | 'T' | 'U' | 'V' | 'X' | 'Y' | 'Z' | '_')) => out.push(n),
+                Some(n) => out.extend(['\\', n]),
+                None => out.push(c),
+            },
             '[' if !in_class => {
                 let rest: String = chars.clone().take(2).collect();
                 if rest.starts_with("^]") {
@@ -949,6 +956,8 @@ fn js_classes(pattern: &str) -> String {
                 in_class = false;
                 out.push(c);
             }
+            // `a{,2}`: a brace with no number after it is itself.
+            '{' if !in_class && !chars.peek().is_some_and(|d| d.is_ascii_digit()) && !["\\p", "\\P", "\\u", "\\x"].iter().any(|e| out.ends_with(e)) => out.push_str("\\{"),
             // `[.*+?^${}()|[\]\\]`: a `[` in a class is itself in JavaScript,
             // and `&&` and `~~` are too (in Rust's they're set operations).
             '[' => out.push_str("\\["),

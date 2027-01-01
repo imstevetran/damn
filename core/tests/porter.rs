@@ -404,7 +404,7 @@ fn functions_that_read_their_this_pass_their_tests() {
 /// static value), used in their own module and from another.
 #[test]
 fn everyday_javascript_gives_what_node_gives() {
-    port_and_test("everyday", &[("everyday_test.dn", 7)]);
+    port_and_test("everyday", &[("everyday_test.dn", 9)]);
 }
 
 #[test]
