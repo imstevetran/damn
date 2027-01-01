@@ -208,6 +208,13 @@ const __ely = (() => {
   function at(t, i) {
     if (t === null || t === undefined) panic("can't read [" + show(i, undefined, true) + "] of nil");
     if (Array.isArray(t) || typeof t === "string") {
+      // (A name, which a list or text hasn't: nil, as for a key a record
+      // hasn't; its own methods by name, as `js.get` gives them.)
+      if (typeof i === "string") {
+        const v = t[i];
+        if (typeof v === "function" && !Object.prototype.hasOwnProperty.call(t, i)) return (...args) => v.apply(t, args) ?? null;
+        return v ?? null;
+      }
       if (!Number.isInteger(i)) panic("a position must be a whole number, not " + show(i, undefined, true));
       if (i < 0 || i >= t.length) panic("position " + i + " is outside the " + (typeof t === "string" ? "text" : "list") + " (it has " + t.length + (typeof t === "string" ? " characters)" : " items)"));
       return t[i];
@@ -254,7 +261,11 @@ const __ely = (() => {
     // A record has only its own fields: `constructor`, `toString` or
     // `__proto__` it doesn't have is nil (as on the other targets), not
     // JavaScript's, so names from a request can't reach the prototype.
-    if (typeof t === "object" && Object.getPrototypeOf(t) === Object.prototype && !Object.prototype.hasOwnProperty.call(t, f)) return null;
+    if (typeof t === "object" && Object.getPrototypeOf(t) === Object.prototype && !Object.prototype.hasOwnProperty.call(t, f)) {
+      // (`heap.size`, a getter of a ported package's class.)
+      const get = typeof t.__class === "string" ? jsClassMethod(t, "__get_" + f) : undefined;
+      return get === undefined ? null : get(t) ?? null;
+    }
     const v = t[f];
     if (typeof v === "function" && !Object.prototype.hasOwnProperty.call(t, f)) return v.bind(t);
     return v === undefined ? null : v;
@@ -374,10 +385,14 @@ const __ely = (() => {
     if (typeof o === "string" && stringMethods[name]) return stringMethods[name](o, ...args);
     if (Array.isArray(o) && arrayMethods[name]) return arrayMethods[name](o, ...args);
     const f = o[name];
-    if (typeof f === "function") {
+    // (A record has only its own, not JavaScript's `valueOf`.)
+    if (typeof f === "function" && (typeof o !== "object" || Object.getPrototypeOf(o) !== Object.prototype || Object.prototype.hasOwnProperty.call(o, name))) {
       const r = f.apply(o, args);
       return r === undefined ? null : r;
     }
+    // A method of its class, of an object a ported package made.
+    const m = jsClassMethod(o, name);
+    if (m !== undefined) return m(o, ...args) ?? null;
     if (name === "toString") return show(o);
     if (name === "length" || name === "count") return length(o);
     panic("a " + typeName(o) + " has no `" + name + "`");
@@ -1589,6 +1604,7 @@ const __ely = (() => {
   // The classes ported code defined, and a method found on an object's
   // class or the classes it extends (JavaScript's prototype chain).
   const jsClasses = new Map();
+  const jsPlainClass = (c) => { const at = c.indexOf("#"); return at < 0 ? c : c.slice(0, at); };
   // JavaScript's own kinds of error, and an exception's name and message:
   // `TypeError: x is odd` names its kind.
   const jsErrors = ["Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError"];
@@ -1602,7 +1618,8 @@ const __ely = (() => {
     let c = v !== null && typeof v === "object" && !Array.isArray(v) ? v.__class : undefined;
     while (typeof c === "string") {
       // (`js.error("TypeError", ..)` has no class in the table: an Error too.)
-      if (c.endsWith(base) || (base === "JsError__" && jsErrors.some((e) => c.endsWith(`Js${e}__`)))) return true;
+      const p = jsPlainClass(c);
+      if (p.endsWith(base) || (base === "JsError__" && jsErrors.some((e) => p.endsWith(`Js${e}__`)))) return true;
       c = jsClasses.get(c)?.parent;
     }
     return false;
@@ -1612,6 +1629,9 @@ const __ely = (() => {
     while (typeof c === "string") {
       const k = jsClasses.get(c);
       if (!k) return undefined;
+      // (Its prototype, where a program has one: what's put there counts.)
+      const put = k.proto && Object.prototype.hasOwnProperty.call(k.proto, n) ? k.proto[n] : undefined;
+      if (typeof put === "function") return put[jsThisKey] ?? ((_, ...args) => put(...args));
       if (Object.prototype.hasOwnProperty.call(k.methods, n)) return k.methods[n];
       c = k.parent;
     }
@@ -1633,7 +1653,20 @@ const __ely = (() => {
     rec.time = d.getTime();
     return r === null ? { __js: "null" } : r;
   };
-  const jsNum = (v) => (isJsNull(v) ? 0 : v === null || v === undefined ? NaN : isJsDate(v) ? v.time : Number(v));
+  const jsNum = (v) => (isJsNull(v) ? 0 : v === null || v === undefined ? NaN : isJsDate(v) ? v.time : typeof v === "object" && !Array.isArray(v) ? jsNumOf(v) : Number(v));
+  // What an object's own methods of these names, or its class's, make of it:
+  // the first that gives a plain value.
+  const jsOwnPrimitive = (v, names) => {
+    for (const n of names) {
+      const own = Object.prototype.hasOwnProperty.call(v, n) ? v[n] : undefined;
+      const m = typeof own === "function" ? () => jsCallWith(own, v, []) : own === undefined ? jsClassMethod(v, n) : undefined;
+      if (m === undefined) continue;
+      const made = m(v);
+      if (made === null || made === undefined || typeof made !== "object") return [made];
+    }
+    return null;
+  };
+  const jsNumOf = (v) => { const p = jsOwnPrimitive(v, ["valueOf"]); return p ? jsNum(p[0]) : v.$exception ? NaN : Number(v instanceof Date ? v : NaN); };
   const jsStr = (v) => {
     if (isJsNull(v)) return "null";
     if (isJsDate(v)) return jsDateText(new Date(v.time));
@@ -1641,7 +1674,7 @@ const __ely = (() => {
     if (Array.isArray(v)) return v.map((x) => (jsEmpty(x) ? "" : jsStr(x))).join(",");
     if (v.$exception) return jsErrorText(...jsErrorParts(String(v.message)));
     if (jsExtends(v, "JsError__")) return jsErrorText(jsStr(v.name), jsStr(v.message));
-    if (typeof v === "object") return "[object Object]";
+    if (typeof v === "object") { const p = jsOwnPrimitive(v, ["toString", "valueOf"]); return p ? jsStr(p[0]) : "[object Object]"; }
     return String(v);
   };
   // A match as `exec` gives it: its groups (undefined as null), with
@@ -1654,7 +1687,18 @@ const __ely = (() => {
     items.groups = m.groups === undefined ? null : Object.fromEntries(Object.entries(m.groups).map(([k, v]) => [k, fix(v)]));
     return items;
   };
+  // `a === b`: lists and records by identity (nil is null or undefined here).
+  const jsSame = (a, b) => a === b || ((a === null || a === undefined) && (b === null || b === undefined)) || (isJsNull(a) && isJsNull(b));
+  const jsPlain = (v) => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+  const jsLike = (a, b) => {
+    if (jsEmpty(a) || jsEmpty(b)) return jsEmpty(a) && jsEmpty(b);
+    if (jsPlain(a) && jsPlain(b)) return typeof a === typeof b ? a === b : jsNum(a) === jsNum(b);
+    if (!jsPlain(a) && !jsPlain(b)) return a === b;
+    return jsPlain(a) ? jsLike(a, jsStr(b)) : jsLike(jsStr(a), b);
+  };
   const jsm = {
+    same: jsSame,
+    like: jsLike,
     typeof: (v) => (v === null || v === undefined ? "undefined" : typeof v === "object" ? "object" : typeof v),
     truthy: (v) => jsTruthy(v),
     nullValue: () => ({ __js: "null" }),
@@ -1678,9 +1722,14 @@ const __ely = (() => {
         return v === undefined || typeof v === "function" ? null : v;
       }
       if (typeof o === "string" || Array.isArray(o)) {
-        const v = o[typeof k === "number" ? k : jsStr(k)];
+        const n = typeof k === "number" ? k : jsStr(k);
+        const v = o[n];
+        // A built-in method read as a value keeps what it was read from.
+        if (typeof v === "function" && n !== "constructor" && !Object.prototype.hasOwnProperty.call(o, n)) return (...args) => jsm.method(o, n, args);
         return v === undefined ? null : v;
       }
+      if (typeof o === "function" && k === "length") return o.length;
+      if ((typeof o === "number" || typeof o === "boolean") && k === "toString") return (...args) => jsm.method(o, k, args);
       if (typeof o === "object") {
         const key = jsStr(k);
         if (Object.prototype.hasOwnProperty.call(o, key)) return o[key];
@@ -1748,7 +1797,7 @@ const __ely = (() => {
       const f = from === null || from === undefined ? 0 : jsNum(from);
       if (Array.isArray(t)) {
         const start = f < 0 ? Math.max(0, t.length + f) : f;
-        for (let i = start; i < t.length; i++) if (eq(t[i], x)) return i;
+        for (let i = start; i < t.length; i++) if (jsSame(t[i], x)) return i;
         return -1;
       }
       return jsStr(t).indexOf(jsStr(x), f);
@@ -1763,24 +1812,33 @@ const __ely = (() => {
       if (Array.isArray(t)) {
         let i = from === null || from === undefined ? t.length - 1 : Math.trunc(jsNum(from)) || 0;
         if (i < 0) i += t.length;
-        for (i = Math.min(i, t.length - 1); i >= 0; i--) if (eq(t[i], x)) return i;
+        for (i = Math.min(i, t.length - 1); i >= 0; i--) if (jsSame(t[i], x)) return i;
         return -1;
       }
       return jsStr(t).lastIndexOf(jsStr(x), from === null || from === undefined ? undefined : jsNum(from));
     },
     substr: (t, a, n) => jsStr(t).substr(jsNum(a), n === null || n === undefined ? undefined : jsNum(n)),
     slice: (t, a, b) => (Array.isArray(t) ? t : jsStr(t)).slice(a === null || a === undefined ? undefined : jsNum(a), b === null || b === undefined ? undefined : jsNum(b)),
-    instanceOf: (v, name) => v !== null && typeof v === "object" && !Array.isArray(v) && v.__class === jsStr(name),
+    instanceOf: (v, name) => v !== null && typeof v === "object" && !Array.isArray(v) && typeof v.__class === "string" && jsPlainClass(v.__class) === jsStr(name),
     // `class B extends A`: B's methods and its parent, for what an object
     // of B doesn't have itself.
     defineClass: (name, parent, methods) => {
-      jsClasses.set(name, { parent, methods });
+      // (Another package's class of that name keeps it.)
+      for (let n = 2, plain = name; jsClasses.has(name); n++) name = plain + "#" + n;
+      jsClasses.set(name, { parent, methods, proto: null });
       return name;
+    },
+    // `C.prototype` as a value: C's methods, which what's put there joins
+    // (`proto.date = function () {...}`).
+    prototype: (name) => {
+      const k = jsClasses.get(name);
+      if (!k) return {};
+      return (k.proto ??= Object.fromEntries(Object.entries(k.methods).filter(([m]) => !/^__[gs]et_/.test(m)).map(([m, f]) => [m, jsm.thisFunction(f)])));
     },
     isA: (v, name) => {
       let c = v !== null && typeof v === "object" && !Array.isArray(v) ? v.__class : undefined;
       while (typeof c === "string") {
-        if (c === name) return true;
+        if (jsPlainClass(c) === name) return true;
         c = jsClasses.get(c)?.parent;
       }
       return false;
@@ -1803,6 +1861,10 @@ const __ely = (() => {
     toString: (v) => (v !== null && typeof v === "object" && !Array.isArray(v) && !isJsNull(v) && Object.prototype.hasOwnProperty.call(v, "toString") && typeof v.toString === "function" ? v.toString() : jsStr(v)),
     number: jsNum,
     add: (a, b) => {
+      // (An object with a `valueOf` of its own or its class's: what that gives.)
+      const plain = (v) => { const p = v !== null && typeof v === "object" && !Array.isArray(v) && !isJsNull(v) && !isJsDate(v) ? jsOwnPrimitive(v, ["valueOf", "toString"]) : null; return p ? p[0] : v; };
+      if (typeof a === "object") a = plain(a);
+      if (typeof b === "object") b = plain(b);
       const texty = (v) => typeof v === "string" || (v !== null && typeof v === "object" && !isJsNull(v));
       return texty(a) || texty(b) ? jsStr(a) + jsStr(b) : jsNum(a) + jsNum(b);
     },
@@ -1837,11 +1899,15 @@ const __ely = (() => {
     thisFunction: (f) => {
       const g = (...args) => f(null, ...args);
       g[jsThisKey] = f;
+      Object.defineProperty(g, "length", { value: Math.max(f.length - 1, 0) });
       return g;
     },
     // `f.call(self, a)`, `f.apply(self, list)`; `o.f(a)` (callField).
     callWith: (f, self, args) => jsCallWith(f, self, args),
     callField: (o, k, args) => jsCallWith(jsm.get(o, k), o, args),
+    // `function () { ... arguments ... }` and `(...rest) => ...`: f takes all
+    // it's given as one list. `n` is how many parameters it names (its length).
+    variadic: (f, n) => Object.defineProperty((...args) => f(args), "length", { value: n }),
     construct: (f, args) => {
       if (typeof f !== "function") throw new Error("TypeError: " + jsStr(f) + " is not a constructor");
       // A constructor that returns nothing gives a new object, as new does.
@@ -1946,8 +2012,9 @@ const __ely = (() => {
       // `n.toString(16)`, `flag.toString()`: any value's.
       if (n === "toString" && t !== null && t !== undefined && (typeof t !== "object" || Array.isArray(t) || t.$exception)) return typeof t === "number" && args.length > 0 && args[0] !== null ? t.toString(Number(args[0])) : jsStr(t);
       // An object's own function (`obj.replace(a, b)` on `{replace: ...}`).
-      if (t !== null && typeof t === "object" && !Array.isArray(t) && Object.getPrototypeOf(t) === Object.prototype && typeof t[n] === "function") return jsCallWith(t[n], t, args);
+      if (t !== null && typeof t === "object" && !Array.isArray(t) && Object.getPrototypeOf(t) === Object.prototype && Object.prototype.hasOwnProperty.call(t, n) && typeof t[n] === "function") return jsCallWith(t[n], t, args);
       if (isJsDate(t)) return jsDateCall(t, n, args);
+      if (n === "toString" && t !== null && typeof t === "object" && Object.getPrototypeOf(t) === Object.prototype) return jsStr(t);
       if (n === "localeCompare") { const [a, b] = [jsStr(t), jsStr(args[0])]; return a < b ? -1 : a > b ? 1 : 0; }
       // A port's `new Set()` and `new Map()`: JavaScript's own.
       if (t instanceof Set || t instanceof Map) {
@@ -2001,6 +2068,7 @@ const __ely = (() => {
       return delete o[jsStr(k)];
     },
     hasKey: (o, k) => {
+      if (typeof o === "string") return Object.prototype.hasOwnProperty.call(o, jsStr(k));
       if (o === null || o === undefined || isJsNull(o) || typeof o !== "object") throw new Error("TypeError: Cannot use 'in' operator to search for '" + jsStr(k) + "' in " + jsStr(o));
       // (A list's place with nothing in it is a hole, as `[ , 'x']` has.)
       if (Array.isArray(o) && jsStr(k) !== "length" && (o[jsStr(k)] === null || o[jsStr(k)] === undefined)) return false;

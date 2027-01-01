@@ -206,6 +206,8 @@ pub struct TypeChecker {
     /// How many arguments each of the file's own functions takes (one with a
     /// `...rest` parameter takes any number, so it isn't here).
     arity: HashMap<String, usize>,
+    /// How many of a function's parameters have a default.
+    with_default: HashMap<String, usize>,
     /// Where a function's `...rest` parameter is: the arguments from there on
     /// are each one of its items.
     rest_at: HashMap<String, usize>,
@@ -331,6 +333,7 @@ impl TypeChecker {
             runtime_checks: Vec::new(),
             param_names: HashMap::new(),
             arity: HashMap::new(),
+            with_default: HashMap::new(),
             rest_at: HashMap::new(),
             expr_types: HashMap::new(),
             globals: HashMap::new(),
@@ -1241,6 +1244,7 @@ impl TypeChecker {
                 }
             };
             if let Item::Function(f) = &item.value {
+                self.with_default.insert(f.name.clone(), f.params.iter().filter(|p| p.default.is_some()).count());
                 match f.params.iter().position(|p| p.is_rest) {
                     Some(i) => {
                         self.rest_at.insert(f.name.clone(), i);
@@ -1509,6 +1513,20 @@ impl TypeChecker {
 
         self.push_scope();
         for (param, ty) in f.params.iter().zip(param_types) {
+            if let Some(d) = param.default.as_ref().filter(|_| self.current_class.is_none()) {
+                // Written out, so it means the same wherever the call is.
+                if !views::written_out(d) {
+                    self.errors.push(CompileError::new(format!(
+                        "the default of `{}` in `{}` is a value written out (a number, text, true or false, nil, or a list or record of those); for one worked out, make it optional (`{}: T? = nil`) and work it out in the function",
+                        param.name, f.name, param.name
+                    )));
+                }
+                let given = self.check_expr(d);
+                if let Err(msg) = self.check_type_equality(&given, &ty) {
+                    let (is, default) = (self.type_display(&ty), self.type_display(&given));
+                    self.errors.push(CompileError::new(format!("`{}` of `{}` is {}, but its default is {}: {}", param.name, f.name, is, default, msg)));
+                }
+            }
             self.declare(&param.name, ty, BindKind::Param);
         }
         // Which parameters escape is tracked for plain functions (the ones an
@@ -4326,9 +4344,12 @@ impl TypeChecker {
                     }
                     if let Some(&n) = self.arity.get(&fname) {
                         if args.len() != n {
+                            let optional = self.with_default.get(&fname).copied().unwrap_or(0);
+                            let least = if optional > 0 { format!("{} to ", n - optional) } else { String::new() };
                             self.errors.push(CompileError::new(format!(
-                                "`{}` takes {} argument{}, but this call gives {}",
+                                "`{}` takes {}{} argument{}, but this call gives {}",
                                 fname,
+                                least,
                                 n,
                                 if n == 1 { "" } else { "s" },
                                 args.len()

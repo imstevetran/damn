@@ -66,6 +66,11 @@ func average(...values: Float) -> Float {
     total / values.length
 }
 
+// A default value: a call may leave it out
+func greet(name: String, greeting: String = "Hello") -> String {
+    greeting + " " + name
+}
+
 // Generic function
 func identity<T>(x: T) -> T { x }
 ```
@@ -77,7 +82,12 @@ func name(param: Type, ...) -> ReturnType { body }
 func name(param: Type, ...) -> ReturnType => expression   (alternate single‑expr form)
 ```
 
-- Parameters are **name: Type**.
+- Parameters are **name: Type**, and the last ones may have a default:
+  `greet("Ann")` is `greet("Ann", "Hello")`. A default is a value written out
+  (a number, text, `true`/`false`, `nil`, or a list or record of those). For
+  one worked out, write `b: Int? = nil` and `b ?? a * 2` inside. A parameter
+  after one with a default needs one too, except a last `...rest`. A method's
+  parameters have none yet.
 - Return type follows `->`.
 
 ---
@@ -1146,7 +1156,7 @@ component App {
   type: `component Chip(label: String, size: Int = 14, note: String?)` is
   used as `Chip(label: "Hi")`, with `size` 14 and `note` nil. A default is a
   value written out (a number, text, `true`/`false`, `nil`, or a list or
-  record of those). A function's parameters have no defaults.
+  record of those), for a function's parameters too.
 - A view's prop given an optional (`pressed: on` with `on: Bool?`) is left
   out when it's nil.
 - `state count = 0` is an `Int`; `state user: String? = nil` needs its type.

@@ -294,9 +294,9 @@ the markup, with no `key`. Save it as `groceries.dnx`, then
   must be handled (`case _ =>` for the rest).
 - **No bit operators.** `bits.and(a, b)`, `bits.or`, `bits.xor`,
   `bits.shiftLeft(a, n)`.
-- **Parameters have types and no defaults.** `func f(a: Int, b: Int?)`,
-  then `b ?? 2` inside; callers still pass it (`f(1, nil)`). A component's
-  props can have defaults.
+- **Parameters have types.** `func f(a: Int, b: Int = 2)`, and `f(1)` leaves
+  `b` out. A default is a value written out; for one worked out, take
+  `b: Int? = nil` and use `b ?? a * 2` inside.
 - **`reduce` takes the function first:** `xs.reduce((a, b) -> a + b, 0)`.
 - **Modules are lowercase:** `json.parse`, `math.sqrt`, not `JSON.parse`.
 - **In markup, a value goes in braces:** `<Text>{label}</Text>`. Text that

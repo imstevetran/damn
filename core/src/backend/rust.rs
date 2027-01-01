@@ -1708,7 +1708,8 @@ impl<'a> RustEmitter<'a> {
         self.tries = saved_tries;
         self.loops = saved_loops;
         let clones: String = copies.iter().map(|c| format!("let {c} = {c}.clone(); ")).collect();
-        format!("{{ {}fun(move |__a: Vec<V>| -> R {{\n{}}}) }}", clones, inner)
+        let n = params.iter().filter(|p| !p.is_rest).count();
+        format!("{{ {}fun_of({}, move |__a: Vec<V>| -> R {{\n{}}}) }}", clones, n, inner)
     }
 
     fn identifier(&mut self, name: &str) -> String {
@@ -1747,7 +1748,8 @@ impl<'a> RustEmitter<'a> {
             let args: Vec<String> = (0..n)
                 .map(|i| if Some(i) == rest_at { format!("rest(&a, {})", i) } else { format!("arg(&a, {})", i) })
                 .collect();
-            return format!("fun(|a| f_{}({}))", ident(name), args.join(", "));
+            // (Made once: a function is equal to itself, `off("x", handler)`.)
+            return format!("named_fun({}, {}, |a| f_{}({}))", rust_str(name), n - usize::from(rest_at.is_some()), ident(name), args.join(", "));
         }
         if self.classes.contains_key(name) {
             let n = self.classes[name].len();

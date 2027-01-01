@@ -42,12 +42,30 @@ impl Fields {
         self.place(key).is_some()
     }
 
+    /// Where a new key goes: last, but a whole number (`"12"`) among those
+    /// at the start, lowest first, as JavaScript keeps them (so a record is
+    /// in the same order on every target).
+    fn place_for(&self, key: &str) -> usize {
+        let Some(n) = whole(key) else { return self.items.len() };
+        // (Mostly they come in order: then it's the last.)
+        if self.items.last().is_none_or(|(k, _)| whole(k).is_some_and(|k| k < n)) {
+            return self.items.len();
+        }
+        self.items.iter().position(|(k, _)| whole(k).is_none_or(|k| k > n)).unwrap_or(self.items.len())
+    }
+
     /// `key` is `value` now, in its place, or last when it's new.
     pub fn put(&mut self, key: &str, value: V) {
         match self.place(key) {
             Some(i) => self.items[i].1 = value,
             None => {
+                let at = self.place_for(key);
                 let key: Str = Str::from(key);
+                if at < self.items.len() {
+                    *self.index.get_mut() = None;
+                    self.items.insert(at, (key, value));
+                    return;
+                }
                 if let Some(index) = self.index.get_mut() {
                     index.insert(key.clone(), self.items.len());
                 }
@@ -57,8 +75,20 @@ impl Fields {
     }
 }
 
+/// The number a key is, when it's one a list could have (`"0"`, `"12"`, not `"012"`).
+fn whole(key: &str) -> Option<u32> {
+    let b = key.as_bytes();
+    if b.is_empty() || b.len() > 10 || !b.iter().all(u8::is_ascii_digit) || (b[0] == b'0' && b.len() > 1) {
+        return None;
+    }
+    key.parse().ok().filter(|n| *n != u32::MAX)
+}
+
 impl From<Vec<(Str, V)>> for Fields {
-    fn from(items: Vec<(Str, V)>) -> Fields {
+    fn from(mut items: Vec<(Str, V)>) -> Fields {
+        if items.iter().any(|(k, _)| whole(k).is_some()) {
+            items.sort_by_key(|(k, _)| whole(k).unwrap_or(u32::MAX));
+        }
         Fields { items, index: RefCell::new(None) }
     }
 }

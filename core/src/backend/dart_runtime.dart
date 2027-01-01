@@ -153,6 +153,13 @@ String showFloat(double n) {
   return n.toString();
 }
 
+/// A record's keys in JavaScript's order, the same on every target: whole
+/// numbers first, lowest first, then the others as they were added.
+Iterable<dynamic> _inOrder(Map m) {
+  bool digit(dynamic k) => k is String && k.isNotEmpty && k.codeUnitAt(0) >= 48 && k.codeUnitAt(0) <= 57;
+  return m.keys.any(digit) ? _jsKeyOrder([for (final k in m.keys) '$k']) : m.keys;
+}
+
 String show(dynamic v, [bool nested = false]) {
   if (v == null) return 'nil';
   if (v is int) return v.toString();
@@ -171,7 +178,7 @@ String show(dynamic v, [bool nested = false]) {
     return '${v.$type}(${f.keys.map((k) => '$k: ${show(f[k], true)}').join(', ')})';
   }
   // Records print like JSON, as on the other targets.
-  if (v is Map) return '{${v.keys.map((k) => '${cv.jsonEncode('$k')}: ${show(v[k], true)}').join(', ')}}';
+  if (v is Map) return '{${_inOrder(v).map((k) => '${cv.jsonEncode('$k')}: ${show(v[k], true)}').join(', ')}}';
   return v.toString();
 }
 
@@ -314,11 +321,14 @@ int length(dynamic x) {
   if (x is Set) return x.length;
   if (x is Map) return x.length;
   if (x is Obj) return x.$fields().length;
+  if (x is Function) return _jsFunctionLength(x);
   panic("a ${typeName(x)} has no length");
 }
 
 dynamic at(dynamic t, dynamic i) {
   if (t == null) panic("can't read [${show(i, true)}] of nil");
+  // (A name, which these haven't: nil, as for a key a record hasn't.)
+  if (i is String && (t is List || t is String || t is num || t is bool || t is Function)) return _jsGet(t, i);
   if (t is List || t is String) {
     if (i is! int) panic('a position must be a whole number, not ${show(i, true)}');
     final n = t is String ? t.length : (t as List).length;
@@ -389,7 +399,13 @@ dynamic setAt(dynamic t, dynamic i, dynamic v) {
 /// `x.f`: records are maps; class instances go through `get`, which reads the field.
 dynamic member(dynamic t, String f, dynamic Function(dynamic) get) {
   if (t == null) panic("can't read `$f` of nil");
-  if (t is Map) return t[f];
+  if (t is Map) {
+    final v = t[f];
+    if (v != null || t.containsKey(f) || t['__class'] is! String) return v;
+    // (`heap.size`, a getter of a ported package's class.)
+    final g = _jsClassMethod(t, '__get_$f');
+    return g == null ? null : _jsInvoke(g, [t]);
+  }
   if (f == 'length' && (t is String || t is List || t is Set)) return length(t);
   if (t is Exc) {
     if (f == 'message') return t.message;
@@ -408,6 +424,7 @@ dynamic member(dynamic t, String f, dynamic Function(dynamic) get) {
   // A field of a Bool or a number, read through `Any`: nil, as on the web
   // (`flag.length` there is undefined), so every target agrees.
   if (t is bool || t is num) return null;
+  if (t is Function && f == 'length') return _jsFunctionLength(t);
   panic("a ${typeName(t)} has no `$f`");
 }
 
@@ -424,7 +441,7 @@ Iterable<dynamic> iter(dynamic x) {
   if (x is List) return x;
   if (x is String) return x.split('');
   if (x is Set) return x.toList();
-  if (x is Map) return x.keys.toList();
+  if (x is Map) return _inOrder(x).toList();
   if (x is int) return range(0, x, false);
   if (x is Obj) return x.$fields().keys.toList();
   panic("can't loop over a ${typeName(x)}");
@@ -624,6 +641,9 @@ dynamic method(dynamic o, String name, List<dynamic> args, dynamic Function(dyna
   if (o is Map) {
     final f = o[name];
     if (f is Function) return Function.apply(f, args);
+    // A method of its class, of an object a ported package made.
+    final m = _jsClassMethod(o, name);
+    if (m != null) return _jsInvoke(m, [o, ...args]);
   }
   if (o is Obj) return invoke(o, args);
   if (o is Task) {
@@ -1459,6 +1479,9 @@ final Map<String, Map<String, Fn>> modules = {
     'isArray': (a) => _arg(a, 0) is List,
     'array': (a) => List<dynamic>.filled(_jsNum(_arg(a, 0)).toInt(), null, growable: true),
     'setLength': (a) {
+      // (Of a record: its own field.)
+      final of = _arg(a, 0);
+      if (of is Map && !_isJsNull(of)) return of['length'] = _arg(a, 1);
       final xs = _arg(a, 0) as List;
       final n = _jsNum(_arg(a, 1)).toInt();
       if (n < xs.length) {
@@ -1476,6 +1499,7 @@ final Map<String, Map<String, Fn>> modules = {
       if (o is Obj) return <dynamic>[...o.$fields().keys];
       if (o is List) return <dynamic>[for (var i = 0; i < o.length; i++) if (o[i] != null) '$i'];
       if (o is String) return <dynamic>[for (var i = 0; i < o.length; i++) '$i'];
+      if (o != null && !_isJsNull(o)) return <dynamic>[];
       throw Exception('Object.keys needs an object');
     },
     'filter': (a) => _jsEach('filter', _arg(a, 0) as List, _arg(a, 1) as Function),
@@ -1530,6 +1554,7 @@ final Map<String, Map<String, Fn>> modules = {
       final k = _jsStr(_arg(a, 1));
       if (o is Map && !_isJsNull(o)) return k != '__class' && o.containsKey(k);
       if (o is Obj) return o.$fields().containsKey(k);
+      if (o is String) return k == 'length' || (int.tryParse(k) != null && '${int.parse(k)}' == k && int.parse(k) >= 0 && int.parse(k) < o.length);
       if (o is List) return k == 'length' || (int.tryParse(k) != null && '${int.parse(k)}' == k && int.parse(k) >= 0 && int.parse(k) < o.length && o[int.parse(k)] != null);
       throw Exception("TypeError: Cannot use 'in' operator to search for '$k' in ${_jsStr(o)}");
     },
@@ -1632,19 +1657,33 @@ final Map<String, Map<String, Fn>> modules = {
       if (t is List) return <dynamic>[...t.sublist(s, e < s ? s : e)];
       return _jsStr(t).substring(s, e < s ? s : e);
     },
-    'instanceOf': (a) => _arg(a, 0) is Map && (_arg(a, 0) as Map)['__class'] == _jsStr(_arg(a, 1)),
+    'instanceOf': (a) => _arg(a, 0) is Map && _jsPlainClass((_arg(a, 0) as Map)['__class']) == _jsStr(_arg(a, 1)),
     'defineClass': (a) {
-      final name = _jsStr(_arg(a, 0));
+      // (Another package's class of that name keeps it.)
+      final plain = _jsStr(_arg(a, 0));
+      var name = plain;
+      for (var n = 2; _jsClasses.containsKey(name); n++) {
+        name = '$plain#$n';
+      }
       final parent = _arg(a, 1);
       _jsClasses[name] = (parent == null ? null : _jsStr(parent), _arg(a, 2) as Map);
       return name;
+    },
+    // `C.prototype` as a value: C's methods, which what's put there joins
+    // (`proto.date = function () {...}`).
+    'prototype': (a) {
+      final name = _jsStr(_arg(a, 0));
+      return _jsPrototypes[name] ??= <String, dynamic>{
+        for (final e in (_jsClasses[name]?.$2 ?? const {}).entries)
+          if (!RegExp('^__[gs]et_').hasMatch('${e.key}')) '${e.key}': _jsThisFunction(e.value),
+      };
     },
     'isA': (a) {
       final o = _arg(a, 0);
       final want = _jsStr(_arg(a, 1));
       dynamic c = o is Map ? o['__class'] : null;
       while (c is String) {
-        if (c == want) return true;
+        if (_jsPlainClass(c) == want) return true;
         c = _jsClasses[c]?.$1;
       }
       return false;
@@ -1671,7 +1710,10 @@ final Map<String, Map<String, Fn>> modules = {
     },
     'number': (a) => _jsNum(_arg(a, 0)),
     'add': (a) {
-      final (x, y) = (_arg(a, 0), _arg(a, 1));
+      var (x, y) = (_arg(a, 0), _arg(a, 1));
+      // (An object with a `valueOf` of its own or its class's: what that gives.)
+      if (_jsOwnPrimitive(x, const ['valueOf', 'toString']) case final p?) x = p.$1;
+      if (_jsOwnPrimitive(y, const ['valueOf', 'toString']) case final p?) y = p.$1;
       bool texty(dynamic v) => v is String || v is List || (v is Map && !_isJsNull(v));
       if (texty(x) || texty(y)) return _jsStr(x) + _jsStr(y);
       if (x is int && y is int) return x + y;
@@ -1714,6 +1756,7 @@ final Map<String, Map<String, Fn>> modules = {
     'thisFunction': (a) => _jsThisFunction(_arg(a, 0)),
     'callWith': (a) => _jsCallWith(_arg(a, 0), _arg(a, 1), (_arg(a, 2) as List?) ?? const []),
     'callField': (a) => _jsCallWith(_jsGet(_arg(a, 0), _arg(a, 1)), _arg(a, 0), (_arg(a, 2) as List?) ?? const []),
+    'variadic': (a) => _jsVariadic(_arg(a, 0), _jsInt(_arg(a, 1))),
     'construct': (a) {
       final f = _arg(a, 0);
       if (f is! Function) _jsThrow('TypeError: ${_jsStr(f)} is not a constructor');
@@ -1826,6 +1869,8 @@ final Map<String, Map<String, Fn>> modules = {
       }
       return target;
     },
+    'same': (a) => _jsSame(_arg(a, 0), _arg(a, 1)),
+    'like': (a) => _jsLike(_arg(a, 0), _arg(a, 1)),
     'typeTag': (a) {
       final v = _arg(a, 0);
       final t = v == null
@@ -4136,7 +4181,7 @@ class Scene3D {
   }
 }
 
-List<dynamic> _list(dynamic v) => v is List ? v : v is Iterable ? v.toList() : (v is Map ? v.keys.toList() : [v]);
+List<dynamic> _list(dynamic v) => v is List ? v : v is Iterable ? v.toList() : (v is Map ? _inOrder(v).toList() : [v]);
 
 // ---------- a game's components (game.ui) ----------
 // The same rules as the native runtime (damn-rt/src/game_ui.rs, laid out
@@ -4871,7 +4916,7 @@ String jsonStringify(dynamic v) {
   if (v is String) return cv.jsonEncode(v);
   if (v is List) return '[${v.map(jsonStringify).join(',')}]';
   if (v is Set) return '[${v.map(jsonStringify).join(',')}]';
-  if (v is Map) return '{${v.entries.map((e) => '${cv.jsonEncode('${e.key}')}:${jsonStringify(e.value)}').join(',')}}';
+  if (v is Map) return '{${_inOrder(v).map((k) => '${cv.jsonEncode('$k')}:${jsonStringify(v[k])}').join(',')}}';
   if (v is Obj) return jsonStringify(v.$fields());
   if (v is Result) return v.ok ? '{"\$result":"ok","value":${jsonStringify(v.value)}}' : '{"\$result":"err","error":${jsonStringify(v.error)}}';
   if (v is Variant) return '{"\$enum":${cv.jsonEncode(v.enumName)},"\$tag":${cv.jsonEncode(v.tag)}}';
@@ -5626,6 +5671,24 @@ dynamic _jsPlain(dynamic v) {
 bool _isJsNull(dynamic v) => v is Map && v.length == 1 && v['__js'] == 'null';
 bool _jsEmpty(dynamic v) => v == null || _isJsNull(v);
 
+/// `a === b`: lists, records and objects by identity, the rest by value.
+bool _jsSame(dynamic a, dynamic b) {
+  if (a is num && b is num) return a == b;
+  if (a is List || a is Map || a is Set || a is Obj) return identical(a, b) || (_isJsNull(a) && _isJsNull(b));
+  return eq(a, b);
+}
+
+/// `a == b`: undefined and null alike, and text, numbers and Bools compared
+/// as numbers when they differ.
+bool _jsLike(dynamic a, dynamic b) {
+  if (_jsEmpty(a) || _jsEmpty(b)) return _jsEmpty(a) && _jsEmpty(b);
+  bool plain(dynamic v) => v is String || v is num || v is bool;
+  if (!plain(a) && !plain(b)) return _jsSame(a, b);
+  if (!plain(a)) return _jsLike(_jsStr(a), b);
+  if (!plain(b)) return _jsLike(a, _jsStr(b));
+  return a is String && b is String ? a == b : _jsNum(a) == _jsNum(b);
+}
+
 String _jsTypeof(dynamic v) {
   if (v == null) return 'undefined';
   if (v is bool) return 'boolean';
@@ -5660,7 +5723,10 @@ String _jsStr(dynamic v) {
   if (v is num) return _jsNumber(v);
   if (v is List) return v.map((x) => _jsEmpty(x) ? '' : _jsStr(x)).join(',');
   if (_jsExtends(v, 'JsError__')) return _jsErrorText(_jsStr(v['name']), _jsStr(v['message']));
-  if (v is Map) return '[object Object]';
+  if (v is Map) {
+    final p = _jsOwnPrimitive(v, const ['toString', 'valueOf']);
+    return p == null ? '[object Object]' : _jsStr(p.$1);
+  }
   if (v is Exc) {
     final (name, message) = _jsErrorParts(v.message);
     return _jsErrorText(name, message);
@@ -5684,6 +5750,10 @@ double _jsNum(dynamic v) {
   if (_isJsDate(v)) return _jsDateTime(v);
   if (v == null) return double.nan;
   if (v is num) return v.toDouble();
+  if (v is Map) {
+    final p = _jsOwnPrimitive(v, const ['valueOf']);
+    return p == null ? double.nan : _jsNum(p.$1);
+  }
   if (v is bool) return v ? 1.0 : 0.0;
   if (v is String) {
     final t = v.trim();
@@ -5866,6 +5936,14 @@ dynamic _jsCollectionMethod(_JsCollection c, String name, List a) {
   _jsThrow('TypeError: $name is not a function');
 }
 
+/// The methods of a list and of a text that can be read as values.
+final _jsListMethods = 'at concat entries every fill filter find findIndex flat flatMap forEach includes indexOf join keys lastIndexOf map pop push reduce reduceRight reverse shift slice some sort splice toString unshift values'.split(' ').toSet();
+final _jsTextMethods = 'at charAt charCodeAt codePointAt concat endsWith includes indexOf lastIndexOf match matchAll normalize padEnd padStart repeat replace replaceAll search slice split startsWith substr substring toLowerCase toString toUpperCase trim trimEnd trimStart'.split(' ').toSet();
+
+/// `xs["slice"]`, `chr[name]`: a built-in method read as a value, which keeps
+/// what it was read from.
+dynamic _jsOwnMethod(dynamic of, Set<String> names, String name) => names.contains(name) ? _jsVariadic((args) => _jsMethod(of, name, args)) : null;
+
 dynamic _jsGet(dynamic o, dynamic k) {
   // A caught error's `name` and `message`; it has no `code` of its own.
   if (o is Exc) {
@@ -5887,13 +5965,15 @@ dynamic _jsGet(dynamic o, dynamic k) {
   if (o is List) {
     final i = _jsIndex(k);
     if (i != null) return i < o.length ? o[i] : null;
-    return _jsStr(k) == 'length' ? o.length.toDouble() : _jsListFields[o]?[_jsStr(k)];
+    return _jsStr(k) == 'length' ? o.length.toDouble() : _jsListFields[o]?[_jsStr(k)] ?? _jsOwnMethod(o, _jsListMethods, _jsStr(k));
   }
   if (o is String) {
     final i = _jsIndex(k);
     if (i != null) return i < o.length ? o[i] : null;
-    return _jsStr(k) == 'length' ? o.length.toDouble() : null;
+    return _jsStr(k) == 'length' ? o.length.toDouble() : _jsOwnMethod(o, _jsTextMethods, _jsStr(k));
   }
+  if (o is Function && _jsStr(k) == 'length') return _jsFunctionLength(o).toDouble();
+  if (o is num || o is bool) return _jsOwnMethod(o, const {'toString'}, _jsStr(k));
   if (o is Map && o['__re'] == true) {
     // A regular expression's flags as JavaScript names them.
     const names = {'global': 'g', 'ignoreCase': 'i', 'multiline': 'm', 'sticky': 'y', 'unicode': 'u', 'dotAll': 's'};
@@ -6132,13 +6212,42 @@ List _jsSplitRegex(String text, RegExp re, dynamic limit) {
 /// The classes ported code defined: each one's parent and methods.
 final Map<String, (String?, Map)> _jsClasses = {};
 
+/// `C.prototype` of each class whose prototype a program has asked for.
+final Map<String, Map<String, dynamic>> _jsPrototypes = {};
+
+/// What an object's own methods of these names, or its class's, make of it:
+/// the first that gives a plain value (in a record: nil may be it).
+(dynamic,)? _jsOwnPrimitive(dynamic v, List<String> names) {
+  if (v is! Map || _isJsNull(v) || _isJsDate(v)) return null;
+  for (final n in names) {
+    final own = v[n];
+    final dynamic made;
+    if (own is Function) {
+      made = _jsCallWith(own, v, const []);
+    } else if (own != null) {
+      continue;
+    } else {
+      final m = _jsClassMethod(v, n);
+      if (m == null) continue;
+      made = _jsInvoke(m, [v]);
+    }
+    if (made is! Map && made is! List && made is! Obj) return (made,);
+  }
+  return null;
+}
+
 /// A method of an object's class or the classes it extends (JavaScript's
 /// prototype chain), or null.
+dynamic _jsPlainClass(dynamic c) => c is String ? c.split('#').first : c;
+
 dynamic _jsClassMethod(dynamic o, String name) {
   dynamic c = o is Map ? o['__class'] : null;
   while (c is String) {
     final k = _jsClasses[c];
     if (k == null) return null;
+    // (Its prototype, where a program has one: what's put there counts.)
+    final put = _jsPrototypes[c]?[name];
+    if (put is Function) return _jsThisOf[put] ?? _jsVariadic((List<dynamic> all) => _jsInvoke(put, all.sublist(1)));
     if (k.$2.containsKey(name)) return k.$2[name];
     c = k.$1;
   }
@@ -6296,9 +6405,17 @@ dynamic _jsMethod(dynamic t, String name, List a) {
         return removed;
       }
     }
+    if (name == 'reduce' || name == 'reduceRight') return modules['js']!['reduce']!(<dynamic>[t, v(0), <dynamic>[...a.skip(1)], name == 'reduceRight']);
+    // The rest are the functions of the same names.
+    if (const {'slice', 'sort', 'map', 'filter', 'every', 'some', 'find', 'findIndex', 'forEach', 'indexOf', 'lastIndexOf', 'join'}.contains(name)) {
+      return modules['js']![name]!(<dynamic>[t, v(0), v(1)]);
+    }
     _jsThrow('TypeError: $name is not a function');
   }
   if (t is! String) _jsThrow('TypeError: $name is not a function');
+  if (const {'slice', 'substr', 'substring', 'charCodeAt', 'indexOf', 'lastIndexOf', 'split'}.contains(name)) {
+    return modules['js']![name]!(<dynamic>[t, v(0), v(1)]);
+  }
   String pad(bool start) {
     final want = _jsInt(v(0));
     final fill = v(1) == null ? ' ' : _jsStr(v(1));
@@ -6366,7 +6483,7 @@ double _jsIndexOf(dynamic t, dynamic x, dynamic from) {
     final start = f < 0 ? (t.length + f).clamp(0, t.length) : f;
     for (var i = start; i < t.length; i++) {
       final a = t[i];
-      if ((a is num && x is num) ? a == x : eq(a, x)) return i.toDouble();
+      if (_jsSame(a, x)) return i.toDouble();
     }
     return -1;
   }
@@ -6376,6 +6493,7 @@ double _jsIndexOf(dynamic t, dynamic x, dynamic from) {
 
 /// How many arguments a function takes (up to 10; -1 past that).
 int _jsArity(Function f) {
+  if (_jsAllOf[f] != null) return -1;
   if (f is dynamic Function()) return 0;
   if (f is dynamic Function(dynamic)) return 1;
   if (f is dynamic Function(dynamic, dynamic)) return 2;
@@ -6390,6 +6508,37 @@ int _jsArity(Function f) {
   return -1;
 }
 
+/// What a function that takes any number of arguments (`js.variadic`) wraps:
+/// one that takes them as a list.
+final _jsAllOf = Expando<Function>('arguments');
+
+/// How many parameters such a function names.
+final _jsNamed = Expando<int>('length');
+
+/// A function's `length`: how many parameters it says it takes.
+int _jsFunctionLength(Function f) => _jsNamed[f] ?? (_jsArity(f) < 0 ? 0 : _jsArity(f));
+
+class _NotGiven {
+  const _NotGiven();
+}
+
+const _notGiven = _NotGiven();
+
+/// `function () { ... arguments ... }` and `(...rest) => ...`: f takes all
+/// it's given as one list. (Called straight from Dart, it takes up to ten.)
+Function _jsVariadic(dynamic f, [int named = 0]) {
+  final g = ([dynamic a = _notGiven, dynamic b = _notGiven, dynamic c = _notGiven, dynamic d = _notGiven, dynamic e = _notGiven, dynamic h = _notGiven, dynamic i = _notGiven, dynamic j = _notGiven, dynamic k = _notGiven, dynamic l = _notGiven]) =>
+      f(<dynamic>[for (final x in [a, b, c, d, e, h, i, j, k, l]) if (x is! _NotGiven) x]);
+  _jsAllOf[g] = f;
+  _jsNamed[g] = named;
+  return g;
+}
+
+/// A function whose last parameter is `...rest` (a list, in Dart), given as a
+/// value: called with any number of arguments, as on the other targets.
+final _restValues = Expando<Function>('rest');
+Function restValue(Function f, int before) => _restValues[f] ??= _jsVariadic((List<dynamic> all) => Function.apply(f, [for (var i = 0; i < before; i++) i < all.length ? all[i] : null, all.length > before ? all.sublist(before) : <dynamic>[]]), before);
+
 /// What a this-function (`js.thisFunction`) wraps: a function taking `this` first.
 final _jsThisOf = Expando<Function>('this');
 
@@ -6397,6 +6546,12 @@ final _jsThisOf = Expando<Function>('this');
 /// function called without one, which keeps f for a call that gives one.
 dynamic _jsThisFunction(dynamic f) {
   if (f is! Function) _jsThrow('TypeError: ${_jsStr(f)} is not a function');
+  if (_jsAllOf[f] != null) {
+    final named = _jsFunctionLength(f);
+    final all = _jsVariadic((args) => _jsInvoke(f, [null, ...args]), named > 0 ? named - 1 : 0);
+    _jsThisOf[all] = f;
+    return all;
+  }
   final n = _jsArity(f) - 1;
   final Function g;
   switch (n) {
@@ -6435,6 +6590,8 @@ dynamic _jsInvoke(dynamic f, List<dynamic> args) {
   if (f is _JsDateMethod) return _jsDateCall(f.date, f.name, args);
   if (f is _JsBound) return _jsInvoke(f.method, [f.self, ...args]);
   if (f is! Function) _jsThrow('TypeError: ${_jsStr(f)} is not a function');
+  final all = _jsAllOf[f];
+  if (all != null) return all(<dynamic>[...args]);
   final n = _jsArity(f);
   if (n < 0) return Function.apply(f, args);
   final given = <dynamic>[for (var i = 0; i < n; i++) i < args.length ? args[i] : null];
@@ -6447,7 +6604,7 @@ double _jsLastIndexOf(dynamic t, dynamic x, dynamic from) {
     if (i < 0) i += t.length;
     for (i = i < t.length - 1 ? i : t.length - 1; i >= 0; i--) {
       final a = t[i];
-      if ((a is num && x is num) ? a == x : eq(a, x)) return i.toDouble();
+      if (_jsSame(a, x)) return i.toDouble();
     }
     return -1;
   }
@@ -8741,7 +8898,8 @@ bool _jsExtends(dynamic o, String base) {
   dynamic c = o is Map ? o['__class'] : null;
   while (c is String) {
     // (`js.error("TypeError", ..)` has no class in the table: an Error too.)
-    if (c.endsWith(base) || (base == 'JsError__' && _jsErrors.any((e) => (c as String).endsWith('Js${e}__')))) return true;
+    final p = _jsPlainClass(c) as String;
+    if (p.endsWith(base) || (base == 'JsError__' && _jsErrors.any((e) => p.endsWith('Js${e}__')))) return true;
     c = _jsClasses[c]?.$1;
   }
   return false;

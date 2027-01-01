@@ -200,14 +200,16 @@ fn fetch_npm(name: &str, version: Option<&str>, dir: &Path) -> Result<PathBuf> {
 /// theirs, a few levels down), so the porter finds what it `require`s and
 /// ports it alongside. Each one's license is checked like the package's:
 /// the dependencies it may port, with their names and licenses.
-fn fetch_dependencies(pkg: &Path, work: &Path, depth: usize, fetched: &mut Vec<(String, String, PathBuf)>, opts: &AddOptions, siblings: &[(String, PathBuf)]) -> Result<()> {
+fn fetch_dependencies(pkg: &Path, root: &Path, work: &Path, depth: usize, fetched: &mut Vec<(String, String, PathBuf)>, opts: &AddOptions, siblings: &[(String, PathBuf)]) -> Result<()> {
     if depth == 0 || fetched.len() >= 30 {
         return Ok(());
     }
     let manifest: serde_json::Value = fs::read_to_string(pkg.join("package.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let Some(deps) = manifest["dependencies"].as_object() else { return Ok(()) };
     for (name, range) in deps {
-        let target = pkg.join("node_modules").join(name);
+        // All in the package's own folder, where each of them finds the
+        // others: two may need the same one.
+        let target = root.join("node_modules").join(name);
         if target.join("package.json").is_file() || fetched.iter().any(|(n, _, _)| n == name) {
             continue;
         }
@@ -246,7 +248,7 @@ fn fetch_dependencies(pkg: &Path, work: &Path, depth: usize, fetched: &mut Vec<(
             continue;
         }
         fetched.push((name.clone(), license, target.clone()));
-        fetch_dependencies(&target, work, depth - 1, fetched, opts, siblings)?;
+        fetch_dependencies(&target, root, work, depth - 1, fetched, opts, siblings)?;
     }
     Ok(())
 }
@@ -459,7 +461,7 @@ fn add_from(spec: &str, from: &Path, opts: &AddOptions, git: Option<&GitSource>,
     // on this computer: its own node_modules are what it has).
     let mut deps = Vec::new();
     if local.is_none() || git.is_some() {
-        fetch_dependencies(&pkg, &work, 3, &mut deps, opts, siblings)?;
+        fetch_dependencies(&pkg, &pkg, &work, 3, &mut deps, opts, siblings)?;
     }
     if dest.exists() {
         let _ = fs::remove_dir_all(&dest);
@@ -587,10 +589,13 @@ fn print_api(entry: &Path, alias: &str) {
     let funcs: Vec<String> = text
         .lines()
         .filter_map(|l| l.strip_prefix("func ").map(|s| ("", s)).or_else(|| l.strip_prefix("async func ").map(|s| ("await ", s))))
+        // (`add_args`, which takes `add`'s arguments as a list, goes without saying.)
+        .filter(|(_, s)| !(s.contains("_args(") && s.contains("arguments_: Any)")))
         .map(|(wait, sig)| {
             let sig = sig.trim_end_matches('{').trim();
             let throws = sig.contains(") throws");
-            let call = sig.split(" ->").next().unwrap_or(sig).replace(" throws", "");
+            // (A parameter of a port is `Any`, and may be left out.)
+            let call = sig.split(" ->").next().unwrap_or(sig).replace(" throws", "").replace("arguments_: Any", "").replace(": Any = nil", "").replace(": Any", "");
             format!("  {}{}.{}{}", wait, alias, call, if throws { "   (throws: use it in try/catch)" } else { "" })
         })
         .collect();

@@ -1,0 +1,19 @@
+// What default_arguments.dn imports.
+
+/// Summary: How a list would be cut.
+func pieces(xs: [Int], size: Int = 2, tail: String? = nil) -> Any {
+    [xs.length, size, tail ?? "none"]
+}
+
+/// Summary: Everything may be left out.
+func anything(a: Any = nil, b: Any = nil, ...more: Any) -> Any {
+    [a, b, more]
+}
+
+private func inner(n: Int = 7) -> Int { n }
+
+/// Summary: A parameter with a function's name is the parameter.
+func hides() -> [Int] {
+    let f = (inner: Int) -> inner + 1
+    return [inner(), f(1), inner(2)]
+}

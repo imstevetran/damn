@@ -21,7 +21,10 @@ pub type List = Rc<ListCell>;
 pub type Rec = Rc<RefCell<Fields>>;
 
 /// A function value: a lambda, a top-level function or a built-in.
-pub struct Fun(pub Box<dyn Fn(Vec<V>) -> R>);
+///
+/// With how many parameters it says it takes (its `length`).
+/// Last: for a ported `function` that reads `this`, the one that takes it first.
+pub struct Fun(pub Box<dyn Fn(Vec<V>) -> R>, pub usize, pub Option<V>);
 
 /// An instance of a Damn class.
 pub struct Obj {
@@ -114,8 +117,19 @@ pub fn list(items: Vec<V>) -> V {
 pub fn rec(fields: Vec<(&str, V)>) -> V {
     V::Rec(Rc::new(RefCell::new(fields.into_iter().map(|(k, v)| (Rc::from(k), v)).collect())))
 }
+/// A function of `n` parameters.
+pub fn fun_of(n: usize, f: impl Fn(Vec<V>) -> R + 'static) -> V {
+    V::Fun(Rc::new(Fun(Box::new(f), n, None)))
+}
+
+/// The program's function `name` as a value: the same one each time.
+pub fn named_fun(name: &'static str, n: usize, f: impl Fn(Vec<V>) -> R + 'static) -> V {
+    thread_local!(static MADE: RefCell<HashMap<&'static str, V>> = RefCell::new(HashMap::new()));
+    MADE.with(|m| m.borrow_mut().entry(name).or_insert_with(|| fun_of(n, f)).clone())
+}
+
 pub fn fun(f: impl Fn(Vec<V>) -> R + 'static) -> V {
-    V::Fun(Rc::new(Fun(Box::new(f))))
+    fun_of(0, f)
 }
 /// Whether a field's name is `f`: the same literal (most often), else the
 /// same length and first byte before the bytes are compared.
@@ -753,6 +767,8 @@ pub fn at(t: V, i: V) -> R {
 pub fn at_r(t: &V, i: &V) -> R {
     match t {
         V::Nil => panic(format!("can't read [{}] of nil", show_in(i, true))),
+        // (A name, which these haven't: nil, as for a key a record hasn't.)
+        V::List(_) | V::Str(_) | V::Int(_) | V::Float(_) | V::Bool(_) | V::Fun(_) if matches!(i, V::Str(_)) => crate::jscompat::get(t, i),
         V::List(_) | V::Str(_) => {
             let n = length(t)?;
             let idx = match i {
@@ -998,7 +1014,16 @@ pub fn set_slot_r(t: &V, i: usize, f: &str, v: V) -> R {
 pub fn get_field_r(t: &V, f: &str) -> R {
     match t {
         V::Nil => panic(format!("can't read `{}` of nil", f)),
-        V::Rec(r) => Ok(r.borrow().get(f).cloned().unwrap_or(V::Nil)),
+        V::Rec(r) => {
+            if let Some(v) = r.borrow().get(f) {
+                return Ok(v.clone());
+            }
+            // (`heap.size`, a getter of a ported package's class.)
+            match crate::jscompat::class_method(t, &format!("__get_{}", f)) {
+                Some(g) => call(&g, vec![t.clone()]),
+                None => Ok(V::Nil),
+            }
+        }
         V::Obj(o) => {
             if let Some(v) = o.fields.borrow().iter().find(|(k, _)| same_name(k, f)).map(|(_, v)| v.clone()) {
                 return Ok(v);
@@ -1010,6 +1035,7 @@ pub fn get_field_r(t: &V, f: &str) -> R {
             panic(format!("a {} has no `{}`", o.ty, f))
         }
         V::Str(_) | V::List(_) | V::Set(_) if f == "length" => Ok(V::Int(length(t)?)),
+        V::Fun(g) if f == "length" => Ok(V::Int(g.1 as i64)),
         V::Exc(e) if f == "message" => Ok(s(&e.message)),
         V::Exc(e) if f == "stack" => Ok(s(&e.stack)),
         V::Var(x) => match x.names.iter().position(|n| *n == f) {
@@ -1460,6 +1486,12 @@ pub fn call_method(o: V, name: &str, args: Vec<V>) -> R {
             let f = r.borrow().get(name).cloned();
             if let Some(f @ V::Fun(_)) = f {
                 return call(&f, args);
+            }
+            // A method of its class, of an object a ported package made.
+            if let Some(f) = crate::jscompat::class_method(&o, name) {
+                let mut all = vec![o.clone()];
+                all.extend(args);
+                return call(&f, all);
             }
         }
         V::Obj(ob) if ob.ty == "Task" => {

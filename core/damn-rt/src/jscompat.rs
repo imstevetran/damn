@@ -71,19 +71,16 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "thisFunction" => {
             let f = v(0);
             let inner = f.clone();
-            let g = fun(move |args: Vec<V>| {
-                let mut all = vec![V::Nil];
-                all.extend(args);
-                crate::value::call(&inner, all)
-            });
-            if let V::Fun(rc) = &g {
-                THIS_FUNCTIONS.with(|t| {
-                    let mut t = t.borrow_mut();
-                    t.retain(|(w, _)| w.strong_count() > 0);
-                    t.push((std::rc::Rc::downgrade(rc), f));
-                });
-            }
-            return Some(Ok(g));
+            let takes = if let V::Fun(rc) = &f { rc.1.saturating_sub(1) } else { 0 };
+            return Some(Ok(V::Fun(std::rc::Rc::new(Fun(
+                Box::new(move |args: Vec<V>| {
+                    let mut all = vec![V::Nil];
+                    all.extend(args);
+                    crate::value::call(&inner, all)
+                }),
+                takes,
+                Some(f),
+            )))));
         }
         // `f.call(self, a)`, `f.apply(self, list)`: a this-function gets `self`.
         "callWith" => return Some(call_with(&v(0), &v(1), v(2))),
@@ -94,6 +91,13 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                 Err(e) => return Some(Err(e)),
             };
             return Some(call_with(&f, &v(0), v(2)));
+        }
+        // `function () { ... arguments ... }` and `(...rest) => ...`: f takes
+        // all it's given as one list.
+        "variadic" => {
+            let f = v(0);
+            let named = number(&v(1)) as usize;
+            return Some(Ok(crate::value::fun_of(named, move |args: Vec<V>| crate::value::call(&f, vec![crate::value::list(args)]))));
         }
         // `new C(a)` for a value C: ported functions are called; anything
         // else isn't a constructor, as JavaScript says.
@@ -144,6 +148,8 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                 items.borrow_mut().resize(n, V::Nil);
                 v(1)
             }
+            // (Of a record: its own field.)
+            V::Rec(_) if !is_null(&v(0)) => return Some(set(&v(0), &s("length"), v(1))),
             other => return Some(panic(format!("can't set the length of {}", type_of(&other)))),
         },
         "keys" => match v(0) {
@@ -152,6 +158,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             // (A place with nothing in it is a hole, as `[ , 'x']` has.)
             V::List(items) => list(items.borrow().iter().enumerate().filter(|(_, x)| !matches!(x, V::Nil)).map(|(i, _)| string(i.to_string())).collect()),
             V::Str(t) => list((0..t.encode_utf16().count()).map(|i| string(i.to_string())).collect()),
+            other if !matches!(other, V::Nil) && !is_null(&other) => list(vec![]),
             other => return Some(panic(format!("Object.keys needs an object, got {}", type_of(&other)))),
         },
         "filter" | "every" | "some" | "forEach" | "find" | "findIndex" => return Some(each(name, &v(0), &v(1))),
@@ -219,6 +226,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             match v(0) {
                 V::Rec(r) => V::Bool(k != "__class" && r.borrow().has(&k)),
                 V::Obj(o) => V::Bool(o.fields.borrow().iter().any(|(n, _)| **n == *k)),
+                V::Str(t) => V::Bool(k == "length" || k.parse::<usize>().is_ok_and(|i| i.to_string() == k && i < t.encode_utf16().count())),
                 V::List(items) => V::Bool(k == "length" || k.parse::<usize>().is_ok_and(|i| i.to_string() == k && items.borrow().get(i).is_some_and(|x| !matches!(x, V::Nil)))),
                 other => return Some(thrown(format!("TypeError: Cannot use 'in' operator to search for '{}' in {}", k, to_str(&other)))),
             }
@@ -425,7 +433,13 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         // `class B extends A`: B's methods, and its parent's name. A
         // method an object of B doesn't have itself is looked up here.
         "defineClass" => {
-            let name = to_str(&v(0));
+            // (Another package's class of that name keeps it.)
+            let mut name = to_str(&v(0)).to_string();
+            let taken = |n: &str| CLASSES.with(|c| c.borrow().contains_key(n));
+            if taken(&name) {
+                let n = (2..).find(|n| !taken(&format!("{}#{}", name, n))).unwrap_or(2);
+                name = format!("{}#{}", name, n);
+            }
             let parent = match v(1) {
                 V::Nil => None,
                 p => Some(to_str(&p).to_string()),
@@ -433,13 +447,37 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             CLASSES.with(|c| c.borrow_mut().insert(name.to_string(), (parent, v(2))));
             string(name.to_string())
         }
+        // `C.prototype` as a value: C's methods, which what's put there
+        // joins (`proto.date = function () {...}`).
+        "prototype" => {
+            let class = to_str(&v(0)).to_string();
+            if let Some(made) = PROTOTYPES.with(|p| p.borrow().get(&class).cloned()) {
+                return Some(Ok(made));
+            }
+            let methods: Vec<(String, V)> = CLASSES.with(|m| match m.borrow().get(&class) {
+                Some((_, V::Rec(r))) => r.borrow().iter().filter(|(k, _)| !k.starts_with("__get_") && !k.starts_with("__set_")).map(|(k, f)| (k.to_string(), f.clone())).collect(),
+                _ => Vec::new(),
+            });
+            let made = crate::value::rec(vec![]);
+            for (k, f) in methods {
+                let taking = match call("thisFunction", &[f]) {
+                    Some(Ok(f)) => f,
+                    other => return other,
+                };
+                if let Err(e) = set(&made, &string(k), taking) {
+                    return Some(Err(e));
+                }
+            }
+            PROTOTYPES.with(|p| p.borrow_mut().insert(class, made.clone()));
+            return Some(Ok(made));
+        }
         // `x instanceof A`: x's class is A, or a class that extends it.
         "isA" => {
             let want = to_str(&v(1));
             let mut class = class_name(&v(0));
             let mut found = false;
             while let Some(c) = class {
-                if *c == *want {
+                if plain_class(&c) == plain_class(&want) {
                     found = true;
                     break;
                 }
@@ -448,7 +486,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             V::Bool(found)
         }
         "instanceOf" => V::Bool(match v(0) {
-            V::Rec(r) => r.borrow().iter().any(|(k, x)| &**k == "__class" && matches!(x, V::Str(t) if **t == *to_str(&v(1)))),
+            V::Rec(r) => r.borrow().iter().any(|(k, x)| &**k == "__class" && matches!(x, V::Str(t) if plain_class(t) == to_str(&v(1)))),
             _ => false,
         }),
         "bit" => {
@@ -507,6 +545,9 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             let n = number(&v(0));
             V::Float(if n.is_nan() || n == 0.0 { n } else { n.signum() })
         }
+        // `a === b`, and `a == b`, of values that may be anything.
+        "same" => V::Bool(same(&v(0), &v(1))),
+        "like" => V::Bool(like(&v(0), &v(1))),
         "typeTag" => {
             let t = match v(0) {
                 ref d if crate::jsdate::time_of(d).is_some() => "Date",
@@ -663,6 +704,31 @@ pub fn truthy(v: &V) -> bool {
 }
 
 /// `Number(v)`.
+/// What an object's own methods of these names, or its class's, make of it:
+/// the first that gives a plain value.
+fn own_primitive(v: &V, names: &[&str]) -> Option<V> {
+    let V::Rec(r) = v else { return None };
+    if is_null(v) {
+        return None;
+    }
+    for name in names {
+        let own = r.borrow().get(name).cloned();
+        let made = match own {
+            Some(f @ V::Fun(_)) => call_with(&f, v, list(vec![])),
+            Some(_) => continue,
+            None => match class_method(v, name) {
+                Some(f) => crate::value::call(&f, vec![v.clone()]),
+                None => continue,
+            },
+        };
+        match made {
+            Ok(x) if !matches!(x, V::Rec(_) | V::List(_) | V::Obj(_) | V::Set(_)) => return Some(x),
+            _ => {}
+        }
+    }
+    None
+}
+
 pub fn number(v: &V) -> f64 {
     if is_null(v) {
         return 0.0;
@@ -691,6 +757,11 @@ pub fn number(v: &V) -> f64 {
                 _ => t.parse().unwrap_or(f64::NAN),
             }
         }
+        // (An object's own `valueOf`, or its class's: `a < b` of two dates.)
+        V::Rec(_) => match own_primitive(v, &["valueOf"]) {
+            Some(x) => number(&x),
+            None => f64::NAN,
+        },
         V::List(items) => {
             let items = items.borrow();
             match items.len() {
@@ -747,7 +818,11 @@ pub fn to_str(v: &V) -> String {
             .collect::<Vec<_>>()
             .join(","),
         V::Rec(_) if extends(v, "JsError__") => error_text(&error_field(v, "name"), &error_field(v, "message")),
-        V::Rec(_) | V::Obj(_) => "[object Object]".into(),
+        V::Rec(_) => match own_primitive(v, &["toString", "valueOf"]) {
+            Some(x) => to_str(&x),
+            None => "[object Object]".into(),
+        },
+        V::Obj(_) => "[object Object]".into(),
         V::Exc(e) => {
             let (name, message) = exception_parts(&e.message);
             error_text(name, message)
@@ -758,6 +833,14 @@ pub fn to_str(v: &V) -> String {
 
 /// `a + b`: text if either side is text (or a list or object), else a number.
 pub fn add(a: &V, b: &V) -> V {
+    // (An object with a `valueOf` of its own or its class's: what that gives.)
+    for (x, other, first) in [(a, b, true), (b, a, false)] {
+        if matches!(x, V::Rec(_)) {
+            if let Some(p) = own_primitive(x, &["valueOf", "toString"]) {
+                return if first { add(&p, other) } else { add(other, &p) };
+            }
+        }
+    }
     let texty = |v: &V| matches!(v, V::Str(_) | V::List(_) | V::Rec(_) | V::Obj(_)) && !is_null(v);
     if texty(a) || texty(b) {
         return string(to_str(a) + &to_str(b));
@@ -817,10 +900,15 @@ thread_local! {
 
 thread_local! {
     /// The classes ported code defined: each one's parent and methods.
+    static PROTOTYPES: std::cell::RefCell<std::collections::HashMap<String, V>> = Default::default();
     static CLASSES: std::cell::RefCell<std::collections::HashMap<String, (Option<String>, V)>> = Default::default();
 }
 
 /// The class of an object of a ported class (its `__class`).
+fn plain_class(name: &str) -> &str {
+    name.split('#').next().unwrap_or(name)
+}
+
 fn class_name(v: &V) -> Option<String> {
     let V::Rec(r) = v else { return None };
     r.borrow().iter().find(|(k, _)| &**k == "__class").and_then(|(_, c)| match c {
@@ -831,7 +919,7 @@ fn class_name(v: &V) -> Option<String> {
 
 /// The method `name` of an object's class or the classes it extends: what
 /// JavaScript finds on the prototype chain.
-fn class_method(v: &V, name: &str) -> Option<V> {
+pub(crate) fn class_method(v: &V, name: &str) -> Option<V> {
     let mut class = class_name(v)?;
     loop {
         let (parent, found) = CLASSES.with(|m| {
@@ -843,6 +931,17 @@ fn class_method(v: &V, name: &str) -> Option<V> {
             };
             Some((parent.clone(), found))
         })?;
+        // (Its prototype, where a program has one: what's put there counts.)
+        let put = PROTOTYPES.with(|p| p.borrow().get(&class).and_then(|p| if let V::Rec(r) = p { r.borrow().get(name).cloned() } else { None }));
+        if let Some(V::Fun(f)) = &put {
+            return Some(match &f.2 {
+                Some(inner) => inner.clone(),
+                None => {
+                    let f = V::Fun(f.clone());
+                    crate::value::fun(move |args: Vec<V>| crate::value::call(&f, args[1.min(args.len())..].to_vec()))
+                }
+            });
+        }
         if let Some(f) = found {
             return Some(f);
         }
@@ -1159,12 +1258,6 @@ fn utf16(v: &V) -> std::rc::Rc<Vec<u16>> {
     })
 }
 
-thread_local! {
-    /// The functions `js.thisFunction` made, each with the function it
-    /// wraps, which takes `this` first.
-    static THIS_FUNCTIONS: std::cell::RefCell<Vec<(std::rc::Weak<Fun>, V)>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
 /// `f` called with `self` as its `this` (when it reads one) and `args`.
 fn call_with(f: &V, this: &V, args: V) -> R {
     let args = match args {
@@ -1174,15 +1267,28 @@ fn call_with(f: &V, this: &V, args: V) -> R {
     let V::Fun(rc) = f else {
         return thrown(format!("TypeError: {} is not a function", to_str(f)));
     };
-    let inner = THIS_FUNCTIONS.with(|t| t.borrow().iter().find(|(w, _)| std::ptr::eq(w.as_ptr(), std::rc::Rc::as_ptr(rc))).map(|(_, f)| f.clone()));
-    match inner {
+    match &rc.2 {
         Some(inner) => {
             let mut all = vec![this.clone()];
             all.extend(args);
-            crate::value::call(&inner, all)
+            crate::value::call(inner, all)
         }
         None => crate::value::call(f, args),
     }
+}
+
+/// The methods of a list and of a text that can be read as values.
+const LIST_METHODS: &str = "at concat entries every fill filter find findIndex flat flatMap forEach includes indexOf join keys lastIndexOf map pop push reduce reduceRight reverse shift slice some sort splice toString unshift values";
+const TEXT_METHODS: &str = "at charAt charCodeAt codePointAt concat endsWith includes indexOf lastIndexOf match matchAll normalize padEnd padStart repeat replace replaceAll search slice split startsWith substr substring toLowerCase toString toUpperCase trim trimEnd trimStart";
+
+/// `xs["slice"]`, `chr[name]`: a built-in method read as a value, which keeps
+/// what it was read from.
+fn own_method(of: &V, names: &str, name: &str) -> V {
+    if !names.split(' ').any(|n| n == name) {
+        return V::Nil;
+    }
+    let (of, name) = (of.clone(), name.to_string());
+    fun(move |args: Vec<V>| method(&of, &name, &args))
 }
 
 pub fn get(obj: &V, key: &V) -> R {
@@ -1230,13 +1336,15 @@ pub fn get(obj: &V, key: &V) -> R {
         V::List(items) => match index(key) {
             Some(i) => items.get(i).unwrap_or(V::Nil),
             None if to_str(key) == "length" => V::Float(items.len() as f64),
-            None => list_field(items, &to_str(key)).unwrap_or(V::Nil),
+            None => list_field(items, &to_str(key)).unwrap_or_else(|| own_method(obj, LIST_METHODS, &to_str(key))),
         },
         V::Str(_) => match index(key) {
             Some(i) => utf16(obj).get(i).map(|u| string(String::from_utf16_lossy(&[*u]))).unwrap_or(V::Nil),
             None if to_str(key) == "length" => V::Float(utf16(obj).len() as f64),
-            None => V::Nil,
+            None => own_method(obj, TEXT_METHODS, &to_str(key)),
         },
+        V::Fun(f) if to_str(key) == "length" => V::Float(f.1 as f64),
+        V::Int(_) | V::Float(_) | V::Bool(_) => own_method(obj, "toString", &to_str(key)),
         V::Rec(r) => {
             let k = to_str(key);
             let own = r.borrow().get(&k).cloned();
@@ -1460,11 +1568,11 @@ fn last_index_of(target: &V, x: &V, from: &V) -> f64 {
             if start < 0.0 {
                 return -1.0;
             }
-            let same = |a: &V| match (a, x) {
+            let found = |a: &V| match (a, x) {
                 (V::Int(_) | V::Float(_), V::Int(_) | V::Float(_)) => number(a) == number(x),
-                _ => crate::value::eq(a, x),
+                _ => same(a, x),
             };
-            (0..=start as usize).rev().find(|&i| same(&items[i])).map_or(-1.0, |i| i as f64)
+            (0..=start as usize).rev().find(|&i| found(&items[i])).map_or(-1.0, |i| i as f64)
         }
         other => {
             let hay: Vec<u16> = to_str(other).encode_utf16().collect();
@@ -1529,6 +1637,34 @@ fn collection_of(v: &V) -> Option<(bool, std::rc::Rc<crate::list::ListCell>)> {
         ("\u{0}set", V::List(items)) => Some((true, items.clone())),
         ("\u{0}map", V::List(items)) => Some((false, items.clone())),
         _ => None,
+    }
+}
+
+/// `a === b`: lists, records and objects by identity, the rest by value.
+fn same(a: &V, b: &V) -> bool {
+    use std::rc::Rc;
+    match (a, b) {
+        (V::List(x), V::List(y)) | (V::Set(x), V::Set(y)) => Rc::ptr_eq(x, y),
+        (V::Rec(x), V::Rec(y)) => Rc::ptr_eq(x, y) || (is_null(a) && is_null(b)),
+        (V::Obj(x), V::Obj(y)) => Rc::ptr_eq(x, y),
+        _ => eq(a, b),
+    }
+}
+
+/// `a == b`: undefined and null alike, and text, numbers and Bools compared
+/// as numbers when they differ.
+fn like(a: &V, b: &V) -> bool {
+    let nothing = |v: &V| matches!(v, V::Nil) || is_null(v);
+    if nothing(a) || nothing(b) {
+        return nothing(a) && nothing(b);
+    }
+    let plain = |v: &V| matches!(v, V::Str(_) | V::Int(_) | V::Float(_) | V::Bool(_));
+    match (plain(a), plain(b)) {
+        (false, false) => same(a, b),
+        (true, true) if matches!((a, b), (V::Str(_), V::Str(_))) => eq(a, b),
+        (true, true) => number(a) == number(b),
+        (false, true) => like(&string(to_str(a)), b),
+        (true, false) => like(a, &string(to_str(b))),
     }
 }
 
@@ -1806,6 +1942,11 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
                 let removed: Vec<V> = b.splice(start..start + count, a.iter().skip(2).cloned()).collect();
                 list(removed)
             }
+            "reduce" | "reduceRight" => return reduce(t, &v(0), &list(a.iter().skip(1).cloned().collect()), name == "reduceRight"),
+            // The rest are the functions of the same names.
+            "slice" | "sort" | "map" | "filter" | "every" | "some" | "find" | "findIndex" | "forEach" | "indexOf" | "lastIndexOf" | "join" => {
+                return call(name, &[t.clone(), v(0), v(1)]).unwrap_or(Ok(V::Nil));
+            }
             _ => return thrown(format!("TypeError: {} is not a function", name)),
         });
     }
@@ -1873,6 +2014,7 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
                 std::cmp::Ordering::Greater => 1.0,
             })
         }
+        "slice" | "substr" | "substring" | "charCodeAt" | "indexOf" | "lastIndexOf" | "split" => return call(name, &[t.clone(), v(0), v(1)]).unwrap_or(Ok(V::Nil)),
         _ => return thrown(format!("TypeError: {} is not a function", name)),
     })
 }
@@ -1981,11 +2123,11 @@ fn index_of(target: &V, x: &V, from: &V) -> f64 {
         V::List(items) => {
             let items = items.borrow();
             let start = if from < 0.0 { (items.len() as f64 + from).max(0.0) } else { from } as usize;
-            let same = |a: &V| match (a, x) {
+            let found = |a: &V| match (a, x) {
                 (V::Int(_) | V::Float(_), V::Int(_) | V::Float(_)) => number(a) == number(x),
-                _ => crate::value::eq(a, x),
+                _ => same(a, x),
             };
-            items.iter().enumerate().skip(start).find(|(_, a)| same(a)).map_or(-1.0, |(i, _)| i as f64)
+            items.iter().enumerate().skip(start).find(|(_, a)| found(a)).map_or(-1.0, |(i, _)| i as f64)
         }
         other => {
             let hay: Vec<u16> = to_str(other).encode_utf16().collect();
@@ -2350,7 +2492,8 @@ fn extends(x: &V, base: &str) -> bool {
     let mut class = class_name(x);
     while let Some(c) = class {
         // (`js.error("TypeError", ..)` has no class in the table: an Error too.)
-        if c.ends_with(base) || (base == "JsError__" && ERRORS.iter().any(|e| c.ends_with(&format!("Js{}__", e)))) {
+        let plain = plain_class(&c);
+        if plain.ends_with(base) || (base == "JsError__" && ERRORS.iter().any(|e| plain.ends_with(&format!("Js{}__", e)))) {
             return true;
         }
         class = CLASSES.with(|m| m.borrow().get(&*c).and_then(|(p, _)| p.clone()));

@@ -1702,16 +1702,27 @@ pub fn desugar_forms(program: &mut ast::Program) {
 
 /// A class made with fewer values than its `init` takes gets the rest from
 /// its fields' values (`class P { let kind: String  var facing = "N" }`:
-/// `P("bed")` is `P("bed", "N")`), so every target sees each one given.
+/// `P("bed")` is `P("bed", "N")`), so every target sees each one given. A
+/// function's defaults (`func chunk(xs: [Int], size: Int = 1)`) are filled in
+/// the same way.
 pub fn fill_class_defaults(program: &mut ast::Program) {
     use std::collections::HashMap;
     let mut defaults: HashMap<String, (usize, Vec<ast::Expr>)> = HashMap::new();
+    let mut functions: std::collections::HashSet<String> = Default::default();
     for item in &program.items {
         if let ast::Item::Class(c) = &item.value {
             let Some(init) = c.methods.iter().find(|m| m.name == "init") else { continue };
             let filled: Vec<ast::Expr> = init.params.iter().filter_map(|p| p.default.clone()).collect();
             if !filled.is_empty() {
                 defaults.insert(c.name.clone(), (init.params.len() - filled.len(), filled));
+            }
+        }
+        if let ast::Item::Function(f) = &item.value {
+            let filled: Vec<ast::Expr> = f.params.iter().filter_map(|p| p.default.clone()).collect();
+            if !filled.is_empty() {
+                let needed = f.params.iter().take_while(|p| p.default.is_none() && !p.is_rest).count();
+                functions.insert(f.name.clone());
+                defaults.insert(f.name.clone(), (needed, filled));
             }
         }
     }
@@ -1750,7 +1761,8 @@ pub fn fill_class_defaults(program: &mut ast::Program) {
         };
         let Some((needed, values)) = defaults.get(&name) else { return false };
         let total = needed + values.len();
-        if args.len() < *needed || args.len() >= total {
+        // (`f(...xs)`: as many as there are, so nothing is known to be left out.)
+        if args.len() < *needed || args.len() >= total || args.iter().any(|a| matches!(a.value, ast::Expr::Spread(_))) {
             return false;
         }
         for v in &values[args.len() - needed..] {
@@ -1786,10 +1798,19 @@ pub fn fill_class_defaults(program: &mut ast::Program) {
     }
     for item in &mut program.items {
         match &mut item.value {
-            ast::Item::Function(func) => ast::walk_block_exprs_mut(&mut func.body, &mut fill),
+            // (A parameter or a `let` with the function's name isn't it.)
+            ast::Item::Function(func) => {
+                let params: Vec<String> = func.params.iter().map(|p| p.name.clone()).collect();
+                ast::mark_bound(&mut func.body, &params, &functions, false);
+                ast::walk_block_exprs_mut(&mut func.body, &mut fill);
+                ast::unmark_bound(&mut func.body);
+            }
             ast::Item::Class(c) => {
                 for m in &mut c.methods {
+                    let params: Vec<String> = m.params.iter().map(|p| p.name.clone()).collect();
+                    ast::mark_bound(&mut m.body, &params, &functions, false);
                     ast::walk_block_exprs_mut(&mut m.body, &mut fill);
+                    ast::unmark_bound(&mut m.body);
                 }
             }
             ast::Item::Component(c) => {

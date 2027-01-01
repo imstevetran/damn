@@ -41,8 +41,8 @@ What it doesn't do yet (the full list is [Known limitations](../limitations.md))
   language; the changelog says what to write instead.
 - **No class inheritance.** A class meets interfaces (`class B: Shape`); it
   can't extend another class. No abstract classes either.
-- **No overloading and no default parameter values.** Each function has one
-  name and one list of parameters.
+- **No overloading.** Each function has one name and one list of parameters;
+  the last ones may have defaults (`func f(a: Int, b: Int = 2)`).
 - **No Maven Central.** `damn add` brings in npm and PyPI packages (it ports
   them); Java libraries don't come along, and there's no JVM interop.
 - Servers run on one thread: `async` handlers take turns while they wait,
@@ -336,9 +336,8 @@ on.
 
 - **No `extends`.** Share behaviour through interfaces, functions at the top
   of a file, and fields that hold another object.
-- **No overloading, no default parameters.** Give the functions different
-  names, or take an optional (`b: Int?`), use `b ?? 2` inside, and pass
-  `nil` for "the usual".
+- **No overloading.** Give the parameter a default (`b: Int = 2`) where the
+  overloads only leave something out, else give the functions different names.
 - **No `new`.** `Point(1, 2)` (or `Point.new(1, 2)`).
 - **No semicolons.** A statement ends at the line.
 - **No ternary.** `if` is an expression: `let label = if n > 5 { "big" } else { "small" }`.

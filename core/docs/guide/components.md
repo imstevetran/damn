@@ -52,7 +52,7 @@ component App {
 }
 ```
 
-- A prop with a default (`count: Int = 0`) or an optional type (`note: String?`) may be left out. Function parameters have no defaults.
+- A prop with a default (`count: Int = 0`) or an optional type (`note: String?`) may be left out. A function's last parameters may have defaults too (`func chunk(xs: [Int], size: Int = 1)`).
 - `children: Views` takes the views written between the tags, and `{children}` puts them in.
 - A handler with several statements spans several lines inside `onClick={ ... }`. There are no semicolons.
 - `timer.after(ms, f)` runs `f` later, `timer.every(ms, f)` runs it again and again, and `timer.cancel(id)` stops it (in a spec, `timer.settle()` runs the waiting ones now). `onAppear` runs once, when the view first shows.

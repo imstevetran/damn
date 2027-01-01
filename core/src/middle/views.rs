@@ -825,7 +825,7 @@ pub(crate) fn closest(name: &str, names: &[String]) -> Option<String> {
 }
 
 /// A value written out: a literal, a negative number, or a list or record of them.
-fn written_out(e: &crate::ast::Expr) -> bool {
+pub(super) fn written_out(e: &crate::ast::Expr) -> bool {
     use crate::ast::Expr;
     match e {
         Expr::Literal(_) => true,

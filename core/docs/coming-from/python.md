@@ -312,9 +312,9 @@ func main() {
 - **No negative indexes or slices like `xs[1:3]`.** Use `xs.last()`,
   `xs.slice(1, 3)`, `s.substring(1, 3)`.
 - **No `+=`.** `total = total + x`.
-- **Parameters need types, and have no defaults.** `def f(a, b=2)` becomes
-  `func f(a: Int, b: Int?)` with `b ?? 2` inside, called as `f(1, nil)`.
-  No keyword arguments or `**kwargs`.
+- **Parameters need types.** `def f(a, b=2)` is `func f(a: Int, b: Int = 2)`.
+  A default is a value written out, so Python's shared `b=[]` trap isn't
+  there. No keyword arguments or `**kwargs`.
 - **Record keys are quoted, like a dict's**, and you read them as fields:
   `r.name`. A record's keys are fixed; for a table that grows, use `dict`.
 - **`match` arms start with `case`**, and must cover every case

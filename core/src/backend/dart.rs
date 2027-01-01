@@ -1374,6 +1374,10 @@ impl<'a> DartEmitter<'a> {
     fn expr(&mut self, e: &Expr) -> String {
         match e {
             Expr::Literal(l) => self.literal(&l.value),
+            // A function with `...rest` as a value: one that takes any number of arguments.
+            Expr::Identifier(name) if !self.is_local(name) && self.rest_fns.contains_key(name) => {
+                format!("$ely.restValue({}, {})", self.identifier(name), self.rest_fns[name])
+            }
             Expr::Identifier(name) => self.identifier(name),
             Expr::BinaryOp { op, left, right } => self.binary(*op, &left.value, &right.value),
             Expr::UnaryOp { op, operand } => {
@@ -1669,7 +1673,9 @@ impl<'a> DartEmitter<'a> {
             Expr::Identifier(n) => self.identifier(n),
             other => format!("({})", self.expr(other)),
         };
-        if Self::has_spread(args) {
+        // (`f(1, ...more)` into f's `...rest`: that list is one parameter in Dart.)
+        let into_rest = callee_name.and_then(|n| self.rest_fns.get(n)).is_some_and(|i| args.iter().take(*i).len() == *i && !Self::has_spread(&args[..*i]));
+        if Self::has_spread(args) && !into_rest {
             return format!("Function.apply({}, {})", c, self.arg_list(args));
         }
         // A function held as `Any` (one a ported package gives, `nanoid()`)

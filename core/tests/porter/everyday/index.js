@@ -3,6 +3,7 @@ const errors = require('./errors')
 const one = require('./one')
 const shapes = require('./shapes')
 const box = require('./record')
+const calls = require('./calls')
 const K = { A: 'alpha', B: 'beta' }
 function dec(s) { try { return [decodeURIComponent(s), decodeURI(s)] } catch (e) { return [e.name, e.message, e instanceof URIError] } }
 function decs(xs) { return xs.map(decodeURIComponent) }
@@ -25,6 +26,7 @@ function order2(xs) {
 }
 const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 module.exports = {
+  count: calls.count, total: calls.total, tail: calls.tail, passing: calls.passing, rest: calls.rest, curry: calls.curry, named: calls.named, cased: calls.cased, keep: calls.keep, tally: calls.tally, sizes: calls.sizes,
   order2, order, vals, b64, swap, dec, decs, text, is, keys, spread, slug,
   coded: errors.coded, kinds: errors.kinds, fail: errors.fail, seq: errors.seq, put: errors.put, isB: one.isB,
   greet: shapes.greet, names: shapes.names, patterns: shapes.patterns, own: shapes.own, proto: shapes.proto,

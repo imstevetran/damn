@@ -253,7 +253,7 @@ impl Parser {
         // Parse optional generic type params: `<T, U>`
         let type_params = self.parse_type_params()?;
         self.expect(&Token::LParen)?;
-        let params = self.parse_params()?;
+        let params = self.parse_func_params()?;
         self.expect(&Token::RParen)?;
         let is_throws = self.parse_throws();
         let return_type = self.parse_return_type()?;
@@ -297,7 +297,7 @@ impl Parser {
         // Parse optional generic type params: `<T, U>`
         let type_params = self.parse_type_params()?;
         self.expect(&Token::LParen)?;
-        let params = self.parse_params()?;
+        let params = self.parse_func_params()?;
         self.expect(&Token::RParen)?;
         let is_throws = self.parse_throws();
         let return_type = self.parse_return_type()?;
@@ -418,11 +418,26 @@ impl Parser {
         }
     }
 
+    /// A function's parameters: the last ones may have a default
+    /// (`func chunk(xs: [Int], size: Int = 1)`), which a call may leave out.
+    fn parse_func_params(&mut self) -> Result<Vec<Param>> {
+        let params = self.parse_props()?;
+        if let Some(p) = params.iter().find(|p| p.is_rest && p.default.is_some()) {
+            return Err(self.error(&format!("`...{}` takes what's left, so it has no default: with nothing left it's an empty list", p.name)));
+        }
+        if let Some(first) = params.iter().position(|p| p.default.is_some()) {
+            if let Some(p) = params[first..].iter().find(|p| p.default.is_none() && !p.is_rest) {
+                return Err(self.error(&format!("`{}` comes after `{}`, which a call may leave out, so it needs a default too (or goes before it)", p.name, params[first].name)));
+            }
+        }
+        Ok(params)
+    }
+
     fn parse_params(&mut self) -> Result<Vec<Param>> {
         let params = self.parse_props()?;
         if let Some(p) = params.iter().find(|p| p.default.is_some()) {
             return Err(self.error(&format!(
-                "a function's parameter `{}` has no default; only a component's props do. Make it optional (`{}: T?`) and use `{} ?? value`",
+                "a method's parameter `{}` has no default; only a function's parameters and a component's props do. Make it optional (`{}: T?`) and use `{} ?? value`",
                 p.name, p.name, p.name
             )));
         }
@@ -1249,6 +1264,9 @@ impl Parser {
         let Item::Function(f) = item.value else { return Err(self.error("expected a function")) };
         if !f.type_params.is_empty() {
             return Err(self.error("a component's function can't be generic: write it outside the component"));
+        }
+        if let Some(p) = f.params.iter().find(|p| p.default.is_some()) {
+            return Err(self.error(&format!("a component's own function has no default for `{}`. Make it optional (`{}: T?`) and use `{} ?? value`", p.name, p.name, p.name)));
         }
         let lambda = Expr::Lambda { params: f.params, body: Box::new(Node::new(Expr::Block(f.body), span.clone())), is_async: f.is_async };
         let decl = Let { name: f.name, type_ann: None, value: Some(lambda), is_mutable: false, is_only: false, is_private: false, is_lazy: false, bc_reason: None };

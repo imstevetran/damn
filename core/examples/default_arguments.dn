@@ -1,0 +1,34 @@
+// Parameters that may be left out, and a `...rest` after them.
+import "./default_arguments/pieces.dn" as lib
+
+func greet(name: String, greeting: String = "Hello", times: Int = -1) -> String {
+    greeting + " " + name + " " + times
+}
+
+/// Summary: The first, and how many came after it.
+func first(a: Int, ...more: Int) -> String {
+    "" + a + " and " + more.length
+}
+
+func main() {
+    print(greet("Ann"))
+    print(greet("Ann", "Hi"))
+    print(greet("Ann", "Hi", 3))
+    print(["a", "b"].map((n) -> greet(n)))
+    // Another file's, one of them hidden by a parameter of the same name.
+    print(lib.pieces([1, 2, 3]))
+    print(lib.pieces([1, 2, 3], 5, "x"))
+    print(lib.anything())
+    print(lib.anything(1, 2, 3, 4))
+    print(lib.hides())
+    let more = [5, 6]
+    print(first(1, ...more))
+    print(first(1, 2, ...more))
+    // A record keeps its keys in one order on every target: whole numbers first.
+    let counts: Any = {"b": 1, "6": 2, "4": 3}
+    counts["10"] = 4
+    counts["2"] = 5
+    print(counts)
+    print(json.stringify(counts))
+    for k in counts { print(k) }
+}
