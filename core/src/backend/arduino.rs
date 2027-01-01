@@ -281,6 +281,9 @@ impl Emitter<'_> {
         self.line("");
         for item in &program.items {
             if let Item::Enum(en) = &item.value {
+                if en.written != en.name {
+                    self.line(&format!("static EnumWritten w_{}({}, {});", ident(&en.name), cpp_str(&en.name), cpp_str(&en.written)));
+                }
                 for v in &en.variants {
                     let ps: Vec<String> = (0..v.fields.len()).map(|k| format!("V a{}", k)).collect();
                     let names: Vec<String> = v.fields.iter().map(|f| cpp_str(&f.name)).collect();

@@ -739,17 +739,25 @@ inline V propagate(const V& r) {
 
 // ---------- conversions ----------
 
+// Text without the spaces around it.
+inline std::string bare_text(const std::string& t) {
+    size_t a = t.find_first_not_of(" \t\r\n"), b = t.find_last_not_of(" \t\r\n");
+    return a == std::string::npos ? std::string() : t.substr(a, b - a + 1);
+}
+
 inline V to_int(const V& v) {
     switch (v.t) {
         case T::Int: return v;
         case T::Float: return n(whole(std::trunc(v.f)));
         case T::Bool: return n(v.b ? 1 : 0);
         case T::Str: {
-            const std::string& t = v.s();
-            if (t.empty()) return nil();
+            // The whole text, or nil: "12abc" and "1.5" aren't whole numbers.
+            const std::string t = bare_text(v.s());
+            if (t.empty() || t.find_first_not_of("+-0123456789") != std::string::npos) return nil();
             char* end = nullptr;
+            errno = 0;
             long long x = strtoll(t.c_str(), &end, 10);
-            if (end && *end == '\0') return n(x);
+            if (end && *end == '\0' && errno == 0) return n(x);
             return nil();
         }
         default: return nil();
@@ -761,8 +769,9 @@ inline V to_float(const V& v) {
         case T::Int: return d(static_cast<double>(v.i));
         case T::Float: return v;
         case T::Str: {
-            const std::string& t = v.s();
-            if (t.empty()) return nil();
+            // (strtod reads "inf", "nan" and "0x10" too, which aren't written numbers.)
+            const std::string t = bare_text(v.s());
+            if (t.empty() || t.find_first_not_of("+-.eE0123456789") != std::string::npos) return nil();
             char* end = nullptr;
             double x = strtod(t.c_str(), &end);
             if (end && *end == '\0') return d(x);
@@ -1273,6 +1282,15 @@ inline V math(const std::string& name, std::vector<V> a) {
 
 // ---------- json ----------
 
+// What an imported enum is called in its own file (`two_Sender` is `Sender`).
+inline std::vector<std::pair<const char*, const char*>>& enums_written() {
+    static std::vector<std::pair<const char*, const char*>> all;
+    return all;
+}
+struct EnumWritten {
+    EnumWritten(const char* name, const char* written) { enums_written().push_back({name, written}); }
+};
+
 inline std::string json_stringify(const V& v) {
     switch (v.t) {
         case T::Nil: return "null";
@@ -1302,7 +1320,16 @@ inline std::string json_stringify(const V& v) {
         case T::Res:
             return v.res_().ok ? "{\"$result\":\"ok\",\"value\":" + json_stringify(v.res_().value) + "}"
                                : "{\"$result\":\"err\",\"error\":" + json_stringify(v.res_().value) + "}";
-        case T::Var: return "{\"$enum\":" + json_quote(v.var_().enum_name) + ",\"$tag\":" + json_quote(v.var_().tag) + "}";
+        case T::Var: {
+            const Var& x = v.var_();
+            const char* name = x.enum_name;
+            for (const auto& w : enums_written()) {
+                if (strcmp(w.first, name) == 0) { name = w.second; break; }
+            }
+            std::string out = "{\"$enum\":" + json_quote(name) + ",\"$tag\":" + json_quote(x.tag);
+            for (size_t k = 0; k < x.values.size() && k < x.names.size(); k++) out += "," + json_quote(x.names[k]) + ":" + json_stringify(x.values[k]);
+            return out + "}";
+        }
         default: return "null";
     }
 }
