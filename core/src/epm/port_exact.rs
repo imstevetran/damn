@@ -226,15 +226,14 @@ fn port_package_from(dir: &Path, out: &Path, entry_file: Option<&str>) -> Result
     Ok(written)
 }
 
+/// A file as it's named inside `dir`, with `/` on every system.
 fn file_label(file: &Path, dir: &Path) -> String {
-    if let Ok(rest) = file.strip_prefix(dir) {
-        return rest.display().to_string();
-    }
-    // One of them canonical (`\\?\D:\...` on Windows), the other not.
-    match (file.canonicalize(), dir.canonicalize()) {
-        (Ok(f), Ok(d)) => f.strip_prefix(&d).map(|r| r.display().to_string().replace('\\', "/")).unwrap_or_else(|_| file.display().to_string()),
-        _ => file.display().to_string(),
-    }
+    let inside = file.strip_prefix(dir).map(Path::to_path_buf).ok().or_else(|| {
+        // One of them canonical (`\\?\D:\...` on Windows), the other not.
+        Some(file.canonicalize().ok()?.strip_prefix(dir.canonicalize().ok()?).ok()?.to_path_buf())
+    });
+    let Some(inside) = inside else { return file.display().to_string() };
+    inside.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
 }
 
 /// `left-pad` → `leftPad`, `@scope/ms` → `ms`.
@@ -10617,6 +10616,20 @@ mod tests {
         assert!(tests.contains("spec \"f when x\" {"), "{}", tests);
         assert!(tests.contains("this_[\"r\"] = {\"a\": \"x\"}"), "{}", tests);
         assert!(tests.contains("expect f.f(js.get(this_, \"r\")) == \"x\""), "{}", tests);
+    }
+
+    /// What's printed has `/` on Windows too: both when the folder is the
+    /// start of the file's path as written, and when only one is canonical.
+    #[test]
+    fn a_file_is_named_with_slashes() {
+        let dir = std::env::temp_dir().join(format!("ely-file-label-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("src").join("index.ts"), "").unwrap();
+        let file = dir.join("src").join("index.ts");
+        assert_eq!(file_label(&file, &dir), "src/index.ts");
+        assert_eq!(file_label(&file.canonicalize().unwrap(), &dir), "src/index.ts");
+        assert_eq!(file_label(&file, &dir.canonicalize().unwrap()), "src/index.ts");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
