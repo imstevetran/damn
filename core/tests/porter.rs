@@ -183,6 +183,24 @@ fn prototypes_array_fields_and_left_out_async_pass_their_tests() {
     port_and_test("proto-parts", &[("protoParts_test.dn", 6)]);
 }
 
+/// A package reached through a symlink (as on Windows, where a file's full
+/// path is written another way): its main file is ported once, not again as
+/// what its tests require.
+#[cfg(unix)]
+#[test]
+fn a_package_through_a_symlink_is_ported_once() {
+    let work = std::env::temp_dir().join(format!("ely-port-symlink-{}", std::process::id()));
+    std::fs::create_dir_all(&work).unwrap();
+    let link = work.join("package");
+    std::os::unix::fs::symlink(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/porter/proto-parts"), &link).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_elysium")).arg("port").arg(&link).arg("-o").arg(work.join("out")).output().unwrap();
+    let mut files: Vec<String> = std::fs::read_dir(work.join("out")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    files.sort();
+    let _ = std::fs::remove_dir_all(&work);
+    assert!(out.status.success(), "the port failed:\n{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(files, ["protoParts.dn", "protoParts_libScanner.dn", "protoParts_test.dn"]);
+}
+
 #[test]
 fn a_held_function_export_passes_its_tests() {
     port_and_test("held-export", &[("heldExport_test.dn", 1)]);

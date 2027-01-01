@@ -111,7 +111,9 @@ fn port_package_from(dir: &Path, out: &Path, entry_file: Option<&str>) -> Result
     modules.inherits = package_inherits(&lib_dir);
     ARRAY_FIELDS.with(|a| a.borrow_mut().clear());
     LEFT_OUT_ASYNC.with(|l| l.borrow_mut().clear());
-    let lib = modules.port(&main, &name);
+    // (By its full path, as what requires it finds it: on Windows, or through
+    // a symlink, the two differ, and it would be ported twice.)
+    let lib = modules.port(&canonical(&main), &name);
     if let Some((root, _)) = &unpacked {
         let _ = std::fs::remove_dir_all(root);
     }

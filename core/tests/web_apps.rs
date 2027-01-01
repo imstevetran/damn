@@ -26,45 +26,50 @@ fn serve(dir: PathBuf) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     std::thread::spawn(move || {
+        // Each connection on its own thread: Chrome opens some ahead of time and
+        // sends nothing on them, which would hold up every file after.
         for mut stream in listener.incoming().flatten() {
-            let mut line = String::new();
-            let mut from = None;
-            let mut head = BufReader::new(&stream);
-            if head.read_line(&mut line).is_err() {
-                continue;
-            }
-            let mut h = String::new();
-            while head.read_line(&mut h).is_ok_and(|n| n > 2) {
-                // (A video is asked for by its parts: "Range: bytes=5-".)
-                if let Some(r) = h.to_lowercase().strip_prefix("range: bytes=") {
-                    from = r.split('-').next().and_then(|n| n.trim().parse::<usize>().ok());
+            let dir = dir.clone();
+            std::thread::spawn(move || {
+                let mut line = String::new();
+                let mut from = None;
+                let mut head = BufReader::new(&stream);
+                if head.read_line(&mut line).is_err() {
+                    return;
                 }
-                h.clear();
-            }
-            // A file's address may end in its content's hash (`app.js?v=...`).
-            let path = line.split_whitespace().nth(1).unwrap_or("/").split('?').next().unwrap_or("").trim_start_matches('/').to_string();
-            let mut part = String::new();
-            let (status, body) = match std::fs::read(dir.join(&path)) {
-                Ok(b) => match from.filter(|f| *f < b.len()) {
-                    Some(f) => {
-                        part = format!("Content-Range: bytes {}-{}/{}\r\n", f, b.len() - 1, b.len());
-                        ("206 Partial Content", b[f..].to_vec())
+                let mut h = String::new();
+                while head.read_line(&mut h).is_ok_and(|n| n > 2) {
+                    // (A video is asked for by its parts: "Range: bytes=5-".)
+                    if let Some(r) = h.to_lowercase().strip_prefix("range: bytes=") {
+                        from = r.split('-').next().and_then(|n| n.trim().parse::<usize>().ok());
                     }
-                    None => ("200 OK", b),
-                },
-                Err(_) => ("404 Not Found", Vec::new()),
-            };
-            let kind = match Path::new(&path).extension().and_then(|e| e.to_str()) {
-                Some("html") => "text/html",
-                Some("js") => "text/javascript",
-                Some("wasm") => "application/wasm",
-                Some("css") => "text/css",
-                Some("mp4") => "video/mp4",
-                _ => "application/octet-stream",
-            };
-            let head = format!("HTTP/1.1 {}\r\nContent-Type: {}\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n", status, kind, part, body.len());
-            let _ = stream.write_all(head.as_bytes());
-            let _ = stream.write_all(&body);
+                    h.clear();
+                }
+                // A file's address may end in its content's hash (`app.js?v=...`).
+                let path = line.split_whitespace().nth(1).unwrap_or("/").split('?').next().unwrap_or("").trim_start_matches('/').to_string();
+                let mut part = String::new();
+                let (status, body) = match std::fs::read(dir.join(&path)) {
+                    Ok(b) => match from.filter(|f| *f < b.len()) {
+                        Some(f) => {
+                            part = format!("Content-Range: bytes {}-{}/{}\r\n", f, b.len() - 1, b.len());
+                            ("206 Partial Content", b[f..].to_vec())
+                        }
+                        None => ("200 OK", b),
+                    },
+                    Err(_) => ("404 Not Found", Vec::new()),
+                };
+                let kind = match Path::new(&path).extension().and_then(|e| e.to_str()) {
+                    Some("html") => "text/html",
+                    Some("js") => "text/javascript",
+                    Some("wasm") => "application/wasm",
+                    Some("css") => "text/css",
+                    Some("mp4") => "video/mp4",
+                    _ => "application/octet-stream",
+                };
+                let head = format!("HTTP/1.1 {}\r\nContent-Type: {}\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n", status, kind, part, body.len());
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&body);
+            });
         }
     });
     port
@@ -127,10 +132,10 @@ fn example_apps_work_in_the_browser() {
             String::from_utf8_lossy(&out.stdout).trim().to_string()
         };
         let mut title = drive("");
-        // Chrome on a busy machine sometimes opens no page at all: that says
-        // nothing about the app, so it gets one more try.
+        // On a busy machine the page sometimes gives no verdict in its time:
+        // it gets one more try.
         if title == "(no page)" {
-            eprintln!("{}: Chrome opened no page; trying again", app_name);
+            eprintln!("{}: the page gave no verdict in time; trying again", app_name);
             title = drive("-again");
         }
         (title != "PASS").then(|| format!("{}: {}", app_name, title))
