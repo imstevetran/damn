@@ -1047,7 +1047,9 @@ func main() {
 | `game.pads()`, `game.padName(i)`, `game.padButton(i, b)`, `game.padAxis(i, a)`, `game.padPressed(i, b)` | Game controllers and joysticks (from 0), their buttons (0 to 1) and axes (-1 to 1) in the standard layout's order. Most games use `input` instead (below) |
 | `game.width()`, `game.height()`, `game.time()`, `game.frame()` | The game's size, seconds since it started, and frames drawn so far |
 | `game.image(name, x, y, w?, h?)` | Draws the picture `assets/<name>` (a PNG), at its own size unless `w` and `h` are given. A picture made in the program goes in as `"data:image/png;base64,..."`. Pixels stay crisp when it's scaled up |
-| `game.sprite(name, sx, sy, sw, sh, x, y, w?, h?, color?)` | Draws part of a picture: the `sw` by `sh` pixels from (`sx`, `sy`), such as one frame of a sprite sheet, at `x`, `y` (stretched to `w` by `h` if given). A `color` multiplies it: white parts take the colour, black ones stay, so one sheet does for two teams. See `examples/sprites` |
+| `game.sprite(name, sx, sy, sw, sh, x, y, w?, h?, color?)` | Draws part of a picture: the `sw` by `sh` pixels from (`sx`, `sy`), such as one frame of a sprite sheet, at `x`, `y` (stretched to `w` by `h` if given). A `color` multiplies it: white parts take the colour, black ones stay, so one sheet does for two teams. A width or height below zero mirrors it (`-32` for `sw`, from the part's right edge). See `examples/sprites` |
+| `game.filtering("smooth")` | The pictures drawn after it are blended when they're scaled, for painted art; `"pixel"` (the default) keeps pixel art crisp. Call it between draws to use both |
+| `game.unload(name)` | Lets go of a picture, a sound or a model that's not needed for now, and its memory. Drawing it again loads it again |
 | `game.video(name, x, y, w?, h?)` | Draws the current picture of the video `assets/<name>` (an MP4); it starts, with its sound, the first time it's drawn, and its last picture stays when it ends |
 | `game.videoTime(name)` | Seconds the video has played (0 before it starts) |
 | `game.videoDone(name)` | Whether the video has ended |

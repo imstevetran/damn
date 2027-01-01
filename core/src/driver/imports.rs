@@ -194,7 +194,7 @@ pub fn with_std_modules(file: &PathBuf, source: &str, program: ast::Program) -> 
     if used.is_empty() {
         return Ok((program, std::collections::HashSet::new()));
     }
-    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new(), names: std::collections::HashMap::new(), renamed: Vec::new(), files: Vec::new(), taken: std::collections::HashSet::new() };
+    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new(), names: std::collections::HashMap::new(), renamed: Vec::new(), files: Vec::new(), taken: std::collections::HashSet::new(), kept: std::collections::HashMap::new() };
     let span = program.items.first().map(|i| i.span.clone()).unwrap_or_else(|| crate::error::SourceSpan::new(0, 0));
     for name in used {
         let path = format!("std/{}", name);
@@ -229,7 +229,7 @@ pub fn load_with_imports(file: &PathBuf) -> error::Result<(String, ast::Program,
     let root_program = elyx::parse_file(file, &source)?;
 
     // Resolve imports by loading referenced files
-    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new(), names: std::collections::HashMap::new(), renamed: Vec::new(), files: Vec::new(), taken: std::collections::HashSet::new() };
+    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new(), names: std::collections::HashMap::new(), renamed: Vec::new(), files: Vec::new(), taken: std::collections::HashSet::new(), kept: std::collections::HashMap::new() };
     state.taken.extend(top_names(&root_program));
     // The standard modules it uses come first, as an import would.
     for name in std_modules_used(&source) {
@@ -307,6 +307,9 @@ struct Loading {
     /// The names at the top of the program's file (and of files imported
     /// without a name): another file's alias mustn't be one of them.
     taken: std::collections::HashSet<String>,
+    /// Files with something only one copy should have (a variable, a class or
+    /// an enum): importing one both with and without a name is refused.
+    kept: std::collections::HashMap<PathBuf, String>,
 }
 
 /// The names a file gives to things at its top (functions, variables, types).
@@ -782,6 +785,21 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                         .map_err(|e| error::CompileError::new(e))?;
                     resolved.canonicalize().unwrap_or(resolved)
                 };
+                // With a name here and without one there would be two copies.
+                if let Some(what) = state.kept.get(&resolved) {
+                    let first = state.names.get(&resolved);
+                    let clash = match alias {
+                        Some(a) if state.plain.contains(&resolved) => Some((format!("as {}", a), "without a name".to_string())),
+                        None => first.map(|f| ("without a name".to_string(), format!("as {}", f))),
+                        _ => None,
+                    };
+                    if let Some((here, there)) = clash {
+                        return Err(error::CompileError::new(format!(
+                            "this imports {} {}, and another import of it is {}: it would be two copies, each with its own {}. Import it the same way in every file",
+                            import_path.trim(), here, there, what
+                        )));
+                    }
+                }
                 // Loaded (or loading) under another name: that's its name here too.
                 if let Some(a) = alias {
                     if let Some(first) = state.names.get(&resolved) {
@@ -855,6 +873,22 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
 
                 if alias.is_none() {
                     state.taken.extend(top_names(&imported_program));
+                }
+                // (The program's own files: a package's or a standard module's
+                // are its author's business.)
+                if std_text.is_none() && !resolved.components().any(|c| matches!(c.as_os_str().to_str(), Some("damn_modules" | "elysium_modules" | "packages"))) {
+                    let what = imported_program.items.iter().find_map(|it| match &it.value {
+                        ast::Item::Class(c) => Some(format!("`{}`", c.name)),
+                        ast::Item::Enum(e) => Some(format!("`{}`", e.name)),
+                        ast::Item::Function(f) if f.top_level || f.name == "main" => f.body.statements.iter().find_map(|s| match &s.value {
+                            ast::Stmt::Let(l) if l.value.is_mutable => Some(format!("`{}`", l.value.name)),
+                            _ => None,
+                        }),
+                        _ => None,
+                    });
+                    if let Some(what) = what {
+                        state.kept.insert(resolved.clone(), what);
+                    }
                 }
 
                 // What it imports comes first (the standard modules it uses too).

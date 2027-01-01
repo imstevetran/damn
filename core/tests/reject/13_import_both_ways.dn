@@ -1,0 +1,8 @@
+// expect-error: it would be two copies, each with its own `kept`
+import "./both_ways/store.dn"
+import "./both_ways/other.dn"
+
+func main() {
+    replace()
+    print(kept.length + " " + count())
+}

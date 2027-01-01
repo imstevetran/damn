@@ -41,6 +41,8 @@ pub(crate) struct State {
     pub glass_from: Option<usize>,
     /// Where 3D is drawn (`game.viewport`), in game pixels; w 0 for the whole game.
     pub viewport: [f32; 4],
+    /// Whether the pictures drawn in 2D are read smoothly (game.filtering).
+    pub smooth: bool,
     /// The images loaded so far, by id; `image_ids` finds them by name.
     pub images: Vec<Image>,
     pub image_ids: std::collections::HashMap<String, usize>,
@@ -170,6 +172,9 @@ pub(crate) struct Image {
     /// Goes up when the pixels change (a video's picture).
     pub version: u32,
 }
+
+/// On a run's image id: read smoothly (game.filtering("smooth")).
+pub(crate) const SMOOTH: i32 = 1 << 24;
 
 /// Floats per corner.
 pub(crate) const STRIDE: usize = 8;
@@ -458,7 +463,8 @@ fn sprite(a: &[V]) -> R {
     let Some(id) = load(&name)? else { return Ok(V::Nil) };
     let given = |i: usize, own: f32| if a.len() > i && !matches!(a[i], V::Nil) { num_at(a, i) } else { own };
     let (sx, sy, sw, sh) = (num_at(a, 1), num_at(a, 2), num_at(a, 3), num_at(a, 4));
-    let (x, y, w, h) = (num_at(a, 5), num_at(a, 6), given(7, sw), given(8, sh));
+    // (A width or height below zero, of the part or of where it goes, mirrors it.)
+    let (x, y, w, h) = (num_at(a, 5), num_at(a, 6), given(7, sw.abs()), given(8, sh.abs()));
     // A colour multiplies it (white becomes the colour; black stays).
     let tint = a.get(9).filter(|c| !matches!(c, V::Nil)).map_or([1.0; 4], color);
     STATE.with(|s| sprite_part(&mut s.borrow_mut(), id, [sx, sy, sw, sh], [x, y, w, h], tint));
@@ -468,7 +474,15 @@ fn sprite(a: &[V]) -> R {
 /// The `part` (x, y, w, h in the image's pixels) of image `id` over `to`.
 fn sprite_part(s: &mut State, id: usize, part: [f32; 4], to: [f32; 4], tint: [f32; 4]) {
     let (iw, ih) = (s.images[id].width.max(1) as f32, s.images[id].height.max(1) as f32);
-    let [sx, sy, sw, sh] = part;
+    let [mut sx, mut sy, mut sw, mut sh] = part;
+    // Blended, a part's edge would take in what's beside it on its sheet.
+    if s.smooth {
+        for (at, size) in [(&mut sx, &mut sw), (&mut sy, &mut sh)] {
+            let half = 0.5f32.min(size.abs() / 2.0) * size.signum();
+            *at += half;
+            *size -= 2.0 * half;
+        }
+    }
     textured(s, id, to, [sx / iw, sy / ih, (sx + sw) / iw, (sy + sh) / ih], tint);
 }
 
@@ -481,7 +495,7 @@ fn picture(s: &mut State, id: usize, x: f32, y: f32, w: f32, h: f32) {
 fn textured(s: &mut State, id: usize, to: [f32; 4], uv: [f32; 4], [r, g, b, a]: [f32; 4]) {
     let [x, y, w, h] = to;
     let [u0, v0, u1, v1] = uv;
-    s.using(id as i32);
+    s.using(id as i32 | if s.smooth { SMOOTH } else { 0 });
     for (px, py, u, v) in [(x, y, u0, v0), (x + w, y, u1, v0), (x, y + h, u0, v1), (x + w, y, u1, v0), (x + w, y + h, u1, v1), (x, y + h, u0, v1)] {
         s.verts.extend_from_slice(&[px, py, u, v, r, g, b, a]);
     }
@@ -1006,6 +1020,19 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         // ready (asking starts loading it); game.preload(names) starts them.
         // Here the files are read at once, so they're ready when they exist.
         "loaded" => Ok(V::Bool(crate::game3d::ready(&a.first().map(show).unwrap_or_default()))),
+        // Lets go of a picture: an empty one takes its place, and drawing it
+        // again loads it again.
+        "unload" => {
+            let name = show(a.first().unwrap_or(&V::Nil));
+            STATE.with(|s| {
+                let s = &mut *s.borrow_mut();
+                if let Some(id) = s.image_ids.remove(&name) {
+                    let version = s.images[id].version + 1;
+                    s.images[id] = Image { width: 1, height: 1, rgba: vec![0; 4], version };
+                }
+            });
+            Ok(V::Nil)
+        }
         "preload" => {
             if let Some(V::List(l)) = a.first() {
                 for name in l.to_vec().iter() {

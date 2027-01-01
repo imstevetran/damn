@@ -14,5 +14,6 @@ void main() {
     expect(ui.gameDrawn, contains('sprite walker.png 0 0 0 0'));
     expect(ui.gameDrawn, contains('sprite walker.png 0 0 64 0 #ff0000'));
     expect(ui.gameDrawn, contains('sprite walker.png 0 0 128 0 #0000ff'));
+    expect(ui.gameDrawn, contains('sprite walker.png 16 0 192 0'));
   });
 }

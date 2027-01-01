@@ -11,11 +11,17 @@ component Main {
                 <Image src="assets/walker.png" width={80} height={80} fit="cover" />
                 <Image src="assets/walker.png" width={80} height={80} fit="fill" />
             </Row>
-            <Game width={200} height={64} onFrame={(dt) -> {
+            <Game width={320} height={64} onFrame={(dt) -> {
                 game.clear("#1d1b26")
                 game.sprite("walker.png", 0, 0, 16, 16, 0, 0, 64, 64)
                 game.sprite("walker.png", 0, 0, 16, 16, 64, 0, 64, 64, "#ff0000")
                 game.sprite("walker.png", 0, 0, 16, 16, 128, 0, 64, 64, "#0000ff")
+                // Mirrored: the part is given from its right edge.
+                game.sprite("walker.png", 16, 0, -16, 16, 192, 0, 64, 64)
+                // Blended, as painted art wants.
+                game.filtering("smooth")
+                game.sprite("walker.png", 0, 0, 16, 16, 256, 0, 64, 64)
+                game.filtering("pixel")
             }} />
             <Button label="Cheer" onClick={
                 cheers = cheers + 1

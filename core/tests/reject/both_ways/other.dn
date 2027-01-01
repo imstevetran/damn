@@ -1,0 +1,6 @@
+import "./store.dn" as store
+
+/// Summary: How many there are.
+func count() -> Int {
+    store.kept.length
+}

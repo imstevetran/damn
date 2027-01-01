@@ -2265,6 +2265,7 @@ fn shape(name: &str, a: &[V]) -> Option<R> {
             // (crisp up close, the default).
             let smooth = matches!(a.first(), Some(V::Str(m)) if m.as_ref() as &str == "smooth");
             SCENE.with(|s| s.borrow_mut().smooth = smooth);
+            crate::game::STATE.with(|s| s.borrow_mut().smooth = smooth);
             Ok(V::Nil)
         }
         "grade" => {

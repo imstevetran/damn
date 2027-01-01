@@ -436,6 +436,9 @@ class _Game {
     return images[name] != null;
   }
 
+  /// How the pictures drawn from here on are scaled (game.filtering).
+  bool smooth2 = false;
+
   Future<void> _load(String name) async {
     images[name] = null;
     try {
@@ -443,7 +446,13 @@ class _Game {
       final inside = three.embedded[name];
       final data = name.startsWith('data:') ? Uri.parse(name).data?.contentAsBytes() : null;
       final codec = await ui.instantiateImageCodec(inside ?? data ?? (await rootBundle.load('assets/$name')).buffer.asUint8List());
-      images[name] = (await codec.getNextFrame()).image;
+      final img = (await codec.getNextFrame()).image;
+      // (Unloaded while it loaded: nothing wants it.)
+      if (images.containsKey(name)) {
+        images[name] = img;
+      } else {
+        img.dispose();
+      }
     } catch (e) {
       debugPrint("can't load the image assets/$name: $e");
     }
@@ -661,11 +670,12 @@ class _Game {
       if (!images.containsKey(name)) _load(name);
       final (x, y) = (_n(a[1]), _n(a[2]));
       double? given(int i) => a.length > i && a[i] != null ? _n(a[i]) : null;
+      final quality = smooth2 ? FilterQuality.medium : FilterQuality.none;
       _draw('image $name ${_t(x)} ${_t(y)}', (cv) {
         final img = images[name];
         if (img == null) return;
         final w = given(3) ?? img.width.toDouble(), h = given(4) ?? img.height.toDouble();
-        cv.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), Rect.fromLTWH(x, y, w, h), Paint()..filterQuality = FilterQuality.none);
+        cv.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), Rect.fromLTWH(x, y, w, h), Paint()..filterQuality = quality);
       });
       return null;
     },
@@ -676,15 +686,29 @@ class _Game {
       if (!images.containsKey(name)) _load(name);
       final (sx, sy, sw, sh, x, y) = (_n(a[1]), _n(a[2]), _n(a[3]), _n(a[4]), _n(a[5]), _n(a[6]));
       double? given(int i) => a.length > i && a[i] != null ? _n(a[i]) : null;
-      final (w, h) = (given(7) ?? sw, given(8) ?? sh);
+      final (w, h) = (given(7) ?? sw.abs(), given(8) ?? sh.abs());
+      // A width or height below zero, of the part or of where it goes, mirrors it.
+      final (fx, fy) = ((sw < 0) != (w < 0), (sh < 0) != (h < 0));
+      final from = Rect.fromLTRB(math.min(sx, sx + sw), math.min(sy, sy + sh), math.max(sx, sx + sw), math.max(sy, sy + sh));
+      final to = Rect.fromLTRB(math.min(x, x + w), math.min(y, y + h), math.max(x, x + w), math.max(y, y + h));
+      final quality = smooth2 ? FilterQuality.medium : FilterQuality.none;
       // A colour multiplies it (white becomes the colour; black stays).
       final tint = a.length > 9 && a[9] != null ? _c(a[9]) : null;
       _draw('sprite $name ${_t(sx)} ${_t(sy)} ${_t(x)} ${_t(y)}${tint == null ? '' : ' ${a[9]}'}', (cv) {
         final img = images[name];
         if (img == null) return;
-        cv.drawImageRect(img, Rect.fromLTWH(sx, sy, sw, sh), Rect.fromLTWH(x, y, w, h), Paint()
-          ..filterQuality = FilterQuality.none
-          ..colorFilter = tint == null ? null : ColorFilter.mode(tint, BlendMode.modulate));
+        final paint = Paint()
+          ..filterQuality = quality
+          ..colorFilter = tint == null ? null : ColorFilter.mode(tint, BlendMode.modulate);
+        if (!fx && !fy) {
+          cv.drawImageRect(img, from, to, paint);
+          return;
+        }
+        cv.save();
+        cv.translate(fx ? to.right : to.left, fy ? to.bottom : to.top);
+        cv.scale(fx ? -1 : 1, fy ? -1 : 1);
+        cv.drawImageRect(img, from, Offset.zero & to.size, paint);
+        cv.restore();
       });
       return null;
     },
@@ -814,6 +838,16 @@ class _Game {
         if (_telling && !const ['viewport', 'camera', 'project', 'light', 'shadows', 'pose', 'animations'].contains(n)) drawn.add('$n ${a.map((x) => x is num ? _t(x.toDouble()) : '$x').join(' ')}');
         return r;
       },
+    // "smooth" or "pixel" (the default): how the pictures drawn after it are scaled.
+    'filtering': (a) {
+      smooth2 = a[0] == 'smooth';
+      return null;
+    },
+    // Lets go of a picture (drawing it again loads it again).
+    'unload': (a) {
+      images.remove('${a[0]}')?.dispose();
+      return null;
+    },
     ...ely.gameUi,
   };
 }

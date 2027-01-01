@@ -834,7 +834,10 @@ struct Painter {
     /// Each image's bind group, texture and the version on the GPU (a
     /// video's picture changes: it is sent again when its version does),
     /// then its bind group for 3D.
-    images: Vec<(wgpu::BindGroup, wgpu::Texture, u32, wgpu::BindGroup)>,
+    /// Each picture: its group in 2D, its texture, its version, its group in
+    /// 3D, and its group in 2D when it's read smoothly.
+    images: Vec<(wgpu::BindGroup, wgpu::Texture, u32, wgpu::BindGroup, wgpu::BindGroup)>,
+    sampler_smooth: wgpu::Sampler,
     /// Upload images as sRGB, so the GPU samples them linear.
     srgb: bool,
     /// The scene's lights (`game3d::uniform`), written each frame.
@@ -1028,6 +1031,8 @@ impl Painter {
         // the full picture, not its smaller copies).
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor { lod_max_clamp: 0.0, ..Default::default() });
         let sampler3 = sampler3(device, false);
+        // Blended, from its smaller copies when it's drawn small.
+        let sampler_smooth = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, mipmap_filter: wgpu::MipmapFilterMode::Linear, ..Default::default() });
         let scene_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("elysium scene"),
             entries: &[
@@ -1305,7 +1310,7 @@ impl Painter {
             }],
         });
         let prepass3 = depth_pipeline3(device, &cameras_layout);
-        let mut p = Painter { pipeline: pipeline(device, format, &layout), pipeline3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, false), pipeline3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, false), glass3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, true), glass3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, true), depth: None, white: dummy(device, &layout, &sampler), flat: dummy(device, &layout, &sampler), layout, sampler, sampler3, smooth3: false, images: Vec::new(), srgb, scene, scene_group, sun_map, sun_pipeline, sun_view, sun_layers, sun_groups, sun_count: 0, casters: None, hdr: None, post_layout, bloom_layout, down_first, down, up, show, smooth, post, no_glow, scene_layout, sun_pick, prepass3, ao: None, ao_layout, ao_settings, occlude, soften, no_ao, scene_reads: None, cameras_layout, cameras: None, bounce: None, bounce_settings, gather, spread, spread_wide, scene_bounce: None, sky_layout, sky_pipeline, sky_pipeline_hdr, sky_settings, sky_pick, sky_group: None, sky_view: None, lamp_map, lamp_faces, lamp_settings, lamp_views, lamp_groups, lamp_count: 0, light_map, light_layers, light_settings, light_views, light_groups, light_count: 0, behind: None, only: std::cell::Cell::new((0, usize::MAX)), probe: None, probe_face: std::cell::Cell::new(None), probe_layout, probe_pipeline };
+        let mut p = Painter { pipeline: pipeline(device, format, &layout), pipeline3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, false), pipeline3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, false), glass3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, true), glass3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, true), depth: None, white: dummy(device, &layout, &sampler), flat: dummy(device, &layout, &sampler), layout, sampler, sampler_smooth, sampler3, smooth3: false, images: Vec::new(), srgb, scene, scene_group, sun_map, sun_pipeline, sun_view, sun_layers, sun_groups, sun_count: 0, casters: None, hdr: None, post_layout, bloom_layout, down_first, down, up, show, smooth, post, no_glow, scene_layout, sun_pick, prepass3, ao: None, ao_layout, ao_settings, occlude, soften, no_ao, scene_reads: None, cameras_layout, cameras: None, bounce: None, bounce_settings, gather, spread, spread_wide, scene_bounce: None, sky_layout, sky_pipeline, sky_pipeline_hdr, sky_settings, sky_pick, sky_group: None, sky_view: None, lamp_map, lamp_faces, lamp_settings, lamp_views, lamp_groups, lamp_count: 0, light_map, light_layers, light_settings, light_views, light_groups, light_count: 0, behind: None, only: std::cell::Cell::new((0, usize::MAX)), probe: None, probe_face: std::cell::Cell::new(None), probe_layout, probe_pipeline };
         p.white = p.upload(device, queue, 1, 1, &[255, 255, 255, 255]).0;
         p.flat = p.upload(device, queue, 1, 1, &[128, 128, 255, 255]).2;
         p
@@ -1415,6 +1420,16 @@ impl Painter {
         let corners = (casters.len() / 3) as u32;
         STATE.with(|s| {
             let s = s.borrow();
+            // A picture that was unloaded: its texture goes, an empty one comes.
+            for id in 0..self.images.len() {
+                let (old, image) = (&self.images[id].1, &s.images[id]);
+                if !image.rgba.is_empty() && (old.width(), old.height()) != (image.width, image.height) {
+                    let (g, t, g3) = self.upload(device, queue, image.width, image.height, &image.rgba);
+                    let smooth = group(device, &self.layout, &t.create_view(&wgpu::TextureViewDescriptor::default()), &self.sampler_smooth);
+                    old.destroy();
+                    self.images[id] = (g, t, image.version, g3, smooth);
+                }
+            }
             for (id, (on_gpu, image)) in self.images.iter_mut().zip(s.images.iter()).enumerate() {
                 if on_gpu.2 != image.version {
                     fill(queue, &on_gpu.1, id, image);
@@ -1427,7 +1442,8 @@ impl Painter {
                 if image.rgba.is_empty() {
                     fill(queue, &t, id, image);
                 }
-                self.images.push((g, t, image.version, g3));
+                let smooth = group(device, &self.layout, &t.create_view(&wgpu::TextureViewDescriptor::default()), &self.sampler_smooth);
+                self.images.push((g, t, image.version, g3, smooth));
             }
         });
         // Smooth pictures in 3D (game.filtering): a new sampler, and each
@@ -1435,7 +1451,7 @@ impl Painter {
         let smooth = crate::game3d::smooth_filtering();
         if smooth != self.smooth3 {
             self.sampler3 = sampler3(device, smooth);
-            for (_, texture, _, g3) in self.images.iter_mut() {
+            for (_, texture, _, g3, _) in self.images.iter_mut() {
                 let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
                 *g3 = group(device, &self.layout, &view, &self.sampler3);
             }
@@ -1470,7 +1486,7 @@ impl Painter {
             queue.write_buffer(&probe.settings, 0, as_bytes(&settings));
         }
         self.sky_group = crate::game3d::sky().and_then(|(id, k)| {
-            let (_, texture, _, _) = self.images.get(id)?;
+            let (_, texture, _, _, _) = self.images.get(id)?;
             queue.write_buffer(&self.sky_settings, 0, as_bytes(&k));
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
             Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -2043,7 +2059,11 @@ impl Painter {
         pass.set_pipeline(&self.pipeline);
         for (i, &(start, id)) in runs.iter().enumerate() {
             let end = runs.get(i + 1).map_or(count, |r| r.0);
-            let g = if id < 0 { &self.white } else { &self.images[id as usize].0 };
+            let g = match id {
+                id if id < 0 => &self.white,
+                id if id & crate::game::SMOOTH != 0 => &self.images[(id & !crate::game::SMOOTH) as usize].4,
+                id => &self.images[id as usize].0,
+            };
             pass.set_bind_group(0, g, &[]);
             pass.draw(start as u32..end as u32, 0..1);
         }

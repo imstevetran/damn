@@ -5909,6 +5909,28 @@ const __ely = (() => {
     }
     // A part of a picture multiplied by a colour, kept for the next frames:
     // the last ones used, up to 4 million pixels of them.
+    let smooth2d = false;
+    // A picture's part (sx, sy, sw, sh) over x, y, w, h. A width or height
+    // below zero, of the part or of where it goes, mirrors it.
+    function blit(img, sx, sy, sw, sh, x, y, w, h) {
+      const fx = (sw < 0) !== (w < 0), fy = (sh < 0) !== (h < 0);
+      if (sw < 0) { sx += sw; sw = -sw; }
+      if (sh < 0) { sy += sh; sh = -sh; }
+      if (w < 0) { x += w; w = -w; }
+      if (h < 0) { y += h; h = -h; }
+      const was = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = smooth2d;
+      if (smooth2d) ctx.imageSmoothingQuality = "high";
+      if (fx || fy) {
+        ctx.save();
+        ctx.translate(fx ? x + w : x, fy ? y + h : y);
+        ctx.scale(fx ? -1 : 1, fy ? -1 : 1);
+        x = y = 0;
+      }
+      ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+      if (fx || fy) ctx.restore();
+      ctx.imageSmoothingEnabled = was;
+    }
     const tints = new Map();
     let tintPixels = 0;
     function tinted(img, name, [sx, sy, sw, sh], fill) {
@@ -6092,7 +6114,8 @@ const __ely = (() => {
       // Colour grading runs as the GPU's picture goes on the screen (natively, WebGPU).
       grade: (_settings) => null,
       // How the GPU reads 3D pictures (natively, WebGPU); the canvas draws them its own way.
-      filtering: (_mode) => null,
+      // "smooth" or "pixel" (the default): how the pictures drawn after it are scaled.
+      filtering: (mode) => { smooth2d = mode === "smooth"; return null; },
       // Light shafts through fog need the GPU's shadow map (natively, WebGPU).
       volumetric: (_density) => null,
       // A reflection probe (natively and on WebGPU): the canvas reflects the sky.
@@ -6288,7 +6311,7 @@ const __ely = (() => {
       image: (name, x, y, w, h) => {
         if (!ctx) return null;
         const img = picture(name);
-        if (img) ctx.drawImage(img, x, y, w ?? img.naturalWidth, h ?? img.naturalHeight);
+        if (img) blit(img, 0, 0, img.naturalWidth, img.naturalHeight, x, y, w ?? img.naturalWidth, h ?? img.naturalHeight);
         return null;
       },
       // A part of a picture (a frame of a sprite sheet): sw x sh pixels from
@@ -6300,9 +6323,12 @@ const __ely = (() => {
         if (img && color != null) {
           const [r, g, b, a] = rgb(color), was = ctx.globalAlpha;
           ctx.globalAlpha = was * a / 255;
-          ctx.drawImage(tinted(img, name, [sx, sy, sw, sh], `rgb(${r},${g},${b})`), x, y, w ?? sw, h ?? sh);
+          const aw = Math.abs(sw), ah = Math.abs(sh);
+          const part = tinted(img, name, [Math.min(sx, sx + sw), Math.min(sy, sy + sh), aw, ah], `rgb(${r},${g},${b})`);
+          // (The copy is the part alone, so mirroring is the signs' to say.)
+          blit(part, sw < 0 ? part.width : 0, sh < 0 ? part.height : 0, sw < 0 ? -part.width : part.width, sh < 0 ? -part.height : part.height, x, y, w ?? aw, h ?? ah);
           ctx.globalAlpha = was;
-        } else if (img) ctx.drawImage(img, sx, sy, sw, sh, x, y, w ?? sw, h ?? sh);
+        } else if (img) blit(img, sx, sy, sw, sh, x, y, w ?? Math.abs(sw), h ?? Math.abs(sh));
         return null;
       },
       // An MP4 from the assets, drawn from a <video> the page doesn't show.
@@ -6415,6 +6441,13 @@ const __ely = (() => {
       // A model or picture of the assets: whether it has loaded (asking
       // starts fetching it), and fetching several before they're drawn.
       loaded: (name) => ready(String(name)),
+      // Lets go of a picture, a sound or a model (drawing it again loads it again).
+      unload: (name) => {
+        const n = String(name);
+        images.delete(n); sounds.delete(n); models.delete(n);
+        for (const [k, c] of tints) if (k.startsWith(n + " ")) { tints.delete(k); tintPixels -= c.width * c.height; }
+        return null;
+      },
       preload: (names) => { for (const n of Array.isArray(names) ? names : []) ready(String(n)); return null; },
       width: () => W, height: () => H,
       // The canvas draws the 3D a triangle at a time: no per-pixel effects.
@@ -6449,7 +6482,7 @@ const __ely = (() => {
     const queries = new Set(["run", "clear", "keyDown", "keyPressed", "keysDown", "keysPressed", "frame", "mouseButton", "mouseButtonPressed", "pads", "padName", "padButton", "padAxis", "padPressed", "mouseX", "mouseY", "mouseDown", "mousePressed", "wheel", "touches", "touchX", "touchY", "width", "height", "time", "videoTime", "videoDone", "uiLayout", "component", "sound", "tone", "_draw", "_embed",
       // What only asks or sets (no drawing) leaves the 3D so far undrawn, so
       // 3D after it still meets it by depth.
-      "_setup", "_setupAgain", "gpu", "loaded", "preload", "textWidth", "minSize", "cursor", "theme", "midiStart", "midis", "midiName", "midiBytes", ...Object.keys(three)]);
+      "_setup", "_setupAgain", "gpu", "loaded", "preload", "unload", "textWidth", "minSize", "cursor", "theme", "midiStart", "midis", "midiName", "midiBytes", ...Object.keys(three)]);
     for (const k of Object.keys(api)) {
       if (queries.has(k)) continue;
       const f = api[k];

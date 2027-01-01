@@ -1,0 +1,6 @@
+var kept: [Int] = []
+
+/// Summary: Puts three things in.
+func replace() {
+    kept = [1, 2, 3]
+}

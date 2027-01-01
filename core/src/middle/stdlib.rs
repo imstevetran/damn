@@ -479,6 +479,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     // loading it); preload starts loading several (the web fetches them).
     ("game", "loaded", "(String) -> Bool"),
     ("game", "preload", "([String]) -> Nil"),
+    // Lets go of a picture, a sound or a model; drawing it again loads it again.
+    ("game", "unload", "(String) -> Nil"),
     ("game", "push", "() -> Nil"),
     ("game", "pop", "() -> Nil"),
     ("game", "translate", "(Num, Num, Num) -> Nil"),
