@@ -704,14 +704,18 @@ class _Game {
       final turn = given(10) ?? 0.0;
       final how = blend;
       // A colour multiplies it (white becomes the colour; black stays).
+      // White only fades it: the paint's own opacity does that, and costs a
+      // phone nothing (a colour filter took a third more on a Nokia 6.1 Plus).
       final tint = a.length > 9 && a[9] != null ? _c(a[9]) : null;
+      final faded = tint != null && tint.r == 1 && tint.g == 1 && tint.b == 1;
       _draw('sprite $name ${_t(sx)} ${_t(sy)} ${_t(x)} ${_t(y)}${tint == null ? '' : ' ${a[9]}'}${turn == 0 ? '' : ' turned ${_t(turn)}'}${how == BlendMode.plus ? ' added' : ''}', (cv) {
         final img = images[name];
         if (img == null) return;
         final paint = Paint()
           ..filterQuality = quality
           ..blendMode = how
-          ..colorFilter = tint == null ? null : ColorFilter.mode(tint, BlendMode.modulate);
+          ..colorFilter = tint == null || faded ? null : ColorFilter.mode(tint, BlendMode.modulate);
+        if (faded) paint.color = tint;
         if (!fx && !fy && turn == 0) {
           cv.drawImageRect(img, from, to, paint);
           return;
