@@ -1,0 +1,38 @@
+// A class takes its values in the order its fields are written, and a
+// `match` arm may give a record.
+class Point {
+    let scale: Int = 1
+    let x: Int
+    let y: Int = 9
+}
+
+class Lamp {
+    let name: String
+    var on: Bool = false
+}
+
+func why(n: Int) -> Any {
+    match n {
+        case 1 => {"why": "one", "list": [n]}
+        case 2 => {
+            let double = n * 2
+            {"why": "two", "list": [double]}
+        }
+        case _ => {"why": "many", "list": []}
+    }
+}
+
+func main() {
+    let all = Point(5, 7, 8)
+    print([all.scale, all.x, all.y])
+    // Only what has no value of its own.
+    let one = Point(7)
+    print([one.scale, one.x, one.y])
+    print(Lamp("hall").on)
+    print(Lamp("desk", true).on)
+    for n in 1..4 {
+        print(why(n))
+    }
+    let size = match all.x { case 7 => {"w": 1, "h": 2} case _ => {"w": 0, "h": 0} }
+    print(size.w + size.h)
+}

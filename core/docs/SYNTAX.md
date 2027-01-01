@@ -301,9 +301,8 @@ class Point {
 let p = Point(1, 2)        // or Point.new(1, 2)
 ```
 
-A field can start with a value. Making one may then leave it out, or give
-it after the other fields, in the order the fields are written (a `let` one
-too):
+A field can start with a value (a `let` one too), and making one may then
+leave it out. Values are given in the order the fields are written:
 
 ```elysium
 class Device {
@@ -314,6 +313,9 @@ class Device {
 let fan = Device("fan")              // fan.on is false, fan.level 3
 let heater = Device("heater", true)  // on, level 3
 ```
+
+Fields with a value go best after the others. When one is written before a
+field without, give every value, or only those of the fields without.
 
 A method can be an `async func`, called with `await` as an async function is
 (9.0): `let page = await reader.fetchPage()`.

@@ -19,6 +19,8 @@
 - `<Image fit="cover">` fills its box and cuts what's over; `"contain"` shows all of it and is the usual now on every target (a web page stretched it before; `"fill"` still does).
 - `game.sprite` takes a colour last, which multiplies the picture: one sheet for two teams.
 - `game.sound` and `game.tone` play from a button's click on a web page with no game on it.
+- **Changed:** a class takes its values in the order its fields are written. A field with a value of its own used to move after the others, so `class P { let a: Int = 1  let b: Int }` read `P(5, 7)` as b = 5, a = 7. `P(7)` still gives only `b`; something between the two is an error.
+- A `match` arm may give a record: `case 1 => {"why": "one"}`.
 - **Changed:** `string.toInt` and `string.toFloat` read the whole text, and give nil for `"12abc"`; `string.toInt("1.5")` is nil. Use `js.parseInt` and `js.parseFloat` for a number at the start of a text.
 
 ## 0.7.5

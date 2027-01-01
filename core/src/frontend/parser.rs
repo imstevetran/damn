@@ -859,10 +859,10 @@ impl Parser {
     }
 
     /// Fields with a value start with it. A class without an `init` gets one
-    /// that takes the other fields, in order, and then the fields with a
-    /// value, which may be left out: `Dev("lamp")` makes a `Dev` whose `on`
-    /// is false, `Dev("lamp", true)` one that's on. (A use that leaves them
-    /// out gets the values filled in: `desugar::fill_class_defaults`.) A
+    /// that takes them in the order they're written; the ones with a value
+    /// may be left out: `Dev("lamp")` makes a `Dev` whose `on` is false,
+    /// `Dev("lamp", true)` one that's on. (A use that leaves them out gets
+    /// the values filled in: `desugar::fill_class_defaults`.) A
     /// value that reads the class's other fields or `this` isn't one to
     /// give: its field is set in `init`, after the others. A class with its
     /// own `init` sets them all first.
@@ -898,14 +898,10 @@ impl Parser {
         let mut start: Vec<Node<Stmt>> = Vec::new();
         let mut params = Vec::new();
         let span = crate::error::SourceSpan::new(0, 0);
-        for f in fields.iter().filter(|f| !defaults.iter().any(|(n, _)| n == &f.name)) {
+        for f in fields.iter().filter(|f| !inner.iter().any(|(n, _)| n == &f.name)) {
+            let default = given.iter().find(|(n, _)| n == &f.name).map(|(_, v)| v.value.clone());
             start.push(assign(this_field(&f.name, &span)?, Node::new(Parser::new(&f.name).parse_expr()?, span.clone())));
-            params.push(Param { name: f.name.clone(), type_ann: f.type_ann.clone(), is_rest: false, refinement: None, default: None });
-        }
-        for f in fields.iter().filter(|f| given.iter().any(|(n, _)| n == &f.name)) {
-            let value = &given.iter().find(|(n, _)| n == &f.name).unwrap().1;
-            start.push(assign(this_field(&f.name, &span)?, Node::new(Parser::new(&f.name).parse_expr()?, span.clone())));
-            params.push(Param { name: f.name.clone(), type_ann: f.type_ann.clone(), is_rest: false, refinement: None, default: Some(value.value.clone()) });
+            params.push(Param { name: f.name.clone(), type_ann: f.type_ann.clone(), is_rest: false, refinement: None, default });
         }
         for (name, value) in &inner {
             start.push(assign(this_field(name, &value.span)?, value.clone()));
@@ -1619,7 +1615,9 @@ impl Parser {
     /// A `match` arm body: a `{ ... }` block, or one statement or expression
     /// (`case Circle(r) => 3.14 * r * r`).
     fn parse_arm_body(&mut self) -> Result<Block> {
-        if self.peek_is(&Token::LBrace) {
+        // (`case 1 => {"why": "one"}` gives a record: a block can't start that way.)
+        let record = matches!(self.tok_at(1), Some(Token::StringLiteral(_) | Token::BacktickString(_))) && matches!(self.tok_at(2), Some(Token::Colon));
+        if self.peek_is(&Token::LBrace) && !record {
             return self.parse_block();
         }
         let stmt = self.parse_stmt()?;

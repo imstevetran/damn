@@ -1708,12 +1708,20 @@ pub fn desugar_forms(program: &mut ast::Program) {
 pub fn fill_class_defaults(program: &mut ast::Program) {
     use std::collections::HashMap;
     let mut defaults: HashMap<String, (usize, Vec<ast::Expr>)> = HashMap::new();
+    // Classes with a field that has a value before one that hasn't: where each
+    // param's value is given. All are given in the written order, or only
+    // those with no value of their own (anything between is refused).
+    let mut mixed: HashMap<String, Vec<bool>> = HashMap::new();
     let mut functions: std::collections::HashSet<String> = Default::default();
     for item in &program.items {
         if let ast::Item::Class(c) = &item.value {
             let Some(init) = c.methods.iter().find(|m| m.name == "init") else { continue };
             let filled: Vec<ast::Expr> = init.params.iter().filter_map(|p| p.default.clone()).collect();
             if !filled.is_empty() {
+                let own: Vec<bool> = init.params.iter().map(|p| p.default.is_some()).collect();
+                if own.windows(2).any(|w| w[0] && !w[1]) {
+                    mixed.insert(c.name.clone(), own);
+                }
                 defaults.insert(c.name.clone(), (init.params.len() - filled.len(), filled));
             }
         }
@@ -1737,7 +1745,7 @@ pub fn fill_class_defaults(program: &mut ast::Program) {
         let mut changed = false;
         for (_, values) in defaults.values_mut() {
             for v in values.iter_mut() {
-                ast::walk_expr_mut(v, &mut |e: &mut ast::Expr| changed |= fill_call(e, &snapshot));
+                ast::walk_expr_mut(v, &mut |e: &mut ast::Expr| changed |= fill_call(e, &snapshot, &mixed));
             }
         }
         if !changed {
@@ -1745,9 +1753,9 @@ pub fn fill_class_defaults(program: &mut ast::Program) {
         }
     }
     let mut fill = |e: &mut ast::Expr| {
-        fill_call(e, &defaults);
+        fill_call(e, &defaults, &mixed);
     };
-    fn fill_call(e: &mut ast::Expr, defaults: &HashMap<String, (usize, Vec<ast::Expr>)>) -> bool {
+    fn fill_call(e: &mut ast::Expr, defaults: &HashMap<String, (usize, Vec<ast::Expr>)>, mixed: &HashMap<String, Vec<bool>>) -> bool {
         let (name, args) = match e {
             ast::Expr::Call { callee, args } => match &callee.value {
                 ast::Expr::Identifier(n) => (n.clone(), args),
@@ -1764,6 +1772,16 @@ pub fn fill_class_defaults(program: &mut ast::Program) {
         // (`f(...xs)`: as many as there are, so nothing is known to be left out.)
         if args.len() < *needed || args.len() >= total || args.iter().any(|a| matches!(a.value, ast::Expr::Spread(_))) {
             return false;
+        }
+        if let Some(own) = mixed.get(&name) {
+            if args.len() != *needed {
+                return false;
+            }
+            let mut values = values.iter();
+            for (at, _) in own.iter().enumerate().filter(|(_, own)| **own) {
+                args.insert(at, ast::Node::new(values.next().unwrap().clone(), crate::error::SourceSpan::new(0, 0)));
+            }
+            return true;
         }
         for v in &values[args.len() - needed..] {
             args.push(ast::Node::new(v.clone(), crate::error::SourceSpan::new(0, 0)));

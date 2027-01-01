@@ -1,0 +1,10 @@
+// expect-error: all 3 values in the order its fields are written, or only `x`
+class Point {
+    let scale: Int = 1
+    let x: Int
+    let y: Int = 9
+}
+
+func main() {
+    print(Point(5, 7).x)
+}

@@ -208,6 +208,9 @@ pub struct TypeChecker {
     arity: HashMap<String, usize>,
     /// How many of a function's parameters have a default.
     with_default: HashMap<String, usize>,
+    /// Classes with a field that has a value before one that hasn't: the
+    /// fields that have none, which may be given alone.
+    mixed_init: HashMap<String, Vec<String>>,
     /// Where a function's `...rest` parameter is: the arguments from there on
     /// are each one of its items.
     rest_at: HashMap<String, usize>,
@@ -334,6 +337,7 @@ impl TypeChecker {
             param_names: HashMap::new(),
             arity: HashMap::new(),
             with_default: HashMap::new(),
+            mixed_init: HashMap::new(),
             rest_at: HashMap::new(),
             expr_types: HashMap::new(),
             globals: HashMap::new(),
@@ -1312,6 +1316,9 @@ impl TypeChecker {
                         if method.name == "init" {
                             init = Some(sig.param_types.clone());
                             optional = method.params.iter().filter(|p| p.default.is_some()).count();
+                            if method.params.windows(2).any(|w| w[0].default.is_some() && w[1].default.is_none()) {
+                                self.mixed_init.insert(c.name.clone(), method.params.iter().filter(|p| p.default.is_none()).map(|p| format!("`{}`", p.name)).collect());
+                            }
                         }
                         // Inside the class, its methods can be called by bare name.
                         if !program_functions.contains(&method.name) {
@@ -2933,8 +2940,11 @@ impl TypeChecker {
         let want = self.class_infos[class].init.clone();
         let optional = self.class_infos[class].optional;
         let arg_tys: Vec<Type> = args.iter().map(|a| self.check_expr(&a.value)).collect();
-        if arg_tys.len() > want.len() || arg_tys.len() + optional < want.len() {
-            let takes = if optional == 0 {
+        let mixed = self.mixed_init.get(class).cloned();
+        if arg_tys.len() > want.len() || arg_tys.len() + optional < want.len() || (mixed.is_some() && arg_tys.len() < want.len()) {
+            let takes = if let Some(needed) = mixed {
+                format!("all {} values in the order its fields are written, or only {} (the others have a value of their own)", want.len(), needed.join(", "))
+            } else if optional == 0 {
                 format!("{} value{}", want.len(), if want.len() == 1 { "" } else { "s" })
             } else {
                 format!("{} to {} values (the last {} ha{} a value of {} own)", want.len() - optional, want.len(), optional, if optional == 1 { "s" } else { "ve" }, if optional == 1 { "its" } else { "their" })
