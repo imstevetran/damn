@@ -677,10 +677,14 @@ class _Game {
       final (sx, sy, sw, sh, x, y) = (_n(a[1]), _n(a[2]), _n(a[3]), _n(a[4]), _n(a[5]), _n(a[6]));
       double? given(int i) => a.length > i && a[i] != null ? _n(a[i]) : null;
       final (w, h) = (given(7) ?? sw, given(8) ?? sh);
-      _draw('sprite $name ${_t(sx)} ${_t(sy)} ${_t(x)} ${_t(y)}', (cv) {
+      // A colour multiplies it (white becomes the colour; black stays).
+      final tint = a.length > 9 && a[9] != null ? _c(a[9]) : null;
+      _draw('sprite $name ${_t(sx)} ${_t(sy)} ${_t(x)} ${_t(y)}${tint == null ? '' : ' ${a[9]}'}', (cv) {
         final img = images[name];
         if (img == null) return;
-        cv.drawImageRect(img, Rect.fromLTWH(sx, sy, sw, sh), Rect.fromLTWH(x, y, w, h), Paint()..filterQuality = FilterQuality.none);
+        cv.drawImageRect(img, Rect.fromLTWH(sx, sy, sw, sh), Rect.fromLTWH(x, y, w, h), Paint()
+          ..filterQuality = FilterQuality.none
+          ..colorFilter = tint == null ? null : ColorFilter.mode(tint, BlendMode.modulate));
       });
       return null;
     },
@@ -2889,7 +2893,9 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
       w = _svg(a, color ?? _role('text') ?? const Color(0xFF1C1B1F));
     case 'Image':
       final src = '${a['src'] ?? first() ?? ''}';
-      w = src.startsWith('http') ? Image.network(src) : Image.asset(src);
+      // In a box of another shape: all of it seen, unless fit says otherwise.
+      final fit = a['fit'] == 'cover' ? BoxFit.cover : a['fit'] == 'fill' ? BoxFit.fill : BoxFit.contain;
+      w = src.startsWith('http') ? Image.network(src, fit: fit) : Image.asset(src, fit: fit);
     case 'Spacer':
       final size = _num(a['size']);
       w = size == null ? const Spacer() : SizedBox(width: size, height: size);

@@ -485,7 +485,7 @@ component Booking {
 | `Button`     | Clickable button            | `label` or the views it holds, `onClick`, `variant` (a theme role), `size`, `weight`, `font` |
 | `TextField`  | Text input                  | `value` (two‑way), `onChange`, `size`, `weight`, `font`, `letterSpacing`, `tabular`, `keyboard` |
 | `Picker`     | A choice among options (a dropdown) | `value`, `options` (a list of text), `label`, `size` (its text's and its label's), `onChange(choice)` |
-| `Image`      | Image display               | `src`, `width`, `height`      |
+| `Image`      | A picture. In a box of another shape, `fit="contain"` (the usual) shows all of it, `"cover"` fills the box and cuts what's over, `"fill"` stretches it | `src`, `width`, `height`, `fit` |
 | `Column`     | Vertical stack layout       | children views, `align`, `justify` |
 | `Row`        | Horizontal stack layout     | children views, `align`, `justify`, `wrap` |
 | `Grid`       | Children in equal columns, row after row | `columns`, `spacing` |
@@ -1047,7 +1047,7 @@ func main() {
 | `game.pads()`, `game.padName(i)`, `game.padButton(i, b)`, `game.padAxis(i, a)`, `game.padPressed(i, b)` | Game controllers and joysticks (from 0), their buttons (0 to 1) and axes (-1 to 1) in the standard layout's order. Most games use `input` instead (below) |
 | `game.width()`, `game.height()`, `game.time()`, `game.frame()` | The game's size, seconds since it started, and frames drawn so far |
 | `game.image(name, x, y, w?, h?)` | Draws the picture `assets/<name>` (a PNG), at its own size unless `w` and `h` are given. A picture made in the program goes in as `"data:image/png;base64,..."`. Pixels stay crisp when it's scaled up |
-| `game.sprite(name, sx, sy, sw, sh, x, y, w?, h?)` | Draws part of a picture: the `sw` by `sh` pixels from (`sx`, `sy`), such as one frame of a sprite sheet, at `x`, `y` (stretched to `w` by `h` if given). See `examples/sprites` |
+| `game.sprite(name, sx, sy, sw, sh, x, y, w?, h?, color?)` | Draws part of a picture: the `sw` by `sh` pixels from (`sx`, `sy`), such as one frame of a sprite sheet, at `x`, `y` (stretched to `w` by `h` if given). A `color` multiplies it: white parts take the colour, black ones stay, so one sheet does for two teams. See `examples/sprites` |
 | `game.video(name, x, y, w?, h?)` | Draws the current picture of the video `assets/<name>` (an MP4); it starts, with its sound, the first time it's drawn, and its last picture stays when it ends |
 | `game.videoTime(name)` | Seconds the video has played (0 before it starts) |
 | `game.videoDone(name)` | Whether the video has ended |

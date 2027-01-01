@@ -160,6 +160,8 @@ pub const ALIGN: &[&str] = &["start", "center", "end", "stretch"];
 pub const TEXT_ALIGN: &[&str] = &["start", "center", "end"];
 /// `justify` of a Row or Column: where children go along it.
 pub const JUSTIFY: &[&str] = &["start", "center", "end", "between", "around", "evenly"];
+/// How a picture fills its box: all of it seen, the box covered, or stretched.
+const FIT: &[&str] = &["contain", "cover", "fill"];
 
 pub const VIEWS: &[ViewSpec] = &[
     // weight 100..900 (bold is 700); font a family or the theme's "heading" or
@@ -240,7 +242,7 @@ pub const VIEWS: &[ViewSpec] = &[
         events: &[("onClick", None)],
         children: true,
     },
-    ViewSpec { name: "Image", positional: Some((ArgType::String, false)), named: &[("src", ArgType::String, false)], events: &[], children: false },
+    ViewSpec { name: "Image", positional: Some((ArgType::String, false)), named: &[("src", ArgType::String, false), ("fit", ArgType::String, false)], events: &[], children: false },
     // A video, streamed from a file (its full path, or one in assets) or an
     // address. `playing` starts and stops it. `time` (seconds) goes with
     // onTime: a time the player didn't just give is a place to go to. `rate`
@@ -537,6 +539,7 @@ impl TypeChecker {
                         "align" if v.name == "Text" => Some(TEXT_ALIGN),
                         "align" => Some(ALIGN),
                         "justify" => Some(JUSTIFY),
+                        "fit" if v.name == "Image" => Some(FIT),
                         _ => None,
                     };
                     if let (Some(words), Expr::Literal(lit)) = (words, &a.value) {

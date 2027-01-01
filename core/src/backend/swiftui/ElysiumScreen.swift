@@ -636,6 +636,17 @@ func varied(_ name: String, size: CGFloat, weight: CGFloat) -> Font? {
     return Font(CTFontCreateWithFontDescriptor(desc, size, nil))
 }
 
+/// A picture in its box: all of it seen, the box covered, or stretched over it.
+@ViewBuilder func fitted(_ image: Image, _ fit: String?) -> some View {
+    if fit == "cover" {
+        Color.clear.overlay(image.resizable().scaledToFill()).clipped()
+    } else if fit == "fill" {
+        image.resizable()
+    } else {
+        image.resizable().scaledToFit()
+    }
+}
+
 /// A picture from the app's `assets` folder, which the build puts in the app.
 /// (A path from the root, such as a picked file's, is read as it is.)
 func bundled(_ path: String) -> Image? {
@@ -951,12 +962,12 @@ struct NodeView: View {
             let src = node.text("src") ?? node.values.first ?? ""
             if src.hasPrefix("http://") || src.hasPrefix("https://") {
                 AsyncImage(url: URL(string: src)) { image in
-                    image.resizable().scaledToFit()
+                    fitted(image, node.text("fit"))
                 } placeholder: {
                     ProgressView()
                 }
             } else if let picture = bundled(src) {
-                picture.resizable().scaledToFit()
+                fitted(picture, node.text("fit"))
             }
         case "Video":
             VideoBox(node: node, screen: screen)

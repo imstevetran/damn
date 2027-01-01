@@ -16,6 +16,9 @@
 - A component on one line: `component App { render { <Text>"hi"</Text> } }`.
 - Phones' 3D: big rounded shapes cost far less. Faces that can't show are left out before they're cut up, and a distant sphere is cut into longer pieces (six hills 75 m away: 1,356 triangles instead of 17,519).
 - `<Picker size={24}>` sets the size of its text and its label, in apps and in game menus.
+- `<Image fit="cover">` fills its box and cuts what's over; `"contain"` shows all of it and is the usual now on every target (a web page stretched it before; `"fill"` still does).
+- `game.sprite` takes a colour last, which multiplies the picture: one sheet for two teams.
+- `game.sound` and `game.tone` play from a button's click on a web page with no game on it.
 - **Changed:** `string.toInt` and `string.toFloat` read the whole text, and give nil for `"12abc"`; `string.toInt("1.5")` is nil. Use `js.parseInt` and `js.parseFloat` for a number at the start of a text.
 
 ## 0.7.5

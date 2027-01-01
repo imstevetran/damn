@@ -1050,7 +1050,7 @@ private fun NodeBody(node: Node, screen: Screen, grows: String?) {
                         }.getOrNull()
                     }
                 }
-                picture?.let { Image(it, contentDescription = null, modifier = m) }
+                picture?.let { Image(it, contentDescription = null, modifier = m, contentScale = when (node.text("fit")) { "cover" -> androidx.compose.ui.layout.ContentScale.Crop; "fill" -> androidx.compose.ui.layout.ContentScale.FillBounds; else -> androidx.compose.ui.layout.ContentScale.Fit }) }
             }
             "Spacer" -> Spacer(node.number("size")?.let { m.size(it.dp) } ?: m.height(8.dp))
             // A text field or slider in a row takes the room the rest leave,

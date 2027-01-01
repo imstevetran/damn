@@ -415,9 +415,23 @@ pub(crate) fn image_size(name: &str) -> Option<(f32, f32)> {
 }
 
 /// The picture `assets/<name>` over x, y, w, h (nothing if it can't be read).
-pub(crate) fn draw_image(name: &str, x: f32, y: f32, w: f32, h: f32) {
+/// `fit` as an Image's: "cover", "fill", or all of it seen in the middle.
+pub(crate) fn draw_image(name: &str, x: f32, y: f32, w: f32, h: f32, fit: &str) {
     if let Ok(Some(id)) = load(name) {
-        STATE.with(|s| picture(&mut s.borrow_mut(), id, x, y, w, h));
+        STATE.with(|s| {
+            let s = &mut s.borrow_mut();
+            let (iw, ih) = (s.images[id].width.max(1) as f32, s.images[id].height.max(1) as f32);
+            if fit == "fill" || w <= 0.0 || h <= 0.0 {
+                picture(s, id, x, y, w, h);
+            } else if fit == "cover" {
+                let k = (w / iw).max(h / ih);
+                let (pw, ph) = (w / k, h / k);
+                sprite_part(s, id, [(iw - pw) / 2.0, (ih - ph) / 2.0, pw, ph], [x, y, w, h], [1.0; 4]);
+            } else {
+                let k = (w / iw).min(h / ih);
+                picture(s, id, x + (w - iw * k) / 2.0, y + (h - ih * k) / 2.0, iw * k, ih * k);
+            }
+        });
     }
 }
 
@@ -445,29 +459,31 @@ fn sprite(a: &[V]) -> R {
     let given = |i: usize, own: f32| if a.len() > i && !matches!(a[i], V::Nil) { num_at(a, i) } else { own };
     let (sx, sy, sw, sh) = (num_at(a, 1), num_at(a, 2), num_at(a, 3), num_at(a, 4));
     let (x, y, w, h) = (num_at(a, 5), num_at(a, 6), given(7, sw), given(8, sh));
-    STATE.with(|s| sprite_part(&mut s.borrow_mut(), id, [sx, sy, sw, sh], [x, y, w, h]));
+    // A colour multiplies it (white becomes the colour; black stays).
+    let tint = a.get(9).filter(|c| !matches!(c, V::Nil)).map_or([1.0; 4], color);
+    STATE.with(|s| sprite_part(&mut s.borrow_mut(), id, [sx, sy, sw, sh], [x, y, w, h], tint));
     Ok(V::Nil)
 }
 
 /// The `part` (x, y, w, h in the image's pixels) of image `id` over `to`.
-fn sprite_part(s: &mut State, id: usize, part: [f32; 4], to: [f32; 4]) {
+fn sprite_part(s: &mut State, id: usize, part: [f32; 4], to: [f32; 4], tint: [f32; 4]) {
     let (iw, ih) = (s.images[id].width.max(1) as f32, s.images[id].height.max(1) as f32);
     let [sx, sy, sw, sh] = part;
-    textured(s, id, to, [sx / iw, sy / ih, (sx + sw) / iw, (sy + sh) / ih]);
+    textured(s, id, to, [sx / iw, sy / ih, (sx + sw) / iw, (sy + sh) / ih], tint);
 }
 
 /// Image `id` stretched over x, y, w, h.
 fn picture(s: &mut State, id: usize, x: f32, y: f32, w: f32, h: f32) {
-    textured(s, id, [x, y, w, h], [0.0, 0.0, 1.0, 1.0]);
+    textured(s, id, [x, y, w, h], [0.0, 0.0, 1.0, 1.0], [1.0; 4]);
 }
 
 /// Image `id`'s part between `uv` (u0, v0, u1, v1, as fractions) over `to`.
-fn textured(s: &mut State, id: usize, to: [f32; 4], uv: [f32; 4]) {
+fn textured(s: &mut State, id: usize, to: [f32; 4], uv: [f32; 4], [r, g, b, a]: [f32; 4]) {
     let [x, y, w, h] = to;
     let [u0, v0, u1, v1] = uv;
     s.using(id as i32);
     for (px, py, u, v) in [(x, y, u0, v0), (x + w, y, u1, v0), (x, y + h, u0, v1), (x + w, y, u1, v0), (x + w, y + h, u1, v1), (x, y + h, u0, v1)] {
-        s.verts.extend_from_slice(&[px, py, u, v, 1.0, 1.0, 1.0, 1.0]);
+        s.verts.extend_from_slice(&[px, py, u, v, r, g, b, a]);
     }
 }
 
@@ -1931,7 +1947,7 @@ mod tests {
             s.images.push(Image { width: 64, height: 32, rgba: vec![0; 64 * 32 * 4], version: 0 });
             let id = s.images.len() - 1;
             // The second 16 x 16 frame of the top row, drawn twice its size.
-            sprite_part(&mut s, id, [16.0, 0.0, 16.0, 16.0], [100.0, 50.0, 32.0, 32.0]);
+            sprite_part(&mut s, id, [16.0, 0.0, 16.0, 16.0], [100.0, 50.0, 32.0, 32.0], [1.0; 4]);
             let corner = |i: usize| (s.verts[i * 8], s.verts[i * 8 + 1], s.verts[i * 8 + 2], s.verts[i * 8 + 3]);
             assert_eq!(corner(0), (100.0, 50.0, 0.25, 0.0));
             assert_eq!(corner(4), (132.0, 82.0, 0.5, 0.5));

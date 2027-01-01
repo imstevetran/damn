@@ -5892,6 +5892,35 @@ const __ely = (() => {
       }
       return parts;
     }
+    // A part of a picture multiplied by a colour, kept for the next frames:
+    // the last ones used, up to 4 million pixels of them.
+    const tints = new Map();
+    let tintPixels = 0;
+    function tinted(img, name, [sx, sy, sw, sh], fill) {
+      const key = name + " " + sx + " " + sy + " " + sw + " " + sh + " " + fill;
+      let c = tints.get(key);
+      if (c) { tints.delete(key); tints.set(key, c); return c; }
+      c = document.createElement("canvas");
+      c.width = Math.max(1, Math.ceil(Math.abs(sw)));
+      c.height = Math.max(1, Math.ceil(Math.abs(sh)));
+      const g = c.getContext("2d");
+      const put = () => g.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      put();
+      g.globalCompositeOperation = "multiply";
+      g.fillStyle = fill;
+      g.fillRect(0, 0, c.width, c.height);
+      // (Only where the picture is: the fill covered its see-through parts too.)
+      g.globalCompositeOperation = "destination-in";
+      put();
+      tints.set(key, c);
+      tintPixels += c.width * c.height;
+      for (const [k, old] of tints) {
+        if (tintPixels <= 4e6 || old === c) break;
+        tints.delete(k);
+        tintPixels -= old.width * old.height;
+      }
+      return c;
+    }
     // A picture inside a model, kept by its key.
     function pictureBytes(p) {
       if (!images.has(p.key)) { const img = new Image(); img.src = URL.createObjectURL(new Blob([p.data], { type: p.mime })); images.set(p.key, img); }
@@ -6249,10 +6278,16 @@ const __ely = (() => {
       },
       // A part of a picture (a frame of a sprite sheet): sw x sh pixels from
       // (sx, sy), drawn at x, y and stretched to w x h (its own size if left out).
-      sprite: (name, sx, sy, sw, sh, x, y, w, h) => {
+      // A colour multiplies it (white becomes the colour; black stays).
+      sprite: (name, sx, sy, sw, sh, x, y, w, h, color) => {
         if (!ctx) return null;
         const img = picture(name);
-        if (img) ctx.drawImage(img, sx, sy, sw, sh, x, y, w ?? sw, h ?? sh);
+        if (img && color != null) {
+          const [r, g, b, a] = rgb(color), was = ctx.globalAlpha;
+          ctx.globalAlpha = was * a / 255;
+          ctx.drawImage(tinted(img, name, [sx, sy, sw, sh], `rgb(${r},${g},${b})`), x, y, w ?? sw, h ?? sh);
+          ctx.globalAlpha = was;
+        } else if (img) ctx.drawImage(img, sx, sy, sw, sh, x, y, w ?? sw, h ?? sh);
         return null;
       },
       // An MP4 from the assets, drawn from a <video> the page doesn't show.
@@ -6282,7 +6317,8 @@ const __ely = (() => {
       // made in code, played once or looped. Gives what stops it and moves
       // its volume (over 5 ms at least: at once would click).
       sound: (what, how) => {
-        if (!ctx || typeof AudioContext === "undefined") return { stop: () => null, volume: () => null };
+        // (No game on the page is needed: a button's click may play one.)
+        if (typeof AudioContext === "undefined") return { stop: () => null, volume: () => null };
         const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number(n) || 0));
         const h = how !== null && typeof how === "object" ? how : { volume: how };
         const loop = h.loop === true;
@@ -6325,7 +6361,7 @@ const __ely = (() => {
       },
       // A square wave, faded in and out over 5 ms (the same on every target).
       tone: (freq, secs, volume) => {
-        if (!ctx || typeof AudioContext === "undefined") return null;
+        if (typeof AudioContext === "undefined") return null;
         audioOn();
         if (!heard()) return null;
         const t = audio.currentTime, end = t + Math.max(secs, 0.01), v = volume ?? 0.3;
@@ -6860,7 +6896,15 @@ const __ely = (() => {
           const t = label(v);
           game.text(t, bx + (bw - game.textWidth(t, 16)) / 2, by + (bh - 16) / 2, 16, colour(v.a.color) ?? themed(onRole(variantOf(v)), "#ffffff"));
         }
-        if (v.name === "Image") game.image(imageName(v), bx + pl, by + pt, bw - pl - pr, bh - pt - pb);
+        if (v.name === "Image") {
+          const name = imageName(v), img = game._draw().picture(name), w = bw - pl - pr, h = bh - pt - pb;
+          if (img && v.a.fit !== "fill" && w > 0 && h > 0) {
+            // All of it seen in the middle of its box, or the box covered by its middle.
+            const iw = img.naturalWidth, ih = img.naturalHeight;
+            if (v.a.fit === "cover") { const k = Math.max(w / iw, h / ih); game.sprite(name, (iw - w / k) / 2, (ih - h / k) / 2, w / k, h / k, bx + pl, by + pt, w, h); }
+            else { const k = Math.min(w / iw, h / ih); game.image(name, bx + pl + (w - iw * k) / 2, by + pt + (h - ih * k) / 2, iw * k, ih * k); }
+          } else game.image(name, bx + pl, by + pt, w, h);
+        }
       });
       // A press outside this component's TextField takes the typing away from it.
       if (pressed && !focusHere && focused && focused.startsWith(name + "#")) focused = null;

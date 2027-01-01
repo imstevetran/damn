@@ -1,0 +1,27 @@
+// One sheet for two teams: `game.sprite`'s last argument is a colour that
+// multiplies the picture. Above it, a wide picture in a square box, each way
+// an Image can fit, and a button that plays a sound.
+component Main {
+    state cheers = 0
+
+    render {
+        <Column spacing={12} padding={16}>
+            <Row spacing={12}>
+                <Image src="assets/walker.png" width={80} height={80} />
+                <Image src="assets/walker.png" width={80} height={80} fit="cover" />
+                <Image src="assets/walker.png" width={80} height={80} fit="fill" />
+            </Row>
+            <Game width={200} height={64} onFrame={(dt) -> {
+                game.clear("#1d1b26")
+                game.sprite("walker.png", 0, 0, 16, 16, 0, 0, 64, 64)
+                game.sprite("walker.png", 0, 0, 16, 16, 64, 0, 64, 64, "#ff0000")
+                game.sprite("walker.png", 0, 0, 16, 16, 128, 0, 64, 64, "#0000ff")
+            }} />
+            <Button label="Cheer" onClick={
+                cheers = cheers + 1
+                let _ = game.sound([0.0, 0.2, 0.0, -0.2], 0.5)
+            } />
+            <Text>"Cheers: " + cheers</Text>
+        </Column>
+    }
+}

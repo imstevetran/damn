@@ -792,6 +792,8 @@ const __ui = (() => {
         break;
       case "Image":
         set(d, "src", __ely.assetUrl(String(a.src ?? first(v) ?? "")));
+        // In a box of another shape: all of it seen, unless fit says otherwise.
+        s.objectFit = a.fit === "cover" || a.fit === "fill" ? a.fit : "contain";
         break;
       case "Spacer":
         s.flex = a.size == null ? "1" : "";

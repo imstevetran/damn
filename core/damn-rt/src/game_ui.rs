@@ -975,7 +975,7 @@ fn draw_view(v: &View, (x, y, w, h): (f32, f32, f32, f32), hover: bool, held: bo
             let tw = game::text_width(&t, BUTTON_TEXT);
             game::write(&t, x + (w - tw) / 2.0, y + (h - BUTTON_TEXT) / 2.0, BUTTON_TEXT, c);
         }
-        "Image" => game::draw_image(&image_name(v), x + pl, y + pt, w - pl - pr, h - pt - pb),
+        "Image" => game::draw_image(&image_name(v), x + pl, y + pt, w - pl - pr, h - pt - pb, &text(&key(&v.args, "fit"))),
         _ => {}
     }
 }

@@ -4865,7 +4865,22 @@ final Map<String, dynamic Function(List<dynamic>)> gameUi = {
         final t = _uiLabel(v);
         g['text']!([t, bx + (bw - _uiWidth(t, 16)) / 2, by + (bh - 16) / 2, 16, v.a['color'] ?? _uiThemed(_uiOn(_uiVariant(v)), '#ffffff')]);
       }
-      if (v.name == 'Image') g['image']!([_uiSrc(v), bx + pl, by + pt, bw - pl - pr, bh - pt - pb]);
+      if (v.name == 'Image') {
+        final w = bw - pl - pr, h = bh - pt - pb, fit = v.a['fit'];
+        final (iw, ih) = gameImageSize?.call(_uiSrc(v)) ?? (0.0, 0.0);
+        if (fit != 'fill' && iw > 0 && ih > 0 && w > 0 && h > 0) {
+          // All of it seen in the middle of its box, or the box covered by its middle.
+          if (fit == 'cover') {
+            final k = math_.max(w / iw, h / ih);
+            g['sprite']!([_uiSrc(v), (iw - w / k) / 2, (ih - h / k) / 2, w / k, h / k, bx + pl, by + pt, w, h]);
+          } else {
+            final k = math_.min(w / iw, h / ih);
+            g['image']!([_uiSrc(v), bx + pl + (w - iw * k) / 2, by + pt + (h - ih * k) / 2, iw * k, ih * k]);
+          }
+        } else {
+          g['image']!([_uiSrc(v), bx + pl, by + pt, w, h]);
+        }
+      }
     }
     // A press outside this component's TextField takes the typing away from it.
     if (pressed && !focusHere && mine(_uiFocused)) _uiFocused = null;
