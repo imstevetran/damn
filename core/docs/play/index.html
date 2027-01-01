@@ -45,6 +45,10 @@
     .play-links a:hover { color: var(--text); }
     .play-source { background: var(--bg-code); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; max-height: 720px; }
     .play-source .file { display: flex; justify-content: space-between; align-items: center; gap: 12px; position: sticky; z-index: 1; top: 0; font-family: var(--font-mono); font-size: 0.8rem; color: var(--text-dim); background: var(--bg-card); border-bottom: 1px solid var(--border); padding: 8px 14px; }
+    /* Copy and Run have a strip of their own, off the code. */
+    .play-source pre:has(> .code-tools) { padding-top: 46px; }
+    /* While it's edited the box grows, so the Run button under the editor shows. */
+    .play-source:has(.pg) { max-height: none; }
     .play-source pre { margin: 0; padding: 14px; font-size: 0.82rem; line-height: 1.55; background: transparent; border: 0; }
   </style>
   <script src="/assets/js/analytics.js" defer></script>
@@ -87,7 +91,7 @@
         <p class="play-links" id="links"></p>
       </div>
       <div class="play-source">
-        <div class="file"><span id="file"></span><span id="copy-source"></span></div>
+        <div class="file"><span id="file"></span></div>
         <div id="source"></div>
       </div>
     </div>
@@ -143,8 +147,12 @@
       $("picker").appendChild(b);
     }
 
+    let shown = null;
+    // The page's scripts (Copy and Run are theirs) have loaded.
+    const ready = new Promise((done) => addEventListener("DOMContentLoaded", done));
     async function show() {
       const ex = EXAMPLES.find((e) => e.name === location.hash.slice(1)) || EXAMPLES[0];
+      shown = ex;
       for (const b of $("picker").children) b.setAttribute("aria-selected", String(b.dataset.name === ex.name));
       const frame = $("frame");
       frame.className = "play-frame " + ex.kind;
@@ -173,14 +181,23 @@
       $("source").innerHTML = "";
       try {
         const res = await fetch(`${ex.name}/source.html`);
-        if (res.ok) $("source").innerHTML = await res.text();
+        const html = res.ok ? await res.text() : "";
+        // (Another sample may have been picked while this one came.)
+        if (ex !== shown) return;
+        $("source").innerHTML = html;
+        const code = document.querySelector("#source pre > code");
+        if (code) {
+          await ready;
+          codeCopy(code);
+          // Edited code runs on its own here, without the sample's pictures, sounds and other files.
+          if (!/^import |\.(png|jpg|wav|mp4)"/m.test(code.textContent)) window.damnRunnable(code);
+        }
       } catch (_) { /* the source just isn't shown */ }
     }
     addEventListener("hashchange", show);
     show();
   </script>
   <script src="../assets/js/main.js"></script>
-  <script>$("copy-source").append(copyButton(() => $("source").textContent, "code-tool"));</script>
   <script src="../assets/js/playground.js" defer></script>
 </body>
 </html>

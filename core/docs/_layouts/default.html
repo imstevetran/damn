@@ -50,7 +50,11 @@
     <div class="breadcrumbs">
       <a href="/">Home</a> / <span>{{ page.title | escape }}</span>
     </div>
+{%- comment -%} Cloudflare hides addresses from scrapers, and takes `date-fns@4.1.0`
+in a command for one. A page with a real address (mailto:) keeps that. {%- endcomment -%}
+{%- unless content contains 'href="mailto:' -%}<!--email_off-->{%- endunless %}
 {{ content }}
+{%- unless content contains 'href="mailto:' -%}<!--/email_off-->{%- endunless %}
   </main>
 
   <footer class="footer">
