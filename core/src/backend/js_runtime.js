@@ -4318,7 +4318,7 @@ const __ely = (() => {
     // The TextField drawn last frame at (x, y), if any.
     const fieldAt = (list, x, y) => list.some(([fx, fy, fw, fh]) => x >= fx && x < fx + fw && y >= fy && y < fy + fh);
     // Fingers and pens on the screen, by pointer id, in the order they touched.
-    const touches = new Map();
+    let touches = new Map();
     // The same names and hex forms as the native and Flutter games.
     const named = {
       red: "#e53935", green: "#43a047", blue: "#1e88e5", black: "#000000", white: "#ffffff",
@@ -4594,18 +4594,33 @@ const __ely = (() => {
         canvas, ctx: canvas.getContext("2d"), frame, W: 1, H: 1, last: performance.now(), cursor: "",
         choice: { name: "default", pictures: [], hot: [0, 0], fps: 0 },
         mx: 0, my: 0, mdown: false, mpressed: false, wheel: 0, mbuttons: new Set(), mbpressed: new Set(),
-        down: new Set(), pressed: new Set(), typed: "", fields: [], typing: false, typist: null,
+        down: new Set(), pressed: new Set(), typed: "", fields: [], typing: false, typist: null, touches: new Map(),
       };
       canvas.tabIndex = 0;
-      const at = (e) => { const r = canvas.getBoundingClientRect(); st.mx = e.clientX - r.left; st.my = e.clientY - r.top; };
+      // (A finger that isn't the first one on it moves only its touch, not
+      // the mouse, as in a whole game.)
+      const at = (e) => {
+        const r = canvas.getBoundingClientRect(), p = [e.clientX - r.left, e.clientY - r.top];
+        if (e.pointerType !== "mouse") {
+          if (st.touches.has(e.pointerId) || e.type === "pointerdown") st.touches.set(e.pointerId, p);
+          if (st.touches.size && st.touches.keys().next().value !== e.pointerId) return false;
+        }
+        [st.mx, st.my] = p;
+        return true;
+      };
       canvas.addEventListener("pointerdown", (e) => {
-        at(e); st.mdown = true; st.mpressed = true;
+        if (at(e)) { st.mdown = true; st.mpressed = true; }
         if (e.pointerType === "mouse") { if (!st.mbuttons.has(e.button)) st.mbpressed.add(e.button); st.mbuttons.add(e.button); }
         canvas.focus({ preventScroll: true });
         try { canvas.setPointerCapture(e.pointerId); } catch {}
       });
       canvas.addEventListener("pointermove", at);
-      const up = (e) => { st.mdown = false; if (e.pointerType === "mouse") st.mbuttons.delete(e.button); };
+      const up = (e) => {
+        const first = !st.touches.size || st.touches.keys().next().value === e.pointerId;
+        st.touches.delete(e.pointerId);
+        if (first) st.mdown = false;
+        if (e.pointerType === "mouse") st.mbuttons.delete(e.button);
+      };
       canvas.addEventListener("pointerup", up);
       canvas.addEventListener("pointercancel", up);
       canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -4763,11 +4778,11 @@ const __ely = (() => {
         const dt = Math.min((now - st.last) / 1000, 0.1);
         st.last = now;
         // The game's state becomes this view's while its frame runs.
-        const saved = [ctx, W, H, scale, fill, cursor, mx, my, mdown, mpressed, wheel, mbuttons, mbpressed, down, pressed, typed, fields, typing, typist];
+        const saved = [ctx, W, H, scale, fill, cursor, mx, my, mdown, mpressed, wheel, mbuttons, mbpressed, down, pressed, typed, fields, typing, typist, touches];
         st.fields = [];
         [ctx, W, H, scale, fill, cursor] = [st.ctx, st.W, st.H, 1, false, st.choice];
         [mx, my, mdown, mpressed, wheel, mbuttons, mbpressed, down, pressed, typed] = [st.mx, st.my, st.mdown, st.mpressed, st.wheel, st.mbuttons, st.mbpressed, st.down, st.pressed, st.typed];
-        [fields, typing, typist] = [st.fields, false, st.typist];
+        [fields, typing, typist, touches] = [st.fields, false, st.typist, st.touches];
         cursorUi = "";
         try {
           readPads();
@@ -4781,7 +4796,7 @@ const __ely = (() => {
           if (want !== st.cursor) { st.canvas.style.cursor = want; st.cursor = want; }
           // What the frame changed: its cursor, and a click a menu used up.
           st.choice = cursor; st.mpressed = mpressed; st.typing = typing;
-          [ctx, W, H, scale, fill, cursor, mx, my, mdown, mpressed, wheel, mbuttons, mbpressed, down, pressed, typed, fields, typing, typist] = saved;
+          [ctx, W, H, scale, fill, cursor, mx, my, mdown, mpressed, wheel, mbuttons, mbpressed, down, pressed, typed, fields, typing, typist, touches] = saved;
         }
         if (!st.typing && st.typist) st.typist.blur();
         st.pressed.clear(); st.mpressed = false; st.mbpressed.clear(); st.wheel = 0; st.typed = "";

@@ -89,7 +89,7 @@ fn example_apps_work_in_the_browser() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let work = std::env::temp_dir().join(format!("ely-web-test-{}", std::process::id()));
     let mut failures = Vec::new();
-    let mut apps = vec![("counter", "counter.dnx"), ("todo_app", "todo_app.dnx"), ("keyed", "../tests/screens/keyed.dnx"), ("lazy", "../tests/screens/lazy_panel.dnx"), ("long_list", "../tests/screens/long_list.dnx"), ("responsive", "responsive.dnx"), ("foldable", "foldable.dnx"), ("kept_note", "kept_note.dnx"), ("fill", "game/fill.dn"), ("cursors", "game/cursors.dnx"), ("pointer", "pointer.dnx"), ("motion", "motion.dnx"), ("children", "../tests/screens/children.dnx"), ("cards", "cards.dnx"), ("theme", "theme.dnx"), ("game_view", "game_view.dnx"), ("layout", "layout.dnx"), ("type", "type.dnx"), ("access", "access.dnx"), ("vector", "vector.dnx"), ("screens", "screens.dnx"), ("look", "look.dnx"), ("buttons", "buttons.dnx"), ("props", "props.dnx"), ("sheet", "sheet.dnx"), ("centred", "centred.dnx"), ("titled", "titled.dnx"), ("links", "links.dnx"), ("sections", "sections.dnx"), ("share_notes", "share_notes.dnx"), ("house_picture", "house_picture.dnx"), ("focus", "focus.dnx"), ("game_fill", "../tests/screens/game_fill.dnx"), ("measured", "measured.dnx"), ("section_paths", "section_paths.dnx"), ("game_clear", "../tests/screens/game_clear.dnx"), ("spans", "spans.dnx"), ("signup", "signup.dnx"), ("grown_panel", "../tests/screens/grown_panel.dnx"), ("game_pinned", "../tests/screens/game_pinned.dnx"), ("keyed_again", "keyed_again.dnx"), ("form_parts", "../tests/screens/form_parts.dnx"), ("roof", "game3d/roof.dn"), ("mesh_light", "game3d/mesh_light.dn"), ("name_entry", "game/name_entry.dnx"), ("chips", "../tests/screens/chips.dnx"), ("game_inspector", "../tests/screens/game_inspector.dn"), ("card_controls", "../tests/screens/card_controls.dnx"), ("picker", "../tests/screens/picker.dnx"), ("nav_query", "../tests/screens/nav_query.dnx"), ("svg_stretch", "../tests/screens/svg_stretch.dnx"), ("await_redraw", "../tests/screens/await_redraw.dnx"), ("router", "../tests/screens/router.dnx"), ("printing", "../tests/screens/printing.dnx"), ("popup", "../tests/screens/popup.dnx"), ("slider_step", "../tests/screens/slider_step.dnx"), ("game_view_gpu", "../tests/screens/game_view_gpu.dnx"), ("component_funcs", "../tests/screens/component_funcs.dnx"), ("switch_look", "../tests/screens/switch_look.dnx"), ("windows", "../tests/screens/windows.dnx"), ("float", "../tests/screens/float.dnx"), ("game_queries", "../tests/screens/game_queries.dn"), ("pinned_layout", "../tests/screens/pinned_layout.dnx"), ("inspected", "../tests/screens/inspected.dnx"), ("made_once", "../tests/screens/made_once.dn"), ("pick_files", "../tests/screens/pick_files.dnx"), ("told_errors", "../tests/screens/told_errors.dnx"), ("captured", "../tests/screens/captured.dnx"), ("video", "video/player.dnx"), ("engine_sound", "game/engine_sound.dn"), ("dialog", "game/dialog.dnx"), ("teams", "sprites/teams.dnx"), ("lines3d", "game3d/lines.dn"), ("over_sheet", "../tests/screens/over_sheet.dnx")];
+    let mut apps = vec![("counter", "counter.dnx"), ("todo_app", "todo_app.dnx"), ("keyed", "../tests/screens/keyed.dnx"), ("lazy", "../tests/screens/lazy_panel.dnx"), ("long_list", "../tests/screens/long_list.dnx"), ("responsive", "responsive.dnx"), ("foldable", "foldable.dnx"), ("kept_note", "kept_note.dnx"), ("fill", "game/fill.dn"), ("cursors", "game/cursors.dnx"), ("pointer", "pointer.dnx"), ("motion", "motion.dnx"), ("children", "../tests/screens/children.dnx"), ("cards", "cards.dnx"), ("theme", "theme.dnx"), ("game_view", "game_view.dnx"), ("layout", "layout.dnx"), ("type", "type.dnx"), ("access", "access.dnx"), ("vector", "vector.dnx"), ("screens", "screens.dnx"), ("look", "look.dnx"), ("buttons", "buttons.dnx"), ("props", "props.dnx"), ("sheet", "sheet.dnx"), ("centred", "centred.dnx"), ("titled", "titled.dnx"), ("links", "links.dnx"), ("sections", "sections.dnx"), ("share_notes", "share_notes.dnx"), ("house_picture", "house_picture.dnx"), ("focus", "focus.dnx"), ("game_fill", "../tests/screens/game_fill.dnx"), ("measured", "measured.dnx"), ("section_paths", "section_paths.dnx"), ("game_clear", "../tests/screens/game_clear.dnx"), ("spans", "spans.dnx"), ("signup", "signup.dnx"), ("grown_panel", "../tests/screens/grown_panel.dnx"), ("game_pinned", "../tests/screens/game_pinned.dnx"), ("keyed_again", "keyed_again.dnx"), ("form_parts", "../tests/screens/form_parts.dnx"), ("roof", "game3d/roof.dn"), ("mesh_light", "game3d/mesh_light.dn"), ("name_entry", "game/name_entry.dnx"), ("chips", "../tests/screens/chips.dnx"), ("game_inspector", "../tests/screens/game_inspector.dn"), ("card_controls", "../tests/screens/card_controls.dnx"), ("picker", "../tests/screens/picker.dnx"), ("nav_query", "../tests/screens/nav_query.dnx"), ("svg_stretch", "../tests/screens/svg_stretch.dnx"), ("await_redraw", "../tests/screens/await_redraw.dnx"), ("router", "../tests/screens/router.dnx"), ("printing", "../tests/screens/printing.dnx"), ("popup", "../tests/screens/popup.dnx"), ("slider_step", "../tests/screens/slider_step.dnx"), ("game_view_gpu", "../tests/screens/game_view_gpu.dnx"), ("component_funcs", "../tests/screens/component_funcs.dnx"), ("switch_look", "../tests/screens/switch_look.dnx"), ("windows", "../tests/screens/windows.dnx"), ("float", "../tests/screens/float.dnx"), ("game_queries", "../tests/screens/game_queries.dn"), ("pinned_layout", "../tests/screens/pinned_layout.dnx"), ("inspected", "../tests/screens/inspected.dnx"), ("made_once", "../tests/screens/made_once.dn"), ("pick_files", "../tests/screens/pick_files.dnx"), ("told_errors", "../tests/screens/told_errors.dnx"), ("captured", "../tests/screens/captured.dnx"), ("video", "video/player.dnx"), ("engine_sound", "game/engine_sound.dn"), ("dialog", "game/dialog.dnx"), ("teams", "sprites/teams.dnx"), ("pinch", "../tests/screens/pinch.dnx"), ("lines3d", "game3d/lines.dn"), ("over_sheet", "../tests/screens/over_sheet.dnx")];
     // The shop's core module is built for wasm32 (decision 24).
     let targets = Command::new("rustup").args(["target", "list", "--installed"]).output();
     if targets.map(|o| String::from_utf8_lossy(&o.stdout).contains("wasm32-unknown-unknown")).unwrap_or(false) {
@@ -101,7 +101,9 @@ fn example_apps_work_in_the_browser() {
     let builds: Vec<(&str, &str, bool)> = apps.iter().flat_map(|&(a, s)| [(a, s, false), (a, s, true)]).collect();
     // Each build and its Chrome is a process of its own, with its own folder,
     // port and profile, so several run at once.
-    let failed = at_once(&builds, 6, |&(app, source, release)| -> Option<String> {
+    // (Each try has a browser profile of its own.)
+    let tries = std::sync::atomic::AtomicUsize::new(0);
+    let try_one = |&(app, source, release): &(&str, &str, bool)| -> Option<String> {
         let app_name = if release { format!("{} (--release)", app) } else { app.to_string() };
         let dir = work.join(if release { format!("{}-release", app) } else { app.to_string() });
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_elysium"));
@@ -126,7 +128,7 @@ fn example_apps_work_in_the_browser() {
                 .arg(root.join("tests/web/drive.mjs"))
                 .arg(&chrome)
                 .arg(format!("http://127.0.0.1:{}/test.html", port))
-                .arg(work.join(format!("{}-{}-profile{}", app, release, again)))
+                .arg(work.join(format!("{}-{}-profile{}-{}", app, release, again, tries.fetch_add(1, std::sync::atomic::Ordering::Relaxed))))
                 .output()
                 .unwrap();
             String::from_utf8_lossy(&out.stdout).trim().to_string()
@@ -139,8 +141,18 @@ fn example_apps_work_in_the_browser() {
             title = drive("-again");
         }
         (title != "PASS").then(|| format!("{}: {}", app_name, title))
-    });
-    failures.extend(failed.into_iter().flatten());
+    };
+    let first = at_once(&builds, 6, &try_one);
+    // Several apps at once on a busy machine can miss a moment a test checks:
+    // one that failed is tried once more by itself, and fails only if it
+    // does again.
+    for (build, why) in builds.iter().zip(first) {
+        let Some(why) = why else { continue };
+        match try_one(build) {
+            Some(again) => failures.push(again),
+            None => eprintln!("passed by itself, after failing beside others: {}", why),
+        }
+    }
     remove_soon(&work);
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }

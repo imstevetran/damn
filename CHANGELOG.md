@@ -20,6 +20,7 @@
 - `game.sprite` takes a colour last, which multiplies the picture: one sheet for two teams.
 - `game.sound` and `game.tone` play from a button's click on a web page with no game on it.
 - **Changed:** a class takes its values in the order its fields are written. A field with a value of its own used to move after the others, so `class P { let a: Int = 1  let b: Int }` read `P(5, 7)` as b = 5, a = 7. `P(7)` still gives only `b`; something between the two is an error.
+- A `<Game>` inside an app sees each finger on the web too (`game.touches()`, `game.touchX(i)`), so it can be pinched.
 - `game.sprite` takes an angle after its colour (radians, about its middle), and `game.blend("add")` adds the light of what's drawn to what's there (fire, glow), on every target.
 - `game.filtering("smooth")` blends 2D pictures too when they're scaled (`"pixel"`, the default, keeps them crisp), `game.unload(name)` lets go of a picture, and a width or height below zero mirrors a `game.sprite`, on every target.
 - **Changed:** a server no longer sends an error's own words to the client: the reply is a plain `500`. `server.listen({"port": 8080, "onError": (req, e) -> ...}, handle)` gives the reply yourself, and `app.onError` is told of a handler's errors otherwise.

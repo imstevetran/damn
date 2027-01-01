@@ -1,0 +1,31 @@
+// A <Game> among other views sees each finger on it: two of them pinch.
+var apart = 0.0
+var zoom = 1.0
+
+component Main {
+    state most = 0
+
+    render {
+        <Column>
+            <Text>"Fingers seen: " + most</Text>
+            <Game width={300} height={300} onFrame={(dt) -> {
+                game.clear("#ffffff")
+                let n = game.touches()
+                if n > most {
+                    most = n
+                }
+                if n == 2 {
+                    let now = math.abs(game.touchX(1) - game.touchX(0))
+                    if apart > 0.0 {
+                        zoom = zoom * now / apart
+                    }
+                    apart = now
+                } else {
+                    apart = 0.0
+                }
+                game.rect(0, 0, 100.0 * zoom, 20, "#ff0000")
+                game.rect(0, 40, game.mouseX(), 20, if game.mouseDown() { "#0000ff" } else { "#00ff00" })
+            }} />
+        </Column>
+    }
+}
