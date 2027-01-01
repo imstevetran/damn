@@ -110,6 +110,28 @@ export function later(url: string) {
 export function plain(n: string) { return label(n) + '!'; }
 "#;
 
+/// A chosen function called, patterns as a lambda's parameters, `Object.entries`.
+const CALL: &str = r#"
+type Meta = Record<string, string | undefined>;
+export function rows(meta: Meta) {
+  return Object.entries(meta)
+    .filter((e): e is [string, string] => e[1] !== undefined && e[1] !== '')
+    .map(([k, v]) => `${k}=${v}`).join(',');
+}
+export function rows2(meta: Meta) {
+  return Object.entries(meta).filter(([, v]) => Boolean(v)).map(([k, v], i) => `${i}${k}=${v}`).join(',');
+}
+export function fmt(x: string) { return { title: x, body: x + "!" }; }
+export async function make(input: string, options: { format?: (x: string) => { title: string; body: string } }) {
+  const { title, body } = (options.format ?? fmt)(input);
+  return title + body;
+}
+export function pick(loud: boolean, x: string) { return (loud ? fmt : (s: string) => ({ title: s }))(x).title; }
+export function back(o: Meta) { return Object.fromEntries(Object.entries(o).map(([k, v = 'none']) => [k.toUpperCase(), v])); }
+export function total(xs: { n: number, tag?: { name: string } }[]) { return xs.reduce((t, { n, tag: { name } = { name: '-' } }) => t + n + name, ''); }
+export function vals(o: Meta) { return [Object.values(o), Object.entries(['x', 'y']), Object.entries({})]; }
+"#;
+
 const APP: &str = r##"import "#/poster" as poster
 
 async func main() {
@@ -141,6 +163,24 @@ async func main() {
 }
 "##;
 
+const CALL_APP: &str = r##"import "#/call" as call
+
+async func main() throws {
+    let meta = {"a": "1", "b": nil, "c": "", "d": "4"}
+    print(call.rows(meta))
+    print(call.rows2(meta))
+    print(await call.make("t", {}))
+    print(await call.make("t", {"format": (x: Any) -> { return {"title": "<", "body": x} }}))
+    print(call.pick(true, "p"))
+    print(call.pick(false, "q"))
+    print(call.back({"x": "1", "y": "2"}))
+    print(call.total([{"n": 1, "tag": {"name": "a"}}, {"n": 2}]))
+    print(call.vals({"x": "1", "y": "2"}))
+}
+"##;
+
+const CALL_PRINTS: &str = "a=1,d=4\n0a=1,1d=4\ntt!\n<t\np\nq\n{\"X\": \"1\", \"Y\": \"2\"}\n1a2-\n[[\"1\", \"2\"], [[\"0\", \"x\"], [\"1\", \"y\"]], []]\n";
+
 const PRINTS: &str = "POST Bearer tok application/json\n[\"AA0\", \"BB1\"]\nq POST Bearer none application/json\ncaught failed: 500 no\n[\"here\",true,false,200]\n[true,true,\"GET secret \"]\n[true,false,\"POST secret text/x\"]\n[true,false,\"POST  text/x\"]\nabab\nP!\ntrue\ntrue\n";
 
 #[test]
@@ -153,6 +193,11 @@ fn async_functions_and_fetch() {
     std::fs::write(pkg.join("package.json"), r#"{"name":"poster","version":"1.0.0","license":"MIT","type":"module","main":"./src/index.ts"}"#).unwrap();
     std::fs::write(pkg.join("src/index.ts"), INDEX).unwrap();
     std::fs::write(pkg.join("src/help.ts"), "export function label(n: string): string { return n.trim().toUpperCase(); }\nexport async function twice(s: string): Promise<string> { return s + s; }\n").unwrap();
+    let call = root.join("call");
+    std::fs::create_dir_all(&call).unwrap();
+    std::fs::write(call.join("package.json"), r#"{"name":"call","version":"1.0.0","license":"MIT","main":"index.ts"}"#).unwrap();
+    std::fs::write(call.join("index.ts"), CALL).unwrap();
+    std::fs::write(app.join("calls.dn"), CALL_APP).unwrap();
     std::fs::write(app.join("damn.json"), r#"{"name": "app"}"#).unwrap();
     std::fs::write(app.join("app.dn"), APP.replace("PORT", &server().to_string())).unwrap();
     let damn = |args: &[&str], dir: &Path| {
@@ -161,6 +206,8 @@ fn async_functions_and_fetch() {
     };
     let (ok, out, err) = damn(&["add", "../poster", "--private"], &app);
     assert!(ok && out.contains("await poster.post(") && err.contains("Left out 2"), "{}{}", out, err);
+    let (ok, out, err) = damn(&["add", "../call", "--private"], &app);
+    assert!(ok && !err.contains("Left out"), "{}{}", out, err);
     std::thread::scope(|s| {
         for (target, there) in [("native", true), ("js", has("node")), ("dart", has("dart"))] {
             if there {
@@ -168,6 +215,8 @@ fn async_functions_and_fetch() {
                 s.spawn(move || {
                     let (_, out, err) = damn(&["run", "--target", target, "app.dn"], app);
                     assert_eq!(out, PRINTS, "{}: {}", target, err);
+                    let (_, out, err) = damn(&["run", "--target", target, "calls.dn"], app);
+                    assert_eq!(out, CALL_PRINTS, "{}: {}", target, err);
                 });
             }
         }

@@ -3778,7 +3778,8 @@ fn balanced(s: &str) -> bool {
 /// rest (`...others`) stays as it is, and is refused.
 fn destructured_declarations(script: &mut Script) {
     use swc_core::ecma::visit::{VisitMut, VisitMutWith};
-    struct Expand(usize);
+    // (How many it made up, and whether it's inside a function or a call.)
+    struct Expand(usize, bool);
     fn plain(p: &Pat) -> bool {
         match p {
             Pat::Ident(_) => true,
@@ -3872,7 +3873,75 @@ fn destructured_declarations(script: &mut Script) {
             }
         }
     }
+    impl Expand {
+        /// `([k, v]) => ...` handed on: one parameter, and `const [k, v]` of it.
+        /// (A function of the module's own keeps its pattern: `Porter::function`.)
+        fn params<'a>(&mut self, params: impl Iterator<Item = &'a mut Pat>) -> Vec<Stmt> {
+            let mut reads = Vec::new();
+            for p in params {
+                let p = match p {
+                    Pat::Assign(a) => &mut *a.left,
+                    p => p,
+                };
+                if matches!(p, Pat::Object(_) | Pat::Array(_)) && plain(p) {
+                    self.0 += 1;
+                    let span = p.span();
+                    let name = Ident::new_no_ctxt(format!("given{}", self.0).into(), span);
+                    let pattern = std::mem::replace(p, Pat::Ident(BindingIdent { id: name.clone(), type_ann: None }));
+                    let mut decls = Vec::new();
+                    self.bind(&pattern, Expr::Ident(name), &mut decls);
+                    if !decls.is_empty() {
+                        reads.push(Stmt::Decl(Decl::Var(Box::new(VarDecl { span, kind: VarDeclKind::Let, decls, ..Default::default() }))));
+                    }
+                }
+            }
+            reads
+        }
+    }
     impl VisitMut for Expand {
+        fn visit_mut_call_expr(&mut self, c: &mut CallExpr) {
+            c.callee.visit_mut_with(self);
+            let was = std::mem::replace(&mut self.1, true);
+            c.args.visit_mut_with(self);
+            self.1 = was;
+        }
+        fn visit_mut_function(&mut self, f: &mut Function) {
+            let was = std::mem::replace(&mut self.1, true);
+            f.visit_mut_children_with(self);
+            self.1 = was;
+        }
+        fn visit_mut_fn_expr(&mut self, f: &mut FnExpr) {
+            let inside = self.1;
+            f.visit_mut_children_with(self);
+            if inside && !uses_arguments(&f.function) {
+                let reads = self.params(f.function.params.iter_mut().map(|p| &mut p.pat));
+                if let Some(b) = &mut f.function.body {
+                    b.stmts.splice(0..0, reads);
+                }
+            }
+        }
+        fn visit_mut_arrow_expr(&mut self, a: &mut ArrowExpr) {
+            let inside = std::mem::replace(&mut self.1, true);
+            a.visit_mut_children_with(self);
+            self.1 = inside;
+            if !inside {
+                return;
+            }
+            let reads = self.params(a.params.iter_mut());
+            if reads.is_empty() {
+                return;
+            }
+            match &mut *a.body {
+                BlockStmtOrExpr::BlockStmt(b) => {
+                    b.stmts.splice(0..0, reads);
+                }
+                BlockStmtOrExpr::Expr(e) => {
+                    let mut stmts = reads;
+                    stmts.push(Stmt::Return(ReturnStmt { span: e.span(), arg: Some(e.clone()) }));
+                    *a.body = BlockStmtOrExpr::BlockStmt(BlockStmt { span: a.span, stmts, ..Default::default() });
+                }
+            }
+        }
         fn visit_mut_var_decl(&mut self, v: &mut VarDecl) {
             v.visit_mut_children_with(self);
             // (`const { a } = require('./x')` is an import, read as one.)
@@ -3899,7 +3968,7 @@ fn destructured_declarations(script: &mut Script) {
             f.body.visit_mut_with(self);
         }
     }
-    script.visit_mut_with(&mut Expand(0));
+    script.visit_mut_with(&mut Expand(0, false));
 }
 
 /// `module.exports = []` and then `module.exports.push(x)` (the export used as
@@ -6726,6 +6795,12 @@ impl Porter {
                 let args = self.args(&c.args);
                 (format!("js.invoke({}, [{}])", f, args.join(", ")), Kind::Any)
             }
+            // `(options.format ?? fmt)(x)`: the function it gives, called.
+            e if matches!(e.unwrap_parens(), Expr::Cond(_) | Expr::Bin(_)) => {
+                let (f, _) = self.expr(e.unwrap_parens());
+                let args = self.args(&c.args);
+                (format!("js.invoke({}, [{}])", f, args.join(", ")), Kind::Any)
+            }
             _ => {
                 self.unsupported(c.span, "calling something other than a name or a method");
                 ("nil".into(), Kind::Any)
@@ -7418,6 +7493,13 @@ impl Porter {
                 ("Math", "trunc") if a.len() == 1 => return (format!("js.trunc({})", a[0]), Kind::Num),
                 ("Math", "clz32") if a.len() == 1 => return (format!("js.clz32({})", a[0]), Kind::Num),
                 ("Math", "sign") if a.len() == 1 => return (format!("js.sign({})", a[0]), Kind::Num),
+                // `[[key, value], ...]`, the values, and a record of such pairs.
+                ("Object", "entries") if a.len() == 1 => return (format!("js.invoke((of: Any) -> {{ return js.arrayFrom(js.keys(of), (k: Any, i: Any) -> {{ return [k, js.get(of, k)] }}) }}, [{}])", a[0]), Kind::Any),
+                ("Object", "values") if a.len() == 1 => return (format!("js.invoke((of: Any) -> {{ return js.arrayFrom(js.keys(of), (k: Any, i: Any) -> {{ return js.get(of, k) }}) }}, [{}])", a[0]), Kind::Any),
+                ("Object", "fromEntries") if a.len() == 1 => {
+                    let pad = "    ".repeat(self.depth);
+                    return (format!("js.invoke((of: Any) -> {{\n{pad}    var made: Any = {{}}\n{pad}    for pair in js.iterate(of) {{\n{pad}        js.set(made, js.str(js.get(pair, 0)), js.get(pair, 1))\n{pad}    }}\n{pad}    return made\n{pad}}}, [{}])", a[0]), Kind::Any);
+                }
                 ("Object", "keys") if a.len() == 1 => return (format!("js.keys({})", a[0]), Kind::Any),
                 // `Object.hasOwn(o, k)`: whether o has the key itself.
                 ("Object", "hasOwn") if a.len() == 2 => return (format!("js.hasKey({}, {})", a[0], a[1]), Kind::Bool),
