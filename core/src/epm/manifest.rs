@@ -320,7 +320,7 @@ pub fn find_project_root(dir: &Path) -> Option<PathBuf> {
 pub fn load_manifest(from_dir: &Path) -> error::Result<Manifest> {
     let root = find_project_root(from_dir)
         .ok_or_else(|| error::CompileError::new(
-            format!("Cannot find project root (elysium.json) from `{}`", from_dir.display())
+            format!("Cannot find project root (damn.json) from `{}`", from_dir.display())
         ))?;
     let manifest_path = crate::epm::manifest::project_file(&root);
     let content = fs::read_to_string(&manifest_path)

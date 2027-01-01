@@ -253,7 +253,7 @@ fn review_files(opts: &ReviewOptions, r: &mut Review, tarball: &Path, work: &Pat
     r.passed.push(format!("the tarball has {} plain files, with safe paths", files.len()));
 
     // 5. damn.json, and the license.
-    let manifest: Value = fs::read_to_string(crate::epm::manifest::project_file(&work)).ok().and_then(|t| serde_json::from_str(&t).ok()).ok_or("the package has no elysium.json (or it isn't JSON)")?;
+    let manifest: Value = fs::read_to_string(crate::epm::manifest::project_file(&work)).ok().and_then(|t| serde_json::from_str(&t).ok()).ok_or("the package has no damn.json (or it isn't JSON)")?;
     let name = manifest["name"].as_str().unwrap_or("");
     let port = org == "npm";
     let want = if port { base_name.to_string() } else { key.to_string() };

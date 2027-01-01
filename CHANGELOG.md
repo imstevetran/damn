@@ -23,6 +23,7 @@
 - An error in a game's `onFrame` reaches `app.onError` on the web and in Flutter apps, and says its file and line (on a web page, in a debug build).
 - On a web page with pictures or other assets, a `<Game>`, a domain lock or language files, an error's line (in the inspector, in `app.onError` and in the browser's own tools) was one or more statements off: fixed.
 - Fading a sprite with a white, see-through colour no longer costs a colour filter in Flutter apps.
+- In a project, `damn run`, `damn build` and `damn dev` need no file: they take the entry in damn.json.
 - A `<Game>` inside an app sees each finger on the web too (`game.touches()`, `game.touchX(i)`), so it can be pinched.
 - `game.sprite` takes an angle after its colour (radians, about its middle), and `game.blend("add")` adds the light of what's drawn to what's there (fire, glow), on every target.
 - `game.filtering("smooth")` blends 2D pictures too when they're scaled (`"pixel"`, the default, keeps them crisp), `game.unload(name)` lets go of a picture, and a width or height below zero mirrors a `game.sprite`, on every target.

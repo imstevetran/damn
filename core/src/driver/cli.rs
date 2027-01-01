@@ -12,8 +12,8 @@ pub struct Cli {
 pub enum Commands {
     /// Build a Damn source file
     Build {
-        /// Path to the .dn or .dnx source file
-        file: PathBuf,
+        /// The .dn or .dnx source file (default: the project's entry, in damn.json)
+        file: Option<PathBuf>,
         /// Output file path (default: a.out)
         #[arg(short, long)]
         output: Option<PathBuf>,
@@ -44,8 +44,8 @@ pub enum Commands {
     },
     /// Run a Damn source file (compile and execute)
     Run {
-        /// Path to the .dn or .dnx source file
-        file: PathBuf,
+        /// The .dn or .dnx source file (default: the project's entry, in damn.json)
+        file: Option<PathBuf>,
         /// Target environment for stub resolution (default: local)
         #[arg(long, default_value = "local")]
         env: String,
@@ -112,8 +112,8 @@ pub enum Commands {
     Clean,
     /// Build, serve and rebuild on every save; the page reloads itself
     Dev {
-        /// Path to the .dn or .dnx source file
-        file: PathBuf,
+        /// The .dn or .dnx source file (default: the project's entry, in damn.json)
+        file: Option<PathBuf>,
         /// Target environment for stub resolution (default: local)
         #[arg(long, default_value = "local")]
         env: String,

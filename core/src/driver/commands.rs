@@ -33,6 +33,15 @@ pub fn default_test_dir() -> PathBuf {
     PathBuf::from(".")
 }
 
+/// The entry file of the project `dir` is in, as its damn.json says.
+pub fn project_entry(dir: &std::path::Path) -> Option<PathBuf> {
+    let root = crate::epm::manifest::find_project_root(&std::fs::canonicalize(dir).ok()?)?;
+    let entry = root.join(crate::epm::manifest::manifest_or_note(&root)?.entry?);
+    // Shown as it would be written, from here.
+    let here = std::env::current_dir().ok().and_then(|c| c.canonicalize().ok());
+    Some(here.and_then(|h| entry.strip_prefix(h).map(|p| p.to_path_buf()).ok()).unwrap_or(entry))
+}
+
 pub fn cmd_test(path: &Option<PathBuf>, dry_run: bool, env: &str, target: &str, changed: Option<&str>) -> error::Result<()> {
     super::compile::TESTING.store(true, std::sync::atomic::Ordering::Relaxed);
     // A web page's specs run its JavaScript (on Node); Flutter's run its Dart.

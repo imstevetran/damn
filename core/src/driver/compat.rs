@@ -455,7 +455,7 @@ fn files_of(file: &Path) -> Vec<PathBuf> {
 /// (its damn.json "entry").
 fn entry_of(path: &Path) -> crate::error::Result<PathBuf> {
     if path.is_dir() {
-        let manifest = std::fs::read_to_string(crate::epm::manifest::project_file(&path)).map_err(|_| crate::error::CompileError::new(format!("{} has no elysium.json", path.display())))?;
+        let manifest = std::fs::read_to_string(crate::epm::manifest::project_file(&path)).map_err(|_| crate::error::CompileError::new(format!("{} has no damn.json", path.display())))?;
         let entry = serde_json::from_str::<serde_json::Value>(&manifest).ok().and_then(|v| v.get("entry").and_then(|e| e.as_str()).map(String::from)).unwrap_or_else(|| "main.dn".into());
         return Ok(path.join(entry));
     }

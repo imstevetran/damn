@@ -32,6 +32,7 @@ fn main() {
         cli::Commands::Build { file, output, env, target, release, source_maps, board, paths, hash, base } => {
             let paths = if *paths { Some(true) } else if *hash { Some(false) } else { None };
             driver::options::set(driver::options::BuildOptions { release: *release, source_maps: *source_maps, board: board.clone(), port: None, paths, base: base.clone() });
+            let file = &entry_or_exit(file, "build");
             let env = driver::resolve_env_alias(file, env);
             match driver::build_for(target, file, output.clone(), &env) {
                 Ok(true) => Ok(()),
@@ -41,6 +42,7 @@ fn main() {
         }
         cli::Commands::Run { file, env, target, record, args, board, port } => {
             driver::options::set(driver::options::BuildOptions { board: board.clone(), port: port.clone(), ..Default::default() });
+            let file = &entry_or_exit(file, "run");
             let env = driver::resolve_env_alias(file, env);
             // The program reads them with `env.args()`, on every target.
             if !args.is_empty() {
@@ -55,6 +57,7 @@ fn main() {
             }
         }
         cli::Commands::Dev { file, env, target } => {
+            let file = &entry_or_exit(file, "dev");
             let env = driver::resolve_env_alias(file, env);
             driver::dev(file, &env, target)
         }
@@ -497,4 +500,18 @@ mod integration_tests {
     fn test_integration_import_alias_check() {
         assert_check_ok("core/examples/use_math_alias.dn");
     }
+}
+
+/// The file a command works on: the one given, or the project's entry.
+fn entry_or_exit(file: &Option<std::path::PathBuf>, command: &str) -> std::path::PathBuf {
+    // (A folder is its project.)
+    let dir = match file {
+        Some(f) if !f.is_dir() => return f.clone(),
+        Some(f) => f.as_path(),
+        None => std::path::Path::new("."),
+    };
+    driver::project_entry(dir).unwrap_or_else(|| {
+        eprintln!("error: which file? `damn {} app.dn`, or run it in a project whose damn.json names its `entry`", command);
+        std::process::exit(2)
+    })
 }

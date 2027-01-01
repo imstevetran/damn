@@ -198,3 +198,28 @@ fn a_file_that_captures_the_screen_can_be_tested() {
     let _ = std::fs::remove_file(&file);
     assert!(out.status.success() && said.contains("1 passed"), "{said}");
 }
+
+/// `damn run` and `damn build` without a file take the project's entry, from
+/// any folder in it, and a folder is its project; elsewhere they ask which.
+#[test]
+fn the_projects_entry_is_the_default_file() {
+    let dir = std::env::temp_dir().join(format!("ely-entry-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("shop/src")).unwrap();
+    std::fs::write(dir.join("shop/damn.json"), "{\"name\": \"shop\", \"entry\": \"src/main.dn\"}").unwrap();
+    std::fs::write(dir.join("shop/src/main.dn"), "func main() {\n    print(\"open \" + env.args().length)\n}\n").unwrap();
+    let damn = |at: &str, args: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_damn")).args(args).current_dir(dir.join(at)).output().unwrap();
+        (out.status.success(), String::from_utf8_lossy(&out.stdout).to_string(), String::from_utf8_lossy(&out.stderr).to_string())
+    };
+    for (at, args) in [("shop", vec!["run", "--target", "js"]), ("shop/src", vec!["run", "--target", "js"]), (".", vec!["run", "--target", "js", "shop"])] {
+        let (ok, out, err) = damn(at, &args);
+        assert!(ok && out == "open 0\n", "{} {:?}: {}{}", at, args, out, err);
+    }
+    let (_, out, err) = damn("shop", &["run", "--target", "js", "--", "a", "b"]);
+    assert_eq!(out, "open 2\n", "{}", err);
+    let (ok, _, err) = damn("shop", &["build", "--target", "js", "-o", "out.js"]);
+    assert!(ok && dir.join("shop/out.js").is_file(), "{}", err);
+    let (ok, _, err) = damn(".", &["run", "--target", "js"]);
+    assert!(!ok && err.contains("which file? `damn run app.dn`"), "{}", err);
+    let _ = std::fs::remove_dir_all(&dir);
+}
