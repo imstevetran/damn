@@ -12663,7 +12663,7 @@ const TYPED_ARRAYS: &[&str] = &[
 const JS_METHODS: &[&str] = &[
     "at", "charAt", "codePointAt", "concat", "padStart", "padEnd", "repeat", "trimStart", "trimEnd", "trimLeft", "trimRight",
     "toLocaleLowerCase", "toLocaleUpperCase", "flat", "reverse", "toReversed", "pop", "shift", "unshift", "fill", "splice",
-    "match", "search", "exec", "localeCompare",
+    "match", "search", "exec", "localeCompare", "with", "toSpliced", "copyWithin",
 ];
 
 const BUILT_IN_METHODS: &[&str] = &[

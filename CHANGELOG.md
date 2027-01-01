@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Many more npm packages port with `damn add`: lodash, ramda, dayjs, qs, query-string, mustache, fuse.js, deepmerge, eventemitter3, fast-xml-parser, uuid, js-yaml, validator, he, clsx, picocolors and others, each compared with the original on Node on the JavaScript, native and Dart targets.
+- Function parameters take default values: `func pad(text: String, width: Int = 8)`. A default is a value written out (a number, text, true or false, nil, or a list or record of those). Async functions take them too.
+- **Ports that gave a wrong answer without saying so** are fixed: `===` on two lists or records said they were the same when only their contents were, a name inside a function that was also a module's name meant the module, and code such as `[i++, i++]` ran in another order. A package ported by 0.7.4 or earlier is worth adding again: `damn add <name> --force`.
+- Ported code has more of JavaScript's own ways: what's put on a prototype later, `valueOf`, functions with fields, classes handed on with their statics, `arguments` and any number of arguments, `structuredClone`, `Symbol`, and the methods `normalize`, `with`, `toSpliced`, `toSorted` and `copyWithin`.
+- The `unicode` module: `unicode.normalize(text, "NFC")` gives a text's normal forms, and `unicode.plain(text)` takes its accents off.
+- `env.terminal()` says whether what the program prints goes to a terminal, so colours show there and not in a file.
+- `match` takes negative numbers (`case -1`).
+- JSON writes a list's empty places as `null` and a date as its text, as JavaScript does, and a record's fields keep the same order on every target.
 - `damn add` sees what the Damn registry has now. It kept the copy from the first time it was used, so packages added to the registry since were ported again on each computer.
 - `damn install` gets a project's packages again on another computer, each from where it came from and in the version `damn.lock` has. It only worked for packages from git.
 - `damn add date-fns@4.4.0` and `damn add date-fns@^4` take that version from the registry, or port it from npm when the registry doesn't have it. The version was ignored when the registry had any.

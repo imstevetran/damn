@@ -2134,7 +2134,7 @@ final Map<String, Map<String, Fn>> modules = {
     // What's printed goes to a terminal, not to a file or a program.
     'terminal': (a) {
       try {
-        return io.stdout.hasTerminal;
+        return io.stdioType(io.stdout) == io.StdioType.terminal;
       } catch (_) {
         return false;
       }

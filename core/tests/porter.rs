@@ -403,6 +403,11 @@ fn functions_that_read_their_this_pass_their_tests() {
 /// Classes with statics (a static and an instance method of one name, a
 /// static value), used in their own module and from another.
 #[test]
+fn functions_and_objects_live_as_in_javascript() {
+    port_and_test("live-objects", &[("liveObjects_test.dn", 7)]);
+}
+
+#[test]
 fn everyday_javascript_gives_what_node_gives() {
     port_and_test("everyday", &[("everyday_test.dn", 12)]);
 }
