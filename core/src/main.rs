@@ -16,6 +16,16 @@ fn main() {
             }
         }
     }
+    // `damn add x | head -2`: what reads the output has gone, so end quietly,
+    // as other commands do, rather than with a panic.
+    let panics = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |p| {
+        let said = p.payload().downcast_ref::<String>().map(String::as_str).unwrap_or("");
+        if said.starts_with("failed printing to std") && said.contains("Broken pipe") {
+            std::process::exit(141);
+        }
+        panics(p)
+    }));
     let cli = cli::Cli::parse();
 
     let result = match &cli.command {
