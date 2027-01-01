@@ -135,7 +135,7 @@ fn main() {
         ),
         cli::Commands::Add { package, private, force } => {
             let here = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-            damn::epm::add::add(package, &here, &damn::epm::add::AddOptions { private: *private, force: *force })
+            damn::epm::add::add(package, &here, &damn::epm::add::AddOptions { private: *private, force: *force, ..Default::default() })
         }
         cli::Commands::Share { name } => {
             let here = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));

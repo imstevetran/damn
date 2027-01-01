@@ -102,7 +102,7 @@ fn ones_own_private_package() {
     assert!(said.lines().any(|l| l == "16"), "{}", said);
     // The project's damn.json says where it came from, and `install` fetches it again.
     let spec = format!("{}#path:packages/three", at);
-    assert!(std::fs::read_to_string(app.join("damn.json")).unwrap().contains(&spec), "{}", said);
+    assert!(std::fs::read_to_string(app.join("damn.json")).unwrap().contains(&spec.replace('\\', "\\\\")), "{}", said);
     let clone = root.join("clone");
     std::fs::create_dir_all(&clone).unwrap();
     std::fs::write(clone.join("damn.json"), serde_json::json!({"name": "clone", "dependencies": {"three-lib": spec}}).to_string()).unwrap();

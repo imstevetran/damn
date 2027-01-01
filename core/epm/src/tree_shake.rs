@@ -78,14 +78,14 @@ pub fn print_tree(node: &DepNode, indent: usize) {
 
 // ==================== Tree-Shaking ====================
 
-/// Collect all `.ely` files that are reachable from the entry points,
+/// Collect all `.dn` files that are reachable from the entry points,
 /// following `import` statements.
 #[allow(dead_code)]
 pub fn collect_reachable_files(root_dir: &Path) -> Result<HashSet<PathBuf>, String> {
     let mut reachable = HashSet::new();
     let mut queue = VecDeque::new();
 
-    // Find all entry .ely files in the root (not in elysium_modules)
+    // Find all entry .dn files in the root (not in damn_modules)
     let entries = find_entry_files(root_dir)?;
     for entry in entries {
         queue.push_back(entry);
@@ -114,7 +114,7 @@ pub fn collect_reachable_files(root_dir: &Path) -> Result<HashSet<PathBuf>, Stri
     Ok(reachable)
 }
 
-/// Find all `.ely` files in the root dir (excluding elysium_modules and hidden dirs).
+/// Find all `.dn` files in the root dir (excluding damn_modules and hidden dirs).
 fn find_entry_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
     collect_ely_files(dir, dir, &mut files)?;
@@ -132,14 +132,14 @@ fn collect_ely_files(base: &Path, dir: &Path, files: &mut Vec<PathBuf>) -> Resul
             .and_then(|s| s.to_str())
             .unwrap_or("");
 
-        // Skip hidden dirs, elysium_modules, .git, etc.
-        if file_name.starts_with('.') || file_name == "elysium_modules" || file_name == "target" {
+        // Skip hidden dirs, damn_modules, .git, etc.
+        if file_name.starts_with('.') || file_name == "damn_modules" || file_name == "target" {
             continue;
         }
 
         if path.is_dir() {
             collect_ely_files(base, &path, files)?;
-        } else if path.extension().map(|e| e == "ely" || e == "elyx").unwrap_or(false) {
+        } else if path.extension().map(|e| e == "dn" || e == "dnx").unwrap_or(false) {
             files.push(path);
         }
     }
@@ -166,11 +166,11 @@ fn find_imports_in_source(
                     // Skip registry-style imports (bare names, no ./ or ../)
                     if import_path.starts_with("./") || import_path.starts_with("../") {
                         let resolved = source_dir.join(import_path);
-                        // Try with .ely extension if missing
+                        // Try with .dn extension if missing
                         let candidate = if resolved.exists() {
                             resolved
                         } else {
-                            let with_ext = source_dir.join(format!("{}.dn", import_path.trim_end_matches(".elyx")));
+                            let with_ext = source_dir.join(format!("{}.dn", import_path.trim_end_matches(".dnx")));
                             if with_ext.exists() { with_ext } else { continue; }
                         };
                         paths.push(candidate);
@@ -183,7 +183,7 @@ fn find_imports_in_source(
     Ok(paths)
 }
 
-/// Perform tree-shaking on elysium_modules: remove any .ely files not reachable
+/// Perform tree-shaking on damn_modules: remove any .dn files not reachable
 /// from each package's entry point.
 pub fn shake_packages(
     deps_dir: &Path,
@@ -264,7 +264,7 @@ fn shake_single_package(
     dry_run: bool,
     report: &mut ShakeReport,
 ) -> Result<(), String> {
-    // Collect all .ely files in this package
+    // Collect all .dn files in this package
     let mut all_files = Vec::new();
     collect_ely_files(pkg_dir, pkg_dir, &mut all_files)?;
 
@@ -302,7 +302,7 @@ fn shake_single_package(
     Ok(())
 }
 
-/// Starting from `entry_path`, follow all `import` statements to find reachable `.ely` files.
+/// Starting from `entry_path`, follow all `import` statements to find reachable `.dn` files.
 /// Only considers files within `valid_files` (i.e. within this package).
 fn compute_reachable_from_entry(
     entry_path: &Path,

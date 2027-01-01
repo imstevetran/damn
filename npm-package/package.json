@@ -1,6 +1,6 @@
 {
   "name": "damn-lang",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "description": "Damn: one programming language for every platform. Write an app, a game or a tool once; compile it to native code, the web (JS, WebGPU), Flutter, SwiftUI and Jetpack Compose. Start with: damn new app my-app",
   "keywords": [
     "damn-lang",
@@ -65,10 +65,10 @@
     "platform-packages": "node scripts/platform-packages.js"
   },
   "optionalDependencies": {
-    "damn-lang-darwin-arm64": "0.7.3",
-    "damn-lang-linux-x64": "0.7.3",
-    "damn-lang-linux-arm64": "0.7.3",
-    "damn-lang-windows-x64": "0.7.3"
+    "damn-lang-darwin-arm64": "0.7.4",
+    "damn-lang-linux-x64": "0.7.4",
+    "damn-lang-linux-arm64": "0.7.4",
+    "damn-lang-windows-x64": "0.7.4"
   },
   "engines": {
     "node": ">=16.0.0"

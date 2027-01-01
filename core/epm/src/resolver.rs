@@ -274,24 +274,24 @@ fn get_cached_manifest(
 
 /// Read lockfile from the project directory.
 pub fn read_lockfile(project_dir: &std::path::Path) -> Result<Option<Resolution>, String> {
-    let lock_path = project_dir.join("elysium.lock");
+    let lock_path = project_dir.join("damn.lock");
     if !lock_path.exists() {
         return Ok(None);
     }
     let content = std::fs::read_to_string(&lock_path)
-        .map_err(|e| format!("Cannot read elysium.lock: {}", e))?;
+        .map_err(|e| format!("Cannot read damn.lock: {}", e))?;
     let resolution: Resolution = serde_json::from_str(&content)
-        .map_err(|e| format!("Cannot parse elysium.lock: {}", e))?;
+        .map_err(|e| format!("Cannot parse damn.lock: {}", e))?;
     Ok(Some(resolution))
 }
 
 /// Write lockfile to the project directory.
 pub fn write_lockfile(project_dir: &std::path::Path, resolution: &Resolution) -> Result<(), String> {
-    let lock_path = project_dir.join("elysium.lock");
+    let lock_path = project_dir.join("damn.lock");
     let content = serde_json::to_string_pretty(resolution)
         .map_err(|e| format!("Cannot serialize lockfile: {}", e))?;
     std::fs::write(&lock_path, content)
-        .map_err(|e| format!("Cannot write elysium.lock: {}", e))?;
+        .map_err(|e| format!("Cannot write damn.lock: {}", e))?;
     Ok(())
 }
 

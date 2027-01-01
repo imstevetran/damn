@@ -263,7 +263,7 @@ pub struct SsrConfig {
     /// Whether SSR is enabled for this project.
     #[serde(default)]
     pub enabled: bool,
-    /// The server runtime target (e.g. "node", "deno", "bun", "elysium-server").
+    /// The server runtime target (e.g. "node", "deno", "bun", "damn-server").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub runtime: Option<String>,
 }

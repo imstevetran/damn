@@ -1,6 +1,6 @@
 [package]
 name = "damn-web"
-version = "0.7.3"
+version = "0.7.4"
 edition = "2021"
 description = "The Damn compiler in a browser (WebAssembly), for the website's playground"
 license = "MIT"

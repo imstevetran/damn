@@ -215,7 +215,8 @@ fn add_ports_a_package_into_the_project() {
     assert!(text.contains("import \"#/ms\" as ms"), "{}", text);
     assert!(text.contains("ms.ms(val: Any, options_: Any)   (throws"), "{}", text);
     assert!(text.contains("Its own tests pass on the port"), "{}", text);
-    assert!(text.contains("(dry run) a pull request"), "{}", text);
+    // (From a folder, so never sent to the registry.)
+    assert!(text.contains("Kept in this project only"), "{}", text);
     assert!(dir.join("damn_modules/ms/license.md").is_file());
     let manifest = std::fs::read_to_string(dir.join("damn.json")).unwrap();
     assert!(manifest.contains("\"ms\": \"^2.1.3\""), "{}", manifest);

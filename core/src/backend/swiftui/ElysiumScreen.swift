@@ -507,14 +507,21 @@ struct ToldScroll: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if node.events.contains("onScroll") {
             content.background(GeometryReader { g in
-                let f = g.frame(in: .named("scroll-\(node.id)"))
-                Color.clear.onChange(of: across ? -f.minX : -f.minY) { _, at in
-                    screen.send(node, "onScroll", String(Double((max(0, at) * 2).rounded() / 2)))
-                }
+                Color.clear.onChange(of: scrolled(g)) { _, at in tell(at) }
             })
         } else {
             content
         }
+    }
+    // (Functions with their types said: in one expression with the view,
+    // a slower Mac's Swift gives up working the types out.)
+    private func scrolled(_ g: GeometryProxy) -> CGFloat {
+        let f: CGRect = g.frame(in: .named("scroll-\(node.id)"))
+        return across ? -f.minX : -f.minY
+    }
+    private func tell(_ at: CGFloat) {
+        let half: CGFloat = (max(0, at) * 2).rounded() / 2
+        screen.send(node, "onScroll", String(Double(half)))
     }
 }
 

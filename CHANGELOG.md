@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- `damn add` sees what the Damn registry has now. It kept the copy from the first time it was used, so packages added to the registry since were ported again on each computer.
+- `damn install` gets a project's packages again on another computer, each from where it came from and in the version `damn.lock` has. It only worked for packages from git.
+- `damn add date-fns@4.4.0` and `damn add date-fns@^4` take that version from the registry, or port it from npm when the registry doesn't have it. The version was ignored when the registry had any.
+- damn.json says where a package came from: `^4.4.0` is the Damn registry's, `npm:ms@2.1.3` and `pypi:inflection@0.5.1` are ported from there, and `file:../my-lib` is a folder. So your own `my-lib` is never mistaken for someone else's package with that name.
+
+## 0.7.4
+
+- iPhone and Mac apps in SwiftUI build on slower Macs: one line of `onScroll` was more than Swift would work out there ("unable to type-check this expression in reasonable time").
+- Ported JavaScript that reads a text as a number (`Number("１２")`) no longer stops a native program when the text starts with a character outside ASCII.
+- The web inspector keeps a long value open when the page redraws at the moment it's opened.
+- On Windows, `damn add` and `damn port` write a package's files and folders with `/`, as `#path:` takes them.
+- `damn install` and `dpm` write `damn.lock` and install into `damn_modules`, and `dpm`'s tree-shaking reads `.dn` and `.dnx` files. They still used the old names.
 - `damn add github:owner/repo` and `damn add git+https://host/owner/repo` (also `git@host:…`, and `#branch`, `#tag` or `#commit`) add a package from a git repository, a private one too, with the sign-in git already has. Damn never asks for a token or keeps one. `#path:packages/name` takes one package of a repository with several, and what it needs from the others. A package whose built files aren't in the repository (`dist/`) is ported from its source (`src/index.ts`).
 - A package's async functions port as `async func`s, with `await` and `fetch`: `await poster.post(url, token, body)`. What can't be ported yet (`Promise.all`, `.then`) throws and says so, as all async code did.
 - `damn add` ports `Object.entries`, `Object.values` and `Object.fromEntries`, a lambda that takes a pattern (`([key, value]) => ...`, `({ n }) => ...`), and a call of a chosen function (`(options.format ?? format)(x)`).

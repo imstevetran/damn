@@ -50,7 +50,7 @@ Commands are also available via the right-click context menu on `.dn`/`.dnx` fil
 
 ```bash
 npx @vscode/vsce package
-code --install-extension elysium-lang-0.7.3.vsix
+code --install-extension elysium-lang-0.7.4.vsix
 ```
 
 ## Color Theme Mapping

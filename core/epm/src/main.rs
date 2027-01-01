@@ -157,9 +157,9 @@ fn cmd_install(
             }
 
             // Install all resolved deps
-            let deps_dir = cwd.join("elysium_modules");
+            let deps_dir = cwd.join("damn_modules");
             std::fs::create_dir_all(&deps_dir)
-                .map_err(|e| format!("Cannot create elysium_modules dir: {}", e))?;
+                .map_err(|e| format!("Cannot create damn_modules dir: {}", e))?;
 
             let total = resolution.tree.len();
             for (i, dep) in resolution.tree.iter().enumerate() {
@@ -181,7 +181,7 @@ fn cmd_install(
 
             // Write lockfile
             resolver::write_lockfile(&cwd, &resolution)?;
-            println!("Lockfile written to elysium.lock");
+            println!("Lockfile written to damn.lock");
 
             if shake {
                 println!("\nTree-shaking installed packages...");
@@ -194,9 +194,9 @@ fn cmd_install(
         Some(pkg) => {
             // Install a specific package
             let cwd = std::env::current_dir().map_err(|e| format!("Cannot get current dir: {}", e))?;
-            let deps_dir = cwd.join("elysium_modules");
+            let deps_dir = cwd.join("damn_modules");
             std::fs::create_dir_all(&deps_dir)
-                .map_err(|e| format!("Cannot create elysium_modules dir: {}", e))?;
+                .map_err(|e| format!("Cannot create damn_modules dir: {}", e))?;
 
             let target_dir = deps_dir.join(pkg);
             // Ensure parent exists for scoped packages (e.g. @org/)
@@ -246,7 +246,7 @@ fn cmd_lock() -> Result<(), String> {
     }
 
     resolver::write_lockfile(&cwd, &resolution)?;
-    println!("Lockfile written to elysium.lock");
+    println!("Lockfile written to damn.lock");
     Ok(())
 }
 
@@ -285,7 +285,7 @@ fn cmd_publish() -> Result<(), String> {
     );
     let tarball_path = temp_dir.path().join(tarball_filename);
 
-    // Create tarball of the package dir (excluding elysium_modules, .git, etc.)
+    // Create tarball of the package dir (excluding damn_modules, .git, etc.)
     let tar_file = std::fs::File::create(&tarball_path)
         .map_err(|e| format!("Cannot create tarball: {}", e))?;
     let encoder = flate2::write::GzEncoder::new(tar_file, flate2::Compression::default());
@@ -294,12 +294,12 @@ fn cmd_publish() -> Result<(), String> {
     // Walk the current directory and add files
     // Exclude common patterns
     let excludes = [
-        "elysium_modules",
+        "damn_modules",
         ".git",
         ".epm",
         "target",
         "Cargo.lock",
-        "elysium.lock",
+        "damn.lock",
         ".env",
     ];
 
@@ -390,7 +390,7 @@ fn cmd_tree(_all: bool) -> Result<(), String> {
     let lockfile = resolver::read_lockfile(&cwd)?;
 
     if let Some(resolution) = lockfile {
-        println!("Dependency tree for {}@{} (from elysium.lock):", manifest.name, manifest.version);
+        println!("Dependency tree for {}@{} (from damn.lock):", manifest.name, manifest.version);
         if resolution.tree.is_empty() {
             println!("(no dependencies)");
         } else {
@@ -419,7 +419,7 @@ fn cmd_tree(_all: bool) -> Result<(), String> {
 
 fn cmd_shake(dry_run: bool) -> Result<(), String> {
     let cwd = std::env::current_dir().map_err(|e| format!("Cannot get current dir: {}", e))?;
-    let deps_dir = cwd.join("elysium_modules");
+    let deps_dir = cwd.join("damn_modules");
 
     if !deps_dir.exists() {
         println!("No dependencies installed. Run `dpm install` first.");
@@ -495,15 +495,15 @@ fn cmd_why(package: &str) -> Result<(), String> {
 
 fn cmd_list() -> Result<(), String> {
     let cwd = std::env::current_dir().map_err(|e| format!("Cannot get current dir: {}", e))?;
-    let deps_dir = cwd.join("elysium_modules");
+    let deps_dir = cwd.join("damn_modules");
 
     if !deps_dir.exists() {
-        println!("No packages installed (elysium_modules not found).");
+        println!("No packages installed (damn_modules not found).");
         return Ok(());
     }
 
     let entries = std::fs::read_dir(&deps_dir)
-        .map_err(|e| format!("Cannot read elysium_modules: {}", e))?;
+        .map_err(|e| format!("Cannot read damn_modules: {}", e))?;
 
     let mut count = 0;
     for entry in entries {

@@ -55,7 +55,7 @@ pub enum Commands {
         legacy: bool,
     },
 
-    /// Generate a lockfile (elysium.lock) from current resolution
+    /// Generate a lockfile (damn.lock) from current resolution
     Lock,
 
     /// Publish the current package to the registry (requires GitHub sign-in)
@@ -82,7 +82,7 @@ pub enum Commands {
         all: bool,
     },
 
-    /// Tree-shake installed packages: remove unused .ely files
+    /// Tree-shake installed packages: remove unused .dn files
     Shake {
         /// Don't actually delete, only list what would be removed
         #[arg(long)]

@@ -672,12 +672,12 @@ count = count + <span class="hl-num">1</span>
 
         <h3>Package CLI Commands</h3>
 
-        <h4><code>elysium init</code> — Scaffold a New Package</h4>
+        <h4><code>damn init</code> — Scaffold a New Package</h4>
         <p>Creates a new package directory under <code>packages/</code> with a manifest and MIT license:</p>
-<pre><code><span class="hl-kw">elysium init</span> my-pkg <span class="hl-op">--</span>description <span class="hl-str">"A useful library"</span> <span class="hl-op">--</span>author <span class="hl-str">"Me"</span></code></pre>
+<pre><code><span class="hl-kw">damn init</span> my-pkg <span class="hl-op">--</span>description <span class="hl-str">"A useful library"</span> <span class="hl-op">--</span>author <span class="hl-str">"Me"</span></code></pre>
 
         <h4><code>damn install</code> — Install Dependencies</h4>
-        <p>Downloads packages from the dpm registry into <code>elysium_modules/</code> and generates <code>elysium.lock</code>:</p>
+        <p>Downloads packages from the dpm registry into <code>damn_modules/</code> and generates <code>damn.lock</code>:</p>
 <pre><code><span class="hl-kw">damn install</span>           <span class="hl-comment"># install all deps from damn.json</span>
 <span class="hl-kw">damn install</span> auth      <span class="hl-comment"># install a specific package</span>
 <span class="hl-kw">damn install</span> <!--email_off-->auth@0.2.0<!--/email_off-->  <span class="hl-comment"># install a specific version</span></code></pre>
@@ -687,13 +687,13 @@ count = count + <span class="hl-num">1</span>
 <pre><code><span class="hl-kw">damn publish</span>                  <span class="hl-comment"># publish current directory's package</span>
 <span class="hl-kw">damn publish</span> ./packages/auth   <span class="hl-comment"># publish a specific package</span></code></pre>
 
-        <h4><code>elysium update</code> — Check for Dependency Updates</h4>
+        <h4><code>damn update</code> — Check for Dependency Updates</h4>
         <p>Queries the dpm registry for newer versions of declared dependencies (use <code>--apply</code> to write updates to <code>damn.json</code>):</p>
-<pre><code><span class="hl-kw">elysium update</span>                    <span class="hl-comment"># check all deps</span>
-<span class="hl-kw">elysium update</span> auth <span class="hl-op">--</span>apply       <span class="hl-comment"># check and update auth</span></code></pre>
+<pre><code><span class="hl-kw">damn update</span>                    <span class="hl-comment"># check all deps</span>
+<span class="hl-kw">damn update</span> auth <span class="hl-op">--</span>apply       <span class="hl-comment"># check and update auth</span></code></pre>
 
         <h3>Lockfile</h3>
-        <p>The <code>elysium.lock</code> file is generated automatically by <code>damn install</code> and records exact versions of installed packages:</p>
+        <p>The <code>damn.lock</code> file is generated automatically by <code>damn install</code> and records exact versions of installed packages:</p>
 <pre><code>{
     "version": 1,
     "packages": {

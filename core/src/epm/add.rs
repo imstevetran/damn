@@ -315,6 +315,10 @@ pub struct AddOptions {
     pub private: bool,
     /// Port again even if it's there.
     pub force: bool,
+    /// For `damn install`: damn.json names it already, so it's left as it is.
+    pub installing: bool,
+    /// Only the registry's own package: never the one npm has by that name.
+    pub registry_only: bool,
 }
 
 /// `damn add <spec>` from the folder `from`.
@@ -364,6 +368,9 @@ fn add_from(spec: &str, from: &Path, opts: &AddOptions, git: Option<&GitSource>,
     if let Some(name) = spec.strip_prefix("pypi:") {
         return add_python(name, None, from, opts, None);
     }
+    if let Some(name) = spec.strip_prefix("npm:") {
+        return add_from(name, from, opts, git, siblings);
+    }
     {
         let dir = Path::new(spec);
         let dir = if dir.is_relative() { from.join(dir) } else { dir.to_path_buf() };
@@ -384,7 +391,7 @@ fn add_from(spec: &str, from: &Path, opts: &AddOptions, git: Option<&GitSource>,
         None => spec.to_string(),
     };
     if let Some(dir) = local.as_ref().filter(|d| git.is_none() && crate::epm::git_source::is_workspace_root(d)) {
-        let list: Vec<String> = crate::epm::git_source::packages_in(dir).iter().take(20).map(|(n, d)| format!("  {} ({})", d.display(), n)).collect();
+        let list: Vec<String> = crate::epm::git_source::packages_in(dir).iter().take(20).map(|(n, d)| format!("  {} ({})", d.display().to_string().replace('\\', "/"), n)).collect();
         return Err(CompileError::new(format!("{} is several packages, with none at its top. Add one by its folder:\n{}", dir.display(), list.join("\n"))));
     }
     let (npm, version) = split_spec(&spec);
@@ -397,11 +404,19 @@ fn add_from(spec: &str, from: &Path, opts: &AddOptions, git: Option<&GitSource>,
     }
 
     // The Damn registry first: a package someone already made or ported.
-    let registry = if local.is_none() { from_registry(&npm, &dest)? } else { None };
+    let registry = if local.is_none() { from_registry(&npm, version.as_deref(), &dest)? } else { None };
     if let Some(from_registry) = registry {
-        record_dependency(&root, &module, &format!("^{}", from_registry))?;
+        if !opts.installing {
+            // Under its folder's name, a plain version is the registry's package.
+            let known_as = if module == npm || npm.starts_with("@elysium/") { format!("^{}", from_registry) } else { format!("npm:{}@{}", npm, from_registry) };
+            record_dependency(&root, &module, &known_as)?;
+        }
         println!("Added `{}` {} from the Damn registry. Use it with:\n  import \"#/{}\" as {}", module, from_registry, module, ident(&module));
         return Ok(());
+    }
+
+    if opts.registry_only {
+        return Err(CompileError::new(format!("the Damn registry has no `{}`{}. If it's npm's, run `damn add {}`", npm, version.as_ref().map_or(String::new(), |v| format!(" {}", v)), npm)));
     }
 
     // Otherwise port the npm package.
@@ -517,7 +532,9 @@ fn add_from(spec: &str, from: &Path, opts: &AddOptions, git: Option<&GitSource>,
     fs::write(crate::epm::manifest::project_file(&dest), serde_json::to_string_pretty(&ours).unwrap() + "\n")
         .map_err(|e| CompileError::new(format!("couldn't write {}: {}", dest.display(), e)))?;
     let _ = fs::remove_dir_all(&work);
-    record_dependency(&root, &module, &git.map_or(format!("^{}", version), |g| g.spec()))?;
+    if !opts.installing {
+        record_dependency(&root, &module, &came_from("npm", &npm, &version, &root, local.as_deref(), git))?;
+    }
 
     let place = match (git, &local) {
         (Some(g), _) => g.place(),
@@ -661,22 +678,67 @@ fn check_port(dest: &Path, entry: &Path, files: &[PathBuf]) -> bool {
     true
 }
 
-/// Unpack `name` from the Damn registry into `dest`; its version.
-fn from_registry(npm: &str, dest: &Path) -> Result<Option<String>> {
+/// Unpack `name` from the Damn registry into `dest`; its version. None when
+/// the registry doesn't have it, or not in the version asked for.
+fn from_registry(npm: &str, version: Option<&str>, dest: &Path) -> Result<Option<String>> {
     let Ok(index) = crate::epm::update::load_registry() else { return Ok(None) };
-    let module = module_name(npm);
-    let names = [npm.to_string(), format!("@npm/{}", module), format!("@elysium/{}", module)];
-    let Some((key, entry)) = names.iter().find_map(|n| index.packages.get(n).map(|e| (n.clone(), e.clone()))) else { return Ok(None) };
-    let Some(version) = entry.versions.last().cloned() else { return Ok(None) };
-    let cache = dirs::home_dir().unwrap_or_default().join(".epm").join(".epm-registry");
-    let (scope, base) = key.split_once('/').map(|(s, b)| (s.to_string(), b.to_string())).unwrap_or((String::new(), key.clone()));
-    let tarball = cache.join("packages").join(&scope).join(format!("{}-{}.tar.gz", base, version));
+    let Some((key, entry)) = crate::epm::update::find_in_registry(&index, npm) else { return Ok(None) };
+    let Some(version) = pick_version(&entry.versions, version) else { return Ok(None) };
+    let (scope, base) = key.split_once('/').unwrap_or(("", key));
+    let tarball = crate::epm::update::registry_cache()?.join("packages").join(scope).join(format!("{}-{}.tar.gz", base, version));
     if !tarball.is_file() {
         return Ok(None);
+    }
+    if dest.exists() {
+        // Another version's files don't stay between this one's.
+        fs::remove_dir_all(dest).map_err(|e| CompileError::new(format!("couldn't replace {}: {}", dest.display(), e)))?;
     }
     fs::create_dir_all(dest).map_err(|e| CompileError::new(format!("couldn't create {}: {}", dest.display(), e)))?;
     run(Command::new("tar").arg("-xzf").arg(&tarball).arg("-C").arg(dest)).map_err(|e| CompileError::new(format!("couldn't unpack {}: {}", tarball.display(), e)))?;
     Ok(Some(version))
+}
+
+/// The version to take of those there are: the newest one, or the newest that
+/// `wanted` allows (`4.4.0` is that one only, as on npm; `^4` a range).
+fn pick_version(versions: &[String], wanted: Option<&str>) -> Option<String> {
+    let mut known: Vec<semver::Version> = versions.iter().filter_map(|v| semver::Version::parse(v.trim_start_matches('v')).ok()).collect();
+    known.sort();
+    let allowed = match wanted {
+        None | Some("latest") | Some("*") => return known.iter().rev().find(|v| v.pre.is_empty()).or(known.last()).map(|v| v.to_string()),
+        Some(w) => match semver::Version::parse(w) {
+            Ok(v) => return known.contains(&v).then(|| v.to_string()),
+            // A tag such as `next` is npm's to know.
+            Err(_) => semver::VersionReq::parse(w).ok()?,
+        },
+    };
+    known.iter().rev().find(|v| allowed.matches(v)).map(|v| v.to_string())
+}
+
+/// Where a package came from, as damn.json says it, so `damn install` gets
+/// the same one: a git repository, `file:` a folder, or `npm:`/`pypi:` and its
+/// exact version. (A plain version is the Damn registry's.)
+fn came_from(registry: &str, name: &str, version: &str, root: &Path, local: Option<&Path>, git: Option<&GitSource>) -> String {
+    match (git, local) {
+        (Some(g), _) => g.spec(),
+        (None, Some(dir)) => format!("file:{}", path_from(root, dir)),
+        (None, None) => format!("{}:{}@{}", registry, name, version),
+    }
+}
+
+/// `to` as seen from the folder `from`, with `/`.
+fn path_from(from: &Path, to: &Path) -> String {
+    let (from, to) = (fs::canonicalize(from).unwrap_or(from.to_path_buf()), fs::canonicalize(to).unwrap_or(to.to_path_buf()));
+    let (a, b): (Vec<_>, Vec<_>) = (from.components().collect(), to.components().collect());
+    let same = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    if same == 0 {
+        return to.to_string_lossy().replace('\\', "/");
+    }
+    let mut parts = vec!["..".to_string(); a.len() - same];
+    parts.extend(b[same..].iter().map(|c| c.as_os_str().to_string_lossy().to_string()));
+    if parts.first().is_none_or(|p| p != "..") {
+        parts.insert(0, ".".into());
+    }
+    parts.join("/")
 }
 
 /// Add `name` to the project's dependencies: its version (`^1.0.0`), or the
@@ -719,6 +781,12 @@ mod tests {
         assert_eq!(split_spec("@scope/x@^1"), ("@scope/x".into(), Some("^1".into())));
         assert_eq!(module_name("@scope/x"), "x");
         assert_eq!(ident("escape-html"), "escapeHtml");
+        let have = ["2.0.0".to_string(), "10.1.0".into(), "10.2.0-beta.1".into(), "9.9.9".into()];
+        assert_eq!(pick_version(&have, None).as_deref(), Some("10.1.0"));
+        assert_eq!(pick_version(&have, Some("2.0.0")).as_deref(), Some("2.0.0"));
+        assert_eq!(pick_version(&have, Some("2.0.1")), None);
+        assert_eq!(pick_version(&have, Some("^9.1")).as_deref(), Some("9.9.9"));
+        assert_eq!(pick_version(&have, Some("next")), None);
     }
 }
 
@@ -842,7 +910,9 @@ fn add_python(spec: &str, local: Option<PathBuf>, from: &Path, opts: &AddOptions
     fs::write(crate::epm::manifest::project_file(&dest), serde_json::to_string_pretty(&ours).unwrap() + "\n")
         .map_err(|e| CompileError::new(format!("couldn't write {}: {}", dest.display(), e)))?;
     let _ = fs::remove_dir_all(&work);
-    record_dependency(&root, &module, &git.map_or(format!("^{}", version), |g| g.spec()))?;
+    if !opts.installing {
+        record_dependency(&root, &module, &came_from("pypi", &name, &version, &root, local.as_deref(), git))?;
+    }
     let place = match (git, &local) {
         (Some(g), _) => g.place(),
         (None, Some(_)) => "a Python package folder".to_string(),
