@@ -10066,7 +10066,13 @@ impl Porter {
     fn prototype_of(&self, e: &Expr) -> Option<String> {
         let Expr::Member(m) = e.unwrap_parens() else { return None };
         let (Expr::Ident(c), MemberProp::Ident(p)) = (&*m.obj, &m.prop) else { return None };
-        (&*p.sym == "prototype").then(|| self.class_of(&c.sym).map(|(_, class)| class)).flatten()
+        (&*p.sym == "prototype").then(|| self.class_of(&c.sym)).flatten().map(|(prefix, class)| self.class_name(&prefix, &class))
+    }
+
+    /// What `__class` holds for a class: its name from the table (`Doc`, or
+    /// `Doc#2` when another package's class has that name), else its name.
+    fn class_name(&self, prefix: &str, class: &str) -> String {
+        if !prefix.is_empty() || self.tabled.contains(class) { format!("{}{}_class", prefix, class) } else { quote(class) }
     }
 
     fn binary(&mut self, b: &BinExpr) -> (String, Kind) {
@@ -10085,7 +10091,7 @@ impl Porter {
                 }
                 let v = self.expr(&call.args[0].expr).0;
                 let op = if matches!(b.op, EqEqEq | EqEq) { "==" } else { "!=" };
-                return (format!("(js.typeof({v}) == \"object\" && !js.nullish({v}) && js.get({v}, \"__class\") {op} {})", quote(&class)), Kind::Bool);
+                return (format!("(js.typeof({v}) == \"object\" && !js.nullish({v}) && js.get({v}, \"__class\") {op} {class})"), Kind::Bool);
             }
         }
         // `str.constructor === Date`: whether it's one of JavaScript's own
@@ -11194,7 +11200,7 @@ impl Porter {
                 // `Object.create(C.prototype)`: an empty C, its methods C's.
                 ("Object", "create") if a.len() == 1 && self.prototype_of(&args[0].expr).is_some() => {
                     let class = self.prototype_of(&args[0].expr).expect("checked");
-                    return (format!("{{\"__class\": {}}}", quote(&class)), Kind::Any);
+                    return (format!("{{\"__class\": {}}}", class), Kind::Any);
                 }
                 ("JSON", "stringify") if a.len() == 1 => return (format!("json.stringify({})", a[0]), Kind::Str),
                 ("JSON", "parse") if a.len() == 1 => return (format!("json.parse({})", a[0]), Kind::Any),
