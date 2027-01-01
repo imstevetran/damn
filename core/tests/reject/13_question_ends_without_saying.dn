@@ -1,0 +1,13 @@
+// `?` would end the function with nil, and it says it gives a String.
+func find(n: Int) -> String? {
+    if n == 1 { "one" } else { nil }
+}
+
+func name(n: Int) -> String {
+    let found = find(n)?
+    found
+}
+
+func main() {
+    print(name(2))
+}
