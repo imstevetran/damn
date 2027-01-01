@@ -5413,7 +5413,8 @@ fn names_of_modules(script: &mut Script) {
         .iter()
         .filter_map(|s| if let Stmt::Decl(Decl::Var(v)) = s { Some(&v.decls) } else { None })
         .flatten()
-        .filter(|d| d.init.as_deref().and_then(required).is_some())
+        // (`t => t.equal(...)` under `const t = require('tap')` is the same `t`.)
+        .filter(|d| d.init.as_deref().and_then(required).is_some_and(|m| !FRAMEWORKS.contains(&m.as_str())))
         .filter_map(|d| if let Pat::Ident(i) = &d.name { Some(i.id.sym.to_string()) } else { None })
         .collect();
     struct Bound<'a>(&'a HashSet<String>, HashMap<String, usize>);
