@@ -1518,6 +1518,11 @@ const __ui = (() => {
     },
     draw() {
       if (!this.open) return;
+      // What's open as it is: a value just opened hasn't been told of yet
+      // (its "toggle" comes a moment later, maybe after this).
+      for (const d of this.body.querySelectorAll("details[data-key]")) {
+        if (d.open) this.opened.add(d.dataset.key); else this.opened.delete(d.dataset.key);
+      }
       const parts = [];
       const f = this.filter;
       const full = new Map();

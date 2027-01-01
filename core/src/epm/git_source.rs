@@ -143,7 +143,7 @@ impl GitSource {
         if all.is_empty() {
             return String::new();
         }
-        let list: Vec<String> = all.iter().take(20).map(|(name, at)| format!("  {} ({})", at.strip_prefix(root).unwrap_or(at).display(), name)).collect();
+        let list: Vec<String> = all.iter().take(20).map(|(name, at)| format!("  {} ({})", at.strip_prefix(root).unwrap_or(at).display().to_string().replace('\\', "/"), name)).collect();
         let more = if all.len() > 20 { format!("\n  … and {} more", all.len() - 20) } else { String::new() };
         format!(" It holds these packages:\n{}{}\nAdd one with #path:<its folder>, or #<ref>&path:<its folder> (in quotes: a shell reads the &).", list.join("\n"), more)
     }

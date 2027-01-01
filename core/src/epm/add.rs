@@ -382,7 +382,7 @@ fn add_from(spec: &str, from: &Path, opts: &AddOptions, git: Option<&GitSource>,
         None => spec.to_string(),
     };
     if let Some(dir) = local.as_ref().filter(|d| git.is_none() && crate::epm::git_source::is_workspace_root(d)) {
-        let list: Vec<String> = crate::epm::git_source::packages_in(dir).iter().take(20).map(|(n, d)| format!("  {} ({})", d.display(), n)).collect();
+        let list: Vec<String> = crate::epm::git_source::packages_in(dir).iter().take(20).map(|(n, d)| format!("  {} ({})", d.display().to_string().replace('\\', "/"), n)).collect();
         return Err(CompileError::new(format!("{} is several packages, with none at its top. Add one by its folder:\n{}", dir.display(), list.join("\n"))));
     }
     let (npm, version) = split_spec(&spec);

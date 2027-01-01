@@ -660,7 +660,7 @@ pub fn number(v: &V) -> f64 {
                 "Infinity" | "+Infinity" => f64::INFINITY,
                 "-Infinity" => f64::NEG_INFINITY,
                 // `0xff`, `0o17`, `0b101` (no sign, as JavaScript reads them).
-                _ if t.len() > 2 && matches!(&t[..2], "0x" | "0X" | "0o" | "0O" | "0b" | "0B") => {
+                _ if t.len() > 2 && !t.contains('+') && matches!(t.get(..2), Some("0x" | "0X" | "0o" | "0O" | "0b" | "0B")) => {
                     let radix = match &t[1..2] { "x" | "X" => 16, "o" | "O" => 8, _ => 2 };
                     u128::from_str_radix(&t[2..], radix).map(|n| n as f64).unwrap_or(f64::NAN)
                 }
