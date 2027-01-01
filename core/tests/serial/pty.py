@@ -8,8 +8,9 @@ path = os.ttyname(slave)
 frame = [int(b) for b in sys.argv[2].split(",")]
 program = subprocess.Popen(sys.argv[1].split("\x1f") + ["--", path, sys.argv[3]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 got = b""
-deadline = time.time() + 240
-while b"\n" not in got and time.time() < deadline:
+# (Its build comes first, which takes minutes on a busy computer: wait for as
+# long as it's alive.)
+while b"\n" not in got and program.poll() is None:
     import select
     r, _, _ = select.select([master], [], [], 0.5)
     if r:
