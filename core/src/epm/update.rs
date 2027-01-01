@@ -20,7 +20,7 @@ pub struct RegistryEntry {
     pub versions: Vec<String>,
 }
 
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, Default, serde::Deserialize)]
 pub struct RegistryIndex {
     pub packages: HashMap<String, RegistryEntry>,
 }
@@ -142,6 +142,11 @@ pub fn cmd_update(
     };
 
     for (pkg_name, constraint) in &deps_to_check {
+        // A package from git isn't the registry's one of that name.
+        if crate::epm::git_source::parse(constraint).is_some() {
+            println!("  {} — from {}: `damn install {}` fetches it again", pkg_name, constraint, pkg_name);
+            continue;
+        }
         match check_update(pkg_name, constraint, &registry, to_latest) {
             Some((current, available, _)) => {
                 if current == available || current == "?" {

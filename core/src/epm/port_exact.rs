@@ -26,6 +26,19 @@ use swc_core::ecma::parser::{EsSyntax, Parser, StringInput, Syntax};
 /// Port the package in `dir` into `out`: `<name>.ely` and, if it has
 /// tests, `<name>_test.dn`. Returns the files written.
 pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
+    KEEP_ASYNC.with(|k| k.set(true));
+    let ported = port_package_either(dir, out);
+    KEEP_ASYNC.with(|k| k.set(false));
+    ported.or_else(|_| port_package_without_async(dir, out))
+}
+
+/// Port it with every async function left out: what a package gets whose
+/// async code is used in a way the porter can't read yet.
+pub fn port_package_without_async(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
+    port_package_either(dir, out)
+}
+
+fn port_package_either(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
     match port_package_from(dir, out, None) {
         // A UMD or wrapped CommonJS bundle (`(function (factory) {...})`)
         // whose ES module build (`module` in package.json) exports the
@@ -98,9 +111,11 @@ fn port_package_from(dir: &Path, out: &Path, entry_file: Option<&str>) -> Result
     }
     let lib = lib?;
     ARRAY_FIELDS.with(|a| a.borrow_mut().clear());
-    let left_async: Vec<String> = LEFT_OUT_ASYNC.with(|l| std::mem::take(&mut *l.borrow_mut()));
+    let mut left_async: Vec<String> = LEFT_OUT_ASYNC.with(|l| std::mem::take(&mut *l.borrow_mut()));
+    let mut seen = HashSet::new();
+    left_async.retain(|l| seen.insert(l.clone()));
     if !left_async.is_empty() {
-        eprintln!("  Left out {} of the package's async parts (async functions and Promise calls aren't ported yet; they throw when they run):", left_async.len());
+        eprintln!("  Left out {} of the package's async parts (what they use isn't ported yet; they throw when they run):", left_async.len());
         for a in &left_async {
             eprintln!("    {}", a);
         }
@@ -322,6 +337,12 @@ pub fn test_files(dir: &Path, manifest: &serde_json::Value) -> Vec<PathBuf> {
 // ---------------------------------------------------------------- parsing
 
 fn parse(source: &str, label: &str) -> Result<(Script, Arc<SourceMap>)> {
+    parse_as(source, label, false)
+}
+
+/// Parse a file; `keep`: its own async functions stay async (a package's
+/// code), rather than throw (a test file's, which can't wait yet).
+fn parse_as(source: &str, label: &str, keep: bool) -> Result<(Script, Arc<SourceMap>)> {
     // TypeScript is ported as the JavaScript it runs as (its lines kept).
     let stripped = if super::strip_types::is_typescript(label) { Some(super::strip_types::strip_types(source, label)?) } else { None };
     let source = stripped.as_deref().unwrap_or(source);
@@ -337,13 +358,41 @@ fn parse(source: &str, label: &str) -> Result<(Script, Arc<SourceMap>)> {
         CompileError::new(format!("{}:{}: this JavaScript doesn't parse: {}", label, line, e.kind().msg()))
     })?;
     use swc_core::ecma::visit::VisitMutWith;
+    script.visit_mut_with(&mut NameParens);
     script.visit_mut_with(&mut ShortCircuits(0));
     script.visit_mut_with(&mut LogicalAssigns);
     script.visit_mut_with(&mut EmptyPrototypes);
     script.visit_mut_with(&mut PrivateNames);
     ArrayFields::gather(&script);
     let mut left = AsyncLeftOut { cm: cm.clone(), label: label.to_string(), places: Vec::new() };
-    script.visit_mut_with(&mut left);
+    if keep {
+        if fetches(&mut script) {
+            let fm = cm.new_source_file(FileName::Custom(label.to_string()).into(), FETCH.to_string());
+            let mut parser = Parser::new(syntax, StringInput::from(&*fm), None);
+            if let Ok(helper) = parser.parse_script() {
+                script.body.extend(helper.body);
+            }
+        }
+        for s in &mut script.body {
+            match own_async(s) {
+                // What's async inside it is left out as anywhere else.
+                Some(OwnAsync::Function(f)) => {
+                    returned_calls(f.body.iter_mut().flat_map(|b| &mut b.stmts));
+                    f.visit_mut_children_with(&mut left)
+                }
+                Some(OwnAsync::Arrow(a)) => {
+                    match &mut *a.body {
+                        BlockStmtOrExpr::BlockStmt(b) => returned_calls(b.stmts.iter_mut()),
+                        BlockStmtOrExpr::Expr(e) => awaited(e),
+                    }
+                    a.visit_mut_children_with(&mut left)
+                }
+                None => s.visit_mut_with(&mut left),
+            }
+        }
+    } else {
+        script.visit_mut_with(&mut left);
+    }
     if !left.places.is_empty() {
         // One function that throws, which every left-out part calls.
         let stub = format!("function {}(what) {{ throw new Error(what + \" isn't ported yet: a ported package doesn't run async code\"); }}", ASYNC_STUB);
@@ -358,6 +407,198 @@ fn parse(source: &str, label: &str) -> Result<(Script, Arc<SourceMap>)> {
 }
 
 const ASYNC_STUB: &str = "damnAsyncNotPorted";
+
+thread_local! {
+    /// Whether the package's async functions are ported as async (see `port_package`).
+    static KEEP_ASYNC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+enum OwnAsync<'a> {
+    Function(&'a mut Function),
+    Arrow(&'a mut ArrowExpr),
+}
+
+/// `async function f() {...}`, `const f = async () => ...` or `exports.f =
+/// async function () {...}` at the top of a file: one that can be ported as
+/// an `async func`. (Not one that uses `this`, or a generator.)
+fn own_async(s: &mut Stmt) -> Option<OwnAsync<'_>> {
+    match s {
+        Stmt::Decl(Decl::Fn(f)) if f.function.is_async && !f.function.is_generator && !uses_this(&f.function) => Some(OwnAsync::Function(&mut f.function)),
+        Stmt::Decl(Decl::Var(v)) if v.decls.len() == 1 => match v.decls[0].init.as_deref_mut() {
+            Some(e) => own_async_value(e),
+            None => None,
+        },
+        Stmt::Expr(e) => match &mut *e.expr {
+            Expr::Assign(a) if matches!(&a.left, AssignTarget::Simple(SimpleAssignTarget::Member(m)) if is_exports(&m.obj) || matches!(&*m.obj, Expr::Ident(o) if &*o.sym == "module")) => own_async_value(&mut a.right),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn own_async_value(e: &mut Expr) -> Option<OwnAsync<'_>> {
+    match e {
+        Expr::Fn(f) if f.function.is_async && !f.function.is_generator && !uses_this(&f.function) => Some(OwnAsync::Function(&mut f.function)),
+        Expr::Arrow(a) if a.is_async && !a.is_generator && !arrow_uses_this(a) => Some(OwnAsync::Arrow(a)),
+        _ => None,
+    }
+}
+
+fn arrow_uses_this(a: &ArrowExpr) -> bool {
+    struct Finder(bool);
+    impl swc_core::ecma::visit::Visit for Finder {
+        fn visit_this_expr(&mut self, _: &ThisExpr) {
+            self.0 = true;
+        }
+    }
+    use swc_core::ecma::visit::VisitWith;
+    let mut f = Finder(false);
+    a.visit_with(&mut f);
+    f.0
+}
+
+/// `return f()` in an async function waits for f, as `return await f()` does.
+/// (Inside a `try` it doesn't: its `catch` isn't for what f throws. Left as
+/// it is, and refused if f is async.)
+fn returned_calls<'a>(stmts: impl Iterator<Item = &'a mut Stmt>) {
+    struct Returns;
+    impl swc_core::ecma::visit::VisitMut for Returns {
+        fn visit_mut_function(&mut self, _: &mut Function) {}
+        fn visit_mut_arrow_expr(&mut self, _: &mut ArrowExpr) {}
+        fn visit_mut_try_stmt(&mut self, _: &mut TryStmt) {}
+        fn visit_mut_return_stmt(&mut self, r: &mut ReturnStmt) {
+            r.arg.iter_mut().for_each(awaited);
+        }
+    }
+    use swc_core::ecma::visit::VisitMutWith;
+    for s in stmts {
+        s.visit_mut_with(&mut Returns);
+    }
+}
+
+fn awaited(e: &mut Box<Expr>) {
+    if matches!(e.unwrap_parens(), Expr::Call(_)) {
+        let span = e.span();
+        *e = Box::new(Expr::Await(AwaitExpr { span, arg: e.clone() }));
+    }
+}
+
+/// `fetch`, for a package's async functions, over Damn's `http.fetch`
+/// (`damnHttp`, which only this calls): the parts of a response that don't
+/// stream. Its `text()` and `json()` give their value at once, which
+/// `await` takes as it is.
+const FETCH: &str = r#"
+async function damnFetch(url, options) {
+  const given = options || {};
+  const named = given.headers || {};
+  const headers = {};
+  let typed = false;
+  for (const k of Object.keys(named)) {
+    headers[k] = String(named[k]);
+    if (k.toLowerCase() === 'content-type') typed = true;
+  }
+  let body = given.body === null ? undefined : given.body;
+  if (typeof body === 'string' && !typed) headers['Content-Type'] = 'text/plain;charset=UTF-8';
+  let method = given.method ? String(given.method) : 'GET';
+  if (/^(get|post|put|delete|head|options)$/i.test(method)) method = method.toUpperCase();
+  let at = String(url);
+  let reply = damnHttp(method, at, body, headers);
+  let hops = 0;
+  // A redirect is followed, as fetch does: http.fetch gives it as it is.
+  while (reply && given.redirect !== 'manual' && [301, 302, 303, 307, 308].indexOf(reply.status) >= 0 && reply.headers['location']) {
+    if (given.redirect === 'error' || hops >= 20) throw new TypeError('fetch failed');
+    hops = hops + 1;
+    const to = String(reply.headers['location']);
+    const origin = at.split('/').slice(0, 3).join('/');
+    let next = '';
+    if (/^[a-z][a-z0-9+.-]*:/i.test(to)) next = to;
+    else if (to.startsWith('//')) next = at.split('/')[0] + to;
+    else if (to.startsWith('/')) next = origin + to;
+    else if (to.startsWith('?')) next = at.split('#')[0].split('?')[0] + to;
+    else {
+      const path = at.split('#')[0].split('?')[0];
+      next = (path === origin ? origin + '/' : path.slice(0, path.lastIndexOf('/') + 1)) + to;
+    }
+    const status = reply.status;
+    if ((status === 303 && method !== 'HEAD') || ((status === 301 || status === 302) && method === 'POST')) {
+      method = 'GET';
+      body = undefined;
+      for (const k of Object.keys(headers)) {
+        if (k.toLowerCase().startsWith('content-')) delete headers[k];
+      }
+    }
+    // (What signs it in stays with the site it was for.)
+    if (next.split('/').slice(0, 3).join('/') !== origin) {
+      for (const k of Object.keys(headers)) {
+        if (['authorization', 'cookie', 'proxy-authorization'].indexOf(k.toLowerCase()) >= 0) delete headers[k];
+      }
+    }
+    at = next;
+    reply = damnHttp(method, at, body, headers);
+  }
+  if (!reply) throw new TypeError('fetch failed');
+  const text = reply.body;
+  const sent = reply.headers;
+  return {
+    ok: reply.status >= 200 && reply.status < 300,
+    status: reply.status,
+    statusText: '',
+    url: at,
+    redirected: hops > 0,
+    headers: {
+      get: (name) => { const v = sent[String(name).toLowerCase()]; return v === undefined ? null : v; },
+      has: (name) => sent[String(name).toLowerCase()] !== undefined
+    },
+    text: () => text,
+    json: () => JSON.parse(text)
+  };
+}
+"#;
+
+/// Calls of the global `fetch` (`globalThis.fetch` too) become calls of
+/// `damnFetch`. Whether there were any.
+fn fetches(script: &mut Script) -> bool {
+    use swc_core::ecma::visit::VisitMutWith;
+    struct Fetches(bool);
+    impl swc_core::ecma::visit::VisitMut for Fetches {
+        fn visit_mut_call_expr(&mut self, c: &mut CallExpr) {
+            if let Callee::Expr(callee) = &mut c.callee {
+                let global = match callee.unwrap_parens() {
+                    Expr::Ident(i) => &*i.sym == "fetch",
+                    Expr::Member(m) => matches!((&*m.obj, &m.prop), (Expr::Ident(o), MemberProp::Ident(p)) if matches!(&*o.sym, "globalThis" | "window" | "self") && &*p.sym == "fetch"),
+                    _ => false,
+                };
+                if global {
+                    self.0 = true;
+                    **callee = Expr::Ident(Ident::new_no_ctxt("damnFetch".into(), c.span));
+                }
+            }
+            c.visit_mut_children_with(self);
+        }
+    }
+    if bound_names(&*script).contains("fetch") {
+        return false;
+    }
+    let mut f = Fetches(false);
+    script.visit_mut_with(&mut f);
+    f.0
+}
+
+/// The first of `names` (`post`, `api.post`: async functions) that `code`
+/// calls without waiting for it.
+fn unawaited(code: &str, names: &HashSet<String>) -> Option<String> {
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
+    for name in names {
+        for (at, _) in code.match_indices(&format!("{}(", name)) {
+            let before = &code[..at];
+            if before.ends_with(word) || before.ends_with("await ") || before.ends_with("async func ") {
+                continue;
+            }
+            return Some(name.clone());
+        }
+    }
+    None
+}
 
 thread_local! {
     /// Names given an array that also get named fields (`this.tokens = []`,
@@ -2053,6 +2294,8 @@ pub struct Library {
     strict_classes: HashSet<String>,
     /// Its functions that aren't exported (helpers).
     private: HashSet<String>,
+    /// Its async functions: called with `await`.
+    asyncs: HashSet<String>,
 }
 
 /// The library's files, ported each into its own module.
@@ -2094,7 +2337,7 @@ impl Modules {
                 return Ok(lib.clone());
             }
             if self.outlining > 0 {
-                return Ok(Rc::new(Library { module: module.to_string(), name: String::new(), values: HashSet::new(), variadic: HashSet::new(), arity: HashMap::new(), throwing: HashSet::new(), classes: HashMap::new(), strict_classes: HashSet::new(), private: HashSet::new() }));
+                return Ok(Rc::new(Library { module: module.to_string(), name: String::new(), values: HashSet::new(), variadic: HashSet::new(), arity: HashMap::new(), throwing: HashSet::new(), classes: HashMap::new(), strict_classes: HashSet::new(), private: HashSet::new(), asyncs: HashSet::new() }));
             }
             let (done, code) = (self.done.clone(), self.code.len());
             self.outlining += 1;
@@ -2126,6 +2369,7 @@ impl Modules {
                 classes: HashMap::new(),
                 strict_classes: HashSet::new(),
                 private: HashSet::new(),
+                asyncs: HashSet::new(),
             });
             self.done.insert(file.to_path_buf(), lib.clone());
             self.code.push((module.to_string(), label, format!("var value: Any = json.parse({})\n", quote(source.trim_end())), package));
@@ -2482,6 +2726,82 @@ fn host_api(f: &Function, own: &HashSet<String>) -> Option<String> {
     finder.0
 }
 
+/// `(e).message`, what's left of TypeScript's `(e as Error).message`, is `e.message`.
+struct NameParens;
+impl swc_core::ecma::visit::VisitMut for NameParens {
+    fn visit_mut_expr(&mut self, e: &mut Expr) {
+        swc_core::ecma::visit::VisitMutWith::visit_mut_children_with(e, self);
+        if let Expr::Paren(p) = e {
+            if let Expr::Ident(i) = &*p.expr {
+                *e = Expr::Ident(i.clone());
+            }
+        }
+    }
+}
+
+/// `m.post` or `post`, an async function of another module of the package:
+/// that module's alias here, what it has, and the function's name there.
+fn async_member(p: &Porter, e: &Expr) -> Option<(String, Rc<Library>, String)> {
+    let (alias, lib, f) = match e.unwrap_parens() {
+        Expr::Member(m) => match (&*m.obj, &m.prop) {
+            (Expr::Ident(o), MemberProp::Ident(k)) => p.imports.get(&*o.sym).map(|i| (i.alias.clone(), i.lib.clone(), escape_name(&k.sym)))?,
+            _ => return None,
+        },
+        Expr::Ident(i) => p.picked.get(&*i.sym).cloned()?,
+        _ => return None,
+    };
+    lib.asyncs.contains(&f).then_some((alias, lib, f))
+}
+
+/// A function that isn't async and calls one of `names` (async functions,
+/// as this module's code calls them): which one.
+fn calls_async(f: &Function, names: &HashSet<String>, p: &Porter) -> Option<String> {
+    struct Finder<'a>(Option<String>, &'a HashSet<String>, &'a Porter);
+    impl swc_core::ecma::visit::Visit for Finder<'_> {
+        fn visit_call_expr(&mut self, c: &CallExpr) {
+            if let Callee::Expr(callee) = &c.callee {
+                let name = match callee.unwrap_parens() {
+                    Expr::Ident(i) => match (self.2.picked.get(&*i.sym), self.2.imports.get(&*i.sym)) {
+                        (Some((alias, _, f)), _) => Some(format!("{}.{}", alias, f)),
+                        (_, Some(imp)) => Some(format!("{}.{}", imp.alias, imp.lib.name)),
+                        _ => Some(escape_name(&i.sym)),
+                    },
+                    Expr::Member(m) => match (&*m.obj, &m.prop) {
+                        (o, MemberProp::Ident(k)) if is_exports(o) => Some(escape_name(&k.sym)),
+                        (Expr::Ident(o), MemberProp::Ident(k)) => self.2.imports.get(&*o.sym).map(|i| format!("{}.{}", i.alias, escape_name(&k.sym))),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(n) = name.filter(|n| self.1.contains(n)) {
+                    self.0.get_or_insert(n);
+                }
+            }
+            c.visit_children_with(self);
+        }
+    }
+    use swc_core::ecma::visit::VisitWith;
+    if names.is_empty() {
+        return None;
+    }
+    let mut finder = Finder(None, names, p);
+    f.body.visit_with(&mut finder);
+    finder.0
+}
+
+/// The function `name` as one that throws, saying it isn't ported. It keeps
+/// its parameters, and is async if it's called with `await`.
+fn throwing_stub(name: &str, f: &Function, label: &str, is_async: bool) -> Option<&'static Function> {
+    let params: Vec<String> = f.params.iter().enumerate().map(|(i, p)| param_name(&p.pat).unwrap_or_else(|| format!("a{}", i))).collect();
+    let message = format!("{} isn't ported yet: it uses async code that a ported package can't run", name);
+    let source = format!("{}function {}({}) {{ throw new Error({}); }}", if is_async { "async " } else { "" }, name, params.join(", "), serde_json::to_string(&message).ok()?);
+    let (stub, _) = parse_as(&source, label, true).ok()?;
+    match stub.body.into_iter().next()? {
+        Stmt::Decl(Decl::Fn(d)) => Some(Box::leak(d.function)),
+        _ => None,
+    }
+}
+
 /// A browser's own classes, which a port doesn't have.
 const HOST_APIS: &[&str] = &["XMLHttpRequest", "FileReader", "FileReaderSync", "Blob", "Worker", "SharedWorker", "WebSocket", "EventSource", "MessageChannel", "BroadcastChannel"];
 /// Node's modules of streams, sockets and processes.
@@ -2546,7 +2866,7 @@ fn prototype_of(e: &Expr) -> Option<String> {
 /// Port one CommonJS file of the library: its functions (one of them the
 /// export), constructors with prototype methods, and the files it requires.
 fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, name: &str) -> Result<(Library, String)> {
-    let (mut script, cm) = parse(source, label)?;
+    let (mut script, cm) = parse_as(source, label, KEEP_ASYNC.with(|k| k.get()))?;
     implicit_globals(&mut script);
     let everything_of = star_exports(&mut script);
     let mut left_out_stars: HashSet<String> = HashSet::new();
@@ -2677,6 +2997,7 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     let mut classes: HashMap<String, HashMap<String, String>> = HashMap::new();
     let mut aliases: Vec<(String, String, String)> = Vec::new();
     let mut forward: Option<Rc<Library>> = None;
+    let mut async_forwards: Vec<(String, (String, Rc<Library>, String))> = Vec::new();
     let mut renamed: Vec<(String, String)> = Vec::new();
     // The functions the module exports by name (`module.exports.f = f`).
     let mut public: HashSet<String> = HashSet::new();
@@ -2888,6 +3209,12 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
                     }))));
                 }
                 (Some(other), _) => p.unsupported(other.span(), "an export that isn't a function"),
+                // `export { post } from './api'` of an async function: one
+                // here that waits for that one.
+                (None, Some((key, value))) if async_member(&p, value).is_some() => {
+                    named = true;
+                    async_forwards.push((escape_name(&key), async_member(&p, value).expect("checked")));
+                }
                 // `module.exports.parse = parse`: every function is the module's.
                 // `module.exports.is = typeis`: `is` too.
                 // `exports.minutesInHour = secondsInMinute`: a variable's value, under a name of its own.
@@ -3007,6 +3334,10 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     // Each: the function's name here, the one it calls, its parameters,
     // whether it takes the rest as a list, and the name it may throw as there.
     let mut forwards: Vec<(String, String, usize, bool, bool)> = Vec::new();
+    for (key, (alias, lib, f)) in async_forwards {
+        p.asyncs.insert(key.clone());
+        forwards.push((key, format!("{}.{}", alias, f), lib.arity.get(&f).copied().unwrap_or(0), lib.variadic.contains(&f), true));
+    }
     // `export * from './addDays'`: each function and value that module exports.
     let mut forwarded_values: Vec<(String, String)> = Vec::new();
     for binding in everything_of.iter().filter(|b| !left_out_stars.contains(*b)) {
@@ -3022,6 +3353,9 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
         names.sort();
         for f in names {
             forwards.push((f.clone(), format!("{}.{}", alias, f), lib.arity[f], lib.variadic.contains(f), lib.throwing.contains(f)));
+            if lib.asyncs.contains(f) {
+                p.asyncs.insert(f.clone());
+            }
         }
         let mut values: Vec<&String> = lib.values.iter().collect();
         values.sort();
@@ -3047,6 +3381,9 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
             classes.insert(key.clone(), here);
         } else if let Some(n) = lib.arity.get(&lib.name).copied() {
             forwards.push((key.clone(), format!("{}.{}", alias, lib.name), n, lib.variadic.contains(&lib.name), lib.throwing.contains(&lib.name)));
+            if lib.asyncs.contains(&lib.name) {
+                p.asyncs.insert(key.clone());
+            }
         } else if lib.values.contains(&lib.name) {
             forwarded_values.push((key.clone(), format!("{}.{}", alias, lib.name)));
             p.values.insert(key.clone());
@@ -3073,6 +3410,17 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
         let line = p.cm.lookup_char_pos(f.span.lo).line;
         modules.left_out_funcs.push(format!("{} ({}:{}: {})", n, label, line, api));
         *f = Box::leak(d.function);
+    }
+    p.asyncs.extend(funcs.iter().filter(|(_, f)| f.is_async).map(|(n, _)| n.clone()));
+    // One that isn't async and calls one that is gets a Promise, which the
+    // port hasn't: one that throws, as an async part that isn't ported does.
+    let waits = p.async_names();
+    for (n, f) in funcs.iter_mut().filter(|(_, f)| !f.is_async) {
+        let Some(called) = calls_async(f, &waits, &p) else { continue };
+        let line = p.cm.lookup_char_pos(f.span.lo).line;
+        let Some(stub) = throwing_stub(n, f, label, false) else { continue };
+        LEFT_OUT_ASYNC.with(|l| l.borrow_mut().push(format!("{}:{}: {} (it calls `{}` without waiting for it)", label, line, n, called)));
+        *f = stub;
     }
     // Constructors and methods take `this` first.
     let mut methods: HashSet<String> = classes.values().flat_map(|m| m.values().cloned()).collect();
@@ -3142,6 +3490,9 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     for (key, f) in &renamed {
         if p.throwing.contains(f) {
             p.throwing.insert(key.clone());
+        }
+        if p.asyncs.contains(f) {
+            p.asyncs.insert(key.clone());
         }
     }
     for class in classes.keys() {
@@ -3217,12 +3568,38 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
             if p.throwing.contains(f) {
                 p.throwing.insert(member.clone());
             }
+            if p.asyncs.contains(f) {
+                p.asyncs.insert(member.clone());
+            }
         }
+    }
+    let waits = p.async_names();
+    if let Some(called) = unawaited(&p.out, &waits) {
+        p.unsupported(script.span, &format!("calling the async function `{}` as the module loads", called));
     }
     for (n, f) in &funcs {
         p.this_scope = methods.contains(n);
         p.constructing = p.extends.contains_key(n).then(|| n.clone());
+        let (written, problems) = (p.out.len(), p.problems.len());
         p.function(n, f);
+        let called = unawaited(&p.out[written..], &waits);
+        if f.is_async && (called.is_some() || p.problems.len() > problems) {
+            // An async function with something the porter can't read: one
+            // that throws, and the rest of the package stands without it.
+            let why = match &called {
+                Some(c) => format!("it calls `{}` without waiting for it", c),
+                None => p.problems[problems].trim().to_string(),
+            };
+            if let Some(stub) = throwing_stub(n, f, label, true) {
+                p.out.truncate(written);
+                p.problems.truncate(problems);
+                let line = p.cm.lookup_char_pos(f.span.lo).line;
+                LEFT_OUT_ASYNC.with(|l| l.borrow_mut().push(format!("{}:{}: {} ({})", label, line, n, why)));
+                p.function(n, stub);
+            }
+        } else if let Some(c) = called {
+            p.unsupported(f.span, &format!("calling the async function `{}` without waiting for it", c));
+        }
         p.constructing = None;
         p.this_scope = false;
         if classes.contains_key(n) {
@@ -3303,8 +3680,9 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
         }
         let throws = if p.throwing.contains(f) { " throws" } else { "" };
         let typed: Vec<String> = params.iter().map(|a| format!("{}: Any", a)).collect();
-        p.line(&format!("func {}({}){} -> Any {{", key, typed.join(", "), throws));
-        p.line(&format!("    return {}({})", f, params.join(", ")));
+        let (is, wait) = if p.asyncs.contains(key) { ("async ", "await ") } else { ("", "") };
+        p.line(&format!("{}func {}({}){} -> Any {{", is, key, typed.join(", "), throws));
+        p.line(&format!("    return {}{}({})", wait, f, params.join(", ")));
         p.line("}");
         p.out.push('\n');
     }
@@ -3315,8 +3693,9 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
         }
         let throws = if p.throwing.contains(name) { " throws" } else { "" };
         let typed: Vec<String> = params.iter().map(|a| format!("{}: Any", a)).collect();
-        p.line(&format!("func {}({}){} -> Any {{", name, typed.join(", "), throws));
-        p.line(&format!("    return {}({})", target, params.join(", ")));
+        let (is, wait) = if p.asyncs.contains(name) { ("async ", "await ") } else { ("", "") };
+        p.line(&format!("{}func {}({}){} -> Any {{", is, name, typed.join(", "), throws));
+        p.line(&format!("    return {}{}({})", wait, target, params.join(", ")));
         p.line("}");
         p.out.push('\n');
     }
@@ -3340,8 +3719,9 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
             let typed: Vec<String> = names.iter().map(|a| format!("{}: Any", a)).collect();
             let throws = if p.throwing.contains(member) { " throws" } else { "" };
             p.line(&format!("/// Summary: `{}.{}` of the JavaScript package.", var, member));
-            p.line(&format!("func {}({}){} -> Any {{", member, typed.join(", "), throws));
-            p.line(&format!("    return {}({})", f, names.join(", ")));
+            let (is, wait) = if p.asyncs.contains(member) { ("async ", "await ") } else { ("", "") };
+            p.line(&format!("{}func {}({}){} -> Any {{", is, member, typed.join(", "), throws));
+            p.line(&format!("    return {}{}({})", wait, f, names.join(", ")));
             p.line("}");
             p.out.push('\n');
         }
@@ -3360,7 +3740,7 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
         }
     }
     let code = if imports_code.is_empty() { p.out } else { format!("{}\n{}", imports_code, p.out) };
-    Ok((Library { module, name: name.to_string(), values: p.values, variadic: p.variadic, arity: p.arity, throwing: p.throwing, classes, strict_classes: p.strict_classes, private: p.private_funcs }, code))
+    Ok((Library { module, name: name.to_string(), values: p.values, variadic: p.variadic, arity: p.arity, throwing: p.throwing, classes, strict_classes: p.strict_classes, private: p.private_funcs, asyncs: p.asyncs }, code))
 }
 
 
@@ -4032,7 +4412,8 @@ fn throwing(funcs: &[(String, &Function)], imported: &HashSet<String>, methods: 
                 scan.stmt(s);
             }
         }
-        if scan.throws {
+        // (An async one may be left out yet, and throw: `port_library`.)
+        if scan.throws || f.is_async {
             throws.insert(n.clone());
         }
         calls.insert(n.clone(), scan.calls);
@@ -4237,6 +4618,7 @@ impl Scan {
                 self.expr(&b.right);
             }
             Expr::Unary(u) => self.expr(&u.arg),
+            Expr::Await(a) => self.expr(&a.arg),
             Expr::Paren(p) => self.expr(&p.expr),
             Expr::Cond(c) => {
                 self.expr(&c.test);
@@ -4343,6 +4725,8 @@ struct Porter {
     /// Names the tests take from something that isn't ported (`node:process`,
     /// a helper that couldn't be): a test that uses one is left out.
     unavailable: HashSet<String>,
+    /// This module's async functions.
+    asyncs: HashSet<String>,
     /// Ported functions and their number of parameters.
     arity: HashMap<String, usize>,
     throwing: HashSet<String>,
@@ -4457,6 +4841,7 @@ impl Porter {
             left_out: Vec::new(),
             testing: false,
             unavailable: HashSet::new(),
+            asyncs: HashSet::new(),
             arity: HashMap::new(),
             throwing: HashSet::new(),
             imports: HashMap::new(),
@@ -4510,6 +4895,23 @@ impl Porter {
             if self.problems.len() == 1 { "thing" } else { "things" },
             self.problems.join("\n")
         )))
+    }
+
+    /// What an async function is called by in this module's code: its own,
+    /// and those of the modules it imports.
+    fn async_names(&self) -> HashSet<String> {
+        let mut names = self.asyncs.clone();
+        for i in self.imports.values() {
+            names.extend(i.lib.asyncs.iter().map(|f| format!("{}.{}", i.alias, f)));
+        }
+        for (alias, lib, _) in self.picked.values() {
+            names.extend(lib.asyncs.iter().map(|f| format!("{}.{}", alias, f)));
+        }
+        // (In the tests: the library's, and the package's other files'.)
+        for lib in self.lib.iter().chain(self.test_requires.values()) {
+            names.extend(lib.asyncs.iter().map(|f| format!("{}.{}", lib.module, f)));
+        }
+        names
     }
 
     fn unsupported(&mut self, span: Span, what: &str) {
@@ -4717,12 +5119,13 @@ impl Porter {
         if self.variadic.contains(name) {
             params.push("arguments_: Any".into());
         }
-        if f.is_async || f.is_generator {
-            self.unsupported(f.span, "an async or generator function");
+        if f.is_generator {
+            self.unsupported(f.span, "a generator function");
         }
+        let is_async = if f.is_async { "async " } else { "" };
         let throws = if self.throwing.contains(name) { " throws" } else { "" };
         let private = if self.private_funcs.contains(name) { "private " } else { "" };
-        self.line(&format!("{}func {}({}){} -> Any {{", private, name, params.join(", "), throws));
+        self.line(&format!("{}{}func {}({}){} -> Any {{", private, is_async, name, params.join(", "), throws));
         self.depth += 1;
         for c in copies {
             self.line(&c);
@@ -5904,6 +6307,13 @@ impl Porter {
                 (format!("[{}]", items.join(", ")), Kind::Any)
             }
             Expr::Object(o) => self.object(o),
+            // `await f(x)` of an async function; of anything else, its value.
+            Expr::Await(a) => {
+                let (value, kind) = self.expr(&a.arg);
+                let names = self.async_names();
+                let whole = value.ends_with(')') && value.find('(').is_some_and(|at| names.contains(&value[..at]) && balanced(&value[at + 1..value.len() - 1]));
+                if whole { (format!("await {}", value), Kind::Any) } else { (value, kind) }
+            }
             // (`async` ones aren't ported: `callback` would hand them back.)
             Expr::Arrow(a) if a.is_async || a.is_generator => {
                 self.unsupported(a.span, "an async function");
@@ -6233,6 +6643,8 @@ impl Porter {
                         return (self.text_of(one(&args), is_pure), Kind::Str);
                     }
                     "String" => return (format!("js.str({})", one(&args)), Kind::Str),
+                    // (Only in `damnFetch`, see `FETCH`.)
+                    "damnHttp" if args.len() == 4 => return (format!("http.fetch({})", args.join(", ")), Kind::Any),
                     "Number" => return (format!("js.number({})", one(&args)), Kind::Num),
                     "Boolean" => return (format!("js.truthy({})", one(&args)), Kind::Bool),
                     "parseFloat" => return (format!("js.parseFloat({})", one(&args)), Kind::Num),
@@ -6699,6 +7111,11 @@ impl Porter {
             return ("nil".into(), Kind::Any);
         };
         let method = &*prop.sym;
+        // `post(x).then(f)`: a Promise, which the port hasn't.
+        if matches!(method, "then" | "catch" | "finally") && KEEP_ASYNC.with(|k| k.get()) && matches!(m.obj.unwrap_parens(), Expr::Call(_)) {
+            self.unsupported(span, &format!("`.{}` of a Promise", method));
+            return ("nil".into(), Kind::Any);
+        }
         // `console.error('SEMVER', ...args)`: one line on Damn's console, the
         // values with a space between, as Node writes them.
         if self.is_global(&m.obj, "console") && matches!(method, "log" | "info" | "debug" | "warn" | "error") {
@@ -9060,6 +9477,9 @@ impl Porter {
             for (t, vis) in &tests {
                 let (problems, out) = (self.problems.len(), self.out.len());
                 self.feat(t, *vis, &setups);
+                if let Some(called) = unawaited(&self.out[out..], &self.async_names()) {
+                    self.unsupported(t.span(), &format!("calling the async function `{}` in a test", called));
+                }
                 if self.problems.len() > problems {
                     let why = self.problems[problems].trim().to_string();
                     self.problems.truncate(problems);
@@ -9964,7 +10384,7 @@ const KEYWORDS: &[&str] = &[
     "finally", "async", "await", "spawn", "throw", "throws", "class", "init", "enum", "component", "state", "bc", "because", "only",
     "unsafe", "weak", "unowned", "typealias", "import", "as", "true", "false", "nil", "do", "render", "extension", "spec", "describe",
     "feat", "it", "expect", "todo", "question", "bench", "bm", "stub", "switch", "private", "lazy", "parallel", "schedule", "wait",
-    "worker", "is", "seal", "and", "or", "type", "js", "math", "string", "json", "regex", "exception", "main", "self", "super",
+    "worker", "is", "seal", "and", "or", "type", "js", "http", "math", "string", "json", "regex", "exception", "main", "self", "super",
 ];
 
 /// A JavaScript name as a Damn name: words Damn keeps get a `_`.

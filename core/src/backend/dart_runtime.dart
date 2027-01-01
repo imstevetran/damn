@@ -5443,7 +5443,12 @@ Future<dynamic> httpAsync(String name, List<dynamic> a) async {
     _requestHeaders(headers, body).forEach((k, v) => req.headers.set(k, v));
     // Settings go before the body: once bytes are written they're fixed.
     if (name == 'fetch') req.followRedirects = false;
-    if (body != null) req.add(_bodyBytes(body));
+    if (body != null) {
+      // Its length, as the other targets send: not every server reads a body in chunks.
+      final sent = _bodyBytes(body);
+      req.contentLength = sent.length;
+      req.add(sent);
+    }
     final res = await req.close();
     final bytes = await res.fold<List<int>>(<int>[], (x, y) => x..addAll(y));
     final text = cv.utf8.decode(bytes, allowMalformed: true);

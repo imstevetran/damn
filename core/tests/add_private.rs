@@ -100,6 +100,16 @@ fn ones_own_private_package() {
     std::fs::write(app.join("three.dn"), "import \"#/three-lib\" as threeLib\n\nfunc main() {\n    print(threeLib.four(4))\n}\n").unwrap();
     let (_, said) = damn(&app, &["run", "--target", "js", "three.dn"]);
     assert!(said.lines().any(|l| l == "16"), "{}", said);
+    // The project's damn.json says where it came from, and `install` fetches it again.
+    let spec = format!("{}#path:packages/three", at);
+    assert!(std::fs::read_to_string(app.join("damn.json")).unwrap().contains(&spec), "{}", said);
+    let clone = root.join("clone");
+    std::fs::create_dir_all(&clone).unwrap();
+    std::fs::write(clone.join("damn.json"), serde_json::json!({"name": "clone", "dependencies": {"three-lib": spec}}).to_string()).unwrap();
+    let (ok, said) = damn(&clone, &["install"]);
+    assert!(ok && clone.join("damn_modules/three-lib/damn.json").is_file(), "{}", said);
+    let (ok, said) = damn(&clone, &["install"]);
+    assert!(ok && said.contains("already there"), "{}", said);
     let (ok, said) = damn(&app, &["add", &format!("{}#path:packages/four", at), "--private"]);
     assert!(!ok && said.contains("dist/index.cjs, which isn't there"), "{}", said);
     let _ = std::fs::remove_dir_all(&root);

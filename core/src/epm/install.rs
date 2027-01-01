@@ -30,8 +30,11 @@ pub fn cmd_install(pkg_opt: Option<&str>) -> error::Result<()> {
         return Ok(());
     }
 
-    // Load or sync the dpm registry
-    let registry = update::load_registry()?;
+    // Load or sync the dpm registry (not for packages from git alone)
+    let registry = match manifest.dependencies.values().all(|c| crate::epm::git_source::parse(c).is_some()) {
+        true => update::RegistryIndex::default(),
+        false => update::load_registry()?,
+    };
 
     let mods_dir = crate::epm::manifest::modules_dir(&root);
 
@@ -60,6 +63,17 @@ pub fn cmd_install(pkg_opt: Option<&str>) -> error::Result<()> {
     };
 
     for (pkg_name, constraint) in &deps_to_install {
+        // `github:owner/repo`: fetched and ported again, when it isn't there.
+        // (Never looked up in the registry, where someone else may have the name.)
+        if crate::epm::git_source::parse(constraint).is_some() {
+            let here = crate::epm::manifest::project_file(&mods_dir.join(pkg_name)).exists();
+            if here && pkg_opt.is_none() {
+                println!("`{}` is already there, from {}", pkg_name, constraint);
+            } else {
+                crate::epm::add::add(constraint, &root, &crate::epm::add::AddOptions { private: true, force: here })?;
+            }
+            continue;
+        }
         println!("Installing `{}` (constraint: {})...", pkg_name, constraint);
 
         // Look up the package in the registry

@@ -3,6 +3,9 @@
 ## Unreleased
 
 - `damn add github:owner/repo` and `damn add git+https://host/owner/repo` (also `git@host:…`, and `#branch`, `#tag` or `#commit`) add a package from a git repository, a private one too, with the sign-in git already has. Damn never asks for a token or keeps one. `#path:packages/name` takes one package of a repository with several, and what it needs from the others. A package whose built files aren't in the repository (`dist/`) is ported from its source (`src/index.ts`).
+- A package's async functions port as `async func`s, with `await` and `fetch`: `await poster.post(url, token, body)`. What can't be ported yet (`Promise.all`, `.then`) throws and says so, as all async code did.
+- damn.json records the git repository a package came from (`"my-lib": "github:me/my-lib#main"`), and `damn install` fetches it again. `damn update` leaves those packages alone.
+- On Dart, a request with a body in an `async func` says its length, as on the other targets. Some servers refused it without.
 - `damn add --private` takes your own package without a license (or `UNLICENSED`), for that project only. Packages from a git repository or a folder are never shared for review, and an npm package only if the public npm has it.
 - `files.pick` gives each file's `path` on a computer, and `"read": false` leaves its bytes out, so an app can open a recording of many gigabytes. In a Mac app its panel now shows only what `"accept"` takes.
 - `onDrop` works in Mac apps (`--target swiftui-macos`): files dragged from Finder onto a view, with their paths. `readFiles={false}` on a view leaves the bytes out.

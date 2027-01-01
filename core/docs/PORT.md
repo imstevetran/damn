@@ -112,6 +112,34 @@ year's offset.
 a, b)` copies the fields onto `t`; `o.toString !== Object.prototype.toString`
 asks whether `o` has a toString of its own, and `o.toString()` calls it.
 
+## Async functions
+
+A package's top-level `async function f()` (or `const f = async () => ...`)
+becomes an `async func`, called with `await`:
+
+```damn
+import "#/poster" as poster
+
+async func main() {
+    try {
+        print(await poster.post("https://example.com/", "token", {"name": "x"}))
+    } catch e {
+        print("it failed: " + e.message)
+    }
+}
+```
+
+`await` ports in loops, in `if`s and in `try`/`catch`. `fetch` ports over
+Damn's `http.fetch`: the method, headers and a text body, redirects, and a
+response's `ok`, `status`, `url`, `headers.get`, `headers.has`, `text()` and
+`json()`. Streams, `signal` and `FormData` don't.
+
+Some async code can't be ported yet: `Promise.all` and other `Promise` calls,
+`.then(...)`, an async function inside another or as a class's method, and a
+function that isn't async but hands back a Promise. A function that uses one
+throws an error saying so when it's called, `damn add` lists it, and the rest
+of the package works. Tests that wait for something are left out.
+
 ## Exact, not approximate
 
 The port works on the parsed program, not on its text, and keeps

@@ -65,6 +65,8 @@ fn shown(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else { return url.to_string() };
     let end = rest.find('/').unwrap_or(rest.len());
     match rest[..end].rfind('@') {
+        // (`ssh://git@host`: whom to sign in as, which it needs. Not a password.)
+        Some(at) if scheme == "ssh" => format!("ssh://{}{}", rest[..at].split(':').next().unwrap_or(""), &rest[at..]),
         Some(at) => format!("{}://{}", scheme, &rest[at + 1..]),
         None => url.to_string(),
     }
@@ -74,6 +76,18 @@ impl GitSource {
     /// Where it is, to print and to write down.
     pub fn place(&self) -> String {
         shown(&self.url)
+    }
+
+    /// It as `damn add` takes it, for the project's damn.json (no token in it).
+    pub fn spec(&self) -> String {
+        let place = self.place();
+        let base = match place.strip_prefix("https://github.com/").and_then(|p| p.strip_suffix(".git")) {
+            Some(repo) => format!("github:{}", repo),
+            None if place.contains("://") => format!("git+{}", place),
+            None => place,
+        };
+        let after: Vec<String> = self.reference.clone().into_iter().chain(self.path.as_ref().map(|p| format!("path:{}", p))).collect();
+        if after.is_empty() { base } else { format!("{}#{}", base, after.join("&")) }
     }
 
     /// Fetch it into `dir`.
@@ -194,6 +208,14 @@ mod tests {
         let s = parse("git+https://ann:sekret@host/ann/lib.git").unwrap().unwrap();
         assert_eq!(s.url, "https://ann:sekret@host/ann/lib.git");
         assert_eq!(s.place(), "https://host/ann/lib.git");
+        assert_eq!(s.spec(), "git+https://host/ann/lib.git");
+        let ssh = parse("git+ssh://git:sekret@host/ann/lib").unwrap().unwrap();
+        assert_eq!(ssh.place(), "ssh://git@host/ann/lib");
+        for spec in ["github:ann/lib", "github:ann/lib#v1", "github:ann/lib#v1&path:packages/a", "git+https://host/a/b#path:c", "git+ssh://git@host/a/b", "git@github.com:ann/lib.git#main"] {
+            let read = parse(spec).unwrap().unwrap();
+            assert_eq!(parse(&read.spec()).unwrap().unwrap(), read);
+            assert_eq!(read.spec(), spec);
+        }
         let e = parse("git+http://sekret@host/a").unwrap().unwrap_err();
         assert!(!format!("{:?}", e).contains("sekret"));
     }

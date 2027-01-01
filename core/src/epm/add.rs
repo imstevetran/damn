@@ -397,7 +397,7 @@ fn add_from(spec: &str, from: &Path, opts: &AddOptions, git: Option<&GitSource>,
     // The Damn registry first: a package someone already made or ported.
     let registry = if local.is_none() { from_registry(&npm, &dest)? } else { None };
     if let Some(from_registry) = registry {
-        record_dependency(&root, &module, &from_registry)?;
+        record_dependency(&root, &module, &format!("^{}", from_registry))?;
         println!("Added `{}` {} from the Damn registry. Use it with:\n  import \"#/{}\" as {}", module, from_registry, module, ident(&module));
         return Ok(());
     }
@@ -464,7 +464,13 @@ fn add_from(spec: &str, from: &Path, opts: &AddOptions, git: Option<&GitSource>,
     if dest.exists() {
         let _ = fs::remove_dir_all(&dest);
     }
-    let files = crate::epm::port_exact::port_package(&pkg, &dest)?;
+    let mut files = crate::epm::port_exact::port_package(&pkg, &dest)?;
+    // Its async functions ported in a way that doesn't build: without them.
+    if files.iter().any(|f| fs::read_to_string(f).is_ok_and(|t| t.contains("async func "))) && files.iter().any(|f| !builds(f)) {
+        eprintln!("  Its async functions don't build in Damn yet: porting it without them (they throw when they run).");
+        let _ = fs::remove_dir_all(&dest);
+        files = crate::epm::port_exact::port_package_without_async(&pkg, &dest)?;
+    }
     // Each dependency's license goes with the port too.
     for (name, _, dir) in &deps {
         for e in fs::read_dir(dir).map(|d| d.flatten().collect::<Vec<_>>()).unwrap_or_default() {
@@ -509,7 +515,7 @@ fn add_from(spec: &str, from: &Path, opts: &AddOptions, git: Option<&GitSource>,
     fs::write(crate::epm::manifest::project_file(&dest), serde_json::to_string_pretty(&ours).unwrap() + "\n")
         .map_err(|e| CompileError::new(format!("couldn't write {}: {}", dest.display(), e)))?;
     let _ = fs::remove_dir_all(&work);
-    record_dependency(&root, &module, &version)?;
+    record_dependency(&root, &module, &git.map_or(format!("^{}", version), |g| g.spec()))?;
 
     let place = match (git, &local) {
         (Some(g), _) => g.place(),
@@ -580,12 +586,12 @@ fn print_api(entry: &Path, alias: &str) {
     let Ok(text) = fs::read_to_string(entry) else { return };
     let funcs: Vec<String> = text
         .lines()
-        .filter_map(|l| l.strip_prefix("func "))
-        .map(|sig| {
+        .filter_map(|l| l.strip_prefix("func ").map(|s| ("", s)).or_else(|| l.strip_prefix("async func ").map(|s| ("await ", s))))
+        .map(|(wait, sig)| {
             let sig = sig.trim_end_matches('{').trim();
             let throws = sig.contains(") throws");
             let call = sig.split(" ->").next().unwrap_or(sig).replace(" throws", "");
-            format!("  {}.{}{}", alias, call, if throws { "   (throws: use it in try/catch)" } else { "" })
+            format!("  {}{}.{}{}", wait, alias, call, if throws { "   (throws: use it in try/catch)" } else { "" })
         })
         .collect();
     if funcs.is_empty() {
@@ -598,6 +604,12 @@ fn print_api(entry: &Path, alias: &str) {
     if funcs.len() > 15 {
         println!("  … and {} more in {}", funcs.len() - 15, entry.display());
     }
+}
+
+/// Does a ported file build?
+fn builds(file: &Path) -> bool {
+    let me = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("damn"));
+    Command::new(me).arg("check").arg(file).output().is_ok_and(|o| o.status.success())
 }
 
 /// Run the port's own tests, on Node when it's there (fast), and say how they
@@ -662,14 +674,15 @@ fn from_registry(npm: &str, dest: &Path) -> Result<Option<String>> {
     Ok(Some(version))
 }
 
-/// Add `name: version` to the project's dependencies.
-fn record_dependency(root: &Path, name: &str, version: &str) -> Result<()> {
+/// Add `name` to the project's dependencies: its version (`^1.0.0`), or the
+/// git repository it came from (`github:owner/repo`).
+fn record_dependency(root: &Path, name: &str, from: &str) -> Result<()> {
     let path = crate::epm::manifest::project_file(&root);
     let Ok(text) = fs::read_to_string(&path) else { return Ok(()) };
     let Ok(mut json) = serde_json::from_str::<serde_json::Value>(&text) else { return Ok(()) };
     let deps = json.as_object_mut().unwrap().entry("dependencies").or_insert_with(|| serde_json::json!({}));
     if let Some(d) = deps.as_object_mut() {
-        d.insert(name.to_string(), serde_json::Value::String(format!("^{}", version)));
+        d.insert(name.to_string(), serde_json::Value::String(from.to_string()));
     }
     fs::write(&path, serde_json::to_string_pretty(&json).unwrap() + "\n").map_err(|e| CompileError::new(format!("couldn't write {}: {}", path.display(), e)))
 }
@@ -824,7 +837,7 @@ fn add_python(spec: &str, local: Option<PathBuf>, from: &Path, opts: &AddOptions
     fs::write(crate::epm::manifest::project_file(&dest), serde_json::to_string_pretty(&ours).unwrap() + "\n")
         .map_err(|e| CompileError::new(format!("couldn't write {}: {}", dest.display(), e)))?;
     let _ = fs::remove_dir_all(&work);
-    record_dependency(&root, &module, &version)?;
+    record_dependency(&root, &module, &git.map_or(format!("^{}", version), |g| g.spec()))?;
     let place = match (git, &local) {
         (Some(g), _) => g.place(),
         (None, Some(_)) => "a Python package folder".to_string(),
