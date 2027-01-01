@@ -23,7 +23,7 @@ test = false
 grass = { version = "0.13", default-features = false }
 logos = "0.15"
 clap = { version = "4", features = ["derive"] }
-codespan-reporting = "0.12"
+codespan-reporting = "0.13"
 termcolor = "1.4"
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
