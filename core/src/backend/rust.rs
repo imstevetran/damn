@@ -49,6 +49,7 @@ pub const RUNTIME_FILES: &[(&str, &str)] = &[
     ("src/spawn.rs", include_str!("../../damn-rt/src/spawn.rs")),
     ("src/jscompat.rs", include_str!("../../damn-rt/src/jscompat.rs")),
     ("src/jsdate.rs", include_str!("../../damn-rt/src/jsdate.rs")),
+    ("src/normal.rs", include_str!("../../damn-rt/src/normal.rs")),
     ("src/video.rs", include_str!("../../damn-rt/src/video.rs")),
     ("src/host.rs", include_str!("../../damn-rt/src/host.rs")),
     ("src/modules.rs", include_str!("../../damn-rt/src/modules.rs")),

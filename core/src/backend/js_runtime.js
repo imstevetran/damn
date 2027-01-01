@@ -1698,8 +1698,10 @@ const __ely = (() => {
   };
   const jsm = {
     same: jsSame,
+    // A function with fields of its own: a class with its statics.
+    withFields: (f, own) => { for (const [k, v] of Object.entries(own)) jsm.set(f, k, v); return f; },
     like: jsLike,
-    typeof: (v) => (v === null || v === undefined ? "undefined" : typeof v === "object" ? "object" : typeof v),
+    typeof: (v) => (v === null || v === undefined ? "undefined" : typeof v === "object" ? (v.$unique ? "symbol" : "object") : typeof v),
     truthy: (v) => jsTruthy(v),
     nullValue: () => ({ __js: "null" }),
     get: (o, k) => {
@@ -1728,7 +1730,11 @@ const __ely = (() => {
         if (typeof v === "function" && n !== "constructor" && !Object.prototype.hasOwnProperty.call(o, n)) return (...args) => jsm.method(o, n, args);
         return v === undefined ? null : v;
       }
-      if (typeof o === "function" && k === "length") return o.length;
+      // A function's own field (`f.cache`, a class's static), or its length.
+      if (typeof o === "function") {
+        const n = jsStr(k);
+        return n === "length" || Object.prototype.propertyIsEnumerable.call(o, n) ? o[n] : null;
+      }
       if ((typeof o === "number" || typeof o === "boolean") && k === "toString") return (...args) => jsm.method(o, k, args);
       if (typeof o === "object") {
         const key = jsStr(k);
@@ -1759,6 +1765,8 @@ const __ely = (() => {
         // (`__proto__` is a key like the others, as on the other targets.)
         if (jsStr(k) === "__proto__") Object.defineProperty(o, "__proto__", { value: v, writable: true, enumerable: true, configurable: true });
         else o[jsStr(k)] = v;
+      } else if (typeof o === "function") {
+        Reflect.defineProperty(o, jsStr(k), { value: v, writable: true, enumerable: true, configurable: true });
       } else {
         throw new Error("Cannot set properties of " + (isJsNull(o) ? "null" : "undefined") + " (setting '" + jsStr(k) + "')");
       }
@@ -2013,6 +2021,8 @@ const __ely = (() => {
       if (n === "toString" && t !== null && t !== undefined && (typeof t !== "object" || Array.isArray(t) || t.$exception)) return typeof t === "number" && args.length > 0 && args[0] !== null ? t.toString(Number(args[0])) : jsStr(t);
       // An object's own function (`obj.replace(a, b)` on `{replace: ...}`).
       if (t !== null && typeof t === "object" && !Array.isArray(t) && Object.getPrototypeOf(t) === Object.prototype && Object.prototype.hasOwnProperty.call(t, n) && typeof t[n] === "function") return jsCallWith(t[n], t, args);
+      if (typeof t === "function" && Object.prototype.propertyIsEnumerable.call(t, n)) return jsCallWith(t[n], t, args);
+      if (Array.isArray(t) && args.length === 0 && (n === "entries" || n === "keys" || n === "values")) return Array.from(t[n]());
       if (isJsDate(t)) return jsDateCall(t, n, args);
       if (n === "toString" && t !== null && typeof t === "object" && Object.getPrototypeOf(t) === Object.prototype) return jsStr(t);
       if (n === "localeCompare") { const [a, b] = [jsStr(t), jsStr(args[0])]; return a < b ? -1 : a > b ? 1 : 0; }
@@ -2020,7 +2030,7 @@ const __ely = (() => {
       if (t instanceof Set || t instanceof Map) {
         const f = t[n];
         if (typeof f !== "function") throw new Error("TypeError: " + n + " is not a function");
-        const given = args.map((a) => (a === null ? undefined : typeof a === "function" ? (...xs) => a(...xs.map((x) => (x === undefined ? null : x))) : a));
+        const given = args.map((a) => (a === null ? undefined : typeof a === "function" && n === "forEach" ? (...xs) => a(...xs.map((x) => (x === undefined ? null : x))) : a));
         const r = f.apply(t, given);
         if (n === "keys" || n === "values" || n === "entries") return Array.from(r);
         return r === undefined ? null : r === t ? t : r;
@@ -2036,6 +2046,12 @@ const __ely = (() => {
       if (typeof f !== "function") throw new Error("TypeError: " + n + " is not a function");
       // Groups that took no part are nil; a replacement function gets them so too.
       const nil = (x) => (x === undefined ? null : x);
+      // (What a list keeps or looks for is the value itself.)
+      if (Array.isArray(t)) {
+        if (n === "push" || n === "unshift" || n === "concat") return t[n](...args);
+        if (n === "splice" && args.length > 2) return t.splice(...args);
+        if (n === "fill") return t.fill(args[0], args[1] ?? undefined, args[2] ?? undefined);
+      }
       // nil is JavaScript's undefined (a missing argument), js.nullValue() its null.
       const given = args.map((a) => (a === null ? undefined : isJsNull(a) ? null : typeof a === "function" ? (...xs) => a(...xs.map(nil)) : a));
       const r = f.apply(t, given);

@@ -291,7 +291,7 @@ fn forwarded_names(code: &[(String, String, String, String)], entry: &str) -> St
                     let n = p.strip_suffix(": Any").unwrap_or(p);
                     // (`size_` is a parameter the port copies to change; `func_` a word of Damn's.)
                     let short = n.trim_end_matches('_');
-                    if short.is_empty() || escape_name(short) != short { n.to_string() } else { short.to_string() }
+                    if short.is_empty() || short == "this" || escape_name(short) != short { n.to_string() } else { short.to_string() }
                 })
                 .collect();
             let mut seen = HashSet::new();
@@ -2478,6 +2478,89 @@ fn static_name(class: &str, k: &str) -> String {
     format!("{}__{}", class, k)
 }
 
+/// The name a class handed on with its statics goes by in the tree:
+/// `register(Search)` is `register(withStatics$(Search, {condition: ...}))`.
+const WITH_STATICS: &str = "withStatics$";
+
+/// A class (or a function with properties) given to something, kept in a list
+/// or returned: with its statics, which are names of their own in the module.
+struct HandedOn {
+    of: HashMap<String, Vec<(String, String)>>,
+}
+
+impl HandedOn {
+    fn hidden<N: swc_core::ecma::visit::VisitWith<Bound> + swc_core::ecma::visit::VisitMutWith<Self>>(&mut self, node: &mut N) {
+        let inside = bound_names(node);
+        let hidden: Vec<_> = self.of.keys().filter(|k| inside.contains(*k)).cloned().collect();
+        let kept: Vec<_> = hidden.into_iter().filter_map(|k| self.of.remove_entry(&k)).collect();
+        node.visit_mut_children_with(self);
+        self.of.extend(kept);
+    }
+    fn hand(&self, e: &mut Expr) {
+        let Expr::Ident(c) = e else { return };
+        let Some(own) = self.of.get(&*c.sym) else { return };
+        let span = c.span;
+        let fields = own
+            .iter()
+            .map(|(k, n)| {
+                PropOrSpread::Prop(Box::new(Prop::KeyValue(KeyValueProp {
+                    key: PropName::Ident(IdentName::new(k.clone().into(), span)),
+                    value: Box::new(Expr::Ident(Ident::new_no_ctxt(n.clone().into(), span))),
+                })))
+            })
+            .collect();
+        *e = Expr::Call(CallExpr {
+            span,
+            callee: Callee::Expr(Box::new(Expr::Ident(Ident::new_no_ctxt(WITH_STATICS.into(), span)))),
+            args: vec![ExprOrSpread { spread: None, expr: Box::new(e.clone()) }, ExprOrSpread { spread: None, expr: Box::new(Expr::Object(ObjectLit { span, props: fields })) }],
+            ..Default::default()
+        });
+    }
+}
+
+impl swc_core::ecma::visit::VisitMut for HandedOn {
+    fn visit_mut_function(&mut self, f: &mut Function) {
+        self.hidden(f);
+    }
+    fn visit_mut_arrow_expr(&mut self, f: &mut ArrowExpr) {
+        self.hidden(f);
+    }
+    fn visit_mut_expr(&mut self, e: &mut Expr) {
+        swc_core::ecma::visit::VisitMutWith::visit_mut_children_with(e, self);
+        match e {
+            Expr::Call(c) => {
+                // (What a class is told to inherit, or `Object.assign(C, ...)`, is C itself.)
+                let own = match &c.callee {
+                    Callee::Expr(f) => static_member(f).is_some_and(|(o, _)| matches!(o, "Object" | "Reflect")) || f.is_ident_ref_to(WITH_STATICS),
+                    _ => true,
+                };
+                if !own {
+                    c.args.iter_mut().filter(|a| a.spread.is_none()).for_each(|a| self.hand(&mut a.expr));
+                }
+            }
+            Expr::New(n) => n.args.iter_mut().flatten().filter(|a| a.spread.is_none()).for_each(|a| self.hand(&mut a.expr)),
+            Expr::Array(a) => a.elems.iter_mut().flatten().filter(|a| a.spread.is_none()).for_each(|a| self.hand(&mut a.expr)),
+            _ => {}
+        }
+    }
+    fn visit_mut_return_stmt(&mut self, r: &mut ReturnStmt) {
+        swc_core::ecma::visit::VisitMutWith::visit_mut_children_with(r, self);
+        if let Some(e) = &mut r.arg {
+            self.hand(e);
+        }
+    }
+}
+
+/// What is a value and never a function: a list, a record, text, a number, a
+/// `new Set(...)` (`const PATTERNS = [...]; export default PATTERNS`).
+fn plain_value(e: &Expr) -> bool {
+    match e.unwrap_parens() {
+        Expr::Object(_) | Expr::Array(_) | Expr::Lit(_) | Expr::Tpl(_) => true,
+        Expr::New(n) => matches!(&*n.callee, Expr::Ident(c) if matches!(&*c.sym, "Set" | "Map" | "WeakMap" | "WeakSet" | "Date" | "RegExp" | "Array" | "Uint8Array")),
+        _ => false,
+    }
+}
+
 /// The statics of each class of the module that isn't its export (`static
 /// lex(src) {...}`, `static passThroughHooks = new Set(...)`, lowered to
 /// `C.lex = function ...`): a function or a value of the module, `C__lex`,
@@ -2594,6 +2677,15 @@ fn statics_as_names(out: &mut Vec<Stmt>, exported: Option<&str>) {
     let mut reads = Reads(&statics, &passed);
     for s in out.iter_mut() {
         s.visit_mut_with(&mut reads);
+    }
+    let mut handed = HandedOn { of: HashMap::new() };
+    for (c, k) in &statics {
+        let n = passed.get(&(c.clone(), k.clone())).cloned().unwrap_or_else(|| static_name(c, k));
+        handed.of.entry(c.clone()).or_default().push((k.clone(), n));
+    }
+    handed.of.values_mut().for_each(|k| k.sort());
+    for s in out.iter_mut() {
+        s.visit_mut_with(&mut handed);
     }
     // A class the module exports by name (`exports.C = C`): its statics too,
     // so a module that imports C reads `C.k` as this one's `C__k`.
@@ -3886,7 +3978,7 @@ const PATCHES: &[(&str, &str, &str)] = &[
     (
         "query-string",
         "hash = throwawayUrl.hash;",
-        "hash = throwawayUrl.hash === '#' ? '' : '#' + throwawayUrl.hash.slice(1).replace(/[\\u0000- \"<>`\\u007F-\\uFFFF]+/g, part => encodeURIComponent(part));",
+        "hash = throwawayUrl.hash === '#' || throwawayUrl.hash === '' ? '' : '#' + throwawayUrl.hash.slice(1).replace(/[\\u0000- \"<>`\\u007F-\\uFFFF]+/g, part => encodeURIComponent(part));",
     ),
 ];
 
@@ -4613,6 +4705,7 @@ fn engine_features(script: &mut Script) {
         decodes: bool,
         names: bool,
         copies: bool,
+        clones: bool,
         folded: bool,
     }
     impl Features {
@@ -4688,6 +4781,12 @@ fn engine_features(script: &mut Script) {
                 Expr::Cond(c) if self.folded => truth(&c.test).map(|t| if t { (*c.cons).clone() } else { (*c.alt).clone() }),
                 Expr::Call(c) => {
                     let Callee::Expr(f) = &mut c.callee else { return };
+                    // `structuredClone(value)`: a copy of all that's in it.
+                    if f.is_ident_ref_to("structuredClone") && c.args.len() == 1 && !self.bound.contains("structuredClone") {
+                        self.clones = true;
+                        c.callee = Callee::Expr(Box::new(Expr::Ident(Ident::new_no_ctxt("clonedValue".into(), span))));
+                        return;
+                    }
                     // `Object.create(Object.getPrototypeOf(value))`: an object to
                     // copy value's fields to.
                     if static_member(f) == Some(("Object", "create")) {
@@ -4858,7 +4957,7 @@ fn engine_features(script: &mut Script) {
     }
     let mut bare = Bare(HashSet::new());
     script.visit_with(&mut bare);
-    let mut f = Features { symbols: !iterates.0, bare: bare.0, known: HashMap::new(), bound: bound_names(&*script), decodes: false, names: false, copies: false, folded: false };
+    let mut f = Features { symbols: !iterates.0, bare: bare.0, known: HashMap::new(), bound: bound_names(&*script), decodes: false, names: false, copies: false, clones: false, folded: false };
     script.visit_mut_with(&mut f);
     if f.names {
         script.body.extend(helper_source("function ownNames(of) {\n  var names = Object.keys(of);\n  return Array.isArray(of) || typeof of === 'string' ? names.concat(['length']) : names;\n}"));
@@ -4866,6 +4965,11 @@ fn engine_features(script: &mut Script) {
     if f.copies {
         // (`__class` is how a port marks what made an object.)
         script.body.extend(helper_source("function objectLike(of) {\n  var made = {};\n  if (of && of.__class) made.__class = of.__class;\n  return made;\n}"));
+    }
+    if f.clones {
+        script.body.extend(helper_source(
+            "function clonedValue(of) {\n  if (typeof of === 'function') throw new TypeError('a function could not be cloned.');\n  if (!of || typeof of !== 'object') return of;\n  if (Array.isArray(of)) return of.map(function (item) { return clonedValue(item); });\n  if (of instanceof Date) return new Date(of.getTime());\n  if (of instanceof Map) return new Map(Array.from(of.entries()).map(function (pair) { return [clonedValue(pair[0]), clonedValue(pair[1])]; }));\n  if (of instanceof Set) return new Set(Array.from(of.values()).map(function (item) { return clonedValue(item); }));\n  var made = {};\n  Object.keys(of).forEach(function (key) { made[key] = clonedValue(of[key]); });\n  return made;\n}",
+        ));
     }
     if f.decodes {
         script.body.extend(helper_source(
@@ -6612,7 +6716,7 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
         held = Some(std::mem::replace(&mut export, name.to_string()));
         // `var Papa = {}; Papa.parse = CsvToJson; ... return Papa`: a record
         // of the module's functions and values, the module's value.
-        let record = rest.iter().any(|s| matches!(s, Stmt::Decl(Decl::Var(v)) if v.decls.iter().any(|d| matches!(&d.name, Pat::Ident(i) if Some(escape_name(&i.id.sym)) == held) && matches!(d.init.as_deref(), Some(Expr::Object(_))))));
+        let record = rest.iter().any(|s| matches!(s, Stmt::Decl(Decl::Var(v)) if v.decls.iter().any(|d| matches!(&d.name, Pat::Ident(i) if Some(escape_name(&i.id.sym)) == held) && d.init.as_deref().is_some_and(plain_value))));
         if record {
             held_record = true;
             p.values.insert(name.to_string());
@@ -9434,7 +9538,9 @@ impl Porter {
             }
         }
         let obj = self.expr(&m.obj).0;
-        if ArrayFields::holds(&m.obj, &m.prop) {
+        // (Another module's value, `PATTERNS.label = 'SQL'`: maybe a list.)
+        let theirs = matches!((&*m.obj, &m.prop), (Expr::Ident(i), MemberProp::Ident(p)) if &*p.sym != "length" && (self.picked_values.contains_key(&*i.sym) || self.imports.contains_key(&*i.sym)));
+        if theirs || ArrayFields::holds(&m.obj, &m.prop) {
             let key = quote(&string_key(&m.prop).expect("an identifier"));
             let current = format!("js.get({}, {})", obj, key);
             let value = self.expr(&a.right).0;
@@ -10195,6 +10301,7 @@ impl Porter {
                     n if ERRORS.contains(&n) && !self.values.contains(n) => {
                         return (self.error(n, args.first()), Kind::Any)
                     }
+                    WITH_STATICS => return (format!("js.withFields({})", args.join(", ")), Kind::Any),
                     "Number" => return (format!("js.number({})", one(&args)), Kind::Num),
                     "Boolean" => return (format!("js.truthy({})", one(&args)), Kind::Bool),
                     "parseFloat" => return (format!("js.parseFloat({})", one(&args)), Kind::Num),
@@ -11073,7 +11180,7 @@ impl Porter {
             }
         }
         // Methods of text and lists.
-        let target = self.expr(&m.obj).0;
+        let (target, of) = self.expr(&m.obj);
         if method == "replace" && args.len() == 2 && !matches!(args[1].expr.unwrap_parens(), Expr::Fn(_) | Expr::Arrow(_)) {
             if let Some((exp, flags)) = self.regex_of(&args[0].expr) {
                 // (A name may hold a function: what's replaced goes through it.)
@@ -11134,6 +11241,8 @@ impl Porter {
             format!("string.{}({})", f, all.join(", "))
         };
         match (method, a.len()) {
+            // (Of what may not be text: as JavaScript, which throws on nothing.)
+            ("toLowerCase" | "toUpperCase" | "trim", 0) if of != Kind::Str => (format!("js.method({}, {}, [])", target, quote(method)), Kind::Any),
             ("toLowerCase", 0) => (string("toLower", &[]), Kind::Str),
             ("toUpperCase", 0) => (string("toUpper", &[]), Kind::Str),
             ("trim", 0) => (string("trim", &[]), Kind::Str),

@@ -225,6 +225,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("js", "sign", "(Any) -> Float"),
     ("js", "typeTag", "(Any) -> String"),
     ("js", "same", "(Any, Any) -> Bool"),
+    ("js", "withFields", "(Any, Any) -> Any"),
     ("js", "prototype", "(String) -> Any"),
     ("js", "like", "(Any, Any) -> Bool"),
     ("js", "builtInstanceOf", "(Any, String) -> Bool"),

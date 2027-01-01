@@ -69,6 +69,7 @@ pub mod share;
 pub mod files;
 pub mod jscompat;
 pub mod jsdate;
+pub mod normal;
 pub mod task;
 pub mod theme;
 #[cfg(feature = "game")]

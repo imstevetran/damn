@@ -24,7 +24,9 @@ pub type Rec = Rc<RefCell<Fields>>;
 ///
 /// With how many parameters it says it takes (its `length`).
 /// Last: for a ported `function` that reads `this`, the one that takes it first.
-pub struct Fun(pub Box<dyn Fn(Vec<V>) -> R>, pub usize, pub Option<V>);
+/// Then its own fields, as JavaScript's functions have (`f.cache = {}`, a
+/// class's statics): none until one is set.
+pub struct Fun(pub Box<dyn Fn(Vec<V>) -> R>, pub usize, pub Option<V>, pub RefCell<Option<V>>);
 
 /// An instance of a Damn class.
 pub struct Obj {
@@ -119,7 +121,7 @@ pub fn rec(fields: Vec<(&str, V)>) -> V {
 }
 /// A function of `n` parameters.
 pub fn fun_of(n: usize, f: impl Fn(Vec<V>) -> R + 'static) -> V {
-    V::Fun(Rc::new(Fun(Box::new(f), n, None)))
+    V::Fun(Rc::new(Fun(Box::new(f), n, None, RefCell::new(None))))
 }
 
 /// The program's function `name` as a value: the same one each time.
@@ -896,6 +898,7 @@ pub fn set_at(t: V, i: V, v: V) -> R {
             let key = show(&i);
             set_field(t.clone(), &key, v)
         }
+        V::Fun(_) => crate::jscompat::set(&t, &i, v),
         other => panic(format!("can't set [{}] of a {}", show_in(&i, true), type_name(other))),
     }
 }

@@ -80,6 +80,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                 }),
                 takes,
                 Some(f),
+                std::cell::RefCell::new(None),
             )))));
         }
         // `f.call(self, a)`, `f.apply(self, list)`: a this-function gets `self`.
@@ -546,6 +547,18 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             V::Float(if n.is_nan() || n == 0.0 { n } else { n.signum() })
         }
         // `a === b`, and `a == b`, of values that may be anything.
+        // A function with fields of its own: a class with its statics.
+        "withFields" => {
+            if let V::Rec(r) = v(1) {
+                let all: Vec<(String, V)> = r.borrow().iter().map(|(k, x)| (k.to_string(), x.clone())).collect();
+                for (k, x) in all {
+                    if let Err(e) = set(&v(0), &string(k), x) {
+                        return Some(Err(e));
+                    }
+                }
+            }
+            v(0)
+        }
         "same" => V::Bool(same(&v(0), &v(1))),
         "like" => V::Bool(like(&v(0), &v(1))),
         "typeTag" => {
@@ -684,6 +697,7 @@ pub fn type_of(v: &V) -> &'static str {
         V::Int(_) | V::Float(_) => "number",
         V::Str(_) => "string",
         V::Fun(_) => "function",
+        V::Uniq(_) => "symbol",
         _ => "object",
     }
 }
@@ -1171,6 +1185,9 @@ fn regex(pattern: &str, flags: &str) -> Result<std::rc::Rc<fancy_regex::Regex>, 
     let inline: String = ['i', 'm', 's'].into_iter().filter(|f| flags.contains(*f)).collect();
     // JavaScript reads a look-behind from its end: in `(?<=(a)?\p{Mark}*)`
     // the marks are taken first, and the group gets what's before them.
+    // Half a character (`\p{Surrogate}`) is never in text here.
+    let pattern = &pattern.replace("[\\p{Surrogate}]", "(?!)").replace("[\\p{Cs}]", "(?!)");
+    let pattern = &pattern.replace("\\p{Surrogate}", "(?!)").replace("\\p{Cs}", "(?!)");
     let pattern = &js_classes(&whole_characters(pattern)).replace(")?\\p{Mark}*)", ")?(?<!\\p{Mark})\\p{Mark}*)").replace(")?\\p{M}*)", ")?(?<!\\p{M})\\p{M}*)");
     let full = if inline.is_empty() { pattern.to_string() } else { format!("(?{}){}", inline, pattern) };
     // JavaScript has no size limit; patterns with long counted repeats
@@ -1343,7 +1360,15 @@ pub fn get(obj: &V, key: &V) -> R {
             None if to_str(key) == "length" => V::Float(utf16(obj).len() as f64),
             None => own_method(obj, TEXT_METHODS, &to_str(key)),
         },
-        V::Fun(f) if to_str(key) == "length" => V::Float(f.1 as f64),
+        V::Fun(f) => {
+            let k = to_str(key);
+            let own = f.3.borrow().as_ref().and_then(|own| if let V::Rec(r) = own { r.borrow().get(&k).cloned() } else { None });
+            match own {
+                Some(x) => x,
+                None if k == "length" => V::Float(f.1 as f64),
+                None => V::Nil,
+            }
+        }
         V::Int(_) | V::Float(_) | V::Bool(_) => own_method(obj, "toString", &to_str(key)),
         V::Rec(r) => {
             let k = to_str(key);
@@ -1446,6 +1471,11 @@ pub fn set(obj: &V, key: &V, value: V) -> R {
             r.borrow_mut().put(&k, value.clone());
         }
         V::Obj(_) => return crate::value::set_field_r(obj, &to_str(key), value),
+        // A function's own field (`f.cache = {}`), as in JavaScript.
+        V::Fun(f) => {
+            let own = f.3.borrow_mut().get_or_insert_with(|| crate::value::rec(vec![])).clone();
+            return set(&own, key, value);
+        }
         other => return panic(format!("Cannot set properties of {} (setting '{}')", type_of(other), to_str(key))),
     }
     Ok(value)
@@ -1795,8 +1825,8 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
             _ => Ok(s(&to_str(t))),
         };
     }
-    // An object's own function (`obj.replace(a, b)` on `{replace: ...}`).
-    if let V::Rec(_) = t {
+    // An object's own function (`obj.replace(a, b)` on `{replace: ...}`), or a function's.
+    if let V::Rec(_) | V::Fun(_) = t {
         if let Ok(f @ V::Fun(_)) = get(t, &s(name)) {
             return call_with(&f, t, crate::value::list(a.to_vec()));
         }
@@ -1880,6 +1910,9 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
                 }
                 list(out)
             }
+            "keys" => list((0..items.len()).map(|i| V::Float(i as f64)).collect()),
+            "values" => list(items.to_vec()),
+            "entries" => list(items.to_vec().iter().enumerate().map(|(i, x)| list(vec![V::Float(i as f64), x.clone()])).collect()),
             "flat" => {
                 let mut out = Vec::new();
                 for x in items.to_vec().iter() {
@@ -1895,6 +1928,32 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
                 t.clone()
             }
             "toReversed" => list(items.to_vec().iter().rev().cloned().collect()),
+            "toSorted" => return sort(&list(items.to_vec()), &v(0)),
+            "toSpliced" => {
+                let copy = list(items.to_vec());
+                method(&copy, "splice", a)?;
+                copy
+            }
+            "with" => {
+                let at = integer(&v(0));
+                let at = if at < 0.0 { at + len as f64 } else { at };
+                if at < 0.0 || at >= len as f64 {
+                    return thrown("RangeError: Invalid index : ".to_string() + &to_str(&v(0)));
+                }
+                let copy = items.to_vec();
+                let out = list(copy);
+                set(&out, &V::Int(at as i64), v(1))?;
+                out
+            }
+            "copyWithin" => {
+                let (to, from, end) = (place(&v(0), len, 0), place(&v(1), len, 0), place(&v(2), len, len));
+                let part: Vec<V> = items.to_vec()[from.min(end)..end].to_vec();
+                for (i, x) in part.into_iter().take(len - to).enumerate() {
+                    items.set(to + i, x);
+                }
+                t.clone()
+            }
+            "valueOf" => t.clone(),
             "pop" => items.pop().unwrap_or(V::Nil),
             "shift" => {
                 if len == 0 { V::Nil } else { items.remove(0) }
@@ -1998,6 +2057,23 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
         "trimStart" | "trimLeft" => string(text.trim_start_matches(space).to_string()),
         "trimEnd" | "trimRight" => string(text.trim_end_matches(space).to_string()),
         "concat" => string(a.iter().fold(text.clone(), |acc, x| acc + &to_str(x))),
+        "trim" => string(text.trim_matches(space).to_string()),
+        "valueOf" => t.clone(),
+        "startsWith" => {
+            let (part, at) = (to_str(&v(0)).encode_utf16().collect::<Vec<u16>>(), (integer(&v(1)).max(0.0) as usize).min(units.len()));
+            V::Bool(units[at..].starts_with(&part))
+        }
+        "endsWith" => {
+            let (part, end) = (to_str(&v(0)).encode_utf16().collect::<Vec<u16>>(), if given(1) { (integer(&v(1)).max(0.0) as usize).min(units.len()) } else { units.len() });
+            V::Bool(units[..end].ends_with(&part))
+        }
+        "normalize" => {
+            let form = if given(0) { to_str(&v(0)) } else { "NFC".into() };
+            match crate::normal::normalize(&text, &form) {
+                Some(made) => string(made),
+                None => return thrown("RangeError: The normalization form should be one of NFC, NFD, NFKC, NFKD."),
+            }
+        }
         "toLowerCase" => string(text.to_lowercase()),
         "toUpperCase" => string(text.to_uppercase()),
         "toLocaleLowerCase" if turkic(&v(0)) => string(text.replace('İ', "i").replace('I', "ı").to_lowercase()),
