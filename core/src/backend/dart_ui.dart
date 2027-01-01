@@ -425,6 +425,8 @@ class _Game {
   /// Pictures from the app's assets, by name: null while one is loading
   /// (it isn't drawn until it has loaded).
   final Map<String, ui.Image?> images = {};
+  /// The screen's pixels to one of the game's, as it's drawn now.
+  double screenPixels = 1;
 
   bool _ready(String name) {
     if (RegExp(r'\.(obj|gltf|glb)$', caseSensitive: false).hasMatch(name)) return three.loadedModel(name, _model);
@@ -468,9 +470,12 @@ class _Game {
   /// A part of a sheet without the sliver at its edges that would take in
   /// what's beside it there: blended when it's smooth, and at the slanted
   /// edge of a turned one. The sheet's own edges have nothing beside them.
-  static Rect _inner(Rect from, ui.Image img, Rect to, bool smooth, bool turned) {
-    if (!smooth && !turned) return from;
-    double pull(double part, double drawn) => math.min(part / 2, (smooth ? 0.5 : 0) + 0.5 * part / math.max(drawn, 0.001));
+  /// An edge between two of the screen's pixels is read up to 3/8 of one past
+  /// it, so pixel art gives up 0.45 of a screen pixel: too little to move any
+  /// pixel of art that lines up with the screen's.
+  Rect _inner(Rect from, ui.Image img, Rect to, bool smooth, bool turned) {
+    final sliver = smooth || turned ? 0.5 : 0.45 / screenPixels;
+    double pull(double part, double drawn) => math.min(part / 2, (smooth ? 0.5 : 0) + sliver * part / math.max(drawn, 0.001));
     final (x, y) = (pull(from.width, to.width), pull(from.height, to.height));
     return Rect.fromLTRB(
       from.left + (from.left > 0 ? x : 0),
@@ -1292,6 +1297,8 @@ class _GamePainter extends CustomPainter {
     canvas.translate((size.width - w) / 2, (size.height - h) / 2);
     canvas.clipRect(Rect.fromLTWH(0, 0, w, h));
     canvas.scale(scale);
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    game.screenPixels = math.max(0.001, scale * (views.isEmpty ? 1.0 : views.first.devicePixelRatio));
     if (clear != null) canvas.drawRect(Rect.fromLTWH(0, 0, game.width, game.height), Paint()..color = clear!);
     for (final d in drawing) {
       d(canvas);
