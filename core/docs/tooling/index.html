@@ -84,15 +84,14 @@
         <tr><td><code>damn run &lt;file&gt;</code></td><td>Compile and run immediately</td></tr>
         <tr><td><code>damn dev &lt;file&gt;</code></td><td>Rebuild on every save: a web page reloads itself (errors shown in place); an app on Flutter (<code>--target ios</code>, <code>android</code>, <code>macos</code>…) hot-reloads and keeps its state; a native game or tool (<code>--target native</code>) restarts</td></tr>
         <tr><td><code>damn check &lt;files or folders&gt;</code></td><td>Type-check without code generation; <code>--format short</code> gives one line per problem with its fix, <code>--format json</code> a record, for coding agents</td></tr>
-        <tr><td><code>elysium guide [topic]</code></td><td>The language on one screen and the common mistakes; with a topic (<code>sql</code>, <code>components</code>, <code>game</code>, ...), its <a href="../guide/">short guide</a> and its functions</td></tr>
+        <tr><td><code>damn guide [topic]</code></td><td>The language on one screen and the common mistakes; with a topic (<code>sql</code>, <code>components</code>, <code>game</code>, ...), its <a href="../guide/">short guide</a> and its functions</td></tr>
         <tr><td><code>damn test [path]</code></td><td>Run spec-driven tests (scans <code>tests/</code> or given file)</td></tr>
-        <tr><td><code>elysium update [package]</code></td><td>Check dpm registry for newer dependency versions</td></tr>
-        <tr><td><code>elysium migrate [path]</code></td><td>Auto-migrate source code to latest syntax</td></tr>
-        <tr><td><code>elysium repl</code></td><td>Start an interactive REPL session</td></tr>
-        <tr><td><code>elysium doc &lt;file&gt;</code></td><td>Generate documentation from <code>/// Summary:</code> comments</td></tr>
-        <tr><td><code>elysium deps &lt;file&gt;</code></td><td>Show the dependency graph of a program</td></tr>
-        <tr><td><code>elysium env &lt;name&gt;</code></td><td>Set the active environment (local/dev/test/prod)</td></tr>
-        <tr><td><code>elysium highlight &lt;file&gt; --format &lt;ansi|html&gt;</code></td><td>Output syntax-highlighted source</td></tr>
+        <tr><td><code>damn update [package]</code></td><td>Check dpm registry for newer dependency versions</td></tr>
+        <tr><td><code>damn migrate [path]</code></td><td>Auto-migrate source code to latest syntax</td></tr>
+        <tr><td><code>damn repl</code></td><td>Start an interactive REPL session</td></tr>
+        <tr><td><code>damn doc &lt;file&gt;</code></td><td>Generate documentation from <code>/// Summary:</code> comments</td></tr>
+        <tr><td><code>damn dep-graph &lt;file&gt;</code></td><td>Show the dependency graph of a program</td></tr>
+        <tr><td><code>damn highlight &lt;file&gt; --format &lt;ansi|html&gt;</code></td><td>Output syntax-highlighted source</td></tr>
         <tr><td><code>damn port &lt;file.js&gt;</code></td><td>Port JavaScript/TypeScript to Damn</td></tr>
       </table>
 
@@ -169,10 +168,10 @@ ely --version</code></pre>
 
       <h3>JavaScript Runtime</h3>
       <p>Use Damn's standard library from JavaScript:</p>
-<pre><code><span class="hl-kw">const</span> elysium = require(<span class="hl-str">'damn-lang'</span>)
-elysium.console.log(<span class="hl-str">'Hello from Damn runtime!'</span>)
-elysium.string.sha256(<span class="hl-str">'hello'</span>)
-elysium.datetime.now()</code></pre>
+<pre><code><span class="hl-kw">const</span> damn = require(<span class="hl-str">'damn-lang'</span>)
+damn.console.log(<span class="hl-str">'Hello from Damn runtime!'</span>)
+damn.string.sha256(<span class="hl-str">'hello'</span>)
+damn.datetime.now()</code></pre>
 
       <h3>Runtime Modules</h3>
       <table>
@@ -210,7 +209,7 @@ elysium.datetime.now()</code></pre>
         <tr><td><code>dpm install [package]</code></td><td>Install all deps or a specific package</td></tr>
         <tr><td><code>dpm install --shake</code></td><td>Install and tree-shake in one step</td></tr>
         <tr><td><code>dpm install --legacy</code></td><td>Allow multiple versions of the same dependency</td></tr>
-        <tr><td><code>dpm lock</code></td><td>Generate <code>elysium.lock</code> from current resolution</td></tr>
+        <tr><td><code>dpm lock</code></td><td>Generate <code>damn.lock</code> from current resolution</td></tr>
         <tr><td><code>dpm publish</code></td><td>Publish <code>@org/package</code> to the registry (GitHub sign-in required)</td></tr>
         <tr><td><code>dpm login</code></td><td>Sign in with GitHub via <code>gh</code> (dpm stores no secrets)</td></tr>
         <tr><td><code>dpm whoami</code></td><td>Show your GitHub username</td></tr>
@@ -222,7 +221,7 @@ elysium.datetime.now()</code></pre>
         <tr><td><code>dpm tree</code></td><td>Show the flat dependency tree</td></tr>
         <tr><td><code>dpm why &lt;package&gt;</code></td><td>Trace how a package is pulled in</td></tr>
         <tr><td><code>dpm shake [--dry-run]</code></td><td>Tree-shake installed packages</td></tr>
-        <tr><td><code>dpm list</code></td><td>List installed packages in <code>elysium_modules/</code></td></tr>
+        <tr><td><code>dpm list</code></td><td>List installed packages in <code>damn_modules/</code></td></tr>
       </table>
 
       <h3>Publishing packages</h3>
@@ -234,7 +233,7 @@ dpm publish</code></pre>
       <p>Package names must be scoped: <code>@org/name</code>. Only the org owner can publish <em>new</em> packages under that org. The publisher becomes the package owner. Only the owner can run <code>dpm grant &lt;github-user&gt;</code> to let someone else publish updates.</p>
 
       <h3>Flat Dependency Resolution</h3>
-      <p>By default, dpm uses <strong>flat resolution</strong> — one version per package name. The algorithm walks all transitive dependencies, finds the highest semver version satisfying all constraints, and pins it in <code>elysium.lock</code>.</p>
+      <p>By default, dpm uses <strong>flat resolution</strong> — one version per package name. The algorithm walks all transitive dependencies, finds the highest semver version satisfying all constraints, and pins it in <code>damn.lock</code>.</p>
       <p>Use <code>--legacy</code> to allow multiple versions (first-come-first-served).</p>
     </section>
 
@@ -265,7 +264,7 @@ dpm publish</code></pre>
     },
     <span class="hl-str">"ssr"</span>: {
         <span class="hl-str">"enabled"</span>: <span class="hl-num">false</span>,
-        <span class="hl-str">"runtime"</span>: <span class="hl-str">"node"</span>  <span class="hl-comment">// "node", "deno", "bun", "elysium-server"</span>
+        <span class="hl-str">"runtime"</span>: <span class="hl-str">"node"</span>  <span class="hl-comment">// "node", "deno", "bun", "damn-server"</span>
     }
 }</code></pre>
 
@@ -315,8 +314,8 @@ damn highlight app.dn --format html &gt; app.html</code></pre>
     <section id="codegen" class="content-section animate-on-scroll">
       <h2>Documentation Generation</h2>
       <p>Generate documentation from enforced <code>/// Summary:</code> doc comments.</p>
-<pre><code>elysium doc app.dn    <span class="hl-comment"># Generate documentation</span>
-damn deps app.dn   <span class="hl-comment"># Show dependency graph</span></code></pre>
+<pre><code>damn doc app.dn    <span class="hl-comment"># Generate documentation</span>
+damn dep-graph app.dn   <span class="hl-comment"># Show dependency graph</span></code></pre>
       <p><strong>Diagrams</strong>, drawn from the source as Mermaid (GitHub, GitLab and VS Code show them where they're written):</p>
 <pre><code>damn diagram flow app.dn --func checkout   <span class="hl-comment"># a function's flow chart</span>
 damn diagram calls app.dn                  <span class="hl-comment"># which function calls which, by file</span>

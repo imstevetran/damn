@@ -10,7 +10,7 @@ use crate::update;
 
 /// Run `damn install`.
 /// Resolves dependencies from the project's damn.json, queries the dpm registry,
-/// downloads packages into elysium_modules/, and generates ellysium.lock.
+/// downloads packages into damn_modules/, and generates damn.lock.
 pub fn cmd_install(pkg_opt: Option<&str>) -> error::Result<()> {
     let cwd = std::env::current_dir()
         .map_err(|e| error::CompileError::new(format!("Cannot get current directory: {}", e)))?;
@@ -127,7 +127,7 @@ pub fn cmd_install(pkg_opt: Option<&str>) -> error::Result<()> {
 
     // Generate ellysium.lock
     if !lock_packages.is_empty() {
-        let lockfile_path = root.join("elysium.lock");
+        let lockfile_path = root.join("damn.lock");
         let lock_content = serde_json::json!({
             "version": 1,
             "packages": lock_packages,
@@ -169,7 +169,7 @@ fn download_package(_name: &str, _version: &str, _target_dir: &Path) -> error::R
     //   1. Query the registry API at the version's tarball URL
     //   2. Download the .tar.gz
     //   3. Extract into target_dir
-    // For development, users should manually place packages into elysium_modules/.
+    // For development, users should manually place packages into damn_modules/.
     eprintln!("  Note: download from dpm registry not yet implemented.");
     eprintln!("  Place the package manually into {}", _target_dir.display());
     Ok(())
