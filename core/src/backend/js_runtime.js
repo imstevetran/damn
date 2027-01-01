@@ -1885,7 +1885,7 @@ const __ely = (() => {
         case "Object": return typeof v === "object" || typeof v === "function";
         case "Function": return typeof v === "function";
         case "Error": return v instanceof Error || v.$exception === true || jsExtends(v, "JsError__");
-        case "TypeError": case "RangeError": case "SyntaxError":
+        case "TypeError": case "RangeError": case "SyntaxError": case "ReferenceError": case "EvalError": case "URIError":
           return v instanceof globalThis[name] || (v.$exception === true && String(v.message).startsWith(name + ":")) || jsExtends(v, `Js${name}__`);
         case "String": case "Number": case "Boolean": return false;
         case "Date": return isJsDate(v);

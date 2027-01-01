@@ -535,9 +535,9 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                 "Object" => !matches!(x, V::Bool(_) | V::Int(_) | V::Float(_) | V::Str(_)),
                 "Function" => matches!(x, V::Fun(_)),
                 // (A record of a class that extends Error, in a ported package: `JsError__`.)
-                "Error" | "TypeError" | "RangeError" | "SyntaxError" if matches!(x, V::Rec(_)) => extends(&x, &format!("Js{}__", name)),
+                _ if ERRORS.contains(&&*name) && matches!(x, V::Rec(_)) => extends(&x, &format!("Js{}__", name)),
                 "Error" => matches!(x, V::Exc(_)),
-                "TypeError" | "RangeError" | "SyntaxError" => matches!(&x, V::Exc(e) if e.message.starts_with(&format!("{}:", name))),
+                _ if ERRORS.contains(&&*name) => matches!(&x, V::Exc(e) if e.message.starts_with(&format!("{}:", name))),
                 "RegExp" => regex_parts(&x).is_some(),
                 "Date" => crate::jsdate::time_of(&x).is_some(),
                 "Map" => collection_of(&x).is_some_and(|(set, _)| !set),
@@ -855,6 +855,67 @@ pub fn thrown<T>(message: impl Into<String>) -> Result<T, Ctl> {
     Err(Ctl::Thrown(V::Exc(std::rc::Rc::new(crate::value::Exc { message: message.into(), stack: String::new() }))))
 }
 
+/// Greek letters with marks: each, its plain capital, and its marks (1 an
+/// accent, 2 a dialytika, 4 an iota below).
+const GREEK: &str = "ΆΑ1ΈΕ1ΉΗ1ΊΙ1ΌΟ1ΎΥ1ΏΩ1ΐΙ3ΪΙ2ΫΥ2άΑ1έΕ1ήΗ1ίΙ1ΰΥ3ϊΙ2ϋΥ2όΟ1ύΥ1ώΩ1ϓϒ1ϔϒ2ἀΑ0ἁΑ0ἂΑ1ἃΑ1ἄΑ1ἅΑ1ἆΑ1ἇΑ1ἈΑ0ἉΑ0ἊΑ1ἋΑ1ἌΑ1ἍΑ1ἎΑ1ἏΑ1ἐΕ0ἑΕ0ἒΕ1ἓΕ1ἔΕ1ἕΕ1ἘΕ0ἙΕ0ἚΕ1ἛΕ1ἜΕ1ἝΕ1ἠΗ0ἡΗ0ἢΗ1ἣΗ1ἤΗ1ἥΗ1ἦΗ1ἧΗ1ἨΗ0ἩΗ0ἪΗ1ἫΗ1ἬΗ1ἭΗ1ἮΗ1ἯΗ1ἰΙ0ἱΙ0ἲΙ1ἳΙ1ἴΙ1ἵΙ1ἶΙ1ἷΙ1ἸΙ0ἹΙ0ἺΙ1ἻΙ1ἼΙ1ἽΙ1ἾΙ1ἿΙ1ὀΟ0ὁΟ0ὂΟ1ὃΟ1ὄΟ1ὅΟ1ὈΟ0ὉΟ0ὊΟ1ὋΟ1ὌΟ1ὍΟ1ὐΥ0ὑΥ0ὒΥ1ὓΥ1ὔΥ1ὕΥ1ὖΥ1ὗΥ1ὙΥ0ὛΥ1ὝΥ1ὟΥ1ὠΩ0ὡΩ0ὢΩ1ὣΩ1ὤΩ1ὥΩ1ὦΩ1ὧΩ1ὨΩ0ὩΩ0ὪΩ1ὫΩ1ὬΩ1ὭΩ1ὮΩ1ὯΩ1ὰΑ1άΑ1ὲΕ1έΕ1ὴΗ1ήΗ1ὶΙ1ίΙ1ὸΟ1όΟ1ὺΥ1ύΥ1ὼΩ1ώΩ1ᾀΑ4ᾁΑ4ᾂΑ5ᾃΑ5ᾄΑ5ᾅΑ5ᾆΑ5ᾇΑ5ᾈΑ4ᾉΑ4ᾊΑ5ᾋΑ5ᾌΑ5ᾍΑ5ᾎΑ5ᾏΑ5ᾐΗ4ᾑΗ4ᾒΗ5ᾓΗ5ᾔΗ5ᾕΗ5ᾖΗ5ᾗΗ5ᾘΗ4ᾙΗ4ᾚΗ5ᾛΗ5ᾜΗ5ᾝΗ5ᾞΗ5ᾟΗ5ᾠΩ4ᾡΩ4ᾢΩ5ᾣΩ5ᾤΩ5ᾥΩ5ᾦΩ5ᾧΩ5ᾨΩ4ᾩΩ4ᾪΩ5ᾫΩ5ᾬΩ5ᾭΩ5ᾮΩ5ᾯΩ5ᾰΑ0ᾱΑ0ᾲΑ5ᾳΑ4ᾴΑ5ᾶΑ1ᾷΑ5ᾸΑ0ᾹΑ0ᾺΑ1ΆΑ1ᾼΑ4ῂΗ5ῃΗ4ῄΗ5ῆΗ1ῇΗ5ῈΕ1ΈΕ1ῊΗ1ΉΗ1ῌΗ4ῐΙ0ῑΙ0ῒΙ3ΐΙ3ῖΙ1ῗΙ3ῘΙ0ῙΙ0ῚΙ1ΊΙ1ῠΥ0ῡΥ0ῢΥ3ΰΥ3ῤΡ0ῥΡ0ῦΥ1ῧΥ3ῨΥ0ῩΥ0ῪΥ1ΎΥ1ῬΡ0ῲΩ5ῳΩ4ῴΩ5ῶΩ1ῷΩ5ῸΟ1ΌΟ1ῺΩ1ΏΩ1ῼΩ4ΩΩ0";
+
+/// Text in Greek capitals, which carry no accents (άνθρωπος is ΑΝΘΡΩΠΟΣ). A
+/// dialytika stays, and is added where an accent was what kept two vowels
+/// apart (μάιος is ΜΑΪΟΣ); ή alone, "or", keeps its accent.
+fn greek_upper(text: &str) -> String {
+    let marked: std::collections::HashMap<char, (char, u32)> = {
+        let all: Vec<char> = GREEK.chars().collect();
+        all.chunks(3).map(|c| (c[0], (c[1], c[2].to_digit(10).unwrap_or(0)))).collect()
+    };
+    let chars: Vec<char> = text.chars().collect();
+    let cased = |c: char| c.is_lowercase() || c.is_uppercase();
+    let mark = |c: char| matches!(c, '\u{300}'..='\u{36f}');
+    let mut out = String::with_capacity(text.len());
+    let (mut i, mut apart) = (0, false);
+    while i < chars.len() {
+        let c = chars[i];
+        let plain = c.to_uppercase().next().unwrap_or(c);
+        let Some(&(base, mut marks)) = marked.get(&c).or(matches!(plain, 'Α'..='Ω').then_some(&(plain, 0))) else {
+            out.extend(c.to_uppercase());
+            apart = false;
+            i += 1;
+            continue;
+        };
+        let split = apart && matches!(base, 'Ι' | 'Υ') && marks & 2 == 0;
+        let (start, composed) = (i, marks & 2 != 0 || split);
+        let (mut after, mut below) = (false, marks / 4);
+        i += 1;
+        while let Some(m) = chars.get(i) {
+            marks |= match m {
+                '\u{300}' | '\u{301}' | '\u{342}' | '\u{302}' | '\u{303}' | '\u{311}' => 1,
+                '\u{308}' => 2,
+                '\u{344}' => 3,
+                '\u{345}' => {
+                    below += 1;
+                    0
+                }
+                '\u{304}' | '\u{306}' | '\u{313}' | '\u{314}' | '\u{343}' => 0,
+                _ => break,
+            };
+            after = true;
+            i += 1;
+        }
+        let vowel = "ΑΕΗΙΟΥΩ".contains(base);
+        let alone = base == 'Η' && marks == 1 && below == 0 && !(start > 0 && chars[..start].iter().rev().find(|c| !mark(**c)).is_some_and(|c| cased(*c))) && !chars[i..].iter().find(|c| !mark(**c)).is_some_and(|c| cased(*c));
+        match (base, alone, marks & 2 != 0 || split) {
+            (_, true, _) if after => out.push_str("Η\u{301}"),
+            (_, true, _) => out.push('Ή'),
+            ('Ι', _, true) if composed => out.push('Ϊ'),
+            ('Υ', _, true) if composed => out.push('Ϋ'),
+            (_, _, true) => out.extend([base, '\u{308}']),
+            _ => out.push(base),
+        }
+        (0..below).for_each(|_| out.push('Ι'));
+        apart = vowel && marks & 1 != 0 && !composed;
+    }
+    out
+}
+
 /// JavaScript's `[^]` (any character) as `[\s\S]`, and `[]` (none) as `(?!)`,
 /// which Rust's regular expressions write that way.
 fn js_classes(pattern: &str) -> String {
@@ -907,7 +968,9 @@ fn regex(pattern: &str, flags: &str) -> Result<std::rc::Rc<fancy_regex::Regex>, 
         return Ok(r);
     }
     let inline: String = ['i', 'm', 's'].into_iter().filter(|f| flags.contains(*f)).collect();
-    let pattern = &js_classes(pattern);
+    // JavaScript reads a look-behind from its end: in `(?<=(a)?\p{Mark}*)`
+    // the marks are taken first, and the group gets what's before them.
+    let pattern = &js_classes(pattern).replace(")?\\p{Mark}*)", ")?(?<!\\p{Mark})\\p{Mark}*)").replace(")?\\p{M}*)", ")?(?<!\\p{M})\\p{M}*)");
     let full = if inline.is_empty() { pattern.to_string() } else { format!("(?{}){}", inline, pattern) };
     // JavaScript has no size limit; patterns with long counted repeats
     // (semver's `\d{0,256}`) need more room than the default 10 MB.
@@ -950,16 +1013,19 @@ fn index(key: &V) -> Option<usize> {
 /// `obj[key]`: nil where JavaScript has `undefined`.
 /// A locale (or the first of a list) whose dotted and dotless i differ: Turkish, Azerbaijani.
 fn turkic(locale: &V) -> bool {
+    matches!(language(locale).as_str(), "tr" | "az")
+}
+
+/// The language of a locale, or of the first of a list: `el` of `el-GR`.
+fn language(locale: &V) -> String {
     let first = match locale {
         V::List(items) => items.get(0).unwrap_or(V::Nil),
         other => other.clone(),
     };
     if matches!(first, V::Nil) {
-        return false;
+        return String::new();
     }
-    let tag = to_str(&first).to_lowercase();
-    let lang = tag.split(['-', '_']).next().unwrap_or("");
-    lang == "tr" || lang == "az"
+    to_str(&first).to_lowercase().split(['-', '_']).next().unwrap_or("").to_string()
 }
 
 thread_local! {
@@ -1677,8 +1743,10 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
         "toUpperCase" => string(text.to_uppercase()),
         "toLocaleLowerCase" if turkic(&v(0)) => string(text.replace('İ', "i").replace('I', "ı").to_lowercase()),
         "toLocaleUpperCase" if turkic(&v(0)) => string(text.replace('i', "İ").to_uppercase()),
+        "toLocaleUpperCase" if language(&v(0)) == "el" => string(greek_upper(&text)),
         "toLocaleLowerCase" => string(text.to_lowercase()),
         "toLocaleUpperCase" => string(text.to_uppercase()),
+        "matchAll" => return match_all(&V::Str(text.as_str().into()), &v(0)),
         "localeCompare" => {
             let other = to_str(&v(0));
             V::Float(match text.cmp(&other) {

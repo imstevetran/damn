@@ -263,12 +263,12 @@ fn classes_and_tap_tests_pass() {
 // yet is left out test by test; the rest must pass on every target.
 #[test]
 fn camelcase_passes_its_own_tests() {
-    port_and_test("camelcase", &[("camelcase_test.dn", 23)]);
+    port_and_test("camelcase", &[("camelcase_test.dn", 25)]);
 }
 
 #[test]
 fn decamelize_passes_its_own_tests() {
-    port_and_test("decamelize", &[("decamelize_test.dn", 20)]);
+    port_and_test("decamelize", &[("decamelize_test.dn", 26)]);
 }
 
 #[test]
@@ -402,6 +402,11 @@ fn functions_that_read_their_this_pass_their_tests() {
 
 /// Classes with statics (a static and an instance method of one name, a
 /// static value), used in their own module and from another.
+#[test]
+fn everyday_javascript_gives_what_node_gives() {
+    port_and_test("everyday", &[("everyday_test.dn", 7)]);
+}
+
 #[test]
 fn class_statics_pass_their_tests() {
     port_and_test("js-statics", &[("jsStatics_test.dn", 1)]);

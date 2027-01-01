@@ -1791,6 +1791,9 @@ final Map<String, Map<String, Fn>> modules = {
         case 'TypeError':
         case 'RangeError':
         case 'SyntaxError':
+        case 'ReferenceError':
+        case 'EvalError':
+        case 'URIError':
           return (v is Exc && v.message.startsWith('$name:')) || _jsExtends(v, 'Js${name}__');
         case 'RegExp':
           return v is Map && v['__re'] == true;
@@ -5980,11 +5983,63 @@ List _jsSort(List xs, dynamic f) {
 }
 
 /// A locale (or the first of a list) whose dotted and dotless i differ: Turkish, Azerbaijani.
-bool _turkic(dynamic locale) {
+bool _turkic(dynamic locale) => const ['tr', 'az'].contains(_language(locale));
+
+/// The language of a locale, or of the first of a list: `el` of `el-GR`.
+String _language(dynamic locale) {
   final first = locale is List ? (locale.isEmpty ? null : locale[0]) : locale;
-  if (first == null) return false;
-  final lang = _jsStr(first).toLowerCase().split(RegExp(r'[-_]')).first;
-  return lang == 'tr' || lang == 'az';
+  if (first == null) return '';
+  return _jsStr(first).toLowerCase().split(RegExp(r'[-_]')).first;
+}
+
+/// Greek letters with marks: each, its plain capital, and its marks (1 an
+/// accent, 2 a dialytika, 4 an iota below).
+const _greek = 'ΆΑ1ΈΕ1ΉΗ1ΊΙ1ΌΟ1ΎΥ1ΏΩ1ΐΙ3ΪΙ2ΫΥ2άΑ1έΕ1ήΗ1ίΙ1ΰΥ3ϊΙ2ϋΥ2όΟ1ύΥ1ώΩ1ϓϒ1ϔϒ2ἀΑ0ἁΑ0ἂΑ1ἃΑ1ἄΑ1ἅΑ1ἆΑ1ἇΑ1ἈΑ0ἉΑ0ἊΑ1ἋΑ1ἌΑ1ἍΑ1ἎΑ1ἏΑ1ἐΕ0ἑΕ0ἒΕ1ἓΕ1ἔΕ1ἕΕ1ἘΕ0ἙΕ0ἚΕ1ἛΕ1ἜΕ1ἝΕ1ἠΗ0ἡΗ0ἢΗ1ἣΗ1ἤΗ1ἥΗ1ἦΗ1ἧΗ1ἨΗ0ἩΗ0ἪΗ1ἫΗ1ἬΗ1ἭΗ1ἮΗ1ἯΗ1ἰΙ0ἱΙ0ἲΙ1ἳΙ1ἴΙ1ἵΙ1ἶΙ1ἷΙ1ἸΙ0ἹΙ0ἺΙ1ἻΙ1ἼΙ1ἽΙ1ἾΙ1ἿΙ1ὀΟ0ὁΟ0ὂΟ1ὃΟ1ὄΟ1ὅΟ1ὈΟ0ὉΟ0ὊΟ1ὋΟ1ὌΟ1ὍΟ1ὐΥ0ὑΥ0ὒΥ1ὓΥ1ὔΥ1ὕΥ1ὖΥ1ὗΥ1ὙΥ0ὛΥ1ὝΥ1ὟΥ1ὠΩ0ὡΩ0ὢΩ1ὣΩ1ὤΩ1ὥΩ1ὦΩ1ὧΩ1ὨΩ0ὩΩ0ὪΩ1ὫΩ1ὬΩ1ὭΩ1ὮΩ1ὯΩ1ὰΑ1άΑ1ὲΕ1έΕ1ὴΗ1ήΗ1ὶΙ1ίΙ1ὸΟ1όΟ1ὺΥ1ύΥ1ὼΩ1ώΩ1ᾀΑ4ᾁΑ4ᾂΑ5ᾃΑ5ᾄΑ5ᾅΑ5ᾆΑ5ᾇΑ5ᾈΑ4ᾉΑ4ᾊΑ5ᾋΑ5ᾌΑ5ᾍΑ5ᾎΑ5ᾏΑ5ᾐΗ4ᾑΗ4ᾒΗ5ᾓΗ5ᾔΗ5ᾕΗ5ᾖΗ5ᾗΗ5ᾘΗ4ᾙΗ4ᾚΗ5ᾛΗ5ᾜΗ5ᾝΗ5ᾞΗ5ᾟΗ5ᾠΩ4ᾡΩ4ᾢΩ5ᾣΩ5ᾤΩ5ᾥΩ5ᾦΩ5ᾧΩ5ᾨΩ4ᾩΩ4ᾪΩ5ᾫΩ5ᾬΩ5ᾭΩ5ᾮΩ5ᾯΩ5ᾰΑ0ᾱΑ0ᾲΑ5ᾳΑ4ᾴΑ5ᾶΑ1ᾷΑ5ᾸΑ0ᾹΑ0ᾺΑ1ΆΑ1ᾼΑ4ῂΗ5ῃΗ4ῄΗ5ῆΗ1ῇΗ5ῈΕ1ΈΕ1ῊΗ1ΉΗ1ῌΗ4ῐΙ0ῑΙ0ῒΙ3ΐΙ3ῖΙ1ῗΙ3ῘΙ0ῙΙ0ῚΙ1ΊΙ1ῠΥ0ῡΥ0ῢΥ3ΰΥ3ῤΡ0ῥΡ0ῦΥ1ῧΥ3ῨΥ0ῩΥ0ῪΥ1ΎΥ1ῬΡ0ῲΩ5ῳΩ4ῴΩ5ῶΩ1ῷΩ5ῸΟ1ΌΟ1ῺΩ1ΏΩ1ῼΩ4ΩΩ0';
+
+/// Text in Greek capitals, which carry no accents (άνθρωπος is ΑΝΘΡΩΠΟΣ). A
+/// dialytika stays, and is added where an accent was what kept two vowels
+/// apart (μάιος is ΜΑΪΟΣ); ή alone, "or", keeps its accent.
+String _greekUpper(String text) {
+  final marked = {for (var i = 0; i < _greek.length; i += 3) _greek[i]: (_greek[i + 1], int.parse(_greek[i + 2]))};
+  const marksOf = {'\u0300': 1, '\u0301': 1, '\u0342': 1, '\u0302': 1, '\u0303': 1, '\u0311': 1, '\u0308': 2, '\u0344': 3, '\u0345': 4, '\u0304': 0, '\u0306': 0, '\u0313': 0, '\u0314': 0, '\u0343': 0};
+  final chars = [for (final r in text.runes) String.fromCharCode(r)];
+  final mark = RegExp(r'^[\u0300-\u036f]$'), cased = RegExp(r'^[\p{Lowercase}\p{Uppercase}]$', unicode: true), plainOne = RegExp(r'^[Α-Ω]$');
+  bool besideCased(Iterable<String> side) {
+    final next = side.where((c) => !mark.hasMatch(c));
+    return next.isNotEmpty && cased.hasMatch(next.first);
+  }
+  final out = StringBuffer();
+  var i = 0, apart = false;
+  while (i < chars.length) {
+    final c = chars[i], upper = c.toUpperCase();
+    final found = marked[c] ?? (plainOne.hasMatch(upper) ? (upper, 0) : null);
+    if (found == null) {
+      out.write(upper);
+      apart = false;
+      i++;
+      continue;
+    }
+    final base = found.$1, start = i;
+    final split = apart && (base == 'Ι' || base == 'Υ') && found.$2 & 2 == 0;
+    final composed = found.$2 & 2 != 0 || split;
+    var marks = found.$2, below = found.$2 ~/ 4, after = false;
+    i++;
+    while (i < chars.length && marksOf.containsKey(chars[i])) {
+      if (chars[i] == '\u0345') { below++; } else { marks |= marksOf[chars[i]]!; }
+      after = true;
+      i++;
+    }
+    if (base == 'Η' && marks == 1 && below == 0 && !besideCased(chars.sublist(0, start).reversed) && !besideCased(chars.skip(i))) {
+      out.write(after ? 'Η\u0301' : 'Ή');
+    } else if (marks & 2 != 0 || split) {
+      out.write(composed && base == 'Ι' ? 'Ϊ' : composed && base == 'Υ' ? 'Ϋ' : '$base\u0308');
+    } else {
+      out.write(base);
+    }
+    out.write('Ι' * below);
+    apart = 'ΑΕΗΙΟΥΩ'.contains(base) && marks & 1 != 0 && !composed;
+  }
+  return out.toString();
 }
 
 /// Text in lower case, with Unicode's final sigma (ΟΔΟΣ → οδος), as
@@ -6270,7 +6325,8 @@ dynamic _jsMethod(dynamic t, String name, List a) {
     case 'toLowerCase': return _lower(t);
     case 'toUpperCase': return t.toUpperCase();
     case 'toLocaleLowerCase': return _turkic(a.isEmpty ? null : a[0]) ? _lower(t.replaceAll('İ', 'i').replaceAll('I', 'ı')) : _lower(t);
-    case 'toLocaleUpperCase': return _turkic(a.isEmpty ? null : a[0]) ? t.replaceAll('i', 'İ').toUpperCase() : t.toUpperCase();
+    case 'matchAll': return _jsMatchAll(t, v(0));
+    case 'toLocaleUpperCase': if (_language(v(0)) == 'el') return _greekUpper(t); return _turkic(a.isEmpty ? null : a[0]) ? t.replaceAll('i', 'İ').toUpperCase() : t.toUpperCase();
     case 'localeCompare': {
       final o = _jsStr(v(0));
       final c = t.compareTo(o);
