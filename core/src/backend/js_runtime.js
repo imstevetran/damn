@@ -2761,6 +2761,20 @@ const __ely = (() => {
     if (!d) { sqliteErrors.set(id, "the database is closed"); return null; }
     try { return f(d); } catch (e) { sqliteErrors.set(id, String(e && e.message || e).replace(/^.*?: /, (m) => (m.startsWith("SQLITE_") ? "" : m))); return null; }
   };
+  // Each database's statements, kept by their text (the last 200 used):
+  // preparing one takes longer than running it.
+  const sqliteKept = new Map();
+  const sqlitePrepare = (id, d, text) => {
+    const kept = sqliteKept.get(id), sql = String(text);
+    let s = kept.get(sql);
+    if (s) kept.delete(sql);
+    else {
+      s = d.prepare(sql);
+      if (kept.size >= 200) kept.delete(kept.keys().next().value);
+    }
+    kept.set(sql, s);
+    return s;
+  };
   const sqlite = {
     open: (path) => {
       if (!isNode) panic("sqlite needs a computer: a page has no database files (run it natively or on Node)");
@@ -2770,14 +2784,15 @@ const __ely = (() => {
         try { d.exec("PRAGMA busy_timeout = 5000"); } catch {}
         const id = sqliteNext++;
         sqliteDbs.set(id, d);
+        sqliteKept.set(id, new Map());
         return id;
       } catch (e) { writeErr("sqlite: can't open " + path + ": " + String(e && e.message || e) + "\n"); return null; }
     },
     exec: (id, text) => sqliteWith(id, (d) => { d.exec(String(text)); return true; }) ?? false,
-    run: (id, text, params) => sqliteWith(id, (d) => { const r = d.prepare(String(text)).run(...(params || []).map(sqliteParam)); return { changes: Number(r.changes), lastId: Number(r.lastInsertRowid) }; }),
-    query: (id, text, params) => sqliteWith(id, (d) => d.prepare(String(text)).all(...(params || []).map(sqliteParam)).map((row) => { const o = {}; for (const k of Object.keys(row)) o[k] = sqliteValue(row[k]); return o; })),
+    run: (id, text, params) => sqliteWith(id, (d) => { const r = sqlitePrepare(id, d, text).run(...(params || []).map(sqliteParam)); return { changes: Number(r.changes), lastId: Number(r.lastInsertRowid) }; }),
+    query: (id, text, params) => sqliteWith(id, (d) => sqlitePrepare(id, d, text).all(...(params || []).map(sqliteParam)).map((row) => { const o = {}; for (const k of Object.keys(row)) o[k] = sqliteValue(row[k]); return o; })),
     error: (id) => sqliteErrors.get(id) ?? "",
-    close: (id) => { const d = sqliteDbs.get(id); if (d) { try { d.close(); } catch {} sqliteDbs.delete(id); } return null; },
+    close: (id) => { const d = sqliteDbs.get(id); sqliteKept.delete(id); if (d) { try { d.close(); } catch {} sqliteDbs.delete(id); } return null; },
   };
 
   // timer: a function later (after) or again and again (every), on

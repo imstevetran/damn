@@ -76,6 +76,9 @@ mod db {
                 match Connection::open(&path) {
                     Ok(c) => {
                         let _ = c.busy_timeout(std::time::Duration::from_secs(5));
+                        // Statements are kept by their text: preparing one takes
+                        // longer than running it.
+                        c.set_prepared_statement_cache_capacity(200);
                         let id = NEXT.with(|n| {
                             let id = n.get();
                             n.set(id + 1);
@@ -99,18 +102,20 @@ mod db {
             }),
             "run" => with(id, |c| {
                 let text = a.get(1).map(show).unwrap_or_default();
-                match c.execute(&text, params_from_iter(params(a.get(2)))) {
+                match c.prepare_cached(&text).and_then(|mut s| s.execute(params_from_iter(params(a.get(2))))) {
                     Ok(n) => rec(vec![("changes", V::Int(n as i64)), ("lastId", V::Int(c.last_insert_rowid()))]),
                     Err(e) => failed(id, e),
                 }
             }),
             "query" => with(id, |c| {
                 let text = a.get(1).map(show).unwrap_or_default();
-                let mut stmt = match c.prepare(&text) {
+                let mut stmt = match c.prepare_cached(&text) {
                     Ok(s) => s,
                     Err(e) => return failed(id, e),
                 };
-                let names: Vec<Rc<str>> = stmt.column_names().iter().map(|n| Rc::from(*n)).collect();
+                // (Read once it has a row: a kept statement only then knows
+                // the columns a table was given since.)
+                let mut names: Vec<Rc<str>> = Vec::new();
                 let mut rows = match stmt.query(params_from_iter(params(a.get(2)))) {
                     Ok(r) => r,
                     Err(e) => return failed(id, e),
@@ -119,6 +124,9 @@ mod db {
                 loop {
                     match rows.next() {
                         Ok(Some(row)) => {
+                            if names.is_empty() {
+                                names = row.as_ref().column_names().iter().map(|n| Rc::from(*n)).collect();
+                            }
                             let mut fields = Vec::with_capacity(names.len());
                             for (i, n) in names.iter().enumerate() {
                                 fields.push((n.clone(), row.get_ref(i).map(value).unwrap_or(V::Nil)));

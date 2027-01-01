@@ -1,0 +1,37 @@
+// The same query run again: `sql` keeps it prepared, and a table that changed
+// since is read as it is now.
+func main() {
+    let db = sql.open(":memory:")
+    if db == nil {
+        return
+    }
+    db.exec("CREATE TABLE t (id TEXT PRIMARY KEY, body TEXT)")
+    for id in ["a", "b", "c"] {
+        db.run("INSERT INTO t (id, body) VALUES (?, ?)", [id, "body " + id])
+    }
+    for id in ["a", "c", "none", "b"] {
+        let row = db.one("SELECT body FROM t WHERE id = ?", [id])
+        print(if row == nil { "nothing" } else { "" + row.body })
+    }
+    print(db.query("SELECT * FROM t WHERE id = ?", ["a"]))
+
+    // A column added since shows in the same query.
+    db.exec("ALTER TABLE t ADD COLUMN level INTEGER DEFAULT 5")
+    print(db.query("SELECT * FROM t WHERE id = ?", ["a"]))
+
+    // One that fails doesn't spoil the next.
+    print(db.run("INSERT INTO t (id, body) VALUES (?, ?)", ["a", "again"]) == nil)
+    print(db.run("INSERT INTO t (id, body) VALUES (?, ?)", ["d", "body d"]) == nil)
+
+    // More different queries than are kept.
+    var sum = 0
+    for n in 0..450 {
+        let row = db.one("SELECT " + n + " AS n", [])
+        if row != nil {
+            sum = sum + row.n
+        }
+    }
+    print(sum)
+    db.exec("DROP TABLE t")
+    db.close()
+}

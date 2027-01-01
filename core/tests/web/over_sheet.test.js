@@ -19,6 +19,11 @@ export default async (t) => {
   t.eq(t.texts()[0], "Told: async done", "and an async one");
   const c = document.querySelector("canvas"), p = document.createElement("canvas");
   p.width = p.height = 1;
-  p.getContext("2d").drawImage(c, c.width / 2, c.height / 2, 1, 1, 0, 0, 1, 1);
-  t.eq([...p.getContext("2d").getImageData(0, 0, 1, 1).data], [255, 0, 0, 255], "a data: picture is drawn");
+  const middle = () => {
+    p.getContext("2d").drawImage(c, c.width / 2, c.height / 2, 1, 1, 0, 0, 1, 1);
+    return [...p.getContext("2d").getImageData(0, 0, 1, 1).data];
+  };
+  // (Once it's drawn: a busy computer takes its time.)
+  for (let i = 0; i < 100 && middle()[3] === 0; i++) await wait(50);
+  t.eq(middle(), [255, 0, 0, 255], "a data: picture is drawn");
 };

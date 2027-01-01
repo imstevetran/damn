@@ -8099,6 +8099,8 @@ class _Sqlite {
   late final columnBlob = lib.lookupFunction<ffi.Pointer<ffi.Uint8> Function(ffi.Pointer<ffi.Void>, ffi.Int32), ffi.Pointer<ffi.Uint8> Function(ffi.Pointer<ffi.Void>, int)>('sqlite3_column_blob');
   late final columnBytes = lib.lookupFunction<ffi.Int32 Function(ffi.Pointer<ffi.Void>, ffi.Int32), int Function(ffi.Pointer<ffi.Void>, int)>('sqlite3_column_bytes');
   late final finalize = lib.lookupFunction<ffi.Int32 Function(ffi.Pointer<ffi.Void>), int Function(ffi.Pointer<ffi.Void>)>('sqlite3_finalize');
+  late final reset = lib.lookupFunction<ffi.Int32 Function(ffi.Pointer<ffi.Void>), int Function(ffi.Pointer<ffi.Void>)>('sqlite3_reset');
+  late final clearBindings = lib.lookupFunction<ffi.Int32 Function(ffi.Pointer<ffi.Void>), int Function(ffi.Pointer<ffi.Void>)>('sqlite3_clear_bindings');
   late final changes = lib.lookupFunction<ffi.Int32 Function(ffi.Pointer<ffi.Void>), int Function(ffi.Pointer<ffi.Void>)>('sqlite3_changes');
   late final lastId = lib.lookupFunction<ffi.Int64 Function(ffi.Pointer<ffi.Void>), int Function(ffi.Pointer<ffi.Void>)>('sqlite3_last_insert_rowid');
   late final close = lib.lookupFunction<ffi.Int32 Function(ffi.Pointer<ffi.Void>), int Function(ffi.Pointer<ffi.Void>)>('sqlite3_close_v2');
@@ -8139,20 +8141,30 @@ _Sqlite _sqlite() {
 }
 
 final Map<int, ffi.Pointer<ffi.Void>> _sqliteDbs = {};
+
+/// Each database's statements, kept by their text (the last 200 used):
+/// preparing one takes longer than running it.
+final Map<int, Map<String, ffi.Pointer<ffi.Void>>> _sqliteKept = {};
 final Map<int, String> _sqliteErrors = {};
 var _sqliteNext = 1;
 
 /// A statement prepared with its values bound, or null (its error noted).
 ffi.Pointer<ffi.Void>? _sqlitePrepare(_Sqlite s, int id, ffi.Pointer<ffi.Void> db, String text, List params, List<ffi.Pointer<ffi.Uint8>> held) {
-  final sql = s.bytes(cv.utf8.encode(text));
-  held.add(sql);
-  final out = s.malloc(8).cast<ffi.Pointer<ffi.Void>>();
-  held.add(out.cast());
-  if (s.prepare(db, sql, -1, out, ffi.nullptr) != 0) {
-    _sqliteErrors[id] = s.text(s.errmsg(db));
-    return null;
+  final kept = _sqliteKept[id] ??= {};
+  var stmt = kept.remove(text);
+  if (stmt == null) {
+    final sql = s.bytes(cv.utf8.encode(text));
+    held.add(sql);
+    final out = s.malloc(8).cast<ffi.Pointer<ffi.Void>>();
+    held.add(out.cast());
+    if (s.prepare(db, sql, -1, out, ffi.nullptr) != 0) {
+      _sqliteErrors[id] = s.text(s.errmsg(db));
+      return null;
+    }
+    stmt = out.value;
+    if (kept.length >= 200) s.finalize(kept.remove(kept.keys.first)!);
   }
-  final stmt = out.value;
+  kept[text] = stmt;
   final transient = ffi.Pointer<ffi.Void>.fromAddress(-1);
   for (var i = 0; i < params.length; i++) {
     final v = params[i];
@@ -8248,7 +8260,8 @@ final Map<String, dynamic Function(List<dynamic>)> _sqliteMod = {
         }
         return <String, dynamic>{'changes': s.changes(db), 'lastId': s.lastId(db)};
       } finally {
-        s.finalize(stmt);
+        s.reset(stmt);
+        s.clearBindings(stmt);
       }
     });
   },
@@ -8258,8 +8271,10 @@ final Map<String, dynamic Function(List<dynamic>)> _sqliteMod = {
       final stmt = _sqlitePrepare(s, id, db, show(a[1]), (_arg(a, 2) as List?) ?? const [], held);
       if (stmt == null) return null;
       try {
-        final n = s.columnCount(stmt);
-        final names = [for (var i = 0; i < n; i++) s.text(s.columnName(stmt, i))];
+        // (Read once it has a row: a kept statement only then knows the
+        // columns a table was given since.)
+        var n = 0;
+        var names = <String>[];
         final rows = <dynamic>[];
         for (;;) {
           final rc = s.step(stmt);
@@ -8267,6 +8282,10 @@ final Map<String, dynamic Function(List<dynamic>)> _sqliteMod = {
           if (rc != 100) {
             _sqliteErrors[id] = s.text(s.errmsg(db));
             return null;
+          }
+          if (names.isEmpty) {
+            n = s.columnCount(stmt);
+            names = [for (var i = 0; i < n; i++) s.text(s.columnName(stmt, i))];
           }
           final row = <String, dynamic>{};
           for (var i = 0; i < n; i++) {
@@ -8289,13 +8308,18 @@ final Map<String, dynamic Function(List<dynamic>)> _sqliteMod = {
         }
         return rows;
       } finally {
-        s.finalize(stmt);
+        s.reset(stmt);
+        s.clearBindings(stmt);
       }
     });
   },
   'error': (a) => _sqliteErrors[(a[0] as num).toInt()] ?? '',
   'close': (a) {
     final db = _sqliteDbs.remove((a[0] as num).toInt());
+    // (Its statements first: SQLite won't close while it has any.)
+    for (final stmt in (_sqliteKept.remove((a[0] as num).toInt()) ?? const {}).values) {
+      _sqlite().finalize(stmt);
+    }
     if (db != null) _sqlite().close(db);
     return null;
   },

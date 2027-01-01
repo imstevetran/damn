@@ -1,10 +1,11 @@
 // A game's dialog (game.ui): centred by justify and align, its padding by
 // side, with a soft shadow written as text.
 export default async (t) => {
-  await new Promise((r) => setTimeout(r, 200));
   const cv = document.querySelector("canvas"), c = cv.getContext("2d");
   const k = cv.width / 400;
   const at = (x, y) => [...c.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data].slice(0, 3);
+  // (Once it's drawn: a busy computer takes its time.)
+  for (let i = 0; i < 100 && at(110, 150)[0] === 0; i++) await new Promise((r) => setTimeout(r, 50));
   t.eq(at(110, 150), [255, 255, 255], "the dialog, 100 from the left");
   t.eq(at(20, 20), [255, 209, 102], "the game away from it");
   // Under it the shadow fades out as it goes down.
