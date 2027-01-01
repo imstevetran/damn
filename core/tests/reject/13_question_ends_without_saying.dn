@@ -1,4 +1,4 @@
-// `?` would end the function with nil, and it says it gives a String.
+// expect-error: would end `name` with nil
 func find(n: Int) -> String? {
     if n == 1 { "one" } else { nil }
 }
