@@ -301,6 +301,10 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("js", "fillRandom", "(Any, Any, Any) -> Any"),
     // `Math.clz32(x)`: the zero bits in front of x as a 32-bit number.
     ("js", "clz32", "(Any) -> Float"),
+    // `new TypeError(message)`: an error that keeps its name and takes fields.
+    ("js", "error", "(String, Any) -> Any"),
+    // `n.toString(16)`: a number in a base (2 to 36).
+    ("js", "radix", "(Any, Any) -> String"),
     ("js", "fromCharCode", "([Any]) -> String"),
     ("js", "fromCodePoint", "([Any]) -> String"),
     ("js", "matchAll", "(Any, Any) -> Any"),

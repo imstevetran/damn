@@ -359,6 +359,7 @@ fn parse_as(source: &str, label: &str, keep: bool) -> Result<(Script, Arc<Source
     })?;
     use swc_core::ecma::visit::VisitMutWith;
     script.visit_mut_with(&mut NameParens);
+    own_errors(&mut script);
     script.visit_mut_with(&mut ShortCircuits(0));
     script.visit_mut_with(&mut LogicalAssigns);
     script.visit_mut_with(&mut EmptyPrototypes);
@@ -2726,6 +2727,56 @@ fn host_api(f: &Function, own: &HashSet<String>) -> Option<String> {
     finder.0
 }
 
+/// `class NotFound extends Error`: JavaScript's Error as a class here, for the
+/// module's own errors to extend. (`js.builtInstanceOf(x, "Error")` knows
+/// its name.) `Error.captureStackTrace`, which only Node has, is nothing.
+fn own_errors(script: &mut Script) {
+    use swc_core::ecma::visit::{VisitMut, VisitMutWith};
+    const BASE: &str = "class JsError__ { constructor(message, options) { this.name = 'Error'; this.message = message === undefined ? '' : String(message); this.stack = ''; if (options && options.cause !== undefined) this.cause = options.cause; } toString() { return this.message === '' ? String(this.name) : this.name + ': ' + this.message; } }";
+    struct Parents<'a>(Vec<&'static str>, &'a HashSet<String>);
+    impl Parents<'_> {
+        fn is_error(&self, e: &Expr) -> bool {
+            matches!(e.unwrap_parens(), Expr::Member(m) if matches!(&*m.obj, Expr::Ident(o) if &*o.sym == "Error") && matches!(&m.prop, MemberProp::Ident(p) if matches!(&*p.sym, "captureStackTrace" | "stackTraceLimit"))) && !self.1.contains("Error")
+        }
+    }
+    impl VisitMut for Parents<'_> {
+        fn visit_mut_class(&mut self, c: &mut Class) {
+            c.visit_mut_children_with(self);
+            if let Some(Expr::Ident(i)) = c.super_class.as_deref_mut() {
+                if let Some(name) = ERRORS.iter().find(|e| ***e == *i.sym).filter(|e| !self.1.contains(**e)) {
+                    if !self.0.contains(name) {
+                        self.0.push(name);
+                    }
+                    i.sym = format!("Js{}__", name).into();
+                }
+            }
+        }
+        fn visit_mut_expr(&mut self, e: &mut Expr) {
+            e.visit_mut_children_with(self);
+            let called = matches!(&*e, Expr::Call(CallExpr { callee: Callee::Expr(f), .. }) if matches!(&**f, Expr::Unary(u) if u.op == UnaryOp::Void));
+            if self.is_error(e) || called {
+                let span = e.span();
+                *e = Expr::Unary(UnaryExpr { span, op: UnaryOp::Void, arg: Box::new(Expr::Lit(Lit::Num(Number { span, value: 0.0, raw: None }))) });
+            }
+        }
+    }
+    let bound = bound_names(&*script);
+    let mut parents = Parents(Vec::new(), &bound);
+    script.visit_mut_with(&mut parents);
+    if parents.0.is_empty() {
+        return;
+    }
+    let mut source = BASE.to_string();
+    for name in parents.0.iter().filter(|n| **n != "Error") {
+        source.push_str(&format!("\nclass Js{name}__ extends JsError__ {{ constructor(message, options) {{ super(message, options); this.name = '{name}'; }} }}"));
+    }
+    let fm = Arc::<SourceMap>::default().new_source_file(FileName::Anon.into(), source);
+    let mut parser = Parser::new(Syntax::Es(Default::default()), StringInput::from(&*fm), None);
+    if let Ok(base) = parser.parse_script() {
+        script.body.splice(0..0, base.body);
+    }
+}
+
 /// `(e).message`, what's left of TypeScript's `(e as Error).message`, is `e.message`.
 struct NameParens;
 impl swc_core::ecma::visit::VisitMut for NameParens {
@@ -4876,6 +4927,8 @@ struct Porter {
     inits: usize,
     /// The `catch`es we're in: the names their errors are bound to.
     caught: Vec<String>,
+    /// Inside what a `throw` throws.
+    thrown: bool,
     /// In the tests: names bound to `require('deep-equal')`.
     deep_equal: HashSet<String>,
     /// Assertions imported by name (`import { equal } from 'node:assert'`):
@@ -4938,6 +4991,7 @@ impl Porter {
             deep_equal: HashSet::new(),
             assert_names: HashMap::new(),
             caught: Vec::new(),
+            thrown: false,
             values: HashSet::new(),
             module_vars: HashSet::new(),
             imported_throwing: HashSet::new(),
@@ -5456,7 +5510,9 @@ impl Porter {
                 self.line(&format!("return {}", v));
             }
             Stmt::Throw(t) => {
+                self.thrown = matches!(t.arg.unwrap_parens(), Expr::New(_) | Expr::Call(_));
                 let v = self.expr(&t.arg).0;
+                self.thrown = false;
                 self.line(&format!("throw {}", v));
             }
             Stmt::If(i) => {
@@ -6099,6 +6155,31 @@ impl Porter {
         }
     }
 
+    /// A function called where it's written: for what an expression does on
+    /// the way to its value, in a place where a statement before it would
+    /// come too early (one side of `||`, a part of a longer expression).
+    fn in_place(&mut self, write: impl FnOnce(&mut Self) -> String) -> String {
+        let saved = (std::mem::take(&mut self.post), std::mem::replace(&mut self.branch, 0), std::mem::take(&mut self.out));
+        self.depth += 1;
+        let mut value = write(self);
+        let post = std::mem::take(&mut self.post);
+        if !post.is_empty() {
+            // `n++` gives the old value: kept, then changed.
+            self.fresh += 1;
+            let kept = format!("kept{}", self.fresh);
+            self.line(&format!("let {}: Any = {}", kept, value));
+            for change in post {
+                self.line(&change);
+            }
+            value = kept;
+        }
+        self.line(&format!("return {}", value));
+        self.depth -= 1;
+        let body = std::mem::replace(&mut self.out, saved.2);
+        (self.post, self.branch) = (saved.0, saved.1);
+        format!("js.invoke(() -> {{\n{}{}}}, [])", body, "    ".repeat(self.depth))
+    }
+
     fn expr(&mut self, e: &Expr) -> (String, Kind) {
         match e {
             Expr::Lit(l) => self.lit(l),
@@ -6115,10 +6196,38 @@ impl Porter {
                 }
                 ("this_".into(), Kind::Any)
             }
-            Expr::Assign(a) => {
-                if self.branch > 0 {
-                    self.unsupported(a.span, "an assignment inside `?:`, `||` or `&&`");
+            // `a || (b = c)`, `t && n++`: what happens only on one side, or in
+            // its place among the rest, is a function called there.
+            Expr::Assign(_) | Expr::Update(_) if self.branch > 0 => (self.in_place(|p| p.expr(e).0), Kind::Any),
+            // `(a, b, c)`: each in its turn, and the last one's value.
+            Expr::Seq(q) if !q.exprs.is_empty() => {
+                let text = self.in_place(|p| {
+                    let (last, first) = q.exprs.split_last().expect("checked");
+                    for e in first {
+                        p.expr_stmt(e);
+                        for change in std::mem::take(&mut p.post) {
+                            p.line(&change);
+                        }
+                    }
+                    p.expr(last).0
+                });
+                (text, Kind::Any)
+            }
+            // `xs[i++] = v` as a value: v, kept, then given to the place.
+            Expr::Assign(a) if a.op == AssignOp::Assign && matches!(&a.left, AssignTarget::Simple(SimpleAssignTarget::Member(m)) if !pure(&Expr::Member(m.clone()))) && !changes_something(&a.right) => {
+                self.fresh += 1;
+                let held = format!("held{}", self.fresh);
+                let value = self.expr(&a.right).0;
+                self.line(&format!("var {}: Any = {}", held, value));
+                if let Some(s) = self.scopes.last_mut() {
+                    s.insert(held.clone());
                 }
+                let mut kept = a.clone();
+                kept.right = Box::new(Expr::Ident(Ident::new_no_ctxt(held.as_str().into(), a.span)));
+                self.expr_stmt(&Expr::Assign(kept));
+                (held, Kind::Any)
+            }
+            Expr::Assign(a) => {
                 self.expr_stmt(e);
                 match &a.left {
                     AssignTarget::Simple(SimpleAssignTarget::Ident(i)) => (escape_name(&i.id.sym), Kind::Any),
@@ -6149,9 +6258,6 @@ impl Porter {
                     self.unsupported(u.span, "`++` or `--` on something other than a name");
                     return ("nil".into(), Kind::Any);
                 };
-                if self.branch > 0 {
-                    self.unsupported(u.span, "`++` or `--` inside `?:`, `||` or `&&`");
-                }
                 let n = escape_name(&i.sym);
                 let change = format!("{} = {} {} 1", n, n, if u.op == UpdateOp::PlusPlus { "+" } else { "-" });
                 if u.prefix {
@@ -6714,6 +6820,10 @@ impl Porter {
                     "String" => return (format!("js.str({})", one(&args)), Kind::Str),
                     // (Only in `damnFetch`, see `FETCH`.)
                     "damnHttp" if args.len() == 4 => return (format!("http.fetch({})", args.join(", ")), Kind::Any),
+                    // `throw Error('x')`, without `new`: the same error.
+                    n if ERRORS.contains(&n) && !self.values.contains(n) => {
+                        return (self.error(n, args.first()), Kind::Any)
+                    }
                     "Number" => return (format!("js.number({})", one(&args)), Kind::Num),
                     "Boolean" => return (format!("js.truthy({})", one(&args)), Kind::Bool),
                     "parseFloat" => return (format!("js.parseFloat({})", one(&args)), Kind::Num),
@@ -7461,7 +7571,8 @@ impl Porter {
             return (format!("js.typedArray(js.arrayFrom({}, {}))", a[0], a.get(1).cloned().unwrap_or_else(|| "nil".into())), Kind::Any);
         }
         if let Some(o) = m.obj.as_ident().filter(|o| matches!(&*o.sym, "Math" | "JSON" | "Object" | "Array" | "Number" | "String" | "Date" | "Symbol")) {
-            let a = self.args(args);
+            let spread = &*o.sym == "Math" && matches!(method, "max" | "min") && args.iter().any(|a| a.spread.is_some());
+            let a = if spread { self.spread_args(args) } else { self.args(args) };
             let math = |f: &str| format!("math.{}({})", f, a.join(", "));
             match (&*o.sym, method) {
                 ("Math", "random") if a.is_empty() => return (math("random"), Kind::Num),
@@ -7469,6 +7580,11 @@ impl Porter {
                 ("Math", f @ ("floor" | "ceil")) if a.len() == 1 => return (format!("js.{}({})", f, a[0]), Kind::Num),
                 ("Math", "sqrt") => return (math("sqrt"), Kind::Num),
                 ("Math", "pow") => return (math("pow"), Kind::Num),
+                // (Of any number of them, or of a list's: `Math.max(...xs)`.)
+                ("Math", f @ ("max" | "min")) if a.len() != 2 || spread => {
+                    let none = format!("js.number(\"{}Infinity\")", if f == "max" { "-" } else { "" });
+                    return (format!("js.reduce([{}], (m: Any, n: Any, i: Any, all: Any) -> {{ return math.{}(js.number(m), js.number(n)) }}, [{}], false)", a.join(", "), f, none), Kind::Num);
+                }
                 ("Math", "max") if a.len() == 2 => return (math("max"), Kind::Num),
                 ("Math", "min") if a.len() == 2 => return (math("min"), Kind::Num),
                 ("Math", "round") => return (format!("js.round({})", a.join(", ")), Kind::Num),
@@ -7598,6 +7714,8 @@ impl Porter {
             ("toString", 0) => (format!("js.toString({})", target), Kind::Any),
             // `d.valueOf()`: a date's time, anything else itself.
             ("valueOf", 0) if !target.contains('(') => (format!("(if js.builtInstanceOf({t}, \"Date\") {{ js.number({t}) }} else {{ {t} }})", t = target), Kind::Any),
+            // `n.toString(16)`: a number in a base.
+            ("toString", 1) if !matches!(args[0].expr.unwrap_parens(), Expr::Lit(Lit::Str(_))) => (format!("js.radix({}, {})", target, a[0]), Kind::Str),
             // A buffer's bytes as text: one character a byte (latin1), or UTF-8.
             ("toString", 1) if matches!(args[0].expr.unwrap_parens(), Expr::Lit(Lit::Str(s)) if matches!(&*s.value.to_string_lossy(), "latin1" | "binary" | "ascii")) => {
                 (format!("js.fromCharCode({})", target), Kind::Str)
@@ -7662,12 +7780,20 @@ impl Porter {
         }
     }
 
+    /// `new TypeError(message)`. An `Error` thrown where it's made, which
+    /// nothing can give fields to, is an exception of Damn's own.
+    fn error(&self, name: &str, message: Option<&String>) -> String {
+        match (name, message) {
+            ("Error", m) if self.thrown => format!("exception.create(js.str({}))", m.map_or("\"\"", |m| m)),
+            (_, m) => format!("js.error({}, {})", quote(name), m.map_or("nil", |m| m)),
+        }
+    }
+
     fn new_expr(&mut self, n: &NewExpr) -> (String, Kind) {
         if let Expr::Ident(i) = &*n.callee {
-            if matches!(&*i.sym, "Error" | "TypeError" | "RangeError") {
+            if ERRORS.contains(&&*i.sym) {
                 let args = self.args(n.args.as_deref().unwrap_or(&[]));
-                let message = args.first().cloned().unwrap_or_else(|| "\"\"".into());
-                return (format!("exception.create(js.str({}))", message), Kind::Any);
+                return (self.error(&i.sym, args.first()), Kind::Any);
             }
         }
         // `new RegExp(source, flags)`: a regular expression as a value.
@@ -7838,6 +7964,13 @@ impl Porter {
                 }
             }
         }
+        // `this.constructor.name`: the name of the object's class.
+        if let (Expr::Member(of), MemberProp::Ident(p)) = (m.obj.unwrap_parens(), &m.prop) {
+            if &*p.sym == "name" && matches!(&*of.obj, Expr::This(_)) && matches!(&of.prop, MemberProp::Ident(c) if &*c.sym == "constructor") {
+                let this = self.expr(&of.obj).0;
+                return (format!("js.get({}, \"__class\")", this), Kind::Any);
+            }
+        }
         if ArrayFields::holds(&m.obj, &m.prop) {
             let obj = self.expr(&m.obj).0;
             return (format!("js.get({}, {})", obj, quote(&string_key(&m.prop).expect("an identifier"))), Kind::Any);
@@ -7933,6 +8066,10 @@ impl Porter {
             // `err.message` in a `catch`: the exception's message.
             if &*p.sym == "message" && self.caught.contains(&escape_name(&o.sym)) {
                 return (format!("exception.message({})", escape_name(&o.sym)), Kind::Str);
+            }
+            // `err.code`: whatever was thrown, a field of it or nothing.
+            if self.caught.contains(&escape_name(&o.sym)) {
+                return (format!("js.get({}, {})", escape_name(&o.sym), quote(&p.sym)), Kind::Any);
             }
             if &*p.sym == "lastIndex" {
                 if let Some(state) = self.regex_state(&m.obj) {
@@ -8891,6 +9028,9 @@ const JS_GLOBALS: &[&str] = &[
 ];
 
 /// JavaScript's classes whose `instanceof` the targets answer.
+/// JavaScript's own errors, made with or without `new`.
+const ERRORS: &[&str] = &["Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError"];
+
 const BUILT_IN_CLASSES: &[&str] = &["Array", "RegExp", "Error", "TypeError", "RangeError", "SyntaxError", "Map", "Set", "Date", "Object", "Function", "String", "Number", "Boolean", "Promise"];
 
 /// JavaScript's typed arrays: lists of numbers in a port.

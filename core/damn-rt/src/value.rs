@@ -303,7 +303,7 @@ pub fn show_in(v: &V, nested: bool) -> String {
 pub fn message_of(v: &V) -> String {
     match v {
         V::Exc(e) => e.message.clone(),
-        other => show(other),
+        other => crate::jscompat::error_message(other).unwrap_or_else(|| show(other)),
     }
 }
 

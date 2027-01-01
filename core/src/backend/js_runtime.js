@@ -83,6 +83,7 @@ const __ely = (() => {
   function messageOf(v) {
     if (v && v.$exception) return v.message;
     if (v instanceof Error) return v.message;
+    if (jsExtends(v, "JsError__")) return jsStr(v.message);
     return show(v);
   }
 
@@ -1584,6 +1585,24 @@ const __ely = (() => {
   // The classes ported code defined, and a method found on an object's
   // class or the classes it extends (JavaScript's prototype chain).
   const jsClasses = new Map();
+  // JavaScript's own kinds of error, and an exception's name and message:
+  // `TypeError: x is odd` names its kind.
+  const jsErrors = ["Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError"];
+  const jsErrorParts = (text) => {
+    const at = text.indexOf(": ");
+    return at > 0 && jsErrors.includes(text.slice(0, at)) ? [text.slice(0, at), text.slice(at + 2)] : ["Error", text];
+  };
+  const jsErrorText = (name, message) => (message === "" ? name : name === "" ? message : name + ": " + message);
+  // Whether the record's class is `base` (as its module named it), or extends it.
+  const jsExtends = (v, base) => {
+    let c = v !== null && typeof v === "object" && !Array.isArray(v) ? v.__class : undefined;
+    while (typeof c === "string") {
+      // (`js.error("TypeError", ..)` has no class in the table: an Error too.)
+      if (c.endsWith(base) || (base === "JsError__" && jsErrors.some((e) => c.endsWith(`Js${e}__`)))) return true;
+      c = jsClasses.get(c)?.parent;
+    }
+    return false;
+  };
   const jsClassMethod = (o, n) => {
     let c = o !== null && typeof o === "object" && !Array.isArray(o) ? o.__class : undefined;
     while (typeof c === "string") {
@@ -1616,6 +1635,8 @@ const __ely = (() => {
     if (isJsDate(v)) return jsDateText(new Date(v.time));
     if (v === null || v === undefined) return "undefined";
     if (Array.isArray(v)) return v.map((x) => (jsEmpty(x) ? "" : jsStr(x))).join(",");
+    if (v.$exception) return jsErrorText(...jsErrorParts(String(v.message)));
+    if (jsExtends(v, "JsError__")) return jsErrorText(jsStr(v.name), jsStr(v.message));
     if (typeof v === "object") return "[object Object]";
     return String(v);
   };
@@ -1639,6 +1660,8 @@ const __ely = (() => {
       // A value's prototype: a port never changes one, so an empty record.
       // (One it holds as its own key, an object with no prototype's: that.)
       if (jsStr(k) === "__proto__") return Object.prototype.hasOwnProperty.call(o, "__proto__") ? o["__proto__"] : {};
+      // A caught error's `name`; it has no `code` of its own.
+      if (o.$exception) return jsStr(k) === "name" ? jsErrorParts(String(o.message))[0] : o[jsStr(k)] ?? null;
       // A date's methods, read as values (`d.getTime`, then called).
       if (isJsDate(o)) {
         const n = jsStr(k);
@@ -1861,9 +1884,9 @@ const __ely = (() => {
         case "Array": return Array.isArray(v);
         case "Object": return typeof v === "object" || typeof v === "function";
         case "Function": return typeof v === "function";
-        case "Error": return v instanceof Error || v.$exception === true;
+        case "Error": return v instanceof Error || v.$exception === true || jsExtends(v, "JsError__");
         case "TypeError": case "RangeError": case "SyntaxError":
-          return v instanceof globalThis[name] || (v.$exception === true && String(v.message).startsWith(name + ":"));
+          return v instanceof globalThis[name] || (v.$exception === true && String(v.message).startsWith(name + ":")) || jsExtends(v, `Js${name}__`);
         case "String": case "Number": case "Boolean": return false;
         case "Date": return isJsDate(v);
         default: return typeof globalThis[name] === "function" && v instanceof globalThis[name];
@@ -1916,6 +1939,8 @@ const __ely = (() => {
       }
       const own = jsClassMethod(t, n);
       if (own !== undefined) return own(t, ...args);
+      // `n.toString(16)`, `flag.toString()`: any value's.
+      if (n === "toString" && t !== null && t !== undefined && (typeof t !== "object" || Array.isArray(t) || t.$exception)) return typeof t === "number" && args.length > 0 && args[0] !== null ? t.toString(Number(args[0])) : jsStr(t);
       // An object's own function (`obj.replace(a, b)` on `{replace: ...}`).
       if (t !== null && typeof t === "object" && !Array.isArray(t) && Object.getPrototypeOf(t) === Object.prototype && typeof t[n] === "function") return jsCallWith(t[n], t, args);
       if (isJsDate(t)) return jsDateCall(t, n, args);
@@ -1993,6 +2018,10 @@ const __ely = (() => {
       return xs;
     },
     clz32: (x) => Math.clz32(Number(x)),
+    // `new TypeError(message)`: an error that keeps its name, and takes
+    // fields of its own (`err.code = "E_ARG"`).
+    error: (name, message) => ({ __class: `Js${name}__`, name, message: message === null || message === undefined ? "" : jsStr(message), stack: "" }),
+    radix: (x, r) => (typeof x === "number" && r !== null && r !== undefined ? x.toString(Number(r)) : jsStr(x)),
     // `new Uint8Array(n)` or of a list: a list of numbers (n zeros).
     typedArray: (x) => {
       if (typeof x !== "number") return x === null || x === undefined ? [] : Array.from(x, (v) => Number(v));

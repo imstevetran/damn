@@ -296,6 +296,24 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             }
             xs
         }
+        // `new TypeError(message)`: an error that keeps its name, and takes
+        // fields of its own (`err.code = "E_ARG"`).
+        "error" => crate::value::rec(vec![
+            ("__class", string(format!("Js{}__", to_str(&v(0))))),
+            ("name", v(0)),
+            ("message", if matches!(v(1), V::Nil) { string(String::new()) } else { string(to_str(&v(1))) }),
+            ("stack", string(String::new())),
+        ]),
+        "radix" => match (v(0), v(1)) {
+            (n @ (V::Int(_) | V::Float(_)), r) if !matches!(r, V::Nil) => {
+                let r = number(&r);
+                if !(2.0..37.0).contains(&r) {
+                    return Some(thrown("RangeError: toString() radix must be between 2 and 36".to_string()));
+                }
+                if r as u32 == 10 { string(to_str(&n).to_string()) } else { string(radix(number(&n), r as u32)) }
+            }
+            (x, _) => string(to_str(&x).to_string()),
+        },
         "clz32" => {
             let f = number(&v(0));
             let u = if f.is_finite() { (f.trunc() as i64) as u32 } else { 0 };
@@ -516,6 +534,8 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
                 "Array" => matches!(x, V::List(_)),
                 "Object" => !matches!(x, V::Bool(_) | V::Int(_) | V::Float(_) | V::Str(_)),
                 "Function" => matches!(x, V::Fun(_)),
+                // (A record of a class that extends Error, in a ported package: `JsError__`.)
+                "Error" | "TypeError" | "RangeError" | "SyntaxError" if matches!(x, V::Rec(_)) => extends(&x, &format!("Js{}__", name)),
                 "Error" => matches!(x, V::Exc(_)),
                 "TypeError" | "RangeError" | "SyntaxError" => matches!(&x, V::Exc(e) if e.message.starts_with(&format!("{}:", name))),
                 "RegExp" => regex_parts(&x).is_some(),
@@ -724,7 +744,12 @@ pub fn to_str(v: &V) -> String {
             .map(|x| if empty(x) { String::new() } else { to_str(x) })
             .collect::<Vec<_>>()
             .join(","),
+        V::Rec(_) if extends(v, "JsError__") => error_text(&error_field(v, "name"), &error_field(v, "message")),
         V::Rec(_) | V::Obj(_) => "[object Object]".into(),
+        V::Exc(e) => {
+            let (name, message) = exception_parts(&e.message);
+            error_text(name, message)
+        }
         other => show(other),
     }
 }
@@ -993,6 +1018,16 @@ fn call_with(f: &V, this: &V, args: V) -> R {
 }
 
 pub fn get(obj: &V, key: &V) -> R {
+    // A caught error's `name` and `message`; it has no `code` of its own.
+    if let V::Exc(e) = obj {
+        let (name, _) = exception_parts(&e.message);
+        return Ok(match &*to_str(key) {
+            "name" => s(name),
+            "message" => s(&e.message),
+            "stack" => s(&e.stack),
+            _ => V::Nil,
+        });
+    }
     // A date's methods, read as values (`d.getTime`, then called).
     if crate::jsdate::time_of(obj).is_some() {
         let k = to_str(key);
@@ -1448,6 +1483,13 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
         let mut all = vec![t.clone()];
         all.extend(a.iter().cloned());
         return crate::value::call(&m, all);
+    }
+    // `n.toString(16)`, `flag.toString()`: any value's.
+    if name == "toString" && !matches!(t, V::Rec(_)) && crate::jsdate::time_of(t).is_none() {
+        return match a.first() {
+            Some(r) if matches!(t, V::Int(_) | V::Float(_)) => call("radix", &[t.clone(), r.clone()]).unwrap_or(Ok(V::Nil)),
+            _ => Ok(s(&to_str(t))),
+        };
     }
     // An object's own function (`obj.replace(a, b)` on `{replace: ...}`).
     if let V::Rec(_) = t {
@@ -2051,4 +2093,111 @@ fn key_order<'a, K: AsRef<str> + 'a>(keys: impl Iterator<Item = &'a K>) -> Vec<S
     }
     indexes.sort_by_key(|(n, _)| *n);
     indexes.into_iter().map(|(_, k)| k).chain(names).collect()
+}
+
+/// `x.toString(radix)`, digit for digit as JavaScript (V8) writes it.
+fn radix(v: f64, radix: u32) -> String {
+    if v.is_nan() {
+        return "NaN".into();
+    }
+    if v.is_infinite() {
+        return if v < 0.0 { "-Infinity".into() } else { "Infinity".into() };
+    }
+    if v == 0.0 {
+        return "0".into();
+    }
+    let base = f64::from(radix);
+    let digit = |d: u32| char::from_digit(d, radix).unwrap_or('0');
+    let x = v.abs();
+    let (mut whole, mut rest) = (x.floor(), x - x.floor());
+    let mut delta = (0.5 * (f64::from_bits(x.to_bits() + 1) - x)).max(f64::from_bits(1));
+    let mut after: Vec<u32> = Vec::new();
+    while rest >= delta {
+        rest *= base;
+        delta *= base;
+        let d = rest as u32;
+        after.push(d);
+        rest -= f64::from(d);
+        if (rest > 0.5 || (rest == 0.5 && d % 2 == 1)) && rest + delta > 1.0 {
+            // Rounded up, which may carry into the digits before.
+            loop {
+                match after.pop() {
+                    None => {
+                        whole += 1.0;
+                        break;
+                    }
+                    Some(last) if last + 1 < radix => {
+                        after.push(last + 1);
+                        break;
+                    }
+                    Some(_) => {}
+                }
+            }
+            break;
+        }
+    }
+    let mut before = Vec::new();
+    while whole / base >= 9007199254740992.0 {
+        whole /= base;
+        before.push('0');
+    }
+    whole = whole.trunc();
+    loop {
+        let d = whole % base;
+        before.push(digit(d as u32));
+        whole = (whole - d) / base;
+        if whole <= 0.0 {
+            break;
+        }
+    }
+    let mut out = String::from(if v < 0.0 { "-" } else { "" });
+    out.extend(before.iter().rev());
+    if !after.is_empty() {
+        out.push('.');
+        out.extend(after.iter().map(|d| digit(*d)));
+    }
+    out
+}
+
+/// Whether the record's class is `base` (as its module named it), or extends it.
+fn extends(x: &V, base: &str) -> bool {
+    let mut class = class_name(x);
+    while let Some(c) = class {
+        // (`js.error("TypeError", ..)` has no class in the table: an Error too.)
+        if c.ends_with(base) || (base == "JsError__" && ERRORS.iter().any(|e| c.ends_with(&format!("Js{}__", e)))) {
+            return true;
+        }
+        class = CLASSES.with(|m| m.borrow().get(&*c).and_then(|(p, _)| p.clone()));
+    }
+    false
+}
+
+/// JavaScript's own kinds of error.
+const ERRORS: &[&str] = &["Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError"];
+
+/// An exception's name and message: `TypeError: x is odd` names its kind.
+fn exception_parts(text: &str) -> (&str, &str) {
+    match text.split_once(": ") {
+        Some((name, rest)) if ERRORS.contains(&name) => (name, rest),
+        _ => ("Error", text),
+    }
+}
+
+/// An error as text, as JavaScript writes it.
+fn error_text(name: &str, message: &str) -> String {
+    match (name, message) {
+        (n, "") => n.to_string(),
+        ("", m) => m.to_string(),
+        (n, m) => format!("{}: {}", n, m),
+    }
+}
+
+fn error_field(v: &V, field: &str) -> String {
+    let V::Rec(r) = v else { return String::new() };
+    r.borrow().iter().find(|(k, _)| &**k == field).map(|(_, x)| to_str(x)).unwrap_or_default()
+}
+
+/// The message of a thrown error made in a ported package, if it is one.
+pub fn error_message(v: &V) -> Option<String> {
+    (matches!(v, V::Rec(_)) && extends(v, "JsError__")).then(|| error_field(v, "message"))
 }

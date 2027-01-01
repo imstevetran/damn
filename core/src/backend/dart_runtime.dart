@@ -70,6 +70,7 @@ String messageOf(dynamic v) {
   if (v is Thrown) return messageOf(v.value);
   if (v is Panic) return v.message;
   if (v is Exception || v is Error) return v.toString();
+  if (_jsExtends(v, 'JsError__')) return _jsStr(v['message']);
   return show(v);
 }
 
@@ -1561,6 +1562,10 @@ final Map<String, Map<String, Fn>> modules = {
       }
       return xs;
     },
+    // `new TypeError(message)`: an error that keeps its name, and takes
+    // fields of its own (`err.code = 'E_ARG'`).
+    'error': (a) => <String, dynamic>{'__class': 'Js${_jsStr(_arg(a, 0))}__', 'name': _arg(a, 0), 'message': _arg(a, 1) == null ? '' : _jsStr(_arg(a, 1)), 'stack': ''},
+    'radix': (a) => _arg(a, 0) is num && _arg(a, 1) != null ? _jsRadix((_arg(a, 0) as num).toDouble(), _jsNum(_arg(a, 1)).toInt()) : _jsStr(_arg(a, 0)),
     'clz32': (a) {
       final x = _jsNum(_arg(a, 0));
       var u = x.isFinite ? x.truncate().toUnsigned(32) : 0;
@@ -1782,11 +1787,11 @@ final Map<String, Map<String, Fn>> modules = {
         case 'Function':
           return v is Function;
         case 'Error':
-          return v is Exc;
+          return v is Exc || _jsExtends(v, 'JsError__');
         case 'TypeError':
         case 'RangeError':
         case 'SyntaxError':
-          return v is Exc && v.message.startsWith('$name:');
+          return (v is Exc && v.message.startsWith('$name:')) || _jsExtends(v, 'Js${name}__');
         case 'RegExp':
           return v is Map && v['__re'] == true;
         case 'Date':
@@ -5633,9 +5638,25 @@ String _jsStr(dynamic v) {
   if (v == null) return 'undefined';
   if (v is num) return _jsNumber(v);
   if (v is List) return v.map((x) => _jsEmpty(x) ? '' : _jsStr(x)).join(',');
+  if (_jsExtends(v, 'JsError__')) return _jsErrorText(_jsStr(v['name']), _jsStr(v['message']));
   if (v is Map) return '[object Object]';
+  if (v is Exc) {
+    final (name, message) = _jsErrorParts(v.message);
+    return _jsErrorText(name, message);
+  }
   return v.toString();
 }
+
+/// JavaScript's own kinds of error.
+const _jsErrors = ['Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'EvalError', 'URIError'];
+
+/// An exception's name and message: `TypeError: x is odd` names its kind.
+(String, String) _jsErrorParts(String text) {
+  final at = text.indexOf(': ');
+  return at > 0 && _jsErrors.contains(text.substring(0, at)) ? (text.substring(0, at), text.substring(at + 2)) : ('Error', text);
+}
+
+String _jsErrorText(String name, String message) => message == '' ? name : name == '' ? message : '$name: $message';
 
 double _jsNum(dynamic v) {
   if (_isJsNull(v)) return 0.0;
@@ -5825,6 +5846,10 @@ dynamic _jsCollectionMethod(_JsCollection c, String name, List a) {
 }
 
 dynamic _jsGet(dynamic o, dynamic k) {
+  // A caught error's `name` and `message`; it has no `code` of its own.
+  if (o is Exc) {
+    return switch (_jsStr(k)) { 'name' => _jsErrorParts(o.message).$1, 'message' => o.message, 'stack' => o.stack, _ => null };
+  }
   if (o is _JsCollection) return _jsStr(k) == 'size' ? o.items.length.toDouble() : null;
   // A date's methods, read as values (`d.getTime`, then called).
   if (_isJsDate(o)) {
@@ -6092,6 +6117,10 @@ dynamic _jsMethod(dynamic t, String name, List a) {
   }
   final ofClass = _jsClassMethod(t, name);
   if (ofClass != null) return _jsInvoke(ofClass, [t, ...a]);
+  // `n.toString(16)`, `flag.toString()`: any value's.
+  if (name == 'toString' && t != null && t is! Map && !_isJsDate(t)) {
+    return t is num && a.isNotEmpty && a[0] != null ? _jsRadix(t.toDouble(), _jsNum(a[0]).toInt()) : _jsStr(t);
+  }
   // An object's own function (`obj.replace(a, b)` on `{replace: ...}`).
   if (t is Map && t[name] is Function) return _jsCallWith(t[name], t, a);
   if (t is _JsCollection) return _jsCollectionMethod(t, name, a);
@@ -8567,4 +8596,73 @@ RegExp _dnRegex(dynamic p) {
   } on FormatException {
     return RegExp(src, caseSensitive: !i, multiLine: m, dotAll: s);
   }
+}
+
+/// `x.toString(radix)`, digit for digit as JavaScript (V8) writes it.
+String _jsRadix(double v, int radix) {
+  if (radix < 2 || radix > 36) throw Exception('toString() radix must be between 2 and 36');
+  if (v.isNaN) return 'NaN';
+  if (v.isInfinite) return v < 0 ? '-Infinity' : 'Infinity';
+  if (v == 0) return '0';
+  if (radix == 10) return _jsStr(v);
+  const chars = '0123456789abcdefghijklmnopqrstuvwxyz';
+  final x = v.abs();
+  var whole = x.floorToDouble();
+  var rest = x - whole;
+  final bits = ByteData(8)..setFloat64(0, x);
+  // (Two halves: a page's whole numbers have 53 bits.)
+  var low = bits.getUint32(4) + 1;
+  if (low > 0xffffffff) {
+    low = 0;
+    bits.setUint32(0, bits.getUint32(0) + 1);
+  }
+  bits.setUint32(4, low);
+  var delta = math_.max(double.minPositive, 0.5 * (bits.getFloat64(0) - x));
+  final after = <int>[];
+  if (rest >= delta) {
+    do {
+      rest *= radix;
+      delta *= radix;
+      final d = rest.toInt();
+      after.add(d);
+      rest -= d;
+      if ((rest > 0.5 || (rest == 0.5 && d.isOdd)) && rest + delta > 1) {
+        while (true) {
+          if (after.isEmpty) {
+            whole += 1;
+            break;
+          }
+          final last = after.removeLast();
+          if (last + 1 < radix) {
+            after.add(last + 1);
+            break;
+          }
+        }
+        break;
+      }
+    } while (rest >= delta);
+  }
+  final before = <String>[];
+  while (whole / radix >= 9007199254740992.0) {
+    whole /= radix;
+    before.add('0');
+  }
+  whole = whole.truncateToDouble();
+  do {
+    final d = whole.remainder(radix);
+    before.add(chars[d.toInt()]);
+    whole = (whole - d) / radix;
+  } while (whole > 0);
+  return (v < 0 ? '-' : '') + before.reversed.join() + (after.isEmpty ? '' : '.${after.map((d) => chars[d]).join()}');
+}
+
+/// Whether the record's class is [base] (as its module named it), or extends it.
+bool _jsExtends(dynamic o, String base) {
+  dynamic c = o is Map ? o['__class'] : null;
+  while (c is String) {
+    // (`js.error("TypeError", ..)` has no class in the table: an Error too.)
+    if (c.endsWith(base) || (base == 'JsError__' && _jsErrors.any((e) => (c as String).endsWith('Js${e}__')))) return true;
+    c = _jsClasses[c]?.$1;
+  }
+  return false;
 }
