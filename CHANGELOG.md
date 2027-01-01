@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.4
 
 - `damn install` and `dpm` write `damn.lock` and install into `damn_modules`, and `dpm`'s tree-shaking reads `.dn` and `.dnx` files. They still used the old names.
 - `damn add github:owner/repo` and `damn add git+https://host/owner/repo` (also `git@host:…`, and `#branch`, `#tag` or `#commit`) add a package from a git repository, a private one too, with the sign-in git already has. Damn never asks for a token or keeps one. `#path:packages/name` takes one package of a repository with several, and what it needs from the others. A package whose built files aren't in the repository (`dist/`) is ported from its source (`src/index.ts`).
