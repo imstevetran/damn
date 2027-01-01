@@ -2955,6 +2955,17 @@ fn borrowed(script: &mut Script) {
             }
             c.args.visit_mut_with(self);
         }
+        // `Object.getPrototypeOf(x) === Doc.prototype` is ported as it is: see
+        // `binary`.
+        fn visit_mut_bin_expr(&mut self, b: &mut BinExpr) {
+            let keep = own_prototype(&b.left) || own_prototype(&b.right);
+            for e in [&mut b.left, &mut b.right] {
+                match e.as_mut() {
+                    Expr::Call(c) if keep && matches!(&c.callee, Callee::Expr(f) if static_member(f) == Some(("Object", "getPrototypeOf"))) => c.args.visit_mut_with(self),
+                    e => e.visit_mut_with(self),
+                }
+            }
+        }
         // (`typeof decodeURIComponent` needs no function.)
         fn visit_mut_unary_expr(&mut self, u: &mut UnaryExpr) {
             if u.op != UnaryOp::TypeOf {
@@ -3069,6 +3080,11 @@ fn static_member(e: &Expr) -> Option<(&str, &str)> {
     Some((&*o.sym, &*p.sym))
 }
 
+/// `Doc.prototype`, of a class that isn't JavaScript's own.
+fn own_prototype(e: &Expr) -> bool {
+    static_member(e.unwrap_parens()).is_some_and(|(class, p)| p == "prototype" && !JS_GLOBALS.contains(&class))
+}
+
 /// Whether the module only compares the prototypes it asks for (`proto ===
 /// null || proto === Object.prototype`, up the chain with a loop or not):
 /// then a prototype can be its name. One that reads a prototype's fields or
@@ -3119,6 +3135,10 @@ fn prototypes_compared(script: &Script) -> bool {
         }
         fn visit_bin_expr(&mut self, b: &BinExpr) {
             if matches!(b.op, BinaryOp::EqEqEq | BinaryOp::NotEqEq | BinaryOp::EqEq | BinaryOp::NotEq) {
+                // (`held === Doc.prototype`, of a class of the module, isn't a name.)
+                for (e, other) in [(&b.left, &b.right), (&b.right, &b.left)] {
+                    self.fine &= !(own_prototype(e) && matches!(other.unwrap_parens(), Expr::Ident(i) if self.names.contains(&*i.sym)));
+                }
                 self.operand(&b.left);
                 self.operand(&b.right);
             } else {
