@@ -4,6 +4,8 @@ const one = require('./one')
 const shapes = require('./shapes')
 const box = require('./record')
 const calls = require('./calls')
+const wrapped = require('./wrapped')
+const env = process.env || {}
 const K = { A: 'alpha', B: 'beta' }
 function dec(s) { try { return [decodeURIComponent(s), decodeURI(s)] } catch (e) { return [e.name, e.message, e instanceof URIError] } }
 function decs(xs) { return xs.map(decodeURIComponent) }
@@ -29,6 +31,7 @@ module.exports = {
   count: calls.count, total: calls.total, tail: calls.tail, passing: calls.passing, rest: calls.rest, curry: calls.curry, named: calls.named, cased: calls.cased, keep: calls.keep, tally: calls.tally, sizes: calls.sizes,
   order2, order, vals, b64, swap, dec, decs, text, is, keys, spread, slug,
   coded: errors.coded, kinds: errors.kinds, fail: errors.fail, seq: errors.seq, put: errors.put, isB: one.isB,
+  quiet: () => !!env.EVERYDAY_NOT_SET, wrap: wrapped.wrap, listed: (xs) => new Date(xs).getMonth(),
   greet: shapes.greet, names: shapes.names, patterns: shapes.patterns, own: shapes.own, proto: shapes.proto,
   grow: box.grow, format: box.format, known: box.known, bare: box.bare, date: box.date, test: box.test, joins: box.joins, add: box.add, pair: box.pair, holes: box.holes, at: box.at, sign: box.sign, bytes: box.bytes,
 }

@@ -1264,6 +1264,8 @@ fn env(name: &str, a: &[V]) -> Option<R> {
         "resource" => Ok(resource(&k).map(string).unwrap_or(V::Nil)),
         // (A web page's language files: here every message is in the program.)
         "pageMessages" => Ok(V::Nil),
+        // What's printed goes to a terminal, not to a file or a program.
+        "terminal" => Ok(V::Bool(std::io::IsTerminal::is_terminal(&std::io::stdout()))),
         // The user's languages, most wanted first, as the system names them
         // (`es_MX.UTF-8`): LANGUAGE's list, then LC_ALL, LC_MESSAGES, LANG.
         "languages" => {

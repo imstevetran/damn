@@ -654,7 +654,7 @@ fn check_port(dest: &Path, entry: &Path, files: &[PathBuf]) -> bool {
     let me = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("elysium"));
     let (mut passed, mut failed) = (0usize, 0usize);
     for t in &tests {
-        let out = Command::new(&me).args(["test", "--target", target]).arg(t).current_dir(dest).output();
+        let out = Command::new(&me).args(["test", "--target", target]).arg(t).current_dir(dest).env("FORCE_COLOR", "1").output();
         let text = out.map(|o| String::from_utf8_lossy(&o.stdout).to_string() + String::from_utf8_lossy(&o.stderr).as_ref()).unwrap_or_default();
         // A test file that doesn't build counts as failing: say so.
         if !text.contains(" passed, ") {

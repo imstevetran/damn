@@ -126,4 +126,9 @@ describe('everyday JavaScript', function () {
     assert.deepEqual(JSON.stringify(b.tally(['b', 6, 4, 6])), '{"4":1,"6":2,"b":1}')
     assert.deepEqual(b.sizes(1), [0, true, false])
   })
+  it('wrapped modules, names of its own and dates from lists', () => {
+    assert.deepEqual(b.wrap('a'), '<a>')
+    assert.deepEqual(b.quiet(), false)
+    assert.deepEqual(b.listed([2024, 3, 2]), 2)
+})
 })

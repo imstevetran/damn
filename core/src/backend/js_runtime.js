@@ -1525,6 +1525,8 @@ const __ely = (() => {
       } catch { /* the default language's text shows */ }
       return (have[lang] = book);
     },
+    // What's printed goes to a terminal, not to a file, a program or a console.
+    terminal: () => isNode && !!(process.stdout && process.stdout.isTTY),
     // The user's languages, most wanted first: the browser's, or on Node the
     // system's (LANGUAGE's list, then LC_ALL, LC_MESSAGES, LANG).
     languages: () => {

@@ -202,6 +202,8 @@ pub fn construct(args: &[V]) -> V {
             Some(t) => t,
             None => match one {
                 V::Str(text) => parse(text),
+                // (A list is the text it joins to: `[2024, 1, 2]`.)
+                V::List(_) => parse(&crate::jscompat::to_str(one)),
                 other => time_clip(number(other)),
             },
         },

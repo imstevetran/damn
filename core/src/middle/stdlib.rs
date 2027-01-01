@@ -360,6 +360,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     // the full path of a file in the program's `assets` folder, as it runs (inside the app too)
     ("env", "resource", "(String) -> String?"),
     ("env", "languages", "() -> [String]"),
+    // what the program prints goes to a terminal (colours show), not to a file or another program
+    ("env", "terminal", "() -> Bool"),
     // (for std/locale) a language's messages, from its own file beside a web page
     ("env", "pageMessages", "(String) -> Any"),
     // the arguments as a record: {"_": [plain ones], "name": "value" or true/false}

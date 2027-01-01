@@ -3592,7 +3592,7 @@ function damnEscape(text) {
     const value = process.env[name];
     if (value !== undefined) variables[name] = value;
   }
-  return { env: variables, argv: process.argv, platform: '', stdout: { isTTY: false }, stderr: { isTTY: false }, versions: {} };
+  return { env: variables, argv: process.argv, platform: '', stdout: process.stdout, stderr: process.stderr, versions: {} };
 }"#,
     ),
     (
@@ -5122,6 +5122,18 @@ fn functions_calling_themselves(script: &mut Script) {
             }
         }
     }
+    // `factory.toString()` in a wrapped module's factory: its JavaScript, which
+    // a port doesn't have.
+    struct OwnSource<'a>(&'a str);
+    impl VisitMut for OwnSource<'_> {
+        fn visit_mut_expr(&mut self, e: &mut Expr) {
+            e.visit_mut_children_with(self);
+            let Expr::Call(c) = e else { return };
+            if matches!(&c.callee, Callee::Expr(f) if static_member(f).is_some_and(|(o, k)| o == self.0 && k == "toString")) {
+                *e = Expr::Lit(Lit::Str(Str { span: c.span, value: format!("function {}() {{ [ported code] }}", self.0).into(), raw: None }));
+            }
+        }
+    }
     // The ones a statement holds itself: not those in a function inside it,
     // whose own statements they belong to.
     struct Held {
@@ -5160,6 +5172,16 @@ fn functions_calling_themselves(script: &mut Script) {
         }
         fn visit_mut_call_expr(&mut self, c: &mut CallExpr) {
             c.callee.visit_mut_with(self);
+            // (A wrapped module's factory, `}(this, function factory() { ... }))`, is the file itself.)
+            if self.top && matches!(&c.callee, Callee::Expr(f) if f.unwrap_parens().is_fn_expr()) {
+                for a in &mut c.args {
+                    let Expr::Fn(f) = a.expr.as_mut() else { continue };
+                    if let Some(name) = f.ident.clone() {
+                        f.function.visit_mut_with(&mut OwnSource(&name.sym));
+                    }
+                }
+                return;
+            }
             self.args += 1;
             c.args.visit_mut_with(self);
             self.args -= 1;
@@ -9883,6 +9905,10 @@ impl Porter {
                 if matches!(&m.prop, MemberProp::Ident(p) if &*p.sym == "argv") {
                     return ("[\"damn\", \"program\", ...env.args()]".into(), Kind::Any);
                 }
+                // `process.stdout.isTTY`: whether colours show.
+                if matches!(&m.prop, MemberProp::Ident(p) if matches!(&*p.sym, "stdout" | "stderr")) {
+                    return ("{\"isTTY\": env.terminal()}".into(), Kind::Any);
+                }
                 self.unsupported(m.span, "`process` other than `process.env`");
                 ("nil".into(), Kind::Any)
             }
@@ -14269,7 +14295,7 @@ const KEYWORDS: &[&str] = &[
     "finally", "async", "await", "spawn", "throw", "throws", "class", "init", "enum", "component", "state", "bc", "because", "only",
     "unsafe", "weak", "unowned", "typealias", "import", "as", "true", "false", "nil", "do", "render", "extension", "spec", "describe",
     "feat", "it", "expect", "todo", "question", "bench", "bm", "stub", "switch", "private", "lazy", "parallel", "schedule", "wait",
-    "worker", "is", "seal", "and", "or", "type", "js", "http", "math", "string", "json", "regex", "exception", "unicode", "main", "self", "super",
+    "worker", "is", "seal", "and", "or", "type", "js", "http", "math", "string", "json", "regex", "exception", "unicode", "env", "timer", "unique", "main", "self", "super",
 ];
 
 /// A JavaScript name as a Damn name: words Damn keeps get a `_`.

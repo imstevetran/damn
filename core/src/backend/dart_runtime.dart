@@ -2131,6 +2131,14 @@ final Map<String, Map<String, Fn>> modules = {
     },
     // (A web page's language files: here every message is in the program.)
     'pageMessages': (a) => null,
+    // What's printed goes to a terminal, not to a file or a program.
+    'terminal': (a) {
+      try {
+        return io.stdout.hasTerminal;
+      } catch (_) {
+        return false;
+      }
+    },
     // The user's languages, most wanted first: LANGUAGE's list, then LC_ALL,
     // LC_MESSAGES, LANG, then the platform's own (a phone's setting).
     'languages': (a) {
@@ -8618,7 +8626,7 @@ Map<String, dynamic> _jsDateNew(List args) {
     t = _dClip(DateTime.now().millisecondsSinceEpoch.toDouble());
   } else if (args.length == 1) {
     final one = args[0];
-    t = _isJsDate(one) ? _jsDateTime(one) : one is String ? _jsDateParse(one) : _dClip(_jsNum(one));
+    t = _isJsDate(one) ? _jsDateTime(one) : one is String ? _jsDateParse(one) : one is List ? _jsDateParse(_jsStr(one)) : _dClip(_jsNum(one));
   } else {
     t = _jsDateParts(args, true);
   }
