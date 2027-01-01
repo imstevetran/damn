@@ -1908,7 +1908,11 @@ final Map<String, Map<String, Fn>> modules = {
     'buildArray': (a) => <dynamic>[...a],
     'free': (a) => null,
     'parse': (a) => jsonParse(a[0]),
-    'stringify': (a) => jsonStringify(a[0]),
+    'stringify': (a) {
+      final t = jsonStringify(a[0]);
+      // JavaScript's null and dates, from a ported package: as JSON has them.
+      return t.contains('"__js":') ? jsonStringify(_jsPlain(a[0])) : t;
+    },
     'get': (a) {
       dynamic o = a[0] is String ? jsonParse(a[0]) : a[0];
       final k = a[1];
@@ -5606,6 +5610,18 @@ final Map<String, Fn> _worker = {
 
 // ---------- `js`: JavaScript's meaning for ported code ----------
 
+/// A value with JavaScript's null and dates as JSON has them.
+dynamic _jsPlain(dynamic v) {
+  if (_isJsNull(v)) return null;
+  if (_isJsDate(v)) {
+    final t = (v['time'] as num).toDouble();
+    return t.isFinite ? _jsDateIsoText(t) : null;
+  }
+  if (v is Map) return <String, dynamic>{for (final e in v.entries) '${e.key}': _jsPlain(e.value)};
+  if (v is List) return [for (final x in v) _jsPlain(x)];
+  return v;
+}
+
 /// JavaScript's `null` is the record {"__js": "null"}; nil is `undefined`.
 bool _isJsNull(dynamic v) => v is Map && v.length == 1 && v['__js'] == 'null';
 bool _jsEmpty(dynamic v) => v == null || _isJsNull(v);
@@ -6261,6 +6277,12 @@ dynamic _jsMethod(dynamic t, String name, List a) {
       case 'shift': return len == 0 ? null : t.removeAt(0);
       case 'push': t.addAll(a); return t.length.toDouble();
       case 'unshift': t.insertAll(0, a); return t.length.toDouble();
+      case 'set': {
+        final from = List.of(v(0) as List), at = _jsInt(v(1));
+        if (at < 0 || at + from.length > len) _jsThrow('RangeError: offset is out of bounds');
+        t.setRange(at, at + from.length, from);
+        return null;
+      }
       case 'fill': {
         final from = place(v(1), len, 0), to = place(v(2), len, len);
         for (var i = from; i < to; i++) { t[i] = v(0); }

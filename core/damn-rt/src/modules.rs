@@ -904,6 +904,12 @@ fn write_json(out: &mut String, v: &V, wire: bool) {
             }
             out.push(']');
         }
+        // JavaScript's null and dates, from a ported package: as JSON has them.
+        V::Rec(_) if !wire && crate::jscompat::is_null(v) => out.push_str("null"),
+        V::Rec(_) if !wire && crate::jsdate::time_of(v).is_some() => match crate::jsdate::iso(crate::jsdate::time_of(v).unwrap_or(f64::NAN)) {
+            Ok(t) => json_quote_into(out, &t),
+            Err(_) => out.push_str("null"),
+        },
         V::Rec(r) => {
             out.push('{');
             for (i, (k, x)) in r.borrow().iter().enumerate() {

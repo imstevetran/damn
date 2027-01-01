@@ -1080,7 +1080,11 @@ const __ely = (() => {
     buildArray: (...items) => items,
     free: () => null,
     parse: (s) => { try { return JSON.parse(s); } catch { return null; } },
-    stringify: (v) => JSON.stringify(v),
+    stringify: (v) => {
+      const t = JSON.stringify(v);
+      // JavaScript's null and dates, from a ported package: as JSON has them.
+      return typeof t === "string" && t.includes('"__js":') ? JSON.stringify(v, (_, x) => (isJsNull(x) ? null : isJsDate(x) ? new Date(x.time).toJSON() : x)) : t;
+    },
     // `json.get(v, "choices.0.message.content")` walks a path; missing is nil.
     get: (v, k) => {
       let o = typeof v === "string" ? json.parse(v) : v;
@@ -1953,6 +1957,13 @@ const __ely = (() => {
         const r = f.apply(t, given);
         if (n === "keys" || n === "values" || n === "entries") return Array.from(r);
         return r === undefined ? null : r === t ? t : r;
+      }
+      // A typed array's `set`: another list's numbers written over its own.
+      if (n === "set" && Array.isArray(t)) {
+        const at = Math.trunc(Number(args[1] ?? 0)) || 0, from = Array.from(args[0]);
+        if (at < 0 || at + from.length > t.length) throw new Error("RangeError: offset is out of bounds");
+        from.forEach((x, i) => { t[at + i] = x; });
+        return null;
       }
       const f = typeof t === "string" || Array.isArray(t) || t instanceof RegExp ? t[n] : undefined;
       if (typeof f !== "function") throw new Error("TypeError: " + n + " is not a function");

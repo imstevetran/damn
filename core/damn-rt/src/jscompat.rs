@@ -1001,8 +1001,65 @@ fn whole_characters(pattern: &str) -> std::borrow::Cow<'_, str> {
         let p = one.replace_all(&p, |c: &regex::Captures<'_>| format!("\\x{{{:X}}}", of(unit(c, 1), unit(c, 2))));
         let p = alone.replace_all(&p, "(?!)");
         // (`[^a\ud800-\udfff]`: nothing past U+FFFF either.)
-        all.replace_all(&p, "\\x{10000}-\\x{10FFFF}").into_owned().into()
+        halves_left(&all.replace_all(&p, "\\x{10000}-\\x{10FFFF}")).into()
     })
+}
+
+/// The halves left in a pattern, which no text has: out of the classes they're
+/// in (`[^\ud800-\udbff]` is any character), and nothing by themselves.
+fn halves_left(p: &str) -> String {
+    let c: Vec<char> = p.chars().collect();
+    let half = |i: usize| -> bool {
+        c.get(i) == Some(&'\\') && c.get(i + 1) == Some(&'u') && matches!(c.get(i + 2), Some('d' | 'D')) && c.get(i + 3).is_some_and(|x| matches!(x, '8' | '9' | 'a'..='f' | 'A'..='F')) && (4..6).all(|k| c.get(i + k).is_some_and(|x| x.is_ascii_hexdigit()))
+    };
+    let (mut out, mut i, mut class) = (String::new(), 0, None);
+    while i < c.len() {
+        match c[i] {
+            _ if half(i) => {
+                let to = c.get(i + 6) == Some(&'-') && c.get(i + 7).is_some_and(|x| *x != ']');
+                match (class.is_some(), to) {
+                    (true, true) if half(i + 7) => i += 13,
+                    // (`\ud800-\uffff`: what comes after the halves.)
+                    (true, true) => {
+                        out.push_str("\\x{10000}-\\x{10FFFF}\\uE000");
+                        i += 6;
+                    }
+                    (true, false) => i += 6,
+                    (false, _) => {
+                        out.push_str("(?!)");
+                        i += 6;
+                    }
+                }
+                continue;
+            }
+            // (`\u0100-\udfff`: up to the halves.)
+            '-' if class.is_some() && half(i + 1) => {
+                out.push_str("-\\uD7FF\\x{10000}-\\x{10FFFF}");
+                i += 7;
+                continue;
+            }
+            '\\' => {
+                out.push('\\');
+                i += 1;
+                out.extend(c.get(i));
+            }
+            '[' if class.is_none() => {
+                class = Some(out.len());
+                out.push('[');
+            }
+            ']' if class.is_some() => {
+                let at = class.take().unwrap_or(0);
+                match &out[at..] {
+                    "[" => out.replace_range(at.., "(?!)"),
+                    "[^" => out.replace_range(at.., "[\\s\\S]"),
+                    _ => out.push(']'),
+                }
+            }
+            x => out.push(x),
+        }
+        i += 1;
+    }
+    out
 }
 
 /// A JavaScript regular expression (lookaround included), compiled once.
@@ -1715,6 +1772,22 @@ fn method(t: &V, name: &str, a: &[V]) -> R {
                     b.insert(i, x.clone());
                 }
                 V::Float(b.len() as f64)
+            }
+            // A typed array's: another list's numbers written over its own.
+            "set" => {
+                let from: Vec<V> = match v(0) {
+                    V::List(l) => l.to_vec(),
+                    x => return thrown(format!("TypeError: {} is not a list", to_str(&x))),
+                };
+                let at = integer(&v(1));
+                if at < 0.0 || at as usize + from.len() > len {
+                    return thrown("RangeError: offset is out of bounds".to_string());
+                }
+                let mut b = items.borrow_mut();
+                for (i, x) in from.into_iter().enumerate() {
+                    b[at as usize + i] = x;
+                }
+                V::Nil
             }
             "fill" => {
                 let (from, to) = (place(&v(1), len, 0), place(&v(2), len, len));
