@@ -397,7 +397,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     // A file of the assets or samples; a volume or {volume, loop, rate}. Gives {stop(), volume(to, seconds?)}.
     ("game", "sound", "(Any, Any=) -> Any"),
     ("game", "image", "(String, Num, Num, Num=, Num=) -> Nil"),
-    // A part of a picture (a frame of a sprite sheet): name, sx, sy, sw, sh, x, y, w=, h=, color=.
+    // A part of a picture (a frame of a sprite sheet): name, sx, sy, sw, sh, x, y, w=, h=, color=, angle=.
     ("game", "sprite", "(String, Num, Num, Num, Num, Num, Num, Num?=, Num?=, String?=, Num?=) -> Nil"),
     // "add" (light on light: fire, glow) or "normal", for what's drawn after it.
     ("game", "blend", "(String) -> Nil"),
@@ -760,8 +760,8 @@ mod tests {
     fn every_signature_parses() {
         for (m, f, s) in TABLE {
             let sig = parse_sig(s);
-            // Drawing takes the most: `game.sprite(name, sx, sy, sw, sh, x, y, w, h, color)`.
-            assert!(sig.params.len() <= 10, "{}.{}", m, f);
+            // Drawing takes the most: `game.sprite(name, sx, sy, sw, sh, x, y, w, h, color, angle)`.
+            assert!(sig.params.len() <= 11, "{}.{}", m, f);
         }
         let s = signature("fs", "readFile").unwrap();
         assert!(matches!(s.ret, StdType::Plain(Type::Option(_))));

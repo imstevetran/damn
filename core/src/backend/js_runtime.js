@@ -2773,6 +2773,8 @@ const __ely = (() => {
   const sqliteKept = new Map();
   const sqlitePrepare = (id, d, text) => {
     const kept = sqliteKept.get(id), sql = String(text);
+    // (A durable object's database on Cloudflare, which keeps its own.)
+    if (!kept) return d.prepare(sql);
     let s = kept.get(sql);
     if (s) kept.delete(sql);
     else {
