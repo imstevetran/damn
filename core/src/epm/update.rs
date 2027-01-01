@@ -18,6 +18,9 @@ pub struct RegistryEntry {
     pub name: String,
     pub description: Option<String>,
     pub versions: Vec<String>,
+    /// The npm (or PyPI) package it's a port of.
+    #[serde(default, rename = "portedFrom")]
+    pub ported_from: serde_json::Value,
 }
 
 #[derive(Debug, Clone, Default, serde::Deserialize)]
@@ -33,7 +36,11 @@ fn check_update(
     registry: &RegistryIndex,
     to_latest: bool,
 ) -> Option<(String, String, String)> {
-    let entry = registry.packages.get(pkg_name)?;
+    // `npm:`, `pypi:`, `file:` and git ones aren't the registry's to update.
+    if current_constraint.contains(':') {
+        return None;
+    }
+    let (_, entry) = find_in_registry(registry, pkg_name)?;
     let versions = &entry.versions;
 
     // Parse available versions into semver
@@ -84,7 +91,7 @@ fn check_update(
     }
 }
 
-fn parse_constraint(s: &str) -> VersionReq {
+pub fn parse_constraint(s: &str) -> VersionReq {
     let trimmed = s.trim();
     if trimmed.is_empty() || trimmed == "*" {
         return VersionReq::STAR;
@@ -199,65 +206,72 @@ pub fn cmd_update(
     Ok(())
 }
 
-/// Load the registry index from the dpm local cache.
-/// Load the registry index from the dpm local cache.
-pub fn load_registry() -> error::Result<RegistryIndex> {
-    let home = dirs::home_dir()
-        .ok_or_else(|| error::CompileError::new("Cannot determine home directory"))?;
-    let registry_cache = home.join(".epm").join(".epm-registry");
-    let index_path = registry_cache.join("registry.json");
-
-    if !index_path.exists() {
-        // Try to sync the registry first
-        sync_registry(&registry_cache)?;
+/// Where this computer keeps its copy of the registry. (`DAMN_REGISTRY_CACHE`
+/// and `DAMN_REGISTRY`, a git address, name others: for tests, or a mirror.)
+pub fn registry_cache() -> error::Result<PathBuf> {
+    if let Some(dir) = std::env::var_os("DAMN_REGISTRY_CACHE") {
+        return Ok(PathBuf::from(dir));
     }
-
-    let content = fs::read_to_string(&index_path)
-        .map_err(|e| error::CompileError::new(format!("Cannot read registry index at {}: {}",
-            index_path.display(), e)))?;
-
-    // Handle both flat {"pkg": {...}} and nested {"packages": {"pkg": {...}}}
-    if let Ok(index) = serde_json::from_str::<RegistryIndex>(&content) {
-        return Ok(index);
-    }
-    // Fallback: try the nested format
-    #[derive(serde::Deserialize)]
-    struct Wrapper {
-        packages: HashMap<String, RegistryEntry>,
-    }
-    if let Ok(wrapper) = serde_json::from_str::<Wrapper>(&content) {
-        return Ok(RegistryIndex { packages: wrapper.packages });
-    }
-
-    Err(error::CompileError::new("Cannot parse registry index: expected {\"packages\": {...}}"))
+    let home = dirs::home_dir().ok_or_else(|| error::CompileError::new("Cannot determine home directory"))?;
+    Ok(home.join(".epm").join(".epm-registry"))
 }
 
-/// Try to clone or pull the dpm registry cache.
-fn sync_registry(cache_dir: &Path) -> error::Result<()> {
-    let registry_url = "https://github.com/imstevetran/dpm-registry.git";
+/// A package by the name someone asks for it: `date-fns` is `@npm/date-fns`.
+/// npm's `@scope/x` and `x` are two packages, and only one has the name `@npm/x`.
+pub fn find_in_registry<'a>(index: &'a RegistryIndex, name: &str) -> Option<(&'a str, &'a RegistryEntry)> {
+    let module = name.rsplit('/').next().unwrap_or(name);
+    [name.to_string(), format!("@npm/{}", module), format!("@elysium/{}", module)].into_iter().find_map(|key| {
+        let (key, entry) = index.packages.get_key_value(&key)?;
+        let same = key == name || match entry.ported_from["npm"].as_str() {
+            Some(from) => from == name,
+            None => !name.contains('/'),
+        };
+        same.then_some((key.as_str(), entry))
+    })
+}
 
-    if cache_dir.exists() {
-        // Pull
-        let status = std::process::Command::new("git")
-            .args(["-C", cache_dir.to_str().unwrap_or(""), "pull", "--ff-only", "--quiet"])
-            .status()
-            .map_err(|e| error::CompileError::new(format!("Git pull failed: {}", e)))?;
-        if !status.success() {
-            eprintln!("Warning: git pull in {} failed (stale cache)", cache_dir.display());
+/// The registry's index, brought up to date once a run. Without a network, the
+/// copy from last time does.
+pub fn load_registry() -> error::Result<RegistryIndex> {
+    static SYNCED: std::sync::Once = std::sync::Once::new();
+    let cache = registry_cache()?;
+    let index_path = cache.join("registry.json");
+    SYNCED.call_once(|| {
+        if let Err(why) = sync_registry(&cache) {
+            if index_path.exists() {
+                eprintln!("Couldn't reach the Damn registry, so this uses the copy from last time ({}).", why);
+            }
         }
-    } else {
-        // Clone
-        if let Some(parent) = cache_dir.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| error::CompileError::new(format!("Cannot create {}: {}", parent.display(), e)))?;
+    });
+
+    let content = fs::read_to_string(&index_path)
+        .map_err(|e| error::CompileError::new(format!("Cannot read registry index at {}: {}", index_path.display(), e)))?;
+    serde_json::from_str::<RegistryIndex>(&content)
+        .map_err(|e| error::CompileError::new(format!("Cannot parse registry index {}: {}", index_path.display(), e)))
+}
+
+/// Bring the copy of the registry up to date: whatever was there, it becomes
+/// what the registry has now.
+fn sync_registry(cache: &Path) -> Result<(), String> {
+    let url = std::env::var("DAMN_REGISTRY").unwrap_or_else(|_| format!("https://github.com/{}.git", crate::epm::add::REGISTRY_REPO));
+    let git = |args: &[&str]| -> Result<(), String> {
+        let out = std::process::Command::new("git")
+            // A slow or stuck connection gives up; nothing asks for a password.
+            .args(["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=15", "-C"])
+            .arg(cache)
+            .args(args)
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .output()
+            .map_err(|e| format!("git: {}", e))?;
+        match out.status.success() {
+            true => Ok(()),
+            false => Err(String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("git failed").trim().to_string()),
         }
-        let status = std::process::Command::new("git")
-            .args(["clone", "--quiet", registry_url, cache_dir.to_str().unwrap_or("")])
-            .status()
-            .map_err(|e| error::CompileError::new(format!("Git clone failed: {}", e)))?;
-        if !status.success() {
-            return Err(error::CompileError::new("Failed to clone dpm registry"));
-        }
+    };
+    fs::create_dir_all(cache).map_err(|e| format!("{}: {}", cache.display(), e))?;
+    if !cache.join(".git").exists() {
+        git(&["init", "--quiet"])?;
     }
-    Ok(())
+    git(&["fetch", "--quiet", "--depth", "1", &url, "HEAD"])?;
+    git(&["reset", "--quiet", "--hard", "FETCH_HEAD"])
 }
