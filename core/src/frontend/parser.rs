@@ -1629,7 +1629,9 @@ impl Parser {
             }
         } else if self.peek_is(&Token::Private) {
             self.advance(); // "private"
-            if self.peek_is(&Token::Let) || self.peek_is(&Token::Var) {
+            if self.peek_is(&Token::Var) {
+                self.parse_var_stmt(true)
+            } else if self.peek_is(&Token::Let) {
                 self.parse_let_stmt(true, false)
             } else {
                 Err(self.error("expected `let` or `var` after `private`"))

@@ -1,0 +1,18 @@
+// Text that looks the same, written the same: accents joined or apart, and look-alikes made plain.
+
+/// Summary: A title as it goes in an address: no accents, lower case, a dash between words.
+func slug(title: String) -> String {
+    unicode.plain(title).toLower().replaceAll(" ", "-")
+}
+
+func main() {
+    let joined = "café"
+    let apart = unicode.normalize(joined, "NFD")
+    print(string.toBytes(joined).length + " bytes, " + string.toBytes(apart).length + " apart")
+    print(joined == apart)
+    print(unicode.normalize(apart, "NFC") == joined)
+    print(unicode.normalize("ﬁne ² Ｄａｍｎ", "NFKC"))
+    print(slug("Crème Brûlée in Hội An"))
+    print(unicode.normalize("한글", "NFD") == "한글")
+    print(unicode.normalize(unicode.normalize("한글", "NFD"), "NFC") == "한글")
+}

@@ -7723,6 +7723,8 @@ impl Porter {
             ("toString", 1) if matches!(args[0].expr.unwrap_parens(), Expr::Lit(Lit::Str(s)) if matches!(&*s.value.to_string_lossy(), "utf8" | "utf-8")) => {
                 (format!("string.fromBytes({})", target), Kind::Str)
             }
+            ("normalize", 0) => (format!("unicode.normalize({}, \"NFC\")", self.text_of(target.to_string(), pure(&m.obj))), Kind::Str),
+            ("normalize", 1) => (format!("unicode.normalize({}, js.str({} ?? \"NFC\"))", self.text_of(target.to_string(), pure(&m.obj)), a[0]), Kind::Str),
             ("toFixed", 0) => (format!("js.toFixed({}, 0)", target), Kind::Str),
             ("toFixed", 1) => (format!("js.toFixed({}, {})", target, a[0]), Kind::Str),
             ("split", 1) => (format!("js.split({}, {})", target, a[0]), Kind::Any),
@@ -10606,7 +10608,7 @@ const KEYWORDS: &[&str] = &[
     "finally", "async", "await", "spawn", "throw", "throws", "class", "init", "enum", "component", "state", "bc", "because", "only",
     "unsafe", "weak", "unowned", "typealias", "import", "as", "true", "false", "nil", "do", "render", "extension", "spec", "describe",
     "feat", "it", "expect", "todo", "question", "bench", "bm", "stub", "switch", "private", "lazy", "parallel", "schedule", "wait",
-    "worker", "is", "seal", "and", "or", "type", "js", "http", "math", "string", "json", "regex", "exception", "main", "self", "super",
+    "worker", "is", "seal", "and", "or", "type", "js", "http", "math", "string", "json", "regex", "exception", "unicode", "main", "self", "super",
 ];
 
 /// A JavaScript name as a Damn name: words Damn keeps get a `_`.

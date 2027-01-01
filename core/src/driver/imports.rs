@@ -29,6 +29,7 @@ pub const STD_MODULES: &[(&str, &str)] = &[
     ("plist", include_str!("../std/plist.dn")),
     ("rc", include_str!("../std/rc.dn")),
     ("multipart", include_str!("../std/multipart.dn")),
+    ("unicode", include_str!("../std/unicode.dn")),
     ("upload", include_str!("../std/upload.dn")),
     ("locale", include_str!("../std/locale.dn")),
     ("cli", include_str!("../std/cli.dn")),
