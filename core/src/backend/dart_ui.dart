@@ -465,6 +465,21 @@ class _Game {
   Color _c(dynamic v) => _gameColor(v);
   String _t(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
 
+  /// A part of a sheet without the sliver at its edges that would take in
+  /// what's beside it there: blended when it's smooth, and at the slanted
+  /// edge of a turned one. The sheet's own edges have nothing beside them.
+  static Rect _inner(Rect from, ui.Image img, Rect to, bool smooth, bool turned) {
+    if (!smooth && !turned) return from;
+    double pull(double part, double drawn) => math.min(part / 2, (smooth ? 0.5 : 0) + 0.5 * part / math.max(drawn, 0.001));
+    final (x, y) = (pull(from.width, to.width), pull(from.height, to.height));
+    return Rect.fromLTRB(
+      from.left + (from.left > 0 ? x : 0),
+      from.top + (from.top > 0 ? y : 0),
+      from.right - (from.right < img.width ? x : 0),
+      from.bottom - (from.bottom < img.height ? y : 0),
+    );
+  }
+
   void _draw(String what, void Function(Canvas) f) {
     flush3();
     drawing.add(f);
@@ -711,20 +726,21 @@ class _Game {
       _draw('sprite $name ${_t(sx)} ${_t(sy)} ${_t(x)} ${_t(y)}${tint == null ? '' : ' ${a[9]}'}${turn == 0 ? '' : ' turned ${_t(turn)}'}${how == BlendMode.plus ? ' added' : ''}', (cv) {
         final img = images[name];
         if (img == null) return;
+        final part = _inner(from, img, to, quality != FilterQuality.none, turn != 0);
         final paint = Paint()
           ..filterQuality = quality
           ..blendMode = how
           ..colorFilter = tint == null || faded ? null : ColorFilter.mode(tint, BlendMode.modulate);
         if (faded) paint.color = tint;
         if (!fx && !fy && turn == 0) {
-          cv.drawImageRect(img, from, to, paint);
+          cv.drawImageRect(img, part, to, paint);
           return;
         }
         cv.save();
         cv.translate(to.center.dx, to.center.dy);
         cv.rotate(turn);
         cv.scale(fx ? -1 : 1, fy ? -1 : 1);
-        cv.drawImageRect(img, from, Rect.fromCenter(center: Offset.zero, width: to.width, height: to.height), paint);
+        cv.drawImageRect(img, part, Rect.fromCenter(center: Offset.zero, width: to.width, height: to.height), paint);
         cv.restore();
       });
       return null;

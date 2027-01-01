@@ -503,11 +503,18 @@ fn sprite_part(s: &mut State, id: usize, part: [f32; 4], to: [f32; 4], tint: [f3
     let (iw, ih) = (s.images[id].width.max(1) as f32, s.images[id].height.max(1) as f32);
     let [mut sx, mut sy, mut sw, mut sh] = part;
     // Blended, a part's edge would take in what's beside it on its sheet.
+    // (More of it when it's drawn smaller. The sheet's own edges have nothing beside them.)
     if s.smooth {
-        for (at, size) in [(&mut sx, &mut sw), (&mut sy, &mut sh)] {
-            let half = 0.5f32.min(size.abs() / 2.0) * size.signum();
-            *at += half;
-            *size -= 2.0 * half;
+        for (at, size, drawn, whole) in [(&mut sx, &mut sw, to[2], iw), (&mut sy, &mut sh, to[3], ih)] {
+            let (mut low, mut high) = (at.min(*at + *size), at.max(*at + *size));
+            let pull = (0.5 + 0.5 * (high - low) / drawn.abs().max(0.001)).min((high - low) / 2.0);
+            if low > 0.0 {
+                low += pull;
+            }
+            if high < whole {
+                high -= pull;
+            }
+            (*at, *size) = if *size < 0.0 { (high, low - high) } else { (low, high - low) };
         }
     }
     textured(s, id, to, [sx / iw, sy / ih, (sx + sw) / iw, (sy + sh) / ih], tint);
@@ -2024,6 +2031,15 @@ mod tests {
             let corner = |i: usize| (s.verts[i * 8], s.verts[i * 8 + 1], s.verts[i * 8 + 2], s.verts[i * 8 + 3]);
             assert_eq!(corner(0), (100.0, 50.0, 0.25, 0.0));
             assert_eq!(corner(4), (132.0, 82.0, 0.5, 0.5));
+            // Blended, its edges inside the sheet are pulled in (3/4 of a
+            // pixel at twice the size), and the sheet's own top edge isn't.
+            s.verts.clear();
+            s.smooth = true;
+            sprite_part(&mut s, id, [32.0, 0.0, -16.0, 16.0], [100.0, 50.0, 32.0, 32.0], [1.0; 4]);
+            s.smooth = false;
+            let corner = |i: usize| (s.verts[i * 8], s.verts[i * 8 + 1], s.verts[i * 8 + 2], s.verts[i * 8 + 3]);
+            assert_eq!(corner(0), (100.0, 50.0, 31.25 / 64.0, 0.0));
+            assert_eq!(corner(4), (132.0, 82.0, 16.75 / 64.0, 15.25 / 32.0));
         });
     }
 }
