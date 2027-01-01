@@ -55,7 +55,7 @@ ported and run. It's installed in `damn_modules/`, recorded in
 Use it with:
   import "#/ms" as ms
 What it has:
-  ms.ms(val: Any, options_: Any)   (throws: use it in try/catch)
+  ms.ms(val, options_)   (throws: use it in try/catch)
 ```
 
 - The port is then shared for review: a pull request that adds only that package to the Damn registry, so the next project gets it ready-made. The project's own code is never sent. `damn add --private`, or `"share": false` in `damn.json`, keeps it local.

@@ -213,13 +213,13 @@ fn add_ports_a_package_into_the_project() {
     let text = String::from_utf8_lossy(&out.stdout).to_string() + &*String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{}", text);
     assert!(text.contains("import \"#/ms\" as ms"), "{}", text);
-    assert!(text.contains("ms.ms(val: Any, options_: Any)   (throws"), "{}", text);
+    assert!(text.contains("ms.ms(val, options_)   (throws"), "{}", text);
     assert!(text.contains("Its own tests pass on the port"), "{}", text);
     // (From a folder, so never sent to the registry.)
     assert!(text.contains("Kept in this project only"), "{}", text);
     assert!(dir.join("damn_modules/ms/license.md").is_file());
     let manifest = std::fs::read_to_string(dir.join("damn.json")).unwrap();
-    assert!(manifest.contains("\"ms\": \"^2.1.3\""), "{}", manifest);
+    assert!(manifest.contains("\"ms\": \"file:"), "{}", manifest);
 
     std::fs::write(
         dir.join("src/main.dn"),
