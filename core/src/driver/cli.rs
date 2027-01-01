@@ -68,7 +68,7 @@ pub enum Commands {
     },
     /// Get a library into the project, now: from the Damn registry, or by porting the npm package of that name when its license allows (then shared for review unless --private)
     Add {
-        /// The package: `name` or `name@version` (an npm name works), `pypi:name` for a Python package, `github:owner/repo` or `git+https://host/owner/repo` (then `#ref`) for a git repository, or a package folder
+        /// The package: `name` or `name@version` (an npm name works), `pypi:name` for a Python package, `github:owner/repo` or `git+https://host/owner/repo` (then `#ref`, `#path:packages/name` or `#ref&path:packages/name`) for a git repository, or a package folder
         package: String,
         /// Keep the port in this project: don't share it for review. Your own package without a license can be added this way too
         #[arg(long)]

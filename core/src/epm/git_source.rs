@@ -1,4 +1,5 @@
-//! `damn add git+https://host/owner/repo[#ref]` and `github:owner/repo[#ref]`:
+//! `damn add git+https://host/owner/repo[#ref]` and `github:owner/repo[#ref]`
+//! (`#ref&path:packages/name` for one package of a repository with several):
 //! a package straight from a git repository, a private one too. `git` itself
 //! fetches it, so the sign-in it already has (a credential helper, an SSH
 //! key, `gh auth`) is what's used: Damn never asks for a token or keeps one.
@@ -14,14 +15,23 @@ pub struct GitSource {
     url: String,
     /// The branch, tag or commit after `#`.
     pub reference: Option<String>,
+    /// The package's folder in it, after `path:` (as pnpm writes it).
+    pub path: Option<String>,
 }
 
 /// Read a git source; None when `spec` isn't one (an npm name, a folder).
 pub fn parse(spec: &str) -> Option<Result<GitSource>> {
-    let (place, reference) = match spec.split_once('#') {
-        Some((p, r)) => (p, Some(r.to_string())),
+    let (place, after) = match spec.split_once('#') {
+        Some((p, r)) => (p, Some(r)),
         None => (spec, None),
     };
+    let (mut reference, mut path) = (None, None);
+    for part in after.iter().flat_map(|a| a.split('&')) {
+        match part.strip_prefix("path:") {
+            Some(p) => path = Some(p.trim_matches('/').to_string()),
+            None => reference = Some(part.to_string()),
+        }
+    }
     let url = if let Some(path) = place.strip_prefix("github:") {
         let path = path.trim_end_matches(".git");
         let ok = |s: &str| !s.is_empty() && !s.starts_with(['-', '.']) && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
@@ -43,7 +53,10 @@ pub fn parse(spec: &str) -> Option<Result<GitSource>> {
     if reference.as_deref().is_some_and(|r| r.is_empty() || r.starts_with('-')) {
         return Some(Err(CompileError::new(format!("`{}`: after # goes a branch, a tag or a commit", shown(spec)))));
     }
-    Some(Ok(GitSource { url, reference }))
+    if path.as_deref().is_some_and(|p| p.is_empty() || p.contains('\\') || p.split('/').any(|s| s.is_empty() || s == "..")) {
+        return Some(Err(CompileError::new(format!("`{}`: after path: goes a folder of the repository, like packages/name", shown(spec)))));
+    }
+    Some(Ok(GitSource { url, reference, path }))
 }
 
 /// An address without the sign-in some carry (`https://token@host/…`), so a
@@ -101,6 +114,58 @@ impl GitSource {
         }
         Ok(into)
     }
+
+    /// The package's folder in the repository fetched at `root`.
+    pub fn package_dir(&self, root: &Path) -> Result<PathBuf> {
+        let Some(path) = &self.path else { return Ok(root.to_path_buf()) };
+        // Resolved, so a link in the repository can't lead out of it.
+        let inside = root.canonicalize().ok().zip(root.join(path).canonicalize().ok()).filter(|(r, d)| d.starts_with(r) && d.is_dir());
+        inside.map(|(_, d)| d).ok_or_else(|| CompileError::new(format!("{} has no folder {}.{}", self.place(), path, self.choices(root))))
+    }
+
+    /// The packages a repository has, to choose from in an error.
+    pub fn choices(&self, root: &Path) -> String {
+        let all = packages_in(root);
+        if all.is_empty() {
+            return String::new();
+        }
+        let list: Vec<String> = all.iter().take(20).map(|(name, at)| format!("  {} ({})", at.strip_prefix(root).unwrap_or(at).display(), name)).collect();
+        let more = if all.len() > 20 { format!("\n  … and {} more", all.len() - 20) } else { String::new() };
+        format!(" It holds these packages:\n{}{}\nAdd one with #path:<its folder>, or #<ref>&path:<its folder> (in quotes: a shell reads the &).", list.join("\n"), more)
+    }
+}
+
+/// The npm packages in the folders under `root`, a few levels down: each
+/// one's name and folder, in order.
+pub fn packages_in(root: &Path) -> Vec<(String, PathBuf)> {
+    fn walk(dir: &Path, depth: usize, out: &mut Vec<(String, PathBuf)>) {
+        let mut dirs: Vec<_> = std::fs::read_dir(dir).map(|r| r.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect()).unwrap_or_default();
+        dirs.sort();
+        for d in dirs {
+            let n = d.file_name().unwrap_or_default().to_string_lossy().to_string();
+            if n.starts_with('.') || n == "node_modules" {
+                continue;
+            }
+            let manifest: serde_json::Value = std::fs::read_to_string(d.join("package.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+            if let Some(name) = manifest["name"].as_str() {
+                out.push((name.to_string(), d.clone()));
+            }
+            if depth > 1 {
+                walk(&d, depth - 1, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, 4, &mut out);
+    out
+}
+
+/// Is the folder only the top of several packages (npm's, yarn's or pnpm's
+/// workspaces), with no code of its own to import?
+pub fn is_workspace_root(dir: &Path) -> bool {
+    let manifest: serde_json::Value = std::fs::read_to_string(dir.join("package.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let workspaces = !manifest["workspaces"].is_null() || dir.join("pnpm-workspace.yaml").is_file() || dir.join("lerna.json").is_file();
+    workspaces && ["main", "module", "exports"].iter().all(|k| manifest[*k].is_null()) && !["index.js", "index.mjs", "index.cjs"].iter().any(|f| dir.join(f).is_file())
 }
 
 #[cfg(test)]
@@ -114,10 +179,12 @@ mod tests {
         assert_eq!(ok("github:ann/lib#v1.2").reference.as_deref(), Some("v1.2"));
         assert_eq!(ok("git+ssh://git@host/ann/lib").url, "ssh://git@host/ann/lib");
         assert_eq!(ok("git@github.com:ann/lib.git").url, "git@github.com:ann/lib.git");
+        assert_eq!(ok("github:ann/lib#v1&path:packages/a"), GitSource { url: "https://github.com/ann/lib.git".into(), reference: Some("v1".into()), path: Some("packages/a".into()) });
+        assert_eq!(ok("github:ann/lib#path:/packages/a"), GitSource { url: "https://github.com/ann/lib.git".into(), reference: None, path: Some("packages/a".into()) });
         for name in ["ms", "ms@2.1.3", "@scope/x@^1", "pypi:six", "./my-lib"] {
             assert!(parse(name).is_none(), "{}", name);
         }
-        for bad in ["git+ext::sh -c x", "git+http://host/a", "github:ann", "github:-a/b", "github:a/b/c", "github:a/b#--upload-pack=x", "github:a/b#"] {
+        for bad in ["git+ext::sh -c x", "git+http://host/a", "github:ann", "github:-a/b", "github:a/b/c", "github:a/b#--upload-pack=x", "github:a/b#", "github:a/b#path:../x", "github:a/b#v1&path:"] {
             assert!(parse(bad).unwrap().is_err(), "{}", bad);
         }
     }

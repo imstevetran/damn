@@ -58,5 +58,34 @@ fn ones_own_private_package() {
     assert!(ok && said.contains("Kept in this project only"), "{}", said);
     let (ok, said) = damn(&app, &["share", "open-lib"]);
     assert!(!ok && said.contains("git repository"), "{}", said);
+
+    // A repository of several packages: the error lists them; one is added
+    // with the other it needs, from the repository and not from npm.
+    let mono = root.join("mono");
+    for (dir, text) in [
+        ("package.json", r#"{"name":"mono","private":true,"workspaces":["packages/*"]}"#),
+        ("packages/one/package.json", r#"{"name":"one-lib","version":"1.0.0","license":"UNLICENSED","main":"index.js","dependencies":{"ms":"workspace:*"}}"#),
+        ("packages/one/index.js", "const two = require('ms')\nmodule.exports = (a) => two(a) + 1\n"),
+        ("packages/two/package.json", r#"{"name":"ms","version":"1.0.0","license":"UNLICENSED","main":"index.js"}"#),
+        ("packages/two/index.js", "module.exports = (a) => a * 10\n"),
+    ] {
+        std::fs::create_dir_all(mono.join(dir).parent().unwrap()).unwrap();
+        std::fs::write(mono.join(dir), text).unwrap();
+    }
+    git(&mono, &["init", "--quiet", "-b", "main"]);
+    git(&mono, &["add", "-A"]);
+    git(&mono, &["commit", "--quiet", "-m", "one"]);
+    let at = format!("git+file://{}", mono.display());
+    for spec in [at.as_str(), "../mono"] {
+        let (ok, said) = damn(&app, &["add", spec, "--private"]);
+        assert!(!ok && said.contains("packages/one (one-lib)") && !said.contains("index.js"), "{}", said);
+    }
+    let (ok, said) = damn(&app, &["add", &format!("{}#path:packages/none", at), "--private"]);
+    assert!(!ok && said.contains("no folder packages/none"), "{}", said);
+    let (ok, said) = damn(&app, &["add", &format!("{}#main&path:packages/one", at), "--private"]);
+    assert!(ok && said.contains("ms (UNLICENSED)"), "{}", said);
+    std::fs::write(app.join("one.dn"), "import \"#/one-lib\" as oneLib\n\nfunc main() {\n    print(oneLib.oneLib(4))\n}\n").unwrap();
+    let (_, said) = damn(&app, &["run", "--target", "js", "one.dn"]);
+    assert!(said.lines().any(|l| l == "41"), "{}", said);
     let _ = std::fs::remove_dir_all(&root);
 }

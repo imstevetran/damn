@@ -200,7 +200,7 @@ fn fetch_npm(name: &str, version: Option<&str>, dir: &Path) -> Result<PathBuf> {
 /// theirs, a few levels down), so the porter finds what it `require`s and
 /// ports it alongside. Each one's license is checked like the package's:
 /// the dependencies it may port, with their names and licenses.
-fn fetch_dependencies(pkg: &Path, work: &Path, depth: usize, fetched: &mut Vec<(String, String, PathBuf)>, opts: &AddOptions) -> Result<()> {
+fn fetch_dependencies(pkg: &Path, work: &Path, depth: usize, fetched: &mut Vec<(String, String, PathBuf)>, opts: &AddOptions, siblings: &[(String, PathBuf)]) -> Result<()> {
     if depth == 0 || fetched.len() >= 30 {
         return Ok(());
     }
@@ -215,7 +215,18 @@ fn fetch_dependencies(pkg: &Path, work: &Path, depth: usize, fetched: &mut Vec<(
         let range = range.as_str().unwrap_or("latest");
         // npm takes a range (`^6.0.1`); the registry's JSON only an exact version.
         let exact = range.chars().all(|c| c.is_ascii_digit() || c == '.');
+        // Another package of the same repository comes from there, never from
+        // npm, where someone else may have the name.
+        let sibling = siblings.iter().find(|(n, _)| n == name).map(|(_, d)| d);
         let got = match run(Command::new("npm").arg("--version")) {
+            _ if sibling.is_some() => {
+                let to = into.join("package");
+                fs::create_dir_all(&into)
+                    .map_err(|e| e.to_string())
+                    .and_then(|_| run(Command::new("cp").arg("-R").arg(sibling.unwrap()).arg(&to)))
+                    .map(|_| to)
+                    .map_err(|e| CompileError::new(format!("couldn't copy `{}`: {}", name, e)))
+            }
             Ok(_) => fetch_npm(name, Some(range), &into),
             Err(_) => fetch_npm(name, if exact { Some(range) } else { None }, &into),
         };
@@ -235,7 +246,7 @@ fn fetch_dependencies(pkg: &Path, work: &Path, depth: usize, fetched: &mut Vec<(
             continue;
         }
         fetched.push((name.clone(), license, target.clone()));
-        fetch_dependencies(&target, work, depth - 1, fetched, opts)?;
+        fetch_dependencies(&target, work, depth - 1, fetched, opts, siblings)?;
     }
     Ok(())
 }
@@ -311,31 +322,42 @@ pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
         let source = source?;
         let work = std::env::temp_dir().join(format!("ely-add-git-{}", std::process::id()));
         let _ = fs::remove_dir_all(&work);
-        let added = source.fetch(&work).and_then(|dir| {
-            if !["package.json", "pyproject.toml", "setup.py", "setup.cfg"].iter().any(|f| dir.join(f).is_file()) {
-                return Err(CompileError::new(format!("{} has no package at its top: no package.json, pyproject.toml or setup.py", source.place())));
+        let added = source.fetch(&work).and_then(|top| {
+            let dir = source.package_dir(&top)?;
+            if crate::epm::git_source::is_workspace_root(&dir) {
+                return Err(CompileError::new(format!("{} is several packages, with none at its top.{}", source.place(), source.choices(&top))));
             }
-            add_from(&dir.to_string_lossy(), from, opts, Some(&source))
+            if !["package.json", "pyproject.toml", "setup.py", "setup.cfg"].iter().any(|f| dir.join(f).is_file()) {
+                return Err(CompileError::new(format!("{} has no package {}: no package.json, pyproject.toml or setup.py.{}", source.place(), source.path.as_deref().map_or("at its top".to_string(), |p| format!("in {}", p)), source.choices(&top))));
+            }
+            let siblings = crate::epm::git_source::packages_in(&top);
+            add_from(&dir.to_string_lossy(), from, opts, Some(&source), &siblings)
         });
         let _ = fs::remove_dir_all(&work);
         return added;
     }
-    add_from(spec, from, opts, None)
+    add_from(spec, from, opts, None, &[])
 }
 
 /// Where a port came from, for its damn.json: a git repository, or the
 /// registry (`npm`, `pypi`) it has that name in.
 fn ported_from(registry: &str, name: &str, version: &str, repository: &str, git: Option<&GitSource>) -> serde_json::Value {
     match git {
-        Some(g) => match &g.reference {
-            Some(r) => serde_json::json!({ "git": g.place(), "ref": r, "version": version }),
-            None => serde_json::json!({ "git": g.place(), "version": version }),
-        },
+        Some(g) => {
+            let mut from = serde_json::json!({ "git": g.place(), "version": version });
+            for (key, value) in [("ref", &g.reference), ("path", &g.path)] {
+                if let Some(v) = value {
+                    from[key] = v.as_str().into();
+                }
+            }
+            from
+        }
         None => serde_json::json!({ registry: name, "version": version, "repository": repository }),
     }
 }
 
-fn add_from(spec: &str, from: &Path, opts: &AddOptions, git: Option<&GitSource>) -> Result<()> {
+/// `siblings`: the other packages of its repository, which it may need.
+fn add_from(spec: &str, from: &Path, opts: &AddOptions, git: Option<&GitSource>, siblings: &[(String, PathBuf)]) -> Result<()> {
     // A Python package: `pypi:name`, or a folder with pyproject.toml or setup.py.
     if let Some(name) = spec.strip_prefix("pypi:") {
         return add_python(name, None, from, opts, None);
@@ -359,6 +381,10 @@ fn add_from(spec: &str, from: &Path, opts: &AddOptions, git: Option<&GitSource>)
             .unwrap_or_else(|| spec.to_string()),
         None => spec.to_string(),
     };
+    if let Some(dir) = local.as_ref().filter(|d| git.is_none() && crate::epm::git_source::is_workspace_root(d)) {
+        let list: Vec<String> = crate::epm::git_source::packages_in(dir).iter().take(20).map(|(n, d)| format!("  {} ({})", d.display(), n)).collect();
+        return Err(CompileError::new(format!("{} is several packages, with none at its top. Add one by its folder:\n{}", dir.display(), list.join("\n"))));
+    }
     let (npm, version) = split_spec(&spec);
     let root = project_root(from);
     let module = module_name(&npm);
@@ -433,7 +459,7 @@ fn add_from(spec: &str, from: &Path, opts: &AddOptions, git: Option<&GitSource>)
     // on this computer: its own node_modules are what it has).
     let mut deps = Vec::new();
     if local.is_none() || git.is_some() {
-        fetch_dependencies(&pkg, &work, 3, &mut deps, opts)?;
+        fetch_dependencies(&pkg, &work, 3, &mut deps, opts, siblings)?;
     }
     if dest.exists() {
         let _ = fs::remove_dir_all(&dest);
@@ -496,7 +522,7 @@ fn add_from(spec: &str, from: &Path, opts: &AddOptions, git: Option<&GitSource>)
     }
     if !deps.is_empty() {
         let list: Vec<String> = deps.iter().map(|(n, l, _)| format!("{} ({})", n, l)).collect();
-        println!("  With what it needs from npm: {}.", list.join(", "));
+        println!("  With what it needs: {}.", list.join(", "));
     }
     if let Some(from) = tests_from {
         println!("  Its tests came from {}.", from);

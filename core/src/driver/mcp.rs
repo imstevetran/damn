@@ -254,7 +254,7 @@ impl Server {
             return Err("give `package`: an npm package name, name@version, pypi:name or github:owner/repo".into());
         };
         // An npm name: @scope/name, letters, digits, - . _ ~, and @version.
-        if pkg.starts_with('-') || !pkg.chars().all(|c| c.is_ascii_alphanumeric() || "@/-._~^:+#".contains(c)) {
+        if pkg.starts_with('-') || !pkg.chars().all(|c| c.is_ascii_alphanumeric() || "@/-._~^:+#&".contains(c)) {
             return Err(format!("`{}` isn't a package name", pkg));
         }
         let mut cmd = vec!["add".to_string(), pkg.to_string()];

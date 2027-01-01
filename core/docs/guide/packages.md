@@ -24,6 +24,7 @@ damn add github:me/my-lib  # a git repository; also git+https://host/me/my-lib, 
 - A package with no license, or a proprietary one, can't be ported. Add another package that does the same job.
 - Your own private package can be added:
   - a private repository is fetched by `git` itself, with the sign-in git already has. Damn never asks for a token or keeps one;
+  - one package of a repository with several is `"github:me/repo#path:packages/name"`, or `"#main&path:packages/name"` with a branch, tag or commit. The other packages it needs come from the same repository;
   - a package with no license, or `"license": "UNLICENSED"`, needs `--private`, and is ported for this project only;
   - a package from a git repository or a folder is never shared.
 - A compile error saying `there's no package` gives the `damn add` to run.
