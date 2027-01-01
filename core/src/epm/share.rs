@@ -132,6 +132,13 @@ pub fn share(dir: &Path) -> Result<String, String> {
     if manifest["portedFrom"].is_null() {
         return Err("only ported packages are shared this way; publish your own with `damn publish`".into());
     }
+    // Private code stays where it is, however it's asked for.
+    if manifest["portedFrom"]["git"].is_string() {
+        return Err("it came from a git repository, not npm or PyPI, so it stays in this project".into());
+    }
+    if let super::add::LicenseUse::Refused(why) = super::add::license_use(manifest["license"].as_str().unwrap_or("")) {
+        return Err(format!("{}, so it stays in this project", why));
+    }
     send(dir, &manifest, false)
 }
 

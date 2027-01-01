@@ -251,10 +251,10 @@ impl Server {
 
     fn add(&self, args: &Value) -> Result<String, String> {
         let Some(pkg) = args.get("package").and_then(Value::as_str).filter(|p| !p.is_empty()) else {
-            return Err("give `package`: an npm package name, or name@version".into());
+            return Err("give `package`: an npm package name, name@version, pypi:name or github:owner/repo".into());
         };
         // An npm name: @scope/name, letters, digits, - . _ ~, and @version.
-        if pkg.starts_with('-') || !pkg.chars().all(|c| c.is_ascii_alphanumeric() || "@/-._~^".contains(c)) {
+        if pkg.starts_with('-') || !pkg.chars().all(|c| c.is_ascii_alphanumeric() || "@/-._~^:+#".contains(c)) {
             return Err(format!("`{}` isn't a package name", pkg));
         }
         let mut cmd = vec!["add".to_string(), pkg.to_string()];
@@ -635,7 +635,7 @@ fn tools() -> Value {
             "description": "Add a package to the project: from the Damn registry, or ported from npm on the spot when its license allows. Gives the import line and the functions it has. A new port is shared for review unless private is true (the project's own code is never sent).",
             "inputSchema": {"type": "object", "properties": {
                 "package": {"type": "string", "description": "An npm package name, or name@version"},
-                "private": {"type": "boolean", "description": "Keep the port to this project"}
+                "private": {"type": "boolean", "description": "Keep the port to this project; the user's own package without a license needs it"}
             }, "required": ["package"]},
             "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true}
         },

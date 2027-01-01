@@ -1,4 +1,5 @@
 pub mod add;
+pub mod git_source;
 pub mod extension;
 pub mod init;
 pub mod install;

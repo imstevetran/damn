@@ -15,9 +15,14 @@
 //!    network), the port still works and `damn share <name>` sends it
 //!    later.
 //!
-//! Only a package without a license, or with one that forbids changing it,
-//! is refused: porting it isn't allowed, and the message says so.
+//! A package without a license, or with one that forbids changing it, is
+//! refused: porting it isn't allowed, and the message says so. One's own
+//! private package (no license, or UNLICENSED) is ported with `--private`,
+//! for that project only. One can come from a git repository too
+//! (`github:owner/repo`, `git+https://…`, git_source.rs); those and folders
+//! on this computer are never shared.
 
+use crate::epm::git_source::GitSource;
 use crate::error::{CompileError, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -36,6 +41,34 @@ pub enum LicenseUse {
     Copyleft(&'static str),
     /// Porting it isn't allowed.
     Refused(String),
+}
+
+/// Is it code whose owner keeps it to themselves: no license, or npm's
+/// `UNLICENSED` for private packages?
+fn kept_by_its_owner(license: &str) -> bool {
+    license.trim().is_empty() || license.trim().eq_ignore_ascii_case("UNLICENSED")
+}
+
+/// May the package be ported here? What to say about its license, and
+/// whether the port must stay in this project because of it.
+fn license_for(name: &str, license: &str, opts: &AddOptions) -> Result<(Option<&'static str>, bool)> {
+    match license_use(license) {
+        LicenseUse::Permissive => Ok((None, false)),
+        LicenseUse::Copyleft(note) => Ok((Some(note), false)),
+        // One's own private code, ported for one's own project.
+        LicenseUse::Refused(_) if opts.private && kept_by_its_owner(license) => Ok((None, true)),
+        LicenseUse::Refused(why) => Err(CompileError::new(format!(
+            "`{}` can't be ported: {}. Look for another package that does the same and has an open-source license (MIT, BSD, Apache, ISC…), and `damn add` that one.{}",
+            name,
+            why,
+            if kept_by_its_owner(license) { " If it's your own package, `--private` ports it for this project only." } else { "" }
+        ))),
+    }
+}
+
+/// How a port came to stay in the project.
+fn say_unshared(license: &str) {
+    println!("  It stays private to this project: {}. Use it only if it's yours, or its owner lets you.", if license.trim().is_empty() { "it has no license" } else { "its license is UNLICENSED" });
 }
 
 /// Read an npm `license` field (an SPDX expression).
@@ -167,7 +200,7 @@ fn fetch_npm(name: &str, version: Option<&str>, dir: &Path) -> Result<PathBuf> {
 /// theirs, a few levels down), so the porter finds what it `require`s and
 /// ports it alongside. Each one's license is checked like the package's:
 /// the dependencies it may port, with their names and licenses.
-fn fetch_dependencies(pkg: &Path, work: &Path, depth: usize, fetched: &mut Vec<(String, String, PathBuf)>) -> Result<()> {
+fn fetch_dependencies(pkg: &Path, work: &Path, depth: usize, fetched: &mut Vec<(String, String, PathBuf)>, opts: &AddOptions) -> Result<()> {
     if depth == 0 || fetched.len() >= 30 {
         return Ok(());
     }
@@ -192,7 +225,7 @@ fn fetch_dependencies(pkg: &Path, work: &Path, depth: usize, fetched: &mut Vec<(
             serde_json::Value::String(s) => s.clone(),
             v => v["type"].as_str().unwrap_or("").to_string(),
         };
-        if let LicenseUse::Refused(why) = license_use(&license) {
+        if let (LicenseUse::Refused(why), false) = (license_use(&license), opts.private && kept_by_its_owner(&license)) {
             return Err(CompileError::new(format!("`{}` needs `{}`, which can't be ported: {}", manifest["name"].as_str().unwrap_or("it"), name, why)));
         }
         if let Some(parent) = target.parent() {
@@ -202,7 +235,7 @@ fn fetch_dependencies(pkg: &Path, work: &Path, depth: usize, fetched: &mut Vec<(
             continue;
         }
         fetched.push((name.clone(), license, target.clone()));
-        fetch_dependencies(&target, work, depth - 1, fetched)?;
+        fetch_dependencies(&target, work, depth - 1, fetched, opts)?;
     }
     Ok(())
 }
@@ -273,15 +306,45 @@ pub struct AddOptions {
 
 /// `damn add <spec>` from the folder `from`.
 pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
+    // A git repository: git fetches it, then it's added as a folder is.
+    if let Some(source) = crate::epm::git_source::parse(spec) {
+        let source = source?;
+        let work = std::env::temp_dir().join(format!("ely-add-git-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&work);
+        let added = source.fetch(&work).and_then(|dir| {
+            if !["package.json", "pyproject.toml", "setup.py", "setup.cfg"].iter().any(|f| dir.join(f).is_file()) {
+                return Err(CompileError::new(format!("{} has no package at its top: no package.json, pyproject.toml or setup.py", source.place())));
+            }
+            add_from(&dir.to_string_lossy(), from, opts, Some(&source))
+        });
+        let _ = fs::remove_dir_all(&work);
+        return added;
+    }
+    add_from(spec, from, opts, None)
+}
+
+/// Where a port came from, for its damn.json: a git repository, or the
+/// registry (`npm`, `pypi`) it has that name in.
+fn ported_from(registry: &str, name: &str, version: &str, repository: &str, git: Option<&GitSource>) -> serde_json::Value {
+    match git {
+        Some(g) => match &g.reference {
+            Some(r) => serde_json::json!({ "git": g.place(), "ref": r, "version": version }),
+            None => serde_json::json!({ "git": g.place(), "version": version }),
+        },
+        None => serde_json::json!({ registry: name, "version": version, "repository": repository }),
+    }
+}
+
+fn add_from(spec: &str, from: &Path, opts: &AddOptions, git: Option<&GitSource>) -> Result<()> {
     // A Python package: `pypi:name`, or a folder with pyproject.toml or setup.py.
     if let Some(name) = spec.strip_prefix("pypi:") {
-        return add_python(name, None, from, opts);
+        return add_python(name, None, from, opts, None);
     }
     {
         let dir = Path::new(spec);
         let dir = if dir.is_relative() { from.join(dir) } else { dir.to_path_buf() };
         if !dir.join("package.json").is_file() && ["pyproject.toml", "setup.py", "setup.cfg"].iter().any(|f| dir.join(f).is_file()) {
-            return add_python(spec, Some(dir), from, opts);
+            return add_python(spec, Some(dir), from, opts, git);
         }
     }
     // A package folder on this computer (vendored, or downloaded already).
@@ -362,23 +425,15 @@ pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
         _ => manifest["licenses"][0]["type"].as_str().unwrap_or("").to_string(),
     };
     let version = manifest["version"].as_str().unwrap_or("0.0.0").to_string();
-    let note = match license_use(&license) {
-        LicenseUse::Refused(why) => {
-            let _ = fs::remove_dir_all(&work);
-            return Err(CompileError::new(format!(
-                "`{}` can't be ported: {}. Look for another package that does the same and has an open-source license (MIT, BSD, Apache, ISC…), and `damn add` that one.",
-                npm, why
-            )));
-        }
-        LicenseUse::Copyleft(note) => Some(note),
-        LicenseUse::Permissive => None,
-    };
+    let (note, unshared) = license_for(&npm, &license, opts).inspect_err(|_| {
+        let _ = fs::remove_dir_all(&work);
+    })?;
 
     // What it `require`s from npm, ported along with it (not for a folder
     // on this computer: its own node_modules are what it has).
     let mut deps = Vec::new();
-    if local.is_none() {
-        fetch_dependencies(&pkg, &work, 3, &mut deps)?;
+    if local.is_none() || git.is_some() {
+        fetch_dependencies(&pkg, &work, 3, &mut deps, opts)?;
     }
     if dest.exists() {
         let _ = fs::remove_dir_all(&dest);
@@ -423,14 +478,22 @@ pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
         "description": manifest["description"].as_str().unwrap_or(""),
         "entry": entry,
         "license": license,
-        "portedFrom": { "npm": npm, "version": version, "repository": repository },
+        "portedFrom": ported_from("npm", &npm, &version, &repository, git),
     });
     fs::write(crate::epm::manifest::project_file(&dest), serde_json::to_string_pretty(&ours).unwrap() + "\n")
         .map_err(|e| CompileError::new(format!("couldn't write {}: {}", dest.display(), e)))?;
     let _ = fs::remove_dir_all(&work);
     record_dependency(&root, &module, &version)?;
 
-    println!("Ported `{}` {} from npm ({}) into {}.", npm, version, license, dest.display());
+    let place = match (git, &local) {
+        (Some(g), _) => g.place(),
+        (None, Some(_)) => "a folder on this computer".to_string(),
+        (None, None) => "npm".to_string(),
+    };
+    println!("Ported `{}` {} from {} ({}) into {}.", npm, version, place, if license.is_empty() { "no license" } else { &license }, dest.display());
+    if unshared {
+        say_unshared(&license);
+    }
     if !deps.is_empty() {
         let list: Vec<String> = deps.iter().map(|(n, l, _)| format!("{} ({})", n, l)).collect();
         println!("  With what it needs from npm: {}.", list.join(", "));
@@ -447,6 +510,9 @@ pub fn add(spec: &str, from: &Path, opts: &AddOptions) -> Result<()> {
 
     if opts.private || !shares(&root) {
         println!("Kept in this project only (\"share\": false or --private).");
+    } else if local.is_some() {
+        // A folder or a git repository may be someone's private code, whatever its license says.
+        println!("Kept in this project only: it came from {}.", if git.is_some() { "a git repository" } else { "this computer" });
     } else if !builds {
         println!("Not sent for review: it has to build first.");
     } else {
@@ -678,7 +744,7 @@ fn fetch_pypi(name: &str, version: Option<&str>, dir: &Path) -> Result<(PathBuf,
 
 /// `damn add pypi:<name>` (or a folder with a Python package): port a
 /// Python package, with its tests, into `elysium_modules/<name>`.
-fn add_python(spec: &str, local: Option<PathBuf>, from: &Path, opts: &AddOptions) -> Result<()> {
+fn add_python(spec: &str, local: Option<PathBuf>, from: &Path, opts: &AddOptions, git: Option<&GitSource>) -> Result<()> {
     let (name, version) = split_spec(spec);
     let root = project_root(from);
     let work = std::env::temp_dir().join(format!("ely-add-py-{}-{}", std::process::id(), module_name(&name).replace(['/', '.'], "-")));
@@ -704,17 +770,9 @@ fn add_python(spec: &str, local: Option<PathBuf>, from: &Path, opts: &AddOptions
     } else {
         python_license(&info)
     };
-    let note = match license_use(&license) {
-        LicenseUse::Refused(why) => {
-            let _ = fs::remove_dir_all(&work);
-            return Err(CompileError::new(format!(
-                "`{}` can't be ported: {}. Look for another package that does the same and has an open-source license (MIT, BSD, Apache, ISC…), and `damn add` that one.",
-                name, why
-            )));
-        }
-        LicenseUse::Copyleft(note) => Some(note),
-        LicenseUse::Permissive => None,
-    };
+    let (note, unshared) = license_for(&name, &license, opts).inspect_err(|_| {
+        let _ = fs::remove_dir_all(&work);
+    })?;
     if dest.exists() {
         let _ = fs::remove_dir_all(&dest);
     }
@@ -735,13 +793,21 @@ fn add_python(spec: &str, local: Option<PathBuf>, from: &Path, opts: &AddOptions
         "description": info["summary"].as_str().unwrap_or(""),
         "entry": entry,
         "license": license,
-        "portedFrom": { "pypi": found.name, "version": version, "repository": repository },
+        "portedFrom": ported_from("pypi", &found.name, &version, &repository, git),
     });
     fs::write(crate::epm::manifest::project_file(&dest), serde_json::to_string_pretty(&ours).unwrap() + "\n")
         .map_err(|e| CompileError::new(format!("couldn't write {}: {}", dest.display(), e)))?;
     let _ = fs::remove_dir_all(&work);
     record_dependency(&root, &module, &version)?;
-    println!("Ported `{}` {} from {} ({}) into {}.", found.name, version, if local.is_some() { "a Python package folder" } else { "PyPI" }, license, dest.display());
+    let place = match (git, &local) {
+        (Some(g), _) => g.place(),
+        (None, Some(_)) => "a Python package folder".to_string(),
+        (None, None) => "PyPI".to_string(),
+    };
+    println!("Ported `{}` {} from {} ({}) into {}.", found.name, version, place, if license.is_empty() { "no license" } else { &license }, dest.display());
+    if unshared {
+        say_unshared(&license);
+    }
     if let Some(note) = note {
         println!("  Its license is {}.", note);
     }
