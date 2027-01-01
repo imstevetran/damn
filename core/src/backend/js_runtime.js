@@ -1903,7 +1903,7 @@ const __ely = (() => {
       return target;
     },
     // `Object.prototype.toString.call(v)`: "[object Array]".
-    typeTag: (v) => Object.prototype.toString.call(v === undefined ? null : v),
+    typeTag: (v) => isJsDate(v) ? "[object Date]" : Object.prototype.toString.call(v === undefined ? null : v),
     // `xs.reduce(f, start)` (start is [] when not given) and `reduceRight`.
     reduce: (xs, f, start, right) => {
       if (!Array.isArray(xs)) throw new Error("TypeError: " + jsStr(xs) + ".reduce is not a function");

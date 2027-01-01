@@ -40,18 +40,24 @@ pub fn port_package_without_async(dir: &Path, out: &Path) -> Result<Vec<PathBuf>
 
 fn port_package_either(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
     match port_package_from(dir, out, None) {
-        // A UMD or wrapped CommonJS bundle (`(function (factory) {...})`)
-        // whose ES module build (`module` in package.json) exports the
-        // function plainly: that build is ported instead.
-        Err(e) if e.message.contains("doesn't export a function") => {
+        // Another build of the package may port where its main one doesn't: a
+        // UMD or wrapped CommonJS bundle has an ES module beside it, and
+        // code that needs Node's own modules has one for browsers.
+        Err(e) => {
             let manifest: serde_json::Value = std::fs::read_to_string(dir.join("package.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::Value::Null);
-            match manifest["module"].as_str().filter(|m| dir.join(m).is_file() && Some(*m) != manifest["main"].as_str()) {
-                Some(m) => {
-                    eprintln!("  Its main file exports no function: porting its ES module build ({}).", m.trim_start_matches("./"));
-                    port_package_from(dir, out, Some(m))
+            let mut first = e;
+            for (build, file) in other_builds(&manifest, dir) {
+                match port_package_from(dir, out, Some(&file)) {
+                    Ok(files) => {
+                        eprintln!("  Its main file doesn't port yet: this is its build for {} ({}).", build, file.trim_start_matches("./"));
+                        return Ok(files);
+                    }
+                    // (What stops the module says more than what stops its wrapper.)
+                    Err(e) if first.message.contains("doesn't export a function") => first = e,
+                    Err(_) => {}
                 }
-                None => Err(e),
             }
+            Err(first)
         }
         r => r,
     }
@@ -177,6 +183,11 @@ fn port_package_from(dir: &Path, out: &Path, entry_file: Option<&str>) -> Result
                         None
                     }
                 }
+            }
+            // It tests a source file the published package leaves out.
+            None if absent_entry(&text, test, &package, &main) => {
+                eprintln!("  The tests in {} weren't ported: they test a file the package doesn't include.", file_label(test, dir));
+                None
             }
             None => Some(lib.clone()),
         });
@@ -360,9 +371,11 @@ fn parse_as(source: &str, label: &str, keep: bool) -> Result<(Script, Arc<Source
     use swc_core::ecma::visit::VisitMutWith;
     script.visit_mut_with(&mut NameParens);
     babel_helpers(&mut script);
+    script.visit_mut_with(&mut WrittenDefaults);
     own_errors(&mut script);
     borrowed(&mut script);
     script.visit_mut_with(&mut PatternAssigns(0));
+    script.visit_mut_with(&mut DefinedValues);
     script.visit_mut_with(&mut ShortCircuits(0));
     script.visit_mut_with(&mut LogicalAssigns);
     script.visit_mut_with(&mut EmptyPrototypes);
@@ -1385,6 +1398,7 @@ fn star_exports(script: &mut Script) -> Vec<String> {
 fn compiled_commonjs(script: &mut Script) {
     use swc_core::ecma::visit::{VisitMut, VisitMutWith};
     compiled_defaults(script);
+    exported_classes(script);
     let is_exports_member = |e: &Expr| matches!(e, Expr::Member(m) if matches!(&*m.obj, Expr::Ident(i) if &*i.sym == "exports") && matches!(m.prop, MemberProp::Ident(_)));
     // `exports.a = exports.b = void 0`: every target an export, the value `void 0`.
     fn declares_only(e: &Expr, is_export: &dyn Fn(&Expr) -> bool) -> bool {
@@ -2492,6 +2506,19 @@ fn other_entry(text: &str, test: &Path, dir: &Path, package: &str, main: &Path) 
     })
 }
 
+/// Whether all a test requires of its package are files that aren't there,
+/// by names that aren't the main file's (`../src/lib/util/assertString`).
+fn absent_entry(text: &str, test: &Path, package: &str, main: &Path) -> bool {
+    let specs: Vec<String> = required_specs(text).into_iter().filter(|s| s.starts_with('.') || s == package || s.starts_with(&format!("{}/", package))).collect();
+    let stem = |p: &Path| p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let names = ["index", "src", "lib", "dist", "main", "", ".", "..", package];
+    !specs.is_empty()
+        && specs.iter().all(|s| {
+            let name = stem(Path::new(s));
+            s.starts_with('.') && !names.contains(&&*name) && name != stem(main) && test.parent().and_then(|p| file_at(&p.join(s))).is_none()
+        })
+}
+
 fn file_at(base: &Path) -> Option<PathBuf> {
     // TypeScript's own `import './rules'` is `rules.ts` (or `rules/index.ts`).
     [
@@ -2608,6 +2635,31 @@ fn named_main(manifest: &serde_json::Value) -> Option<&str> {
         v => v["default"].as_str(),
     }));
     manifest["main"].as_str().or(from_exports)
+}
+
+/// The package's other builds of the same code, as package.json names them:
+/// its ES modules, then the one for anything but Node.
+fn other_builds(manifest: &serde_json::Value, dir: &Path) -> Vec<(&'static str, String)> {
+    fn file(v: &serde_json::Value) -> Option<&str> {
+        v.as_str().or_else(|| v["default"].as_str())
+    }
+    let entry = &manifest["exports"];
+    let dot = if entry.get(".").is_some() { &entry["."] } else { entry };
+    let other = dot.get("node").and(file(dot));
+    let main = named_main(manifest).and_then(|m| main_at(dir, m));
+    let mut seen: Vec<PathBuf> = main.into_iter().map(|m| canonical(&m)).collect();
+    let found = [("ES modules", manifest["module"].as_str()), ("ES modules", file(&dot["import"])), ("browsers", other), ("browsers", manifest["browser"].as_str())];
+    found
+        .into_iter()
+        .filter_map(|(build, f)| Some((build, f?)))
+        .filter(|(_, f)| {
+            let at = canonical(&dir.join(f));
+            let new = at.is_file() && !seen.contains(&at);
+            seen.push(at);
+            new
+        })
+        .map(|(build, f)| (build, f.to_string()))
+        .collect()
 }
 
 /// The main file `named` in the package at `dir`, as Node finds it: as
@@ -2849,6 +2901,26 @@ function damnJsonPart(holder, key, value, replace, keys, indent, pad) {
   return String(text).replace(/[\u001B\u009B][[\]()#;?]*(?:(?:(?:(?:;[-a-zA-Z\d\/\#&.:=?%@~_]+)*|[a-zA-Z\d]+(?:;[-a-zA-Z\d\/\#&.:=?%@~_]*)*)?(?:\u0007|\u001B\u005C|\u009C))|(?:(?:\d{1,4}(?:;\d{0,4})*)?[\dA-PR-TZcf-nq-uy=><~]))/g, '');
 }"#,
     ),
+    (
+        "constructor.name",
+        r#"function damnClassName(x) {
+  if (x === undefined || x === null) throw new TypeError("Cannot read properties of " + x + " (reading 'constructor')");
+  const tag = Object.prototype.toString.call(x).slice(8, -1);
+  const own = tag === 'Object' || tag === 'Error' ? x.__class : undefined;
+  if (!own) return tag;
+  return own.startsWith('Js') && own.endsWith('__') ? own.slice(2, -2) : own;
+}"#,
+    ),
+    (
+        "Object.getPrototypeOf",
+        r#"function damnProto(x) {
+  if (x === undefined || x === null) throw new TypeError('Cannot convert undefined or null to object');
+  if (typeof x === 'string' && x.charCodeAt(0) === 0 && x.endsWith('.prototype')) return x === '\0Object.prototype' ? null : '\0Object.prototype';
+  const tag = Object.prototype.toString.call(x).slice(8, -1);
+  const own = tag === 'Object' || tag === 'Error' ? x.__class : undefined;
+  return '\0' + (own || tag) + '.prototype';
+}"#,
+    ),
     ("Object.is", "function damnIs(a, b) { return a === b ? a !== 0 || 1 / a === 1 / b : a !== a && b !== b; }"),
     ("Number.isSafeInteger", "function damnIsSafeInteger(n) { return Number.isInteger(n) && Math.abs(n) <= 9007199254740991; }"),
 ];
@@ -2857,7 +2929,7 @@ function damnJsonPart(holder, key, value, replace, keys, indent, pad) {
 /// where it uses them.
 fn borrowed(script: &mut Script) {
     use swc_core::ecma::visit::{VisitMut, VisitMutWith};
-    struct Uses<'a>(Vec<&'static str>, &'a HashSet<String>);
+    struct Uses<'a>(Vec<&'static str>, &'a HashSet<String>, bool);
     impl Uses<'_> {
         fn take(&mut self, e: &mut Expr, source: &'static str, name: &str) {
             if !self.0.contains(&source) {
@@ -2895,6 +2967,29 @@ fn borrowed(script: &mut Script) {
                     let name = if &*i.sym == "decodeURI" { "damnDecodeURI" } else { "damnDecodeURIComponent" };
                     self.take(e, "decodeURIComponent", name);
                 }
+                // `toString` alone: `Object.prototype.toString`.
+                Expr::Ident(i) if &*i.sym == "toString" && !self.1.contains("toString") => {
+                    let span = i.span;
+                    let member = |obj: Expr, name: &str| Expr::Member(MemberExpr { span, obj: Box::new(obj), prop: MemberProp::Ident(IdentName::new(name.into(), span)) });
+                    *e = member(member(Expr::Ident(Ident::new_no_ctxt("Object".into(), span)), "prototype"), "toString");
+                }
+                // `x.constructor.name`: the name of what made x.
+                Expr::Member(MemberExpr { span, obj, prop: MemberProp::Ident(name) })
+                    if &*name.sym == "name" && matches!(&**obj, Expr::Member(MemberExpr { obj: of, prop: MemberProp::Ident(c), .. }) if &*c.sym == "constructor" && !of.is_this()) =>
+                {
+                    let (span, Expr::Member(of)) = (*span, &**obj) else { unreachable!("checked") };
+                    let mut of = of.obj.clone();
+                    of.visit_mut_with(self);
+                    let mut call = Expr::Ident(Ident::new_no_ctxt("damnClassName".into(), span));
+                    self.take(&mut call, "constructor.name", "damnClassName");
+                    *e = Expr::Call(CallExpr { span, callee: Callee::Expr(Box::new(call)), args: vec![ExprOrSpread { spread: None, expr: of }], ..Default::default() });
+                }
+                // `Date()`: now, as text.
+                Expr::Call(CallExpr { span, callee: Callee::Expr(f), args, .. }) if args.is_empty() && matches!(&**f, Expr::Ident(i) if &*i.sym == "Date") && !self.1.contains("Date") => {
+                    let now = Expr::New(NewExpr { span: *span, callee: f.clone(), args: Some(vec![]), ..Default::default() });
+                    let text = Expr::Member(MemberExpr { span: *span, obj: Box::new(now), prop: MemberProp::Ident(IdentName::new("toString".into(), *span)) });
+                    *e = Expr::Call(CallExpr { span: *span, callee: Callee::Expr(Box::new(text)), args: vec![], ..Default::default() });
+                }
                 Expr::Ident(i) if &*i.sym == "atob" && !self.1.contains("atob") => self.take(e, "atob", "damnAtob"),
                 Expr::Ident(i) if &*i.sym == "btoa" && !self.1.contains("btoa") => self.take(e, "btoa", "damnBtoa"),
                 Expr::Member(_) => match static_member(e) {
@@ -2905,6 +3000,7 @@ fn borrowed(script: &mut Script) {
                         let call = Expr::Call(CallExpr { span, callee: Callee::Expr(Box::new(e.clone())), args: vec![ExprOrSpread { spread: None, expr: Box::new(Expr::Ident(x.clone())) }], ..Default::default() });
                         *e = Expr::Arrow(ArrowExpr { span, params: vec![Pat::Ident(BindingIdent { id: x, type_ann: None })], body: Box::new(BlockStmtOrExpr::Expr(Box::new(call))), ..Default::default() });
                     }
+                    Some(("Object", "getPrototypeOf")) if self.2 && !self.1.contains("Object") => self.take(e, "Object.getPrototypeOf", "damnProto"),
                     Some(("Object", "is")) if !self.1.contains("Object") => self.take(e, "Object.is", "damnIs"),
                     Some(("Number", "isSafeInteger")) if !self.1.contains("Number") => self.take(e, "Number.isSafeInteger", "damnIsSafeInteger"),
                     _ => e.visit_mut_children_with(self),
@@ -2942,7 +3038,7 @@ fn borrowed(script: &mut Script) {
     }
     script.body.retain(|s| !matches!(s, Stmt::Decl(Decl::Var(v)) if v.decls.is_empty()));
     let bound = bound_names(&*script);
-    let mut uses = Uses(Vec::new(), &bound);
+    let mut uses = Uses(Vec::new(), &bound, prototypes_compared(script));
     if taken {
         struct Named;
         impl VisitMut for Named {
@@ -2971,6 +3067,102 @@ fn static_member(e: &Expr) -> Option<(&str, &str)> {
     let Expr::Member(m) = e else { return None };
     let (Expr::Ident(o), MemberProp::Ident(p)) = (&*m.obj, &m.prop) else { return None };
     Some((&*o.sym, &*p.sym))
+}
+
+/// Whether the module only compares the prototypes it asks for (`proto ===
+/// null || proto === Object.prototype`, up the chain with a loop or not):
+/// then a prototype can be its name. One that reads a prototype's fields or
+/// makes objects of it needs the real thing.
+fn prototypes_compared(script: &Script) -> bool {
+    use swc_core::ecma::visit::{Visit, VisitWith};
+    fn asked(e: &Expr) -> Option<&Expr> {
+        let Expr::Call(c) = e.unwrap_parens() else { return None };
+        let Callee::Expr(f) = &c.callee else { return None };
+        (static_member(f) == Some(("Object", "getPrototypeOf")) && c.args.len() == 1).then(|| &*c.args[0].expr)
+    }
+    /// The names that hold a prototype, and whether each use is a comparison.
+    struct Held {
+        names: HashSet<String>,
+        fine: bool,
+    }
+    impl Held {
+        /// What a name is given: a prototype, or anything but a name that
+        /// holds one.
+        fn given(&mut self, e: &Expr) {
+            match asked(e) {
+                Some(of) => self.operand(of),
+                None => e.visit_with(self),
+            }
+        }
+        fn operand(&mut self, e: &Expr) {
+            match e.unwrap_parens() {
+                Expr::Ident(_) => {}
+                e => match asked(e) {
+                    Some(of) => self.operand(of),
+                    None => e.visit_with(self),
+                },
+            }
+        }
+    }
+    impl Visit for Held {
+        fn visit_var_declarator(&mut self, d: &VarDeclarator) {
+            match &d.init {
+                Some(init) if matches!(&d.name, Pat::Ident(_)) => self.given(init),
+                _ => d.visit_children_with(self),
+            }
+        }
+        fn visit_assign_expr(&mut self, a: &AssignExpr) {
+            match a.left.as_ident() {
+                Some(_) if a.op == AssignOp::Assign => self.given(&a.right),
+                _ => a.visit_children_with(self),
+            }
+        }
+        fn visit_bin_expr(&mut self, b: &BinExpr) {
+            if matches!(b.op, BinaryOp::EqEqEq | BinaryOp::NotEqEq | BinaryOp::EqEq | BinaryOp::NotEq) {
+                self.operand(&b.left);
+                self.operand(&b.right);
+            } else {
+                b.visit_children_with(self);
+            }
+        }
+        // (`while (proto)`, `!proto`.)
+        fn visit_unary_expr(&mut self, u: &UnaryExpr) {
+            if u.op == UnaryOp::Bang { self.operand(&u.arg) } else { u.visit_children_with(self) }
+        }
+        fn visit_call_expr(&mut self, c: &CallExpr) {
+            if asked(&Expr::Call(c.clone())).is_some() {
+                self.fine = false;
+            }
+            c.visit_children_with(self);
+        }
+        fn visit_ident(&mut self, i: &Ident) {
+            self.fine &= !self.names.contains(&*i.sym);
+        }
+    }
+    /// Names given a prototype.
+    #[derive(Default)]
+    struct Names(HashSet<String>);
+    impl Visit for Names {
+        fn visit_var_declarator(&mut self, d: &VarDeclarator) {
+            if let (Pat::Ident(i), Some(init)) = (&d.name, &d.init) {
+                if asked(init).is_some() {
+                    self.0.insert(i.id.sym.to_string());
+                }
+            }
+            d.visit_children_with(self);
+        }
+        fn visit_assign_expr(&mut self, a: &AssignExpr) {
+            if let (Some(i), true) = (a.left.as_ident(), asked(&a.right).is_some()) {
+                self.0.insert(i.id.sym.to_string());
+            }
+            a.visit_children_with(self);
+        }
+    }
+    let mut names = Names::default();
+    script.visit_with(&mut names);
+    let mut held = Held { names: names.0, fine: true };
+    script.visit_with(&mut held);
+    held.fine
 }
 
 /// `({ a, b: o.c } = x)` and `[a, b] = [b, a]` as statements: what's on the
@@ -3265,6 +3457,101 @@ impl swc_core::ecma::visit::VisitMut for InOrder {
     }
 }
 
+/// `var options = arguments.length > 1 && arguments[1] !== undefined ?
+/// arguments[1] : {};`, which Babel writes for `function f(a, options = {})`:
+/// the parameter it was.
+struct WrittenDefaults;
+
+impl WrittenDefaults {
+    /// The position and the default, when this is one.
+    fn default_of(init: &Expr) -> Option<(usize, Box<Expr>)> {
+        let Expr::Cond(c) = init.unwrap_parens() else { return None };
+        fn argument(e: &Expr) -> Option<usize> {
+            let Expr::Member(m) = e else { return None };
+            let (Expr::Ident(o), MemberProp::Computed(k)) = (&*m.obj, &m.prop) else { return None };
+            match &*k.expr {
+                Expr::Lit(Lit::Num(n)) if &*o.sym == "arguments" => Some(n.value as usize),
+                _ => None,
+            }
+        }
+        let at = argument(&c.cons)?;
+        let Expr::Bin(b) = c.test.unwrap_parens() else { return None };
+        let (BinaryOp::LogicalAnd, Expr::Bin(more), Expr::Bin(given)) = (b.op, &*b.left, &*b.right) else { return None };
+        let long = more.op == BinaryOp::Gt && static_member(&more.left) == Some(("arguments", "length")) && matches!(&*more.right, Expr::Lit(Lit::Num(n)) if n.value as usize == at);
+        (long && given.op == BinaryOp::NotEqEq && argument(&given.left) == Some(at)).then(|| (at, c.alt.clone()))
+    }
+}
+
+impl swc_core::ecma::visit::VisitMut for WrittenDefaults {
+    fn visit_mut_function(&mut self, f: &mut Function) {
+        use swc_core::ecma::visit::{Visit, VisitMutWith, VisitWith};
+        f.visit_mut_children_with(self);
+        let Some(body) = &mut f.body else { return };
+        if f.params.iter().any(|p| !p.pat.is_ident()) {
+            return;
+        }
+        // (Each at the start of the body, before anything its default or the
+        // parameter's own name could mean something else after.)
+        let first = body.stmts.iter().position(|s| !matches!(s, Stmt::Decl(Decl::Var(v)) if v.decls.iter().all(|d| d.init.as_deref().is_some_and(|i| Self::default_of(i).is_some())))).unwrap_or(body.stmts.len());
+        let mut found: Vec<(usize, Pat, Box<Expr>, Span)> = Vec::new();
+        for s in &body.stmts[..first] {
+            let Stmt::Decl(Decl::Var(v)) = s else { continue };
+            for d in &v.decls {
+                let Some((at, default)) = d.init.as_deref().and_then(Self::default_of) else { return };
+                found.push((at, d.name.clone(), default, d.span));
+            }
+        }
+        // (In order, right after the parameters it has.)
+        if found.is_empty() || found.iter().enumerate().any(|(i, (at, name, ..))| *at != f.params.len() + i || !name.is_ident()) {
+            return;
+        }
+        for (_, name, default, span) in found {
+            f.params.push(Param { span, decorators: vec![], pat: Pat::Assign(AssignPat { span, left: Box::new(name), right: default }) });
+        }
+        body.stmts.drain(..first);
+        // `arguments[1]` too, where nothing else reads `arguments`.
+        struct Reads(bool);
+        impl Visit for Reads {
+            fn visit_function(&mut self, _: &Function) {}
+            fn visit_member_expr(&mut self, m: &MemberExpr) {
+                match (&*m.obj, &m.prop) {
+                    (Expr::Ident(o), MemberProp::Computed(k)) if &*o.sym == "arguments" && matches!(&*k.expr, Expr::Lit(Lit::Num(_))) => {}
+                    _ => m.visit_children_with(self),
+                }
+            }
+            fn visit_ident(&mut self, i: &Ident) {
+                self.0 |= &*i.sym == "arguments";
+            }
+        }
+        let mut reads = Reads(false);
+        body.visit_with(&mut reads);
+        if !reads.0 {
+            struct Named(Vec<Ident>);
+            impl swc_core::ecma::visit::VisitMut for Named {
+                fn visit_mut_function(&mut self, _: &mut Function) {}
+                fn visit_mut_expr(&mut self, e: &mut Expr) {
+                    e.visit_mut_children_with(self);
+                    let Expr::Member(m) = &*e else { return };
+                    let (Expr::Ident(o), MemberProp::Computed(k)) = (&*m.obj, &m.prop) else { return };
+                    let Expr::Lit(Lit::Num(n)) = &*k.expr else { return };
+                    if &*o.sym == "arguments" {
+                        *e = match self.0.get(n.value as usize) {
+                            Some(p) => Expr::Ident(p.clone()),
+                            None => *Expr::undefined(m.span),
+                        };
+                    }
+                }
+            }
+            let names = f.params.iter().filter_map(|p| match &p.pat {
+                Pat::Ident(i) => Some(i.id.clone()),
+                Pat::Assign(a) => a.left.as_ident().map(|i| i.id.clone()),
+                _ => None,
+            });
+            body.visit_mut_with(&mut Named(names.collect()));
+        }
+    }
+}
+
 /// Babel's helpers for engines older than what they stand in for: plain
 /// functions that give the same of lists, text, maps and sets.
 const BABEL: &[(&str, &str)] = &[
@@ -3304,6 +3591,139 @@ fn babel_helpers(script: &mut Script) {
             script.body.extend(helper.body);
         }
     }
+}
+
+/// `Object.defineProperty(o, key, { value: v, enumerable: true,
+/// configurable: true, writable: true })` as a statement: `o[key] = v`.
+struct DefinedValues;
+impl swc_core::ecma::visit::VisitMut for DefinedValues {
+    fn visit_mut_expr_stmt(&mut self, s: &mut ExprStmt) {
+        use swc_core::ecma::visit::VisitMutWith;
+        s.visit_mut_children_with(self);
+        let Expr::Call(c) = s.expr.unwrap_parens() else { return };
+        let Callee::Expr(f) = &c.callee else { return };
+        let [of, key, how] = c.args.as_slice() else { return };
+        let Expr::Object(how) = &*how.expr else { return };
+        if static_member(f) != Some(("Object", "defineProperty")) {
+            return;
+        }
+        let (mut value, mut plain) = (None, HashSet::new());
+        for p in &how.props {
+            let PropOrSpread::Prop(p) = p else { return };
+            match &**p {
+                Prop::Shorthand(i) if &*i.sym == "value" => value = Some(Box::new(Expr::Ident(i.clone()))),
+                Prop::KeyValue(KeyValueProp { key: PropName::Ident(k), value: v }) => match (&*k.sym, &**v) {
+                    ("value", _) => value = Some(v.clone()),
+                    ("enumerable" | "configurable" | "writable", Expr::Lit(Lit::Bool(b))) if b.value => {
+                        plain.insert(k.sym.to_string());
+                    }
+                    _ => return,
+                },
+                _ => return,
+            }
+        }
+        let (Some(value), 3) = (value, plain.len()) else { return };
+        let span = s.span;
+        let target = MemberExpr { span, obj: of.expr.clone(), prop: MemberProp::Computed(ComputedPropName { span, expr: key.expr.clone() }) };
+        s.expr = Box::new(Expr::Assign(AssignExpr { span, op: AssignOp::Assign, left: AssignTarget::Simple(SimpleAssignTarget::Member(target)), right: value }));
+    }
+}
+
+/// What a module's record `var` is given: the fields it's written with, and
+/// those set after (`Papa.parse = CsvToJson`).
+fn held_members<'a>(rest: &[&'a Stmt], var: &str) -> Vec<(String, &'a Expr)> {
+    let mut out = Vec::new();
+    for stmt in rest {
+        match stmt {
+            Stmt::Decl(Decl::Var(v)) => {
+                for d in &v.decls {
+                    let (Pat::Ident(i), Some(Expr::Object(o))) = (&d.name, d.init.as_deref()) else { continue };
+                    if escape_name(&i.id.sym) != var {
+                        continue;
+                    }
+                    out.extend(o.props.iter().filter_map(|p| match p {
+                        PropOrSpread::Prop(p) => match &**p {
+                            Prop::KeyValue(KeyValueProp { key: PropName::Ident(k), value }) => Some((escape_name(&k.sym), &**value)),
+                            _ => None,
+                        },
+                        _ => None,
+                    }));
+                }
+            }
+            Stmt::Expr(ExprStmt { expr, .. }) => {
+                let Expr::Assign(a) = &**expr else { continue };
+                let AssignTarget::Simple(SimpleAssignTarget::Member(m)) = &a.left else { continue };
+                let (Expr::Ident(o), MemberProp::Ident(member)) = (&*m.obj, &m.prop) else { continue };
+                if escape_name(&o.sym) == var {
+                    out.push((escape_name(&member.sym), &*a.right));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// `var mustache = { ... }; module.exports = mustache;` in the package
+/// `mustache`: the record under a name of its own, as the module has that one.
+fn exported_record(script: &mut Script, name: &str) {
+    use swc_core::ecma::visit::{VisitMut, VisitMutWith};
+    // (`{ parse }` as `{ parse: parse }`, for `held_members`.)
+    struct Written;
+    impl VisitMut for Written {
+        fn visit_mut_prop(&mut self, p: &mut Prop) {
+            if let Prop::Shorthand(i) = p {
+                *p = Prop::KeyValue(KeyValueProp { key: PropName::Ident(IdentName::new(i.sym.clone(), i.span)), value: Box::new(Expr::Ident(i.clone())) });
+            }
+            p.visit_mut_children_with(self);
+        }
+    }
+    for s in &mut script.body {
+        if let Stmt::Decl(Decl::Var(v)) = s {
+            v.visit_mut_with(&mut Written);
+        }
+    }
+    let declared = script.body.iter().any(|s| matches!(s, Stmt::Decl(Decl::Var(v)) if v.decls.iter().any(|d| matches!(&d.name, Pat::Ident(i) if *i.id.sym == *name) && matches!(d.init.as_deref(), Some(Expr::Object(_))))));
+    if !declared {
+        return;
+    }
+    struct Renamed<'a>(&'a str, String);
+    impl VisitMut for Renamed<'_> {
+        fn visit_mut_ident(&mut self, i: &mut Ident) {
+            if *i.sym == *self.0 {
+                i.sym = self.1.as_str().into();
+            }
+        }
+        fn visit_mut_prop(&mut self, p: &mut Prop) {
+            if let Prop::Shorthand(i) = p {
+                *p = Prop::KeyValue(KeyValueProp { key: PropName::Ident(IdentName::new(i.sym.clone(), i.span)), value: Box::new(Expr::Ident(i.clone())) });
+            }
+            p.visit_mut_children_with(self);
+        }
+    }
+    script.visit_mut_with(&mut Renamed(name, format!("{}_record", name)));
+}
+
+/// `module.exports = class Decoder { ... }` (`export default class`): the
+/// class declared, then exported by its name.
+fn exported_classes(script: &mut Script) {
+    let bound = bound_names(&*script);
+    let mut body = Vec::with_capacity(script.body.len());
+    for mut s in std::mem::take(&mut script.body) {
+        if let Stmt::Expr(ExprStmt { expr, span }) = &mut s {
+            if let Expr::Assign(a) = &mut **expr {
+                let whole = matches!(&a.left, AssignTarget::Simple(SimpleAssignTarget::Member(m)) if static_member(&Expr::Member(m.clone())) == Some(("module", "exports")));
+                if let (true, AssignOp::Assign, Expr::Class(c)) = (whole, a.op, &*a.right) {
+                    if let Some(name) = c.ident.clone().filter(|n| !bound.contains(&*n.sym)) {
+                        body.push(Stmt::Decl(Decl::Class(ClassDecl { ident: name.clone(), declare: false, class: c.class.clone() })));
+                        a.right = Box::new(Expr::Ident(Ident::new_no_ctxt(name.sym.clone(), *span)));
+                    }
+                }
+            }
+        }
+        body.push(s);
+    }
+    script.body = body;
 }
 
 /// A module Babel or TypeScript compiled, with its default export: as an ES
@@ -3362,6 +3782,11 @@ fn compiled_defaults(script: &mut Script) {
         let target = MemberExpr { span, obj: Box::new(Expr::Ident(Ident::new_no_ctxt("module".into(), span))), prop: MemberProp::Ident(IdentName::new("exports".into(), span)) };
         Stmt::Expr(ExprStmt { span, expr: Box::new(Expr::Assign(AssignExpr { span, op: AssignOp::Assign, left: AssignTarget::Simple(SimpleAssignTarget::Member(target)), right: value })) })
     };
+    let functions: HashSet<String> = script.body.iter().filter_map(|s| match s {
+        Stmt::Decl(Decl::Fn(f)) => Some(f.ident.sym.to_string()),
+        _ => None,
+    }).collect();
+    let mut same: HashMap<String, Ident> = HashMap::new();
     let mut body = Vec::with_capacity(script.body.len());
     for mut s in std::mem::take(&mut script.body) {
         match &mut s {
@@ -3393,26 +3818,58 @@ fn compiled_defaults(script: &mut Script) {
                     if a.op != AssignOp::Assign {
                         continue;
                     }
-                    let given = Box::new(Expr::Ident(name.id.clone()));
+                    // (`var _default = exports.default = validator`: that one.)
+                    let given = if a.right.is_ident() { a.right.clone() } else { Box::new(Expr::Ident(name.id.clone())) };
                     if is_default(&Expr::Member(m.clone())) {
                         after.push(whole(a.span, given));
                     } else if matches!(&*m.obj, Expr::Ident(i) if &*i.sym == "exports") && matches!(&*a.right, Expr::Ident(_)) {
                         // `var b = exports.b = a;`: two names of one function.
                         let set = AssignExpr { span: a.span, op: AssignOp::Assign, left: a.left.clone(), right: a.right.clone() };
                         after.push(Stmt::Expr(ExprStmt { span: a.span, expr: Box::new(Expr::Assign(set)) }));
+                        if let Expr::Ident(of) = &*a.right {
+                            if functions.contains(&*of.sym) {
+                                same.insert(name.id.sym.to_string(), of.clone());
+                            }
+                        }
                     } else {
                         continue;
                     }
                     let value = a.right.clone();
                     **init = *value;
                 }
-                body.push(s);
+                // (Of a function of the module, the second name is only the export's.)
+                v.decls.retain(|d| !matches!(&d.name, Pat::Ident(i) if same.contains_key(&*i.id.sym)));
+                if !v.decls.is_empty() {
+                    body.push(s);
+                }
                 body.extend(after);
             }
             _ => body.push(s),
         }
     }
     script.body = body;
+    // (Nothing calls these now.)
+    script.body.retain(|s| !matches!(s, Stmt::Decl(Decl::Fn(f)) if matches!(&*f.ident.sym, "_interopRequireDefault" | "_interopRequireWildcard" | "_getRequireWildcardCache")));
+    struct Same(HashMap<String, Ident>);
+    impl VisitMut for Same {
+        fn visit_mut_expr(&mut self, e: &mut Expr) {
+            e.visit_mut_children_with(self);
+            if let Expr::Ident(i) = e {
+                if let Some(of) = self.0.get(&*i.sym) {
+                    *i = of.clone();
+                }
+            }
+        }
+        fn visit_mut_prop(&mut self, p: &mut Prop) {
+            p.visit_mut_children_with(self);
+            if let Prop::Shorthand(i) = p {
+                if let Some(of) = self.0.get(&*i.sym) {
+                    *p = Prop::KeyValue(KeyValueProp { key: PropName::Ident(IdentName::new(i.sym.clone(), i.span)), value: Box::new(Expr::Ident(of.clone())) });
+                }
+            }
+        }
+    }
+    script.visit_mut_with(&mut Same(same));
 }
 
 /// `class NotFound extends Error`: JavaScript's Error as a class here, for the
@@ -3614,6 +4071,7 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     let everything_of = star_exports(&mut script);
     let mut left_out_stars: HashSet<String> = HashSet::new();
     compiled_commonjs(&mut script);
+    exported_record(&mut script, name);
     destructured_declarations(&mut script);
     exports_as_value(&mut script);
     plain_commonjs(&mut script);
@@ -4077,6 +4535,33 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     // Each: the function's name here, the one it calls, its parameters,
     // whether it takes the rest as a list, and the name it may throw as there.
     let mut forwards: Vec<(String, String, usize, bool, bool)> = Vec::new();
+    // `const validator = { isEmail, isURL: isURL.default, ... }; module.exports
+    // = validator`: the other modules' functions it holds are this one's too.
+    if held_record {
+        for (member, value) in held_members(&rest, held.as_deref().unwrap_or_default()) {
+            let (binding, f) = match value {
+                Expr::Ident(i) => (&i.sym, None),
+                Expr::Member(m) => match (&*m.obj, &m.prop) {
+                    (Expr::Ident(o), MemberProp::Ident(f)) => (&o.sym, Some(escape_name(&f.sym))),
+                    _ => continue,
+                },
+                _ => continue,
+            };
+            let Some(imp) = p.imports.get(&**binding) else { continue };
+            let (alias, lib) = (imp.alias.clone(), imp.lib.clone());
+            let f = f.unwrap_or_else(|| lib.name.clone());
+            let taken = member == name || variables.contains(&member) || funcs.iter().any(|(n, _)| *n == member) || forwards.iter().any(|(n, ..)| *n == member);
+            if taken || lib.private.contains(&f) || lib.classes.contains_key(&f) {
+                continue;
+            }
+            if let Some(n) = lib.arity.get(&f) {
+                if lib.asyncs.contains(&f) {
+                    p.asyncs.insert(member.clone());
+                }
+                forwards.push((member, format!("{}.{}", alias, f), *n, lib.variadic.contains(&f), lib.throwing.contains(&f)));
+            }
+        }
+    }
     for (key, (alias, lib, f)) in async_forwards {
         p.asyncs.insert(key.clone());
         forwards.push((key, format!("{}.{}", alias, f), lib.arity.get(&f).copied().unwrap_or(0), lib.variadic.contains(&f), true));
@@ -4280,15 +4765,9 @@ fn port_library(modules: &mut Modules, file: &Path, source: &str, label: &str, n
     let mut record_members: Vec<(String, String)> = Vec::new();
     if let Some(var) = held.as_ref().filter(|_| held_record) {
         let mut offered: HashSet<String> = HashSet::new();
-        for stmt in &rest {
-            let Stmt::Expr(ExprStmt { expr, .. }) = stmt else { continue };
-            let Expr::Assign(a) = &**expr else { continue };
-            let (AssignTarget::Simple(SimpleAssignTarget::Member(m)), Expr::Ident(f)) = (&a.left, &*a.right) else { continue };
-            let (Expr::Ident(o), MemberProp::Ident(member)) = (&*m.obj, &m.prop) else { continue };
-            if escape_name(&o.sym) != *var {
-                continue;
-            }
-            let (f, member) = (escape_name(&f.sym), escape_name(&member.sym));
+        for (member, f) in held_members(&rest, var) {
+            let Expr::Ident(f) = f else { continue };
+            let f = escape_name(&f.sym);
             if classes.contains_key(&f) {
                 offered.insert(format!("{}_new", f));
             } else if funcs.iter().any(|(n, _)| *n == f) && !methods.contains(&f) && !p.variadic.contains(&f) && !funcs.iter().any(|(n, _)| *n == member) && !record_members.iter().any(|(m, _)| *m == member) && member != name {
@@ -6962,6 +7441,12 @@ impl Porter {
                 }
             }
             Expr::Ident(i) => match &*i.sym {
+                // Another module's function that reads `arguments`, as a
+                // value: one that gives it them.
+                n if self.imports.get(n).is_some_and(|imp| imp.lib.variadic.contains(&imp.lib.name) && !imp.lib.classes.contains_key(&imp.lib.name)) && !self.scopes.iter().chain(&self.params).any(|s| s.contains(n)) => {
+                    let imp = &self.imports[n];
+                    (format!("({})", calling(&format!("{}.{}", imp.alias, imp.lib.name), imp.lib.arity.get(&imp.lib.name).copied().unwrap_or(0), true)), Kind::Any)
+                }
                 n if self.unavailable.contains(n) && !self.scopes.iter().chain(&self.params).any(|s| s.contains(n)) => {
                     self.unsupported(i.span, &format!("`{}`, which comes from something that isn't ported", n));
                     ("nil".into(), Kind::Any)
@@ -8275,6 +8760,7 @@ impl Porter {
             // (A byte keeps its last 8 bits.)
             match m.obj.as_ident().map(|o| &*o.sym) {
                 Some("Uint8Array") => return (format!("js.map([{}], (x: Any, i: Any, all: Any) -> {{ return js.bit(x, \"&\", 255) }})", a.join(", ")), Kind::Any),
+                Some("Uint32Array") => return (format!("js.map([{}], (x: Any, i: Any, all: Any) -> {{ return js.bit(x, \">>>\", 0) }})", a.join(", ")), Kind::Any),
                 Some("Float64Array") => return (format!("js.typedArray([{}])", a.join(", ")), Kind::Any),
                 _ => {
                     self.unsupported(span, "`of` of this kind of array");
@@ -8368,8 +8854,11 @@ impl Porter {
         let target = self.expr(&m.obj).0;
         if method == "replace" && args.len() == 2 && !matches!(args[1].expr.unwrap_parens(), Expr::Fn(_) | Expr::Arrow(_)) {
             if let Some((exp, flags)) = self.regex_of(&args[0].expr) {
-                let r = self.expr(&args[1].expr).0;
-                return (format!("js.replace({}, {}, {}, {})", target, quote(&exp), quote(&flags), r), Kind::Str);
+                // (A name may hold a function: what's replaced goes through it.)
+                return match self.expr(&args[1].expr) {
+                    (r, Kind::Str) => (format!("js.replace({}, {}, {}, {})", target, quote(&exp), quote(&flags), r), Kind::Str),
+                    (r, _) => (format!("js.method({}, \"replace\", [js.regex({}, {}), {}])", target, quote(&exp), quote(&flags), r), Kind::Any),
+                };
             }
         }
         // `text.replace(pattern, replacement)` where either is only known when it runs
@@ -8530,9 +9019,9 @@ impl Porter {
         }
         // `new Uint8Array(n)` (or a name for it): a list of n zeros, or of
         // the numbers it's given. Typed arrays are lists of numbers here.
-        if self.typed_constructor(&n.callee) && n.args.as_ref().is_some_and(|a| a.len() == 1) {
+        if self.typed_constructor(&n.callee) && n.args.as_ref().is_none_or(|a| a.len() <= 1) {
             let args = self.args(n.args.as_deref().unwrap_or(&[]));
-            return (format!("js.typedArray({})", args[0]), Kind::Any);
+            return (args.first().map_or("[]".into(), |a| format!("js.typedArray({})", a)), Kind::Any);
         }
         // `new Set(items)`, `new Map(pairs)`: JavaScript's collections.
         if let Expr::Ident(i) = &*n.callee {

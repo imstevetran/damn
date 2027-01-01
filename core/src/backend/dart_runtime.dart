@@ -1844,7 +1844,9 @@ final Map<String, Map<String, Fn>> modules = {
                                   ? (v.isSet ? 'Set' : 'Map')
                                   : v is Map && v['__re'] == true
                                       ? 'RegExp'
-                                      : 'Object';
+                                      : _isJsDate(v)
+                                          ? 'Date'
+                                          : 'Object';
       return '[object $t]';
     },
     'reduce': (a) {

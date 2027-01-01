@@ -508,6 +508,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         }
         "typeTag" => {
             let t = match v(0) {
+                ref d if crate::jsdate::time_of(d).is_some() => "Date",
                 V::Nil => "Null",
                 V::Bool(_) => "Boolean",
                 V::Int(_) | V::Float(_) => "Number",
@@ -680,7 +681,7 @@ pub fn number(v: &V) -> f64 {
                 "Infinity" | "+Infinity" => f64::INFINITY,
                 "-Infinity" => f64::NEG_INFINITY,
                 // `0xff`, `0o17`, `0b101` (no sign, as JavaScript reads them).
-                _ if t.len() > 2 && matches!(&t[..2], "0x" | "0X" | "0o" | "0O" | "0b" | "0B") => {
+                _ if t.len() > 2 && !t.contains('+') && matches!(t.get(..2), Some("0x" | "0X" | "0o" | "0O" | "0b" | "0B")) => {
                     let radix = match &t[1..2] { "x" | "X" => 16, "o" | "O" => 8, _ => 2 };
                     u128::from_str_radix(&t[2..], radix).map(|n| n as f64).unwrap_or(f64::NAN)
                 }
@@ -961,6 +962,40 @@ fn js_classes(pattern: &str) -> String {
     out
 }
 
+/// JavaScript's text is UTF-16, and a pattern can name the halves of a
+/// character past U+FFFF (`[\ud800-\udbff][\udc00-\udfff]`, an emoji). Here
+/// such a character is one: the halves together are it, and a half alone is
+/// in no text.
+fn whole_characters(pattern: &str) -> std::borrow::Cow<'_, str> {
+    thread_local! {
+        static HALVES: [regex::Regex; 5] = {
+            const HIGH: &str = r"\\u([dD][89abAB][0-9a-fA-F]{2})";
+            const LOW: &str = r"\\u([dD][c-fC-F][0-9a-fA-F]{2})";
+            [
+                format!(r"\[{HIGH}-{HIGH}\]\[{LOW}-{LOW}\]"),
+                format!(r"{HIGH}\[{LOW}-{LOW}\]"),
+                format!("{HIGH}{LOW}"),
+                r"\[\\u[dD][89abAB][0-9a-fA-F]{2}-\\u[dD][89a-fA-F][0-9a-fA-F]{2}\]|\[\\u[dD][c-fC-F][0-9a-fA-F]{2}-\\u[dD][c-fC-F][0-9a-fA-F]{2}\]".to_string(),
+                r"\\u[dD]800-\\u[dD][fF]{3}".to_string(),
+            ]
+            .map(|p| regex::Regex::new(&p).expect("a pattern of our own"))
+        };
+    }
+    if !pattern.contains("\\ud") && !pattern.contains("\\uD") {
+        return pattern.into();
+    }
+    let unit = |c: &regex::Captures<'_>, i: usize| u32::from_str_radix(&c[i], 16).unwrap_or(0);
+    let of = |high: u32, low: u32| 0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00);
+    HALVES.with(|[pairs, lows, one, alone, all]| {
+        let p = pairs.replace_all(pattern, |c: &regex::Captures<'_>| format!("[\\x{{{:X}}}-\\x{{{:X}}}]", of(unit(c, 1), unit(c, 3)), of(unit(c, 2), unit(c, 4))));
+        let p = lows.replace_all(&p, |c: &regex::Captures<'_>| format!("[\\x{{{:X}}}-\\x{{{:X}}}]", of(unit(c, 1), unit(c, 2)), of(unit(c, 1), unit(c, 3))));
+        let p = one.replace_all(&p, |c: &regex::Captures<'_>| format!("\\x{{{:X}}}", of(unit(c, 1), unit(c, 2))));
+        let p = alone.replace_all(&p, "(?!)");
+        // (`[^a\ud800-\udfff]`: nothing past U+FFFF either.)
+        all.replace_all(&p, "\\x{10000}-\\x{10FFFF}").into_owned().into()
+    })
+}
+
 /// A JavaScript regular expression (lookaround included), compiled once.
 fn regex(pattern: &str, flags: &str) -> Result<std::rc::Rc<fancy_regex::Regex>, Ctl> {
     let key = (pattern.to_string(), flags.to_string());
@@ -970,7 +1005,7 @@ fn regex(pattern: &str, flags: &str) -> Result<std::rc::Rc<fancy_regex::Regex>, 
     let inline: String = ['i', 'm', 's'].into_iter().filter(|f| flags.contains(*f)).collect();
     // JavaScript reads a look-behind from its end: in `(?<=(a)?\p{Mark}*)`
     // the marks are taken first, and the group gets what's before them.
-    let pattern = &js_classes(pattern).replace(")?\\p{Mark}*)", ")?(?<!\\p{Mark})\\p{Mark}*)").replace(")?\\p{M}*)", ")?(?<!\\p{M})\\p{M}*)");
+    let pattern = &js_classes(&whole_characters(pattern)).replace(")?\\p{Mark}*)", ")?(?<!\\p{Mark})\\p{Mark}*)").replace(")?\\p{M}*)", ")?(?<!\\p{M})\\p{M}*)");
     let full = if inline.is_empty() { pattern.to_string() } else { format!("(?{}){}", inline, pattern) };
     // JavaScript has no size limit; patterns with long counted repeats
     // (semver's `\d{0,256}`) need more room than the default 10 MB.
