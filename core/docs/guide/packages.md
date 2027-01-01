@@ -50,4 +50,4 @@ damn add ../my-lib --private                                     # a folder
 - **Several packages in one repository**: without `#path:`, the error lists the packages the repository holds. What a package needs from the others comes from the same repository, not from npm.
 - **Sharing**: a package from a git repository or a folder is never sent to the Damn registry. An npm package is sent only if the public npm has it.
 - **Commit `damn_modules/`**: `damn install` doesn't fetch private packages again.
-- **Built files**: nothing is built first. The file that `main` names in package.json has to be in the repository.
+- **Built files**: nothing is built first. When `main` in package.json names a file that isn't committed (`dist/index.js`), its source is ported instead: what `source` or tsup's `entry` names, or `src/index.ts`.

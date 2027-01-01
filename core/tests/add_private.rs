@@ -68,6 +68,12 @@ fn ones_own_private_package() {
         ("packages/one/index.js", "const two = require('ms')\nmodule.exports = (a) => two(a) + 1\n"),
         ("packages/two/package.json", r#"{"name":"ms","version":"1.0.0","license":"UNLICENSED","main":"index.js"}"#),
         ("packages/two/index.js", "module.exports = (a) => a * 10\n"),
+        // Written in TypeScript, and built into a dist folder that isn't here.
+        ("packages/three/package.json", r#"{"name":"three-lib","version":"1.0.0","license":"UNLICENSED","type":"module","main":"./dist/index.cjs","module":"./dist/index.js"}"#),
+        ("packages/three/tsup.config.ts", "export default defineConfig({\n  entry: ['src/index.ts'],\n  format: ['esm', 'cjs'],\n})\n"),
+        ("packages/three/src/index.ts", "import { twice } from './twice.js'\n\nexport function four(a: number): number {\n  return twice(twice(a))\n}\n"),
+        ("packages/three/src/twice.ts", "export function twice(a: number): number {\n  return a * 2\n}\n"),
+        ("packages/four/package.json", r#"{"name":"four-lib","version":"1.0.0","license":"UNLICENSED","main":"./dist/index.cjs"}"#),
     ] {
         std::fs::create_dir_all(mono.join(dir).parent().unwrap()).unwrap();
         std::fs::write(mono.join(dir), text).unwrap();
@@ -87,5 +93,14 @@ fn ones_own_private_package() {
     std::fs::write(app.join("one.dn"), "import \"#/one-lib\" as oneLib\n\nfunc main() {\n    print(oneLib.oneLib(4))\n}\n").unwrap();
     let (_, said) = damn(&app, &["run", "--target", "js", "one.dn"]);
     assert!(said.lines().any(|l| l == "41"), "{}", said);
+
+    // A main file that a build step makes: its source is ported, or it says so.
+    let (ok, said) = damn(&app, &["add", &format!("{}#path:packages/three", at), "--private"]);
+    assert!(ok && said.contains("src/index.ts"), "{}", said);
+    std::fs::write(app.join("three.dn"), "import \"#/three-lib\" as threeLib\n\nfunc main() {\n    print(threeLib.four(4))\n}\n").unwrap();
+    let (_, said) = damn(&app, &["run", "--target", "js", "three.dn"]);
+    assert!(said.lines().any(|l| l == "16"), "{}", said);
+    let (ok, said) = damn(&app, &["add", &format!("{}#path:packages/four", at), "--private"]);
+    assert!(!ok && said.contains("dist/index.cjs, which isn't there"), "{}", said);
     let _ = std::fs::remove_dir_all(&root);
 }

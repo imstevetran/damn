@@ -54,16 +54,26 @@ fn port_package_from(dir: &Path, out: &Path, entry_file: Option<&str>) -> Result
         dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "lib".into())
     });
     let name = identifier_for(&package);
-    // The entry: `main`, or for an ES module package `exports` (a file, or
-    // the "." entry's `import` / `require` / `default`).
-    let entry = &manifest["exports"];
-    let dot = if entry.get(".").is_some() { &entry["."] } else { entry };
-    let from_exports = dot.as_str().or_else(|| ["require", "import", "node", "default"].iter().find_map(|k| match &dot[*k] {
-        serde_json::Value::String(s) => Some(s.as_str()),
-        v => v["default"].as_str(),
-    }));
-    let main = entry_file.or(manifest["main"].as_str()).or(from_exports).unwrap_or("index.js");
-    let main = if dir.join(main).is_file() { dir.join(main) } else { dir.join(format!("{}.js", main.trim_end_matches(".js"))) };
+    let named = entry_file.or(named_main(&manifest)).unwrap_or("index.js");
+    let main = match main_at(dir, named) {
+        Some(f) => f,
+        None => match source_entry(dir, &manifest, named) {
+            Some(f) => {
+                eprintln!("  Its main file ({}) is made by a build step and isn't here: porting its source ({}).", named.trim_start_matches("./"), file_label(&f, dir));
+                f
+            }
+            None if manifest["main"].is_null() && named == "index.js" => {
+                return Err(fail(format!("`{}` has no main file: its package.json names none, and it has no index.js", package)));
+            }
+            None => {
+                return Err(fail(format!(
+                    "`{}`'s main file is {}, which isn't there. If a build step makes it, commit it, or point `main` in package.json at the source (like src/index.ts)",
+                    package,
+                    named.trim_start_matches("./")
+                )))
+            }
+        },
+    };
     let source = std::fs::read_to_string(&main).map_err(|e| fail(format!("couldn't read {}: {}", main.display(), e)))?;
 
     // A package that ships only a minified bundle, with a source map that
@@ -2241,6 +2251,12 @@ fn file_at(base: &Path) -> Option<PathBuf> {
         PathBuf::from(format!("{}.ts", base.display())),
         base.join("index.js"),
         base.join("index.ts"),
+        // An ES module's `import './rules.js'`, written before it's compiled.
+        match base.extension().and_then(|e| e.to_str()) {
+            Some("js") => base.with_extension("ts"),
+            Some("mjs") => base.with_extension("mts"),
+            _ => base.to_path_buf(),
+        },
     ]
         .into_iter()
         .find(|p| p.is_file())
@@ -2332,11 +2348,56 @@ fn package_name(dir: &Path) -> Option<String> {
     manifest["name"].as_str().map(String::from)
 }
 
-/// A package's main file: its `main`, or `index.js`.
+/// The main file package.json names: `main`, or for an ES module package
+/// `exports` (a file, or the "." entry's `import` / `require` / `default`).
+fn named_main(manifest: &serde_json::Value) -> Option<&str> {
+    let entry = &manifest["exports"];
+    let dot = if entry.get(".").is_some() { &entry["."] } else { entry };
+    let from_exports = dot.as_str().or_else(|| ["require", "import", "node", "default"].iter().find_map(|k| match &dot[*k] {
+        serde_json::Value::String(s) => Some(s.as_str()),
+        v => v["default"].as_str(),
+    }));
+    manifest["main"].as_str().or(from_exports)
+}
+
+/// The main file `named` in the package at `dir`, as Node finds it: as
+/// written, with `.js`, or a folder's `index.js`.
+fn main_at(dir: &Path, named: &str) -> Option<PathBuf> {
+    [dir.join(named), dir.join(format!("{}.js", named)), dir.join(named).join("index.js")].into_iter().find(|p| p.is_file())
+}
+
+/// The source of a main file that a build step makes (`dist/index.cjs`, left
+/// out of the repository): package.json's `source`, what tsup is told to
+/// build, the file of the same name in `src`, or `src/index`.
+fn source_entry(dir: &Path, manifest: &serde_json::Value, named: &str) -> Option<PathBuf> {
+    const CODE: [&str; 5] = ["ts", "mts", "js", "mjs", "cjs"];
+    let stem = Path::new(named).file_name()?.to_string_lossy().split('.').next()?.to_string();
+    let code = |p: &PathBuf| p.is_file() && p.extension().is_some_and(|e| CODE.iter().any(|c| e == *c)) && canonical(p).starts_with(canonical(dir));
+    if let Some(f) = manifest["source"].as_str().map(|s| dir.join(s)).filter(|p| code(p)) {
+        return Some(f);
+    }
+    // `entry: ['src/index.ts']` or `entry: { index: 'src/index.ts' }`.
+    for config in ["tsup.config.ts", "tsup.config.js", "tsup.config.mjs", "tsup.config.cjs"] {
+        let Ok(text) = std::fs::read_to_string(dir.join(config)) else { continue };
+        let Some(at) = text.find("entry:") else { continue };
+        let rest = &text[at..];
+        let list = &rest[..rest.find([']', '}']).unwrap_or(rest.len())];
+        let files: Vec<PathBuf> = list.split(['\'', '"', '`']).skip(1).step_by(2).map(|s| dir.join(s)).filter(|p| code(p)).collect();
+        if let Some(f) = files.iter().find(|p| p.file_stem().is_some_and(|s| *s == *stem)).or(files.first()) {
+            return Some(f.clone());
+        }
+    }
+    let places = [dir.join("src").join(&stem), dir.join("src/index"), dir.join("index")];
+    places.iter().flat_map(|p| CODE.map(|e| PathBuf::from(format!("{}.{}", p.display(), e)))).find(|p| code(p))
+}
+
+/// A package's main file: its `main`, or `index.js`, or the source of one
+/// that isn't built.
 fn package_main(dir: &Path) -> Option<PathBuf> {
     let text = std::fs::read_to_string(dir.join("package.json")).ok()?;
     let manifest: serde_json::Value = serde_json::from_str(&text).ok()?;
-    file_at(&dir.join(manifest["main"].as_str().unwrap_or("index.js")))
+    let named = manifest["main"].as_str().unwrap_or("index.js");
+    file_at(&dir.join(named)).or_else(|| source_entry(dir, &manifest, named).map(|f| canonical(&f)))
 }
 
 /// `B.prototype = Object.create(A.prototype)`: B and A.
