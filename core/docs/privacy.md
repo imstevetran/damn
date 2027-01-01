@@ -29,7 +29,7 @@ The site has no accounts, no ads and no forms.
 
 The compiler has no analytics: it doesn't report what you build or run. It
 goes online for what you ask it to do. `damn add` fetches a package from
-the registry, npm or PyPI, and some builds download the platform's own
+the registry, npm, PyPI or a git repository you name, and some builds download the platform's own
 libraries.
 
 When `damn add` ports a library, it also sends that port to the public
@@ -37,6 +37,11 @@ registry as a pull request, from the GitHub account your computer is signed
 in to. The pull request is public. It contains the ported package only,
 never your project's code. `damn add --private`, or `"share": false` in
 `damn.json`, keeps the port on your computer.
+
+A package from a git repository or a folder is never sent, and an npm package
+is sent only if the public npm has it. Git fetches a private repository with
+the sign-in it already has: Damn never asks for a token, and never writes one
+down.
 
 ## Questions
 

@@ -29,6 +29,10 @@ package's and kept beside the port), so `damn add strip-ansi` ports
 (`require('./db.json')`) becomes a module whose `value` is the parsed data.
 `require('path').extname` is Node's own, and so is its `js.extname`.
 
+`damn add` also takes a git repository (`github:owner/repo`) or a folder,
+and your own private package with `--private`: see
+[Libraries](guide/packages.md#private-packages-and-git-repositories).
+
 A test file that imports another file of the package (`import cx from
 '../dedupe.js'`, `require('classnames/bind')`) tests that file: it's
 ported too, as `<name>_<file>.dn`, and those tests use it. When it can't
@@ -276,7 +280,7 @@ Not yet: changes inside an `else if` or `for` test.
 or `<name>.py`. `damn add pypi:<name>` fetches the package's source
 from PyPI (the sdist, which has its tests), checks its license the same
 way (PyPI's license expression, its classifiers, or its license text), and
-ports it into `elysium_modules/`. `damn port-py file.py` ports one file.
+ports it into `damn_modules/`. `damn port-py file.py` ports one file.
 
 Each Python module becomes a Damn module: the package's own is
 `<name>.dn`, and `<name>/util.py` is `<name>_util.dn`, imported where

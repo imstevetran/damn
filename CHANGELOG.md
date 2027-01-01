@@ -3,7 +3,7 @@
 ## Unreleased
 
 - `damn add github:owner/repo` and `damn add git+https://host/owner/repo` (also `git@host:…`, and `#branch`, `#tag` or `#commit`) add a package from a git repository, a private one too, with the sign-in git already has. Damn never asks for a token or keeps one. `#path:packages/name` takes one package of a repository with several, and what it needs from the others.
-- `damn add --private` takes your own package without a license (or `UNLICENSED`), for that project only. Packages from a git repository or a folder are never shared for review.
+- `damn add --private` takes your own package without a license (or `UNLICENSED`), for that project only. Packages from a git repository or a folder are never shared for review, and an npm package only if the public npm has it.
 - `files.pick` gives each file's `path` on a computer, and `"read": false` leaves its bytes out, so an app can open a recording of many gigabytes. In a Mac app its panel now shows only what `"accept"` takes.
 - `onDrop` works in Mac apps (`--target swiftui-macos`): files dragged from Finder onto a view, with their paths. `readFiles={false}` on a view leaves the bytes out.
 - `strike={true}` on a `Span` or a `Text` crosses it out, on every target.

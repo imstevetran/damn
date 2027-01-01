@@ -1,6 +1,6 @@
 ---
 title: Libraries
-description: damn add for npm and PyPI packages, imports, porting files, publishing your own
+description: damn add for npm and PyPI packages, private packages and git repositories, imports, porting files, publishing your own
 modules:
 ---
 
@@ -19,14 +19,10 @@ damn add github:me/my-lib  # a git repository; also git+https://host/me/my-lib, 
 - Otherwise it fetches the package, checks that its license allows porting, and ports it to Damn on the spot.
   - The package's own tests are ported and run.
   - The output shows how to import the package and which of its functions throw.
-- The package is installed in `elysium_modules/` and recorded in `damn.json`.
+- The package is installed in `damn_modules/` and recorded in `damn.json`.
 - A port is shared for review as a pull request to the registry. `--private`, or `"share": false` in `damn.json`, keeps it local. The project's own code is never sent.
 - A package with no license, or a proprietary one, can't be ported. Add another package that does the same job.
-- Your own private package can be added:
-  - a private repository is fetched by `git` itself, with the sign-in git already has. Damn never asks for a token or keeps one;
-  - one package of a repository with several is `"github:me/repo#path:packages/name"`, or `"#main&path:packages/name"` with a branch, tag or commit. The other packages it needs come from the same repository;
-  - a package with no license, or `"license": "UNLICENSED"`, needs `--private`, and is ported for this project only;
-  - a package from a git repository or a folder is never shared.
+- Your own private package can be added: see below.
 - A compile error saying `there's no package` gives the `damn add` to run.
 - To port code yourself, use `damn port <folder>`, `damn port-js file.ts` or `damn port-py file.py`.
 - `damn publish packages/my-lib` sends your own package (`@org/name`) to the registry.
@@ -34,3 +30,24 @@ damn add github:me/my-lib  # a git repository; also git+https://host/me/my-lib, 
   - `import "#/ms" as ms` imports an added package;
   - `import "./rooms.dn" as rooms` imports a file of the project;
   - `import "styles.scss"` imports a style sheet.
+
+## Private packages and git repositories
+
+Add a package from a git repository, a private one too, or from a folder:
+
+```sh
+damn add github:me/my-lib --private                              # a GitHub repository
+damn add git@github.com:me/my-lib.git --private                  # the same, with your SSH key
+damn add git+https://git.example.com/me/my-lib --private         # any other git server
+damn add "github:me/my-lib#v1.2" --private                       # a branch, a tag or a commit
+damn add "github:me/repo#path:packages/my-lib" --private         # one package of a repository with several
+damn add "github:me/repo#main&path:packages/my-lib" --private    # both
+damn add ../my-lib --private                                     # a folder
+```
+
+- **Sign-in**: `git` fetches the repository with the sign-in it already has. Damn never asks for a token or keeps one. If git can't read a private GitHub repository yet, run `gh auth login`, then `gh auth setup-git`, or use an SSH key.
+- **License**: a package with no license, or `"license": "UNLICENSED"`, needs `--private`. Use it only for code that's yours, or whose owner lets you.
+- **Several packages in one repository**: without `#path:`, the error lists the packages the repository holds. What a package needs from the others comes from the same repository, not from npm.
+- **Sharing**: a package from a git repository or a folder is never sent to the Damn registry. An npm package is sent only if the public npm has it.
+- **Commit `damn_modules/`**: `damn install` doesn't fetch private packages again.
+- **Built files**: nothing is built first. The file that `main` names in package.json has to be in the repository.

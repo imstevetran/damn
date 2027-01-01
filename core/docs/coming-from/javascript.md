@@ -320,6 +320,10 @@ dependencies and its tests too) and runs the tests. The output says how to
 import it and which functions throw. Ports are offered back to the registry
 as a pull request with only that package; `--private` keeps one local.
 
+A private package works too: `damn add github:me/my-lib --private` fetches the
+repository with git's own sign-in and never shares it.
+[Libraries](../guide/packages.md#private-packages-and-git-repositories) has the rest.
+
 **Your own files.** `damn port-js file.ts` ports one TypeScript or
 JavaScript file (a `.jsx` or `.tsx` becomes a UI file), and
 `damn port <folder>` ports a whole package with a `package.json`, tests

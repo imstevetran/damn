@@ -80,6 +80,15 @@ every target: native, web, phones. Coding agents do this by themselves when
 they need something. Ports are shared for review in the Damn registry,
 so the next project gets them ready-made (`--private` keeps one local).
 
+## Can I use my own private packages?
+
+Yes. `damn add github:me/my-lib --private` ports a package from a private
+repository into your project. Git fetches it with the sign-in it already has,
+so Damn never sees a token. A package from a git repository or a folder is
+never shared. [Libraries](guide/packages.md#private-packages-and-git-repositories)
+has the other forms: other git servers, branches and repositories with several
+packages.
+
 ## Does it work with AI coding assistants?
 
 Yes. Every project made with `damn new` has `AGENTS.md`, a Damn

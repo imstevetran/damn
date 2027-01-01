@@ -139,7 +139,21 @@ pub fn share(dir: &Path) -> Result<String, String> {
     if let super::add::LicenseUse::Refused(why) = super::add::license_use(manifest["license"].as_str().unwrap_or("")) {
         return Err(format!("{}, so it stays in this project", why));
     }
+    // npm may be set up with a company's own registry: only what the public
+    // one has is public already.
+    if let Some(npm) = manifest["portedFrom"]["npm"].as_str() {
+        let version = manifest["portedFrom"]["version"].as_str().unwrap_or("latest");
+        if !std::env::var("ELYSIUM_SHARE_DRY_RUN").is_ok_and(|v| v == "1") && !on_public_npm(npm, version) {
+            return Err(format!("couldn't find {} {} on the public npm, so it may be private", npm, version));
+        }
+    }
     send(dir, &manifest, false)
+}
+
+/// Does the public npm registry have this version?
+fn on_public_npm(name: &str, version: &str) -> bool {
+    let url = format!("https://registry.npmjs.org/{}/{}", name.replace('/', "%2F"), version);
+    run(Command::new("curl").args(["-fsSL", "--max-time", "30", "-o", if cfg!(windows) { "NUL" } else { "/dev/null" }, &url])).is_ok()
 }
 
 /// Publish a package of one's own (`@org/name`) in `dir`: a pull request to
@@ -251,6 +265,16 @@ fn send(dir: &Path, manifest: &serde_json::Value, own: bool) -> Result<String, S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Needs the network, so it's run by hand: `cargo test --lib public_npm -- --ignored`.
+    #[test]
+    #[ignore]
+    fn public_npm() {
+        assert!(on_public_npm("ms", "2.1.3"));
+        assert!(on_public_npm("@babel/core", "7.0.0"));
+        assert!(!on_public_npm("ms", "999.0.0"));
+        assert!(!on_public_npm("@damn-lang-no-such-org/private", "1.0.0"));
+    }
 
     #[test]
     fn packs_without_hidden_files() {
