@@ -2887,7 +2887,10 @@ class Scene3D {
     // Faces are drawn far to near, whole (there's no depth buffer here): a
     // closed shape's big faces are cut into pieces under a metre and a half,
     // so a roof drawn over a wall's top sorts in front of it everywhere.
-    if (mid != null) tris = _pieces(tris);
+    // (First the faces that can't show are left out: a face's pieces all
+    // turn the way it does. And a rounded shape far away has longer pieces, a
+    // tenth of the way to it: a distant hill isn't thousands of them.)
+    if (mid != null) tris = _pieces([for (final f in tris) if (_shows(f, m, mid)) f], eye);
     // This runs for every triangle of every frame, so it works in plain
     // numbers and makes only the lists the triangle keeps.
     final clip = _clip, light = _light;
@@ -3317,16 +3320,43 @@ class Scene3D {
     }
   }
 
-  static List<Face3> _pieces(List<Face3> tris) {
+  /// Whether a closed shape's face can show: it's turned to the eye, and not
+  /// wholly behind it or past one side of the screen.
+  bool _shows(Face3 f, List<double> m, P3 mid) {
+    final a = f.p[0], b = f.p[1], c = f.p[2];
+    final ax = a[0], ay = a[1], az = a[2];
+    final ux = b[0] - ax, uy = b[1] - ay, uz = b[2] - az, vx = c[0] - ax, vy = c[1] - ay, vz = c[2] - az;
+    final nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (nx != 0 || ny != 0 || nz != 0) {
+      final out = nx * (ax - mid[0]) + ny * (ay - mid[1]) + nz * (az - mid[2]);
+      final to = nx * (eye[0] - ax) + ny * (eye[1] - ay) + nz * (eye[2] - az);
+      if (out < 0 ? to > 0 : to < 0) return false;
+    }
+    var near = 0, left = 0, right = 0, top = 0, bottom = 0;
+    for (final q in f.p) {
+      final x = q[0], y = q[1], z = q[2];
+      final cx = m[0] * x + m[1] * y + m[2] * z + m[3];
+      final cy = m[4] * x + m[5] * y + m[6] * z + m[7];
+      final cw = m[12] * x + m[13] * y + m[14] * z + m[15];
+      if (cw < _near) near++;
+      if (cx < -cw) left++;
+      if (cx > cw) right++;
+      if (cy < -cw) bottom++;
+      if (cy > cw) top++;
+    }
+    return near < 3 && left < 3 && right < 3 && top < 3 && bottom < 3;
+  }
+
+  static List<Face3> _pieces(List<Face3> tris, [P3? eye]) {
     double len2(P3 a, P3 b) {
       final x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
       return x * x + y * y + z * z;
     }
     List<double> half(List<double> a, List<double> b) => [for (var k = 0; k < a.length; k++) (a[k] + b[k]) / 2];
     final out = <Face3>[];
-    void cut(Face3 f, int depth) {
+    void cut(Face3 f, int depth, double most) {
       final p = f.p;
-      if (depth == 0 || math_.max(len2(p[0], p[1]), math_.max(len2(p[1], p[2]), len2(p[2], p[0]))) <= 2.25) {
+      if (depth == 0 || math_.max(len2(p[0], p[1]), math_.max(len2(p[1], p[2]), len2(p[2], p[0]))) <= most) {
         out.add(f);
         return;
       }
@@ -3340,11 +3370,11 @@ class Scene3D {
             n == null ? null : [for (final k in ks) k < 3 ? n[k] : nm![k - 3]],
           );
       for (final ks in const [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]]) {
-        cut(part(ks), depth - 1);
+        cut(part(ks), depth - 1, most);
       }
     }
     for (final f in tris) {
-      cut(f, 3);
+      cut(f, 3, eye == null || f.n == null ? 2.25 : math_.max(2.25, len2(f.p[0], eye) / 100));
     }
     return out;
   }
