@@ -1,0 +1,60 @@
+// `a?.b` reads on only when there's something there: nil otherwise, and the
+// rest of the chain isn't run. `??` then gives a default.
+class House {
+    let street: String
+    let garden: Garden?
+
+    func label() -> String {
+        "the house on " + street
+    }
+}
+
+class Garden {
+    let trees: [String]
+}
+
+var asked = 0
+
+func find(n: Int) -> House? {
+    match n {
+        case 1 => House("Elm Street", Garden(["oak", "ash"]))
+        case 2 => House("Mill Road", nil)
+        case _ => nil
+    }
+}
+
+/// Summary: A number, counting how often it's asked for.
+func count() -> Int {
+    asked = asked + 1
+    asked
+}
+
+func street(n: Int) -> String {
+    find(n)?.street ?? "no street"
+}
+
+func trees(n: Int) -> Int {
+    find(n)?.garden?.trees.length ?? 0
+}
+
+func main() {
+    for n in 1..4 {
+        print(street(n) + ", " + trees(n) + " trees")
+    }
+    print(find(1)?.label() ?? "nowhere")
+    print(find(9)?.label() ?? "nowhere")
+
+    let garden = find(2)?.garden
+    print(garden == nil)
+    let first: String? = find(1)?.garden?.trees[0]
+    print(first ?? "none")
+
+    // What's asked of nothing isn't worked out.
+    print(find(9)?.street.substring(count()) ?? "not asked")
+    print(asked)
+
+    let data: Any = json.parse("{\"a\": {\"b\": 5}, \"c\": null}")
+    print([data?.a?.b, data?.c?.b, data?.d?.e.f])
+    let names = [find(1), find(3)].map((h) -> h?.street)
+    print(names)
+}

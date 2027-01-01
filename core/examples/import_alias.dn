@@ -1,0 +1,14 @@
+// A file's name for its import is its own: plan.dn calls field.dn `battle`,
+// and this file has a variable of that name.
+import "./import_alias/plan.dn" as plan
+
+var battle: Any = {"id": 7}
+
+func id() -> Int {
+    battle.id
+}
+
+func main() {
+    print(battle.id + id())
+    print(plan.two())
+}

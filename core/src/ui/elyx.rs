@@ -145,7 +145,9 @@ fn find_render(source: &str, from: usize) -> Result<Option<(usize, usize, usize)
         let at = search + i;
         search = at + 6;
         let line_start = source[..at].rfind('\n').map_or(0, |n| n + 1);
-        if !source[line_start..at].trim().is_empty() {
+        // (Or in a component written on one line: `component App { render { ... } }`.)
+        let before = source[line_start..at].trim();
+        if !before.is_empty() && !before.starts_with("component ") {
             continue;
         }
         let rest = &source[at + 6..];

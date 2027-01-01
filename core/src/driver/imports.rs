@@ -194,7 +194,7 @@ pub fn with_std_modules(file: &PathBuf, source: &str, program: ast::Program) -> 
     if used.is_empty() {
         return Ok((program, std::collections::HashSet::new()));
     }
-    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new(), names: std::collections::HashMap::new(), renamed: Vec::new(), files: Vec::new() };
+    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new(), names: std::collections::HashMap::new(), renamed: Vec::new(), files: Vec::new(), taken: std::collections::HashSet::new() };
     let span = program.items.first().map(|i| i.span.clone()).unwrap_or_else(|| crate::error::SourceSpan::new(0, 0));
     for name in used {
         let path = format!("std/{}", name);
@@ -229,7 +229,8 @@ pub fn load_with_imports(file: &PathBuf) -> error::Result<(String, ast::Program,
     let root_program = elyx::parse_file(file, &source)?;
 
     // Resolve imports by loading referenced files
-    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new(), names: std::collections::HashMap::new(), renamed: Vec::new(), files: Vec::new() };
+    let mut state = Loading { items: Vec::new(), aliases: std::collections::HashSet::new(), init_count: 0, loaded: std::collections::HashMap::new(), plain: std::collections::HashSet::new(), stack: Vec::new(), sheets: Vec::new(), names: std::collections::HashMap::new(), renamed: Vec::new(), files: Vec::new(), taken: std::collections::HashSet::new() };
+    state.taken.extend(top_names(&root_program));
     // The standard modules it uses come first, as an import would.
     for name in std_modules_used(&source) {
         let path = format!("std/{}", name);
@@ -303,6 +304,25 @@ struct Loading {
     /// Which of `items` each file wrote, and whether it was imported without a
     /// name (its cases are then its importers' too).
     files: Vec<(std::ops::Range<usize>, bool)>,
+    /// The names at the top of the program's file (and of files imported
+    /// without a name): another file's alias mustn't be one of them.
+    taken: std::collections::HashSet<String>,
+}
+
+/// The names a file gives to things at its top (functions, variables, types).
+fn top_names(program: &ast::Program) -> Vec<String> {
+    let mut names = Vec::new();
+    for item in &program.items {
+        match &item.value {
+            ast::Item::Function(f) if f.top_level || f.name == "main" || f.name.starts_with("__init_") => names.extend(f.body.statements.iter().filter_map(|s| if let ast::Stmt::Let(l) = &s.value { Some(l.value.name.clone()) } else { None })),
+            ast::Item::Function(f) => names.push(f.name.clone()),
+            ast::Item::Class(c) => names.push(c.name.clone()),
+            ast::Item::Enum(e) => names.push(e.name.clone()),
+            ast::Item::Component(c) => names.push(c.name.clone()),
+            _ => {}
+        }
+    }
+    names
 }
 
 /// Two enums may each have a case of the same name (two modules' `SlowDown`).
@@ -779,7 +799,9 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                 if let Some(a) = alias.clone() {
                     match state.loaded.get(&alias) {
                         Some(earlier) if *earlier == resolved => return Ok(()),
-                        Some(_) => {
+                        // (Or a name of the program's own, in a file it imports:
+                        // `battle` is that file's alias and the program's variable.)
+                        found if found.is_some() || (!state.stack.is_empty() && state.taken.contains(&a)) => {
                             let mut n = 2;
                             let fresh = loop {
                                 let name = format!("{}_{}", a, n);
@@ -791,7 +813,7 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                             state.renamed.push((a, fresh.clone()));
                             alias = Some(fresh);
                         }
-                        None => {}
+                        _ => {}
                     }
                 }
                 let alias = &alias;
@@ -829,6 +851,10 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                     for name in std_modules_used(&imported_source).into_iter().filter(|n| Some(*n) != own) {
                         imported_program.items.insert(0, ast::Node::new(ast::Item::Import(format!("std/{}", name), Some(name.to_string())), span.clone()));
                     }
+                }
+
+                if alias.is_none() {
+                    state.taken.extend(top_names(&imported_program));
                 }
 
                 // What it imports comes first (the standard modules it uses too).

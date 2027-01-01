@@ -12,7 +12,12 @@ pub struct Parser {
     next_platform: Platform,
     /// The enum the last pattern named (`case Troop.Horse`).
     pattern_of: Option<String>,
+    /// How many `a?.b` there were so far, for their names.
+    chains: usize,
 }
+
+/// The name that holds the value before `?.` (`chain__1`).
+pub const CHAIN: &str = "chain__";
 
 impl Parser {
     pub fn new(input: &str) -> Self {
@@ -31,6 +36,7 @@ impl Parser {
             pos: 0,
             next_platform: Platform::Common,
             pattern_of: None,
+            chains: 0,
         }
     }
 
@@ -2639,7 +2645,12 @@ impl Parser {
     }
 
     fn parse_postfix_expr(&mut self) -> Result<Expr> {
-        let mut expr = self.parse_primary_expr()?;
+        let first = self.parse_primary_expr()?;
+        self.parse_postfix_of(first)
+    }
+
+    /// The calls, fields and places that follow `expr` (`.name`, `(x)`, `[i]`, `?`).
+    fn parse_postfix_of(&mut self, mut expr: Expr) -> Result<Expr> {
 
         loop {
             // A statement ends at the line: `(` or `[` that starts a line
@@ -2704,7 +2715,14 @@ impl Parser {
                     index: Box::new(Node::new(index, crate::error::SourceSpan::new(0, 0))),
                 };
             } else if self.peek_is(&Token::Question) {
+                let end = self.tokens[self.pos].2;
                 self.advance(); // "?"
+                // `a?.b.c`: nil when `a` is nil, and the rest isn't run.
+                // (`f()?` and a `.method()` on the next line is `?`.)
+                if matches!(self.tokens.get(self.pos), Some((at, Token::Dot, _)) if *at == end) {
+                    expr = self.parse_chain(expr)?;
+                    break;
+                }
                 expr = Expr::ErrorPropagate(Box::new(Node::new(expr, crate::error::SourceSpan::new(0, 0))));
             } else {
                 break;
@@ -2722,6 +2740,35 @@ impl Parser {
         }
 
         Ok(expr)
+    }
+
+    /// What follows `a?` in `a?.b.c(d)`: `{ let chain__1 = a  if chain__1 == nil
+    /// { nil } else { chain__1.b.c(d) } }`, so each part is typed as written out.
+    fn parse_chain(&mut self, value: Expr) -> Result<Expr> {
+        self.chains += 1;
+        let name = format!("{}{}", CHAIN, self.chains);
+        let none = crate::error::SourceSpan::new(0, 0);
+        let at = |e: Expr| Box::new(Node::new(e, crate::error::SourceSpan::new(0, 0)));
+        let nil = || Expr::Literal(Node::new(Literal::Nil, crate::error::SourceSpan::new(0, 0)));
+        let rest = self.parse_postfix_of(Expr::Identifier(name.clone()))?;
+        let held = Let {
+            name: name.clone(),
+            type_ann: None,
+            value: Some(value),
+            is_mutable: false,
+            is_only: false,
+            is_private: false,
+            is_lazy: false,
+            bc_reason: None,
+        };
+        let is_nil = Expr::BinaryOp { op: BinaryOpKind::Eq, left: at(Expr::Identifier(name)), right: at(nil()) };
+        let either = Expr::IfThenElse { condition: at(is_nil), then_expr: at(nil()), else_expr: Some(at(rest)) };
+        Ok(Expr::Block(Block {
+            statements: vec![
+                Node::new(Stmt::Let(Box::new(Node::new(held, none.clone()))), none.clone()),
+                Node::new(Stmt::Expr(Box::new(Node::new(either, none.clone()))), none),
+            ],
+        }))
     }
 
     fn parse_primary_expr(&mut self) -> Result<Expr> {

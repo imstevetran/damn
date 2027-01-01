@@ -9,6 +9,11 @@
 - `while x != nil { ... }`: inside, `x` isn't optional.
 - A generic function whose `match` has an arm that throws takes the type of the other arms.
 - `json.stringify` of an enum's value says the enum's own name, not the name its file was imported as, and has its fields, the same on every target.
+- `a?.b` reads on only when `a` is there: it's nil otherwise, and the rest of the chain isn't run, so `find(id)?.name ?? "none"` gives the default. It ended the function with nil before, without a word.
+- A `?` that would end a function with nil or an error it doesn't say it gives (`func name() -> String`) is an error.
+- A name a file gives an import no longer hides a variable of that name in the files that import it.
+- `http.fetch("GET", url, "")` works on Node: an empty body is no body.
+- A component on one line: `component App { render { <Text>"hi"</Text> } }`.
 - **Changed:** `string.toInt` and `string.toFloat` read the whole text, and give nil for `"12abc"`; `string.toInt("1.5")` is nil. Use `js.parseInt` and `js.parseFloat` for a number at the start of a text.
 
 ## 0.7.5

@@ -2466,6 +2466,9 @@ impl TypeChecker {
                     }
                     (Some(val), None) => {
                         let t = self.check_expr(val);
+                        if let_stmt.name.starts_with(crate::frontend::parser::CHAIN) && matches!(self.shallow(&t), Type::Result(..)) {
+                            self.errors.push(CompileError::new("`?.` reads on from a value that may be nil, but this is a Result: `(make()?).name` passes its error up, and `match` handles it here"));
+                        }
                         if matches!(self.shallow(&t), Type::Nil) {
                             // `var x = nil`: x is a `T?`, with T learned from later values.
                             let inner = self.fresh();
@@ -2534,6 +2537,10 @@ impl TypeChecker {
             }
             Stmt::Assign(assign) => {
                 let a = &assign.value;
+                if matches!(a.target.value, Expr::Block(_)) {
+                    self.errors.push(CompileError::new("a value can't be put through `?.`, which may find nothing there. Check for nil first: `if a != nil { a.b = 1 }`"));
+                    return Type::Nil;
+                }
                 if let Expr::Identifier(name) = &a.target.value {
                     self.check_can_assign(name);
                     self.facts.retain(|(n, _, _)| n != name);
@@ -2816,6 +2823,24 @@ impl TypeChecker {
             }
             Stmt::LetDestruct(_) => unreachable!("LetDestruct should be desugared before type checking"),
         }
+    }
+
+    /// `x?` ends the function with the nil or the error `x` is, so the
+    /// function has to say it gives one.
+    fn check_passed_up(&mut self, ty: &Type) {
+        let Some(gives) = self.expected_return.clone().map(|t| self.shallow(&t)) else { return };
+        let plain = matches!(gives, Type::Int | Type::Float | Type::Bool | Type::String | Type::Char | Type::Array(_) | Type::Named(..) | Type::Record(_));
+        let shown = self.type_display(&gives);
+        let message = match self.shallow(ty) {
+            Type::Option(_) if plain || matches!(gives, Type::Result(..)) => {
+                format!("`?` would end `{}` with nil, but it gives {}. Give a default with `??`, or check for nil first", self.current_fn, shown)
+            }
+            Type::Result(..) if plain || matches!(gives, Type::Option(_)) => {
+                format!("`?` would end `{}` with the error, but it gives {}. Use `match`, or make the function give a Result", self.current_fn, shown)
+            }
+            _ => return,
+        };
+        self.errors.push(CompileError::new(message));
     }
 
     /// `a == b` with values that can never be equal (a Bool and a String) is a mistake.
@@ -4711,6 +4736,7 @@ impl TypeChecker {
             Expr::BcAnnotation { expr, .. } => self.check_expr(&expr.value),
             Expr::ErrorPropagate(inner) => {
                 let ty = self.check_expr(&inner.value);
+                self.check_passed_up(&ty);
                 match self.shallow(&ty) {
                     Type::Result(ok, _) => *ok,
                     Type::Option(inner) => *inner,

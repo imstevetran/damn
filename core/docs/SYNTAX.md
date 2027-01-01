@@ -542,6 +542,14 @@ an `if` / `match` choosing between them) can end a function returning a
 `Result` without `return`. At the end of `main` nothing receives it, so there
 it's still an error.
 
+`?` works on an optional too: `let a = find(id)?` ends the function with nil
+when there's none. The function has to say it may give that (`-> House?`, or a
+`Result` for an error); otherwise it's an error.
+
+`a?.b` is different: it stays in the function. It's nil when `a` is nil, and
+the rest of the chain isn't run, so `find(id)?.garden?.trees.length ?? 0` is 0
+when there's no house or no garden (`examples/optional_chain.dn`).
+
 ### 7.4 `unique` — Unique Identifiers (like JS Symbol)
 
 The built-in `unique` type represents a guaranteed-unique token, similar to JavaScript's `Symbol`. It works both as a constructor and as a type for `is` checks:

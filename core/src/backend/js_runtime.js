@@ -2309,8 +2309,9 @@ const __ely = (() => {
     return h;
   };
   // For a helper process: the body as base64 (bytes) or text.
-  const bodyWire = (b) => (b == null ? null : isByteList(b) ? { b64: Buffer.from(Uint8Array.from(b, (x) => Number(x) & 255)).toString("base64") } : { text: String(b) });
-  const bodyOut = (b) => (b == null ? undefined : isByteList(b) ? Uint8Array.from(b, (x) => Number(x) & 255) : String(b));
+  // (An empty body is none: fetch refuses any body with a GET.)
+  const bodyWire = (b) => (b == null || b === "" ? null : isByteList(b) ? { b64: Buffer.from(Uint8Array.from(b, (x) => Number(x) & 255)).toString("base64") } : { text: String(b) });
+  const bodyOut = (b) => (b == null || b === "" ? undefined : isByteList(b) ? Uint8Array.from(b, (x) => Number(x) & 255) : String(b));
   // http.download's loop (a helper process runs it for the waiting form):
   // the body goes in `path.part` until it's whole, then takes the file's
   // name; `path.part.tag` keeps its ETag so a later run carries on only

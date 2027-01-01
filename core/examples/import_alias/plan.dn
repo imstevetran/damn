@@ -1,0 +1,5 @@
+import "./field.dn" as battle
+
+func two() -> Int {
+    battle.size()
+}
