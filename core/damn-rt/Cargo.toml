@@ -10,7 +10,7 @@ regex = { version = "1", default-features = false, features = ["std", "unicode-p
 fancy-regex = { version = "0.22", default-features = false, features = ["std", "unicode", "variable-lookbehinds"] }
 sha2 = "0.11"
 # Layout for a game's components (game.ui): flexbox only.
-taffy = { version = "0.16", default-features = false, features = ["std", "taffy_tree", "flexbox"] }
+taffy = { version = "0.17", default-features = false, features = ["std", "taffy_tree", "flexbox"] }
 hmac = "0.13"
 pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 md-5 = "0.11"
