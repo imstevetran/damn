@@ -1,0 +1,12 @@
+// orders.dn calls change.dn `change`, and so is a function here: the name of
+// an import belongs to the file that writes it, wherever it's used there.
+import "./import_alias_types/orders.dn" as orders
+
+func change(x: Int) -> Int {
+    x + 1
+}
+
+func main() {
+    print(change(1))
+    orders.run()
+}

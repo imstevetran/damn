@@ -480,12 +480,13 @@ fn rename_aliases(program: &mut ast::Program, renames: &[(String, String)]) {
             *n = r;
         }
     };
-    let mut rename = |e: &mut ast::Expr| {
+    // `hidden`: the names a function's own parameters and variables take.
+    let rename = |e: &mut ast::Expr, hidden: &std::collections::HashSet<String>| {
         game_ui_names(e, &mut |n| qualified(n));
         match e {
             ast::Expr::MemberAccess { target, .. } | ast::Expr::MethodCall { object: target, .. } => {
                 if let ast::Expr::Identifier(n) = &mut target.value {
-                    if let Some((_, to)) = renames.iter().find(|(from, _)| from == n) {
+                    if let Some((_, to)) = renames.iter().find(|(from, _)| from == n && !hidden.contains(n)) {
                         *n = to.clone();
                     }
                 }
@@ -498,6 +499,11 @@ fn rename_aliases(program: &mut ast::Program, renames: &[(String, String)]) {
                     }
                 }
             }
+            ast::Expr::Block(b) => let_types(b, &mut |n| qualified(n)),
+            ast::Expr::MatchExpression { arms, .. } => arms.iter_mut().for_each(|a| {
+                a.of.iter_mut().for_each(&qualified);
+                let_types(&mut a.body, &mut |n| qualified(n));
+            }),
             _ => {}
         }
     };
@@ -522,7 +528,8 @@ fn rename_aliases(program: &mut ast::Program, renames: &[(String, String)]) {
             _ => {}
         }
     }
-    // The `let` annotations of a block and the blocks inside it.
+    // The `let` annotations of a block and the blocks inside it, and the
+    // enums its `match` cases are written with.
     fn let_types(b: &mut ast::Block, f: &mut dyn FnMut(&mut String)) {
         for st in &mut b.statements {
             match &mut st.value {
@@ -539,11 +546,20 @@ fn rename_aliases(program: &mut ast::Program, renames: &[(String, String)]) {
                 }
                 ast::Stmt::For(x) => let_types(&mut x.value.body, f),
                 ast::Stmt::While(w) => let_types(&mut w.value.body, f),
-                ast::Stmt::Match(m) => m.value.arms.iter_mut().for_each(|a| let_types(&mut a.body, f)),
+                ast::Stmt::Match(m) => m.value.arms.iter_mut().for_each(|a| {
+                    a.of.iter_mut().for_each(&mut *f);
+                    let_types(&mut a.body, f);
+                }),
                 ast::Stmt::TryCatch(t) => {
                     let_types(&mut t.value.try_block, f);
                     let_types(&mut t.value.catch_block, f);
+                    if let Some(b) = &mut t.value.finally_block {
+                        let_types(b, f);
+                    }
                 }
+                ast::Stmt::OnlyGuard(g) => let_types(&mut g.value.body, f),
+                ast::Stmt::UnsafeBlock(u) => let_types(&mut u.value.body, f),
+                ast::Stmt::Bench(b) => let_types(&mut b.value.body, f),
                 _ => {}
             }
         }
@@ -576,38 +592,53 @@ fn rename_aliases(program: &mut ast::Program, renames: &[(String, String)]) {
         }
     }
     let mut names = |n: &mut String| qualified(n);
-    let sig = |f: &mut ast::Function, rename: &mut dyn FnMut(&mut ast::Expr), names: &mut dyn FnMut(&mut String)| {
-        for p in &mut f.params {
+    let none = std::collections::HashSet::new();
+    let params = |ps: &mut Vec<ast::Param>| {
+        for p in ps {
             if let Some(t) = &mut p.type_ann {
-                type_names(t, names);
+                type_names(t, &mut |n| qualified(n));
+            }
+            if let Some(d) = &mut p.default {
+                ast::walk_expr_mut(d, &mut |e| rename(e, &none));
             }
         }
+    };
+    let sig = |f: &mut ast::Function| {
+        params(&mut f.params);
         if let Some(t) = &mut f.return_type {
-            type_names(t, names);
+            type_names(t, &mut |n| qualified(n));
         }
-        let_types(&mut f.body, names);
-        ast::walk_block_exprs_mut(&mut f.body, rename);
+        let mut hidden: std::collections::HashSet<String> = f.params.iter().map(|p| p.name.clone()).collect();
+        ast::declared_names(&f.body, &mut hidden);
+        let_types(&mut f.body, &mut |n| qualified(n));
+        ast::walk_block_exprs_mut(&mut f.body, &mut |e| rename(e, &hidden));
     };
     for item in &mut program.items {
         match &mut item.value {
-            ast::Item::Function(f) => sig(f, &mut rename, &mut names),
+            ast::Item::Function(f) => sig(f),
             ast::Item::Class(c) => {
+                c.implements.iter_mut().for_each(&qualified);
                 for field in &mut c.fields {
                     if let Some(t) = &mut field.type_ann {
                         type_names(t, &mut names);
                     }
                 }
-                for m in &mut c.methods {
-                    sig(m, &mut rename, &mut names);
+                c.methods.iter_mut().for_each(&sig);
+            }
+            ast::Item::Interface(i) => i.methods.iter_mut().for_each(&sig),
+            ast::Item::Enum(en) => {
+                for field in en.variants.iter_mut().flat_map(|v| &mut v.fields) {
+                    if let Some(t) = &mut field.type_ann {
+                        type_names(t, &mut names);
+                    }
                 }
             }
             ast::Item::TypeAlias(t) => type_names(&mut t.type_expr, &mut names),
             ast::Item::Component(c) => {
-                for p in &mut c.params {
-                    if let Some(t) = &mut p.type_ann {
-                        type_names(t, &mut names);
-                    }
-                }
+                params(&mut c.params);
+                let mut hidden: std::collections::HashSet<String> = c.params.iter().map(|p| p.name.clone()).chain(c.state_vars.iter().map(|s| s.name.clone())).collect();
+                ast::declared_names(&c.body, &mut hidden);
+                let mut rename = |e: &mut ast::Expr| rename(e, &hidden);
                 for s in &mut c.state_vars {
                     if let Some(t) = &mut s.type_ann {
                         type_names(t, &mut names);
@@ -624,7 +655,8 @@ fn rename_aliases(program: &mut ast::Program, renames: &[(String, String)]) {
             }
             ast::Item::Spec(s) => {
                 for feat in &mut s.feats {
-                    ast::walk_block_exprs_mut(&mut feat.body, &mut rename);
+                    let_types(&mut feat.body, &mut names);
+                    ast::walk_block_exprs_mut(&mut feat.body, &mut |e| rename(e, &none));
                 }
             }
             _ => {}

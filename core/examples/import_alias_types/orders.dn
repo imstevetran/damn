@@ -1,0 +1,89 @@
+// `change` names the import in every place a name can be.
+import "./change.dn" as change
+
+class StoreView: change.View {
+    let n: Int
+    func get(id: String) -> Int {
+        n
+    }
+}
+
+interface Shop {
+    func price(of: change.Price) -> change.Price
+}
+
+class Corner: Shop {
+    let extra: Int
+    func price(of: change.Price) -> change.Price {
+        change.Price(of.amount + extra)
+    }
+}
+
+enum Event { Sold(price: change.Price), Closed }
+
+func worth(e: Event) -> Int {
+    match e {
+        case Sold(price) => price.amount
+        case Closed => 0
+    }
+}
+
+func from(n: Int?) -> Int {
+    n ?? change.start
+}
+
+func step(s: change.Step) -> Int {
+    match s {
+        case change.Step.Up(by) => by
+        case change.Step.Down => -1
+    }
+}
+
+func said(s: change.Step) -> String {
+    let word = match s {
+        case change.Step.Up(by) => "up " + by
+        case change.Step.Down => "down"
+    }
+    word
+}
+
+func tidy() -> Int {
+    var total = 0
+    try {
+        let p: change.Price = change.Price(1)
+        total = total + p.amount
+    } finally {
+        let last: change.Price = change.Price(10)
+        total = total + last.amount
+    }
+    total
+}
+
+func inside(xs: [Int]) -> [Int] {
+    xs.map((x) -> {
+        let p: change.Price = change.Price(x)
+        p.amount * 2
+    })
+}
+
+func own(change: Int) -> String {
+    change.toString()
+}
+
+func isPrice(x: Any) -> Bool {
+    x is change.Price
+}
+
+func run() {
+    print(change.work(StoreView(2)))
+    print(Corner(3).price(change.Price(4)).amount)
+    print(worth(Event.Sold(change.Price(6))) + worth(Event.Closed))
+    print(from(nil) + from(1))
+    print(step(change.Step.Up(7)) + step(change.Step.Down))
+    print(said(change.Step.Up(7)) + ", " + said(change.Step.Down))
+    print(tidy())
+    print(inside([1, 2]))
+    print(own(9))
+    print(isPrice(change.Price(1)))
+    print(isPrice(1))
+}

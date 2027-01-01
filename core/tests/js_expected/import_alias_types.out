@@ -1,0 +1,5 @@
+Error: the default of `n` in `orders_from` is a value written out (a number, text, true or false, nil, or a list or record of those); for one worked out, make it optional (`n: T? = nil`) and work it out in the function
+   --> /private/tmp/claude-501/s/254259829206/scratchpad/al/import_alias_types/orders.dn:31:1
+   |
+31 | func from(n: Int = change.start) -> Int {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

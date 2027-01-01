@@ -1,0 +1,15 @@
+interface View {
+    func get(id: String) -> Int
+}
+
+class Price {
+    let amount: Int
+}
+
+enum Step { Up(by: Int), Down }
+
+let start = 5
+
+func work(view: View) -> Int {
+    view.get("a")
+}
