@@ -2,8 +2,18 @@
 // own `words`, a parameter, which its uses mean there.
 import "./import_shadow/words.dn" as words
 import "./import_shadow/count.dn" as count
+import "./import_shadow/scopes.dn" as scopes
 
 func main() {
     print(words.greeting)
     print(count.longest(["fig", "plum", "kiwi"]))
+    print(scopes.block(true))
+    print(scopes.block(false))
+    print(scopes.loop([1, 2]))
+    print(scopes.arm(scopes.Shape.Dot(5)))
+    print(scopes.arm(scopes.Shape.Line(1, 2)))
+    print(scopes.caught())
+    print(scopes.both([1, 2]))
+    print(scopes.value([1, 2]))
+    print(scopes.outside([1, 2]))
 }

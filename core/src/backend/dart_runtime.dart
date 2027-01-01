@@ -1474,7 +1474,7 @@ final Map<String, Map<String, Fn>> modules = {
       final o = _arg(a, 0);
       if (o is Map) return _jsKeyOrder([for (final k in o.keys) if (k != '__class') k.toString()]);
       if (o is Obj) return <dynamic>[...o.$fields().keys];
-      if (o is List) return <dynamic>[for (var i = 0; i < o.length; i++) '$i'];
+      if (o is List) return <dynamic>[for (var i = 0; i < o.length; i++) if (o[i] != null) '$i'];
       if (o is String) return <dynamic>[for (var i = 0; i < o.length; i++) '$i'];
       throw Exception('Object.keys needs an object');
     },
@@ -1530,7 +1530,7 @@ final Map<String, Map<String, Fn>> modules = {
       final k = _jsStr(_arg(a, 1));
       if (o is Map && !_isJsNull(o)) return k != '__class' && o.containsKey(k);
       if (o is Obj) return o.$fields().containsKey(k);
-      if (o is List) return k == 'length' || (int.tryParse(k) != null && '${int.parse(k)}' == k && int.parse(k) >= 0 && int.parse(k) < o.length);
+      if (o is List) return k == 'length' || (int.tryParse(k) != null && '${int.parse(k)}' == k && int.parse(k) >= 0 && int.parse(k) < o.length && o[int.parse(k)] != null);
       throw Exception("TypeError: Cannot use 'in' operator to search for '$k' in ${_jsStr(o)}");
     },
     'iterate': (a) {
@@ -6234,7 +6234,7 @@ dynamic _jsMethod(dynamic t, String name, List a) {
           return all.isEmpty ? null : all;
         }
         final m = re.firstMatch(t);
-        return m == null ? null : <dynamic>[for (var i = 0; i <= m.groupCount; i++) m.group(i)];
+        return m == null ? null : _jsMatchList(m, t);
       default:
         return _jsSplitRegex(t, re, v(1));
     }

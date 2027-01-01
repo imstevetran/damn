@@ -634,22 +634,16 @@ fn hide_private_lets(program: &mut ast::Program, setup_name: &str, suffix: &str)
         return;
     }
     let rename_body = |body: &mut ast::Block, params: &[ast::Param], is_setup: bool| {
-        let mut locals = std::collections::HashSet::new();
-        if !is_setup {
-            ast::declared_names(body, &mut locals);
-            locals.extend(params.iter().map(|p| p.name.clone()));
-        }
-        let visible: std::collections::HashSet<&String> = private.iter().filter(|n| !locals.contains(*n)).collect();
-        if visible.is_empty() {
-            return;
-        }
+        let params: Vec<String> = params.iter().map(|p| p.name.clone()).collect();
+        ast::mark_bound(body, &params, &private, is_setup);
         ast::walk_block_exprs_mut(body, &mut |e: &mut ast::Expr| {
             if let ast::Expr::Identifier(n) = e {
-                if visible.contains(n) {
+                if private.contains(n) {
                     *n = format!("{}{}", n, suffix);
                 }
             }
         });
+        ast::unmark_bound(body);
         if is_setup {
             for s in &mut body.statements {
                 if let ast::Stmt::Let(l) = &mut s.value {
@@ -925,6 +919,8 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                     .unwrap_or_default()
                     .into_iter()
                     .collect();
+                // Every value name a local one can hide.
+                let own_values: std::collections::HashSet<String> = module_vars.iter().chain(&own_functions).chain(&own_names).chain(&own_enums).cloned().collect();
                 let init_name = format!("__init_{}", state.init_count);
                 state.init_count += 1;
                 // A file imported without a name keeps its names, except its
@@ -979,57 +975,10 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                         // in a function with a local of the same name).
                         if let Some(alias_name) = alias {
                             let rename_in = |body: &mut ast::Block, params: &[ast::Param], is_main: bool| {
-                                let mut locals = std::collections::HashSet::new();
-                                if !is_main {
-                                    ast::declared_names(body, &mut locals);
-                                    locals.extend(params.iter().map(|p| p.name.clone()));
-                                }
-                                // Names bound inside its lambdas too (`(t) -> { var extension_ = ... }`):
-                                // they hide the module's function of that name there.
-                                let mut in_lambdas = std::collections::HashSet::new();
-                                {
-                                    let mut copy = body.clone();
-                                    // ...and in its `{ }` blocks and match arms, wherever they are
-                                    // (`let ssf = ...` in a block hides `private func ssf`).
-                                    fn arms(b: &ast::Block, out: &mut std::collections::HashSet<String>) {
-                                        for st in &b.statements {
-                                            match &st.value {
-                                                ast::Stmt::Match(m) => m.value.arms.iter().for_each(|a| {
-                                                    ast::declared_names(&a.body, out);
-                                                    arms(&a.body, out);
-                                                }),
-                                                ast::Stmt::If(i) => {
-                                                    arms(&i.value.then_block, out);
-                                                    if let Some(e) = &i.value.else_block {
-                                                        arms(e, out);
-                                                    }
-                                                }
-                                                ast::Stmt::For(f) => arms(&f.value.body, out),
-                                                ast::Stmt::While(w) => arms(&w.value.body, out),
-                                                ast::Stmt::TryCatch(t) => {
-                                                    arms(&t.value.try_block, out);
-                                                    arms(&t.value.catch_block, out);
-                                                }
-                                                _ => {}
-                                            }
-                                        }
-                                    }
-                                    arms(&copy, &mut in_lambdas);
-                                    ast::walk_block_exprs_mut(&mut copy, &mut |e: &mut ast::Expr| match e {
-                                        ast::Expr::Lambda { params, body, .. } => {
-                                            in_lambdas.extend(params.iter().map(|p| p.name.clone()));
-                                            if let ast::Expr::Block(b) = &body.value {
-                                                ast::declared_names(b, &mut in_lambdas);
-                                                arms(b, &mut in_lambdas);
-                                            }
-                                        }
-                                        ast::Expr::Block(b) => {
-                                            ast::declared_names(b, &mut in_lambdas);
-                                            arms(b, &mut in_lambdas);
-                                        }
-                                        _ => {}
-                                    });
-                                }
+                                // A name bound inside (a parameter, a `let`, an inner
+                                // function's) hides the module's where it's in scope.
+                                let params: Vec<String> = params.iter().map(|p| p.name.clone()).collect();
+                                ast::mark_bound(body, &params, &own_values, is_main);
                                 let mut rename = |e: &mut ast::Expr| match e {
                                     ast::Expr::MethodCall { object, .. } if matches!(&object.value, ast::Expr::Identifier(m) if m == "game") => game_ui_names(e, &mut |n| {
                                         if own_components.contains(n.as_str()) {
@@ -1044,8 +993,7 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                                         }
                                     }
                                     ast::Expr::Identifier(n) => {
-                                        let is_function = own_functions.contains(n.as_str()) && !in_lambdas.contains(n.as_str());
-                                        if (module_vars.contains(n.as_str()) || is_function) && !locals.contains(n.as_str()) {
+                                        if module_vars.contains(n.as_str()) || own_functions.contains(n.as_str()) {
                                             *n = format!("{}_{}", alias_name, n);
                                         }
                                     }
@@ -1055,7 +1003,7 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                                         if let ast::Expr::Identifier(n) = &mut target.value {
                                             if let Some(a) = n.strip_prefix(&format!("{}_", alias_name)).filter(|a| file_aliases.contains(*a)) {
                                                 *n = a.to_string();
-                                            } else if own_enums.contains(n.as_str()) && !locals.contains(n.as_str()) && !in_lambdas.contains(n.as_str()) {
+                                            } else if own_enums.contains(n.as_str()) {
                                                 // `CarGoal.SlowDown`, a case through its enum's name.
                                                 *n = format!("{}_{}", alias_name, n);
                                             }
@@ -1064,6 +1012,7 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                                     _ => {}
                                 };
                                 ast::walk_block_exprs_mut(body, &mut rename);
+                                ast::unmark_bound(body);
                                 // Its own type names inside bodies too: `var pieces: [Piece] = []`,
                                 // `(p: Piece) -> ...`, `x is Piece` (else they'd name a type that
                                 // isn't there any more: "expected Piece, got house.Piece").

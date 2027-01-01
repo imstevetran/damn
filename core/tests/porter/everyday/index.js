@@ -2,6 +2,7 @@
 const errors = require('./errors')
 const one = require('./one')
 const shapes = require('./shapes')
+const box = require('./record')
 const K = { A: 'alpha', B: 'beta' }
 function dec(s) { try { return [decodeURIComponent(s), decodeURI(s)] } catch (e) { return [e.name, e.message, e instanceof URIError] } }
 function decs(xs) { return xs.map(decodeURIComponent) }
@@ -27,4 +28,5 @@ module.exports = {
   order2, order, vals, b64, swap, dec, decs, text, is, keys, spread, slug,
   coded: errors.coded, kinds: errors.kinds, fail: errors.fail, seq: errors.seq, put: errors.put, isB: one.isB,
   greet: shapes.greet, names: shapes.names, patterns: shapes.patterns, own: shapes.own, proto: shapes.proto,
+  grow: box.grow, format: box.format, known: box.known, bare: box.bare, date: box.date, test: box.test, joins: box.joins, add: box.add, pair: box.pair, holes: box.holes, at: box.at, sign: box.sign, bytes: box.bytes,
 }

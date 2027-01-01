@@ -1723,7 +1723,7 @@ const __ely = (() => {
       xs.length = len;
       return n;
     },
-    keys: (o) => Object.keys(o).filter((k) => k !== "__class"),
+    keys: (o) => Object.keys(o).filter(Array.isArray(o) ? (k) => o[k] !== null && o[k] !== undefined : (k) => k !== "__class"),
     filter: (xs, f) => xs.filter((x, i) => jsTruthy(f(x, i, xs))),
     every: (xs, f) => xs.every((x, i) => jsTruthy(f(x, i, xs))),
     find: (xs, f) => {
@@ -2002,6 +2002,8 @@ const __ely = (() => {
     },
     hasKey: (o, k) => {
       if (o === null || o === undefined || isJsNull(o) || typeof o !== "object") throw new Error("TypeError: Cannot use 'in' operator to search for '" + jsStr(k) + "' in " + jsStr(o));
+      // (A list's place with nothing in it is a hole, as `[ , 'x']` has.)
+      if (Array.isArray(o) && jsStr(k) !== "length" && (o[jsStr(k)] === null || o[jsStr(k)] === undefined)) return false;
       return Object.prototype.hasOwnProperty.call(o, jsStr(k));
     },
     // What `for ... of` goes through: a list's items, text's characters.

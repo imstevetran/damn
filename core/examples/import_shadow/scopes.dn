@@ -1,0 +1,61 @@
+// Names bound inside a function that the module has too: each hides the
+// module's only where it's in scope.
+
+var at: Any = 100
+var n: Int = 200
+
+enum Shape { Dot(size: Int), Line(from: Int, to: Int) }
+
+func pick() -> Int { 300 }
+
+/// Summary: In a block of its own.
+func block(c: Bool) -> Any {
+    if c {
+        let at = 1
+        return at
+    }
+    at
+}
+
+/// Summary: A loop's.
+func loop(xs: [Int]) -> Int {
+    var total = 0
+    for n in xs { total = total + n }
+    total + n
+}
+
+/// Summary: A match's.
+func arm(s: Shape) -> Int {
+    match s {
+        case Dot(n) => n
+        case Line(from, to) => n + from
+    }
+}
+
+/// Summary: A catch's.
+func caught() -> Any {
+    try {
+        throw exception.create("mine")
+    } catch at {
+        return exception.message(at)
+    }
+}
+
+/// Summary: The module's function and an inner parameter of the same name.
+func both(xs: [Int]) -> Int {
+    let ys = xs.map((pick) -> pick * 2)
+    ys.length + pick()
+}
+
+/// Summary: The function as a value, beside one that hides it.
+func value(xs: [Int]) -> Any {
+    let ys = xs.map((pick) -> pick * 2)
+    let f = pick
+    f() + ys.length
+}
+
+/// Summary: The variable outside, and hidden inside.
+func outside(xs: [Int]) -> Any {
+    let ys = xs.map((n) -> n + 1)
+    return [n, ys, n]
+}

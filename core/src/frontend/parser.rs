@@ -2067,6 +2067,14 @@ impl Parser {
             self.advance(); // "only"
             let name = self.expect_identifier()?;
             Ok(Pattern::OnlyType(name))
+        } else if self.peek_is(&Token::Minus) {
+            // `case -1 =>`
+            self.advance(); // "-"
+            if self.is_int_lit() {
+                Ok(Pattern::Literal(Literal::Int(-self.expect_int()?.1)))
+            } else {
+                Ok(Pattern::Literal(Literal::Float(-self.expect_float()?.1)))
+            }
         } else if self.is_int_lit() {
             let (_, val) = self.expect_int()?;
             Ok(Pattern::Literal(Literal::Int(val)))

@@ -149,7 +149,8 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         "keys" => match v(0) {
             V::Rec(r) => list(key_order(r.borrow().iter().map(|(k, _)| k).filter(|k| &***k != "__class")).into_iter().map(|k| s(&k)).collect()),
             V::Obj(o) => list(o.fields.borrow().iter().map(|(k, _)| s(k)).collect()),
-            V::List(items) => list((0..items.len()).map(|i| string(i.to_string())).collect()),
+            // (A place with nothing in it is a hole, as `[ , 'x']` has.)
+            V::List(items) => list(items.borrow().iter().enumerate().filter(|(_, x)| !matches!(x, V::Nil)).map(|(i, _)| string(i.to_string())).collect()),
             V::Str(t) => list((0..t.encode_utf16().count()).map(|i| string(i.to_string())).collect()),
             other => return Some(panic(format!("Object.keys needs an object, got {}", type_of(&other)))),
         },
@@ -218,7 +219,7 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
             match v(0) {
                 V::Rec(r) => V::Bool(k != "__class" && r.borrow().has(&k)),
                 V::Obj(o) => V::Bool(o.fields.borrow().iter().any(|(n, _)| **n == *k)),
-                V::List(items) => V::Bool(k == "length" || k.parse::<usize>().is_ok_and(|i| i < items.len() && i.to_string() == k)),
+                V::List(items) => V::Bool(k == "length" || k.parse::<usize>().is_ok_and(|i| i.to_string() == k && items.borrow().get(i).is_some_and(|x| !matches!(x, V::Nil)))),
                 other => return Some(thrown(format!("TypeError: Cannot use 'in' operator to search for '{}' in {}", k, to_str(&other)))),
             }
         }

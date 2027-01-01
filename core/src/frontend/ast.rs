@@ -704,6 +704,127 @@ pub fn declared_names(block: &Block, out: &mut std::collections::HashSet<String>
     }
 }
 
+/// What stands before a name `mark_bound` marked; no name can have it.
+const BOUND: char = '\u{1}';
+
+/// Mark each use of a name in `names` that means something bound inside
+/// `body` (a parameter in `params`, a `let`, a loop's, a match's or a
+/// catch's name, an inner function's parameter), so a rename of the module's
+/// own names goes past it. `unmark_bound` takes the marks away. A `let` at the
+/// top of a module (`top`) is the module's own.
+pub fn mark_bound(body: &mut Block, params: &[String], names: &std::collections::HashSet<String>, top: bool) {
+    fn mark(e: &mut Expr, bound: &[String]) {
+        if let Expr::Identifier(n) = e {
+            if bound.contains(n) {
+                n.insert(0, BOUND);
+            }
+        }
+    }
+    fn in_block(b: &mut Block, bound: Vec<String>, names: &std::collections::HashSet<String>) {
+        let bound: Vec<String> = bound.into_iter().filter(|n| names.contains(n)).collect();
+        if !bound.is_empty() {
+            walk_block_exprs_mut(b, &mut |e| mark(e, &bound));
+        }
+    }
+    fn of_pattern(p: &Pattern) -> Vec<String> {
+        match p {
+            Pattern::Binding(n) => vec![n.clone()],
+            Pattern::EnumVariant { bindings, .. } => bindings.clone(),
+            _ => vec![],
+        }
+    }
+    fn of_stmt(s: &Stmt) -> Vec<String> {
+        match s {
+            Stmt::Let(l) => vec![l.value.name.clone()],
+            Stmt::LetDestruct(d) => d.value.names.clone(),
+            Stmt::Parallel(p) => p.value.items.iter().flat_map(|s| of_stmt(&s.value)).collect(),
+            _ => vec![],
+        }
+    }
+    fn arms(all: &mut [MatchArm], names: &std::collections::HashSet<String>) {
+        for a in all {
+            in_block(&mut a.body, of_pattern(&a.pattern), names);
+            block(&mut a.body, names, false);
+        }
+    }
+    fn stmt(s: &mut Stmt, names: &std::collections::HashSet<String>) {
+        match s {
+            // (A function that calls itself by its `let`'s name.)
+            Stmt::Let(l) => {
+                let own = l.value.name.clone();
+                if let Some(v) = l.value.value.as_mut().filter(|v| names.contains(&own) && matches!(&**v, Expr::Lambda { .. })) {
+                    walk_expr_mut(v, &mut |e| mark(e, std::slice::from_ref(&own)));
+                }
+            }
+            Stmt::If(i) => {
+                block(&mut i.value.then_block, names, false);
+                if let Some(b) = &mut i.value.else_block {
+                    block(b, names, false);
+                }
+            }
+            Stmt::For(f) => {
+                let own = f.value.variables.iter().cloned().collect();
+                in_block(&mut f.value.body, own, names);
+                block(&mut f.value.body, names, false);
+            }
+            Stmt::While(w) => block(&mut w.value.body, names, false),
+            Stmt::Match(m) => arms(&mut m.value.arms, names),
+            Stmt::TryCatch(t) => {
+                block(&mut t.value.try_block, names, false);
+                let own = t.value.catch_pattern.as_ref().map(of_pattern).unwrap_or_default();
+                in_block(&mut t.value.catch_block, own, names);
+                block(&mut t.value.catch_block, names, false);
+                if let Some(b) = &mut t.value.finally_block {
+                    block(b, names, false);
+                }
+            }
+            Stmt::OnlyGuard(g) => block(&mut g.value.body, names, false),
+            Stmt::UnsafeBlock(u) => block(&mut u.value.body, names, false),
+            Stmt::Bench(b) => block(&mut b.value.body, names, false),
+            Stmt::Parallel(p) => p.value.items.iter_mut().for_each(|s| stmt(&mut s.value, names)),
+            _ => {}
+        }
+    }
+    // A block's `let` hides the name in what comes after it.
+    fn block(b: &mut Block, names: &std::collections::HashSet<String>, top: bool) {
+        for i in 0..b.statements.len() {
+            let own: Vec<String> = of_stmt(&b.statements[i].value).into_iter().filter(|n| names.contains(n)).collect();
+            if !top && !own.is_empty() {
+                for s in &mut b.statements[i + 1..] {
+                    walk_stmt_exprs_mut(&mut s.value, &mut |e| mark(e, &own));
+                }
+            }
+            if !(top && matches!(b.statements[i].value, Stmt::Let(_))) {
+                stmt(&mut b.statements[i].value, names);
+            }
+        }
+    }
+    in_block(body, params.to_vec(), names);
+    block(body, names, top);
+    walk_block_exprs_mut(body, &mut |e| match e {
+        Expr::Lambda { params, body, .. } => {
+            let own: Vec<String> = params.iter().map(|p| p.name.clone()).filter(|n| names.contains(n)).collect();
+            if !own.is_empty() {
+                walk_expr_mut(&mut body.value, &mut |e| mark(e, &own));
+            }
+        }
+        Expr::Block(b) => block(b, names, false),
+        Expr::MatchExpression { arms: all, .. } => arms(all, names),
+        _ => {}
+    });
+}
+
+/// The names `mark_bound` marked, as they were written.
+pub fn unmark_bound(body: &mut Block) {
+    walk_block_exprs_mut(body, &mut |e| {
+        if let Expr::Identifier(n) = e {
+            if n.starts_with(BOUND) {
+                n.remove(0);
+            }
+        }
+    });
+}
+
 /// Whether a `for`'s body may change the list it goes over: it sets an item
 /// or calls something that may (a method, a function). The loop goes over the
 /// items there when it starts, so then it's given a copy.
