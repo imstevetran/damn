@@ -33,10 +33,14 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.animate-on-scroll').forEach(el => observer.observe(el));
 
   // Every code block can be copied.
-  document.querySelectorAll('pre > code').forEach(block => {
-    codeTools(block.parentElement).append(copyButton(() => block.textContent, 'code-tool'));
-  });
+  document.querySelectorAll('pre > code').forEach(codeCopy);
 });
+
+// A block's Copy button (once: a page that puts code in later calls it too).
+function codeCopy(block) {
+  const tools = codeTools(block.parentElement);
+  if (!tools.querySelector('.code-copy')) tools.prepend(copyButton(() => block.textContent, 'code-tool code-copy'));
+}
 
 // A button that copies what `text()` gives (an editor's code changes as
 // it's edited).

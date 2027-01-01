@@ -144,6 +144,7 @@
 
   function attach(block) {
     const pre = block.parentElement;
+    if (pre.querySelector('.code-run')) return;
     const original = block.textContent;
     paintBlock(block, isElysium(original, block));
     if (pre.classList.contains('no-run') || !isElysium(original, block)) return;
@@ -331,4 +332,6 @@
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('pre > code').forEach(attach);
   });
+  // For a page that puts code in later (Play).
+  window.damnRunnable = attach;
 })();
