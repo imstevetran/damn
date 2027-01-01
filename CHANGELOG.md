@@ -28,6 +28,7 @@
 - Fading a sprite with a white, see-through colour no longer costs a colour filter in Flutter apps.
 - In a project, `damn run`, `damn build` and `damn dev` need no file: they take the entry in damn.json.
 - A sprite cut from a sheet no longer shows a line of the picture beside it at its edges, when it's drawn smooth or turned.
+- A class's method no longer stands in for another file's variable or function of its name, or for another class's method, when types are checked (`can't assign Nil to `answer``, with a variable `answer` and a class that has an `answer()`).
 - A `<Game>` inside an app sees each finger on the web too (`game.touches()`, `game.touchX(i)`), so it can be pinched.
 - `game.sprite` takes an angle after its colour (radians, about its middle), and `game.blend("add")` adds the light of what's drawn to what's there (fire, glow), on every target.
 - `game.filtering("smooth")` blends 2D pictures too when they're scaled (`"pixel"`, the default, keeps them crisp), `game.unload(name)` lets go of a picture, and a width or height below zero mirrors a `game.sprite`, on every target.

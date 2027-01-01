@@ -1279,14 +1279,6 @@ impl TypeChecker {
             self.top_names.extend(name);
         }
 
-        let program_functions: std::collections::HashSet<String> = program
-            .items
-            .iter()
-            .filter_map(|i| match &i.value {
-                Item::Function(f) => Some(f.name.clone()),
-                _ => None,
-            })
-            .collect();
         // First pass: collect all function signatures (including class methods)
         // and register type alias definitions
         for item in &program.items {
@@ -1320,13 +1312,8 @@ impl TypeChecker {
                                 self.mixed_init.insert(c.name.clone(), method.params.iter().filter(|p| p.default.is_none()).map(|p| format!("`{}`", p.name)).collect());
                             }
                         }
-                        // Inside the class, its methods can be called by bare name.
-                        if !program_functions.contains(&method.name) {
-                            self.functions.insert(method.name.clone(), sig.clone());
-                        }
                         self.functions.insert(key.clone(), sig);
                         if method.is_throws {
-                            self.throwing.insert(method.name.clone());
                             self.throwing.insert(key.clone());
                         }
                         methods.insert(method.name.clone(), (key, method.is_private, method.is_getter));
@@ -1382,9 +1369,34 @@ impl TypeChecker {
                             .collect();
                         self.class_fields = fields;
                         self.current_class = Some(c.name.clone());
+                        // Inside the class, its methods can be called by bare
+                        // name. (Only there: another file's variable, or another
+                        // class's method, may have the same name.)
+                        let mut outside = Vec::new();
                         for method in &c.methods {
-                            self.check_func_body(method).map_err(placed)?;
+                            if let Some(sig) = self.functions.get(&format!("{}.{}", c.name, method.name)).cloned() {
+                                let threw = self.throwing.contains(&method.name);
+                                outside.push((method.name.clone(), self.functions.insert(method.name.clone(), sig), threw));
+                                if method.is_throws {
+                                    self.throwing.insert(method.name.clone());
+                                } else {
+                                    self.throwing.remove(&method.name);
+                                }
+                            }
                         }
+                        let checked = c.methods.iter().try_for_each(|method| self.check_func_body(method));
+                        for (name, was, threw) in outside.into_iter().rev() {
+                            if threw {
+                                self.throwing.insert(name.clone());
+                            } else {
+                                self.throwing.remove(&name);
+                            }
+                            match was {
+                                Some(sig) => self.functions.insert(name, sig),
+                                None => self.functions.remove(&name),
+                            };
+                        }
+                        checked.map_err(placed)?;
                         self.current_class = None;
                         self.class_fields.clear();
                     }

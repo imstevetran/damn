@@ -1,0 +1,57 @@
+// A class's methods have their bare names inside it only: another class may
+// have a method of the same name, and the file a variable.
+class Shelf {
+    let books: Int
+    func count() -> Int {
+        books
+    }
+    func label() -> String {
+        "books: " + (count() + 1)
+    }
+}
+
+class Word {
+    let text: String
+    func count() -> String {
+        text + "!"
+    }
+    func label() -> String {
+        count().toUpper()
+    }
+}
+
+class Door {
+    let open: Bool
+    func enter() throws -> String {
+        if !open { throw "locked" }
+        "in"
+    }
+    func twice() throws -> String {
+        enter().toUpper() + enter()
+    }
+}
+
+func enter() -> Int {
+    7
+}
+
+var count: Any = nil
+
+func set(x: Any) {
+    count = if x == nil { nil } else { x }
+}
+
+func main() {
+    print(Shelf(2).label())
+    print(Word("hi").label())
+    print(count ?? "nothing")
+    set(3)
+    print(count)
+    print(enter())
+    try {
+        print(Door(true).twice())
+        print(Door(false).twice())
+    } catch e {
+        print(e)
+    }
+}
