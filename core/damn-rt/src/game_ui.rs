@@ -461,7 +461,10 @@ fn content(v: &View) -> (f32, f32) {
         "Button" => (game::text_width(&label(v), BUTTON_TEXT) + 32.0, BUTTON_TEXT + 20.0),
         "Slider" => (160.0, 20.0),
         "Switch" => (44.0, 24.0),
-        "Picker" => (picker_options(v).iter().map(|o| game::text_width(o, 16.0)).fold(0.0, f32::max) + 64.0, 36.0),
+        "Picker" => {
+            let size = num(&key(&v.args, "size")).unwrap_or(16.0);
+            (picker_options(v).iter().map(|o| game::text_width(o, size)).fold(0.0, f32::max) + 4.0 * size, size + 20.0)
+        }
         "TextField" => (160.0, 32.0),
         "Image" => {
             let src = image_name(v);
@@ -713,13 +716,14 @@ pub fn ui(a: &[V]) -> R {
                     c => game::color(&c),
                 };
                 game::fill(bx, by, bw, bh, bg);
-                game::write("\u{2039}", bx + 10.0, by + 8.0, 16.0, fg);
-                game::write("\u{203a}", bx + bw - 18.0, by + 8.0, 16.0, fg);
+                let size = num(&key(&v.args, "size")).unwrap_or(16.0);
+                game::write("\u{2039}", bx + 10.0, by + 8.0, size, fg);
+                game::write("\u{203a}", bx + bw - 10.0 - size / 2.0, by + 8.0, size, fg);
                 let shown = match key(&v.args, "value") {
                     V::Nil => String::new(),
                     x => text(&x),
                 };
-                game::write(&shown, bx + (bw - game::text_width(&shown, 16.0)) / 2.0, by + 8.0, 16.0, fg);
+                game::write(&shown, bx + (bw - game::text_width(&shown, size)) / 2.0, by + 8.0, size, fg);
             }
             "Switch" => {
                 let lit = matches!(key(&v.args, "on"), V::Bool(true));

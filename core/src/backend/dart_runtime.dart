@@ -4548,7 +4548,7 @@ double _uiLineGap(double s) => s * 1.25;
     case 'Switch':
       return (44, 24);
     case 'Picker':
-      return (_uiPickerOptions(v).map((o) => _uiWidth(o, 16)).fold(0.0, (a, b) => a > b ? a : b) + 64, 36);
+      return (_uiPickerOptions(v).map((o) => _uiWidth(o, _uiSize(v))).fold(0.0, (a, b) => a > b ? a : b) + 4 * _uiSize(v), _uiSize(v) + 20);
     case 'TextField':
       return (160, 32);
     case 'Image':
@@ -4748,10 +4748,10 @@ final Map<String, dynamic Function(List<dynamic>)> gameUi = {
       if (v.name == 'Picker') {
         final fg = v.a['color'] ?? _uiThemed('text', '#e8e6f0');
         g['rect']!([bx, by, bw, bh, v.a['background'] ?? _uiThemed('surface', '#1f2230')]);
-        g['text']!(['\u2039', bx + 10, by + 8, 16.0, fg]);
-        g['text']!(['\u203a', bx + bw - 18, by + 8, 16.0, fg]);
+        g['text']!(['\u2039', bx + 10, by + 8, _uiSize(v), fg]);
+        g['text']!(['\u203a', bx + bw - 10 - _uiSize(v) / 2, by + 8, _uiSize(v), fg]);
         final shown = v.a['value'] == null ? '' : _uiText(v.a['value']);
-        g['text']!([shown, bx + (bw - _uiWidth(shown, 16)) / 2, by + 8, 16.0, fg]);
+        g['text']!([shown, bx + (bw - _uiWidth(shown, _uiSize(v))) / 2, by + 8, _uiSize(v), fg]);
         continue;
       }
       if (v.name == 'Slider') {

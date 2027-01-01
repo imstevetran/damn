@@ -1609,6 +1609,7 @@ fun variantColour(v: String): Color? = when (v) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PickerView(node: Node, m: Modifier, pick: (String) -> Unit) {
+    val type = node.number("size")?.let { LocalTextStyle.current.copy(fontSize = it.sp) } ?: LocalTextStyle.current
     val opts = node.args.optJSONArray("options")?.let { a -> (0 until a.length()).map { a.get(it).let { v -> if (v is Number && v.toDouble() == Math.rint(v.toDouble())) v.toLong().toString() else v.toString() } } } ?: listOf()
     var open by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = m) {
@@ -1616,12 +1617,13 @@ fun PickerView(node: Node, m: Modifier, pick: (String) -> Unit) {
             value = node.text("value") ?: "",
             onValueChange = {},
             readOnly = true,
+            textStyle = type,
             label = node.text("label")?.let { l -> { Text(l) } },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
             modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for (o in opts) DropdownMenuItem(text = { Text(o) }, onClick = { open = false; pick(o) })
+            for (o in opts) DropdownMenuItem(text = { Text(o, style = type) }, onClick = { open = false; pick(o) })
         }
     }
 }

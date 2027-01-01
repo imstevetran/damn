@@ -6,6 +6,7 @@ component Main {
         <Column spacing={12} padding={16}>
             <Picker label="Size" value={size} options={["Small", "Medium", "Large"]} onChange={(s) -> { size = s }} />
             <Text>"Chosen: " + size</Text>
+            <Picker label="Larger" size={28} value={size} options={["Small", "Medium", "Large"]} onChange={(s) -> { size = s }} />
             <Row spacing={8}>
                 <Text>"Narrow"</Text>
                 <Picker width={120} value={size} options={["Small", "Medium", "Large"]} onChange={(s) -> { size = s }} />

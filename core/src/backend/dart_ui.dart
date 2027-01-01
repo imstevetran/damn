@@ -2853,14 +2853,16 @@ Widget view(String name, Map<String, dynamic> a, List<dynamic> values, List<Widg
       final c = changed('onChange');
       final opts = a['options'] is List ? (a['options'] as List).map(ely.show).toList() : <String>[];
       final now = a['value'] == null ? null : ely.show(a['value']);
-      w = DropdownButtonFormField<String>(
+      w = Builder(builder: (context) => DropdownButtonFormField<String>(
         key: ValueKey(now),
         initialValue: opts.contains(now) ? now : null,
         isExpanded: true,
-        decoration: InputDecoration(labelText: a['label'] == null ? null : ely.show(a['label']), border: const OutlineInputBorder()),
+        decoration: InputDecoration(labelText: a['label'] == null ? null : ely.show(a['label']), labelStyle: _num(a['size']) == null ? null : TextStyle(fontSize: _num(a['size'])), border: const OutlineInputBorder()),
+        // size: as its own style, so the field is as tall as its text needs.
+        style: _num(a['size']) == null ? null : Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: _num(a['size'])),
         items: [for (final o in opts) DropdownMenuItem(value: o, child: Text(o))],
         onChanged: c == null ? null : (v) { if (v != null) c(v); },
-      );
+      ));
     case 'Slider':
       final c = changed('onChange');
       final lo = _num(a['min']) ?? 0, hi = _num(a['max']) ?? 1, st = _num(a['step']) ?? 0;

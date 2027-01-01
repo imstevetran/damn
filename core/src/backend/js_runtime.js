@@ -6564,7 +6564,7 @@ const __ely = (() => {
       if (v.name === "Button") return [game.textWidth(label(v), 16) + 32, 36];
       if (v.name === "Slider") return [160, 20];
       if (v.name === "Switch") return [44, 24];
-      if (v.name === "Picker") return [Math.max(0, ...pickerOptions(v).map((o) => game.textWidth(o, 16))) + 64, 36];
+      if (v.name === "Picker") { const size = num(v.a.size) ?? 16; return [Math.max(0, ...pickerOptions(v).map((o) => game.textWidth(o, size))) + 4 * size, size + 20]; }
       if (v.name === "TextField") return [160, 32];
       if (v.name === "Image") {
         const img = game._draw().picture(imageName(v));
@@ -6752,10 +6752,11 @@ const __ely = (() => {
         if (v.name === "Picker") {
           const fg = colour(v.a.color) ?? themed("text", "#e8e6f0");
           game.rect(bx, by, bw, bh, colour(v.a.background) ?? themed("surface", "#1f2230"));
-          game.text("\u2039", bx + 10, by + 8, 16, fg);
-          game.text("\u203a", bx + bw - 18, by + 8, 16, fg);
+          const size = num(v.a.size) ?? 16;
+          game.text("\u2039", bx + 10, by + 8, size, fg);
+          game.text("\u203a", bx + bw - 10 - size / 2, by + 8, size, fg);
           const shown = v.a.value == null ? "" : txt(v.a.value);
-          game.text(shown, bx + (bw - game.textWidth(shown, 16)) / 2, by + 8, 16, fg);
+          game.text(shown, bx + (bw - game.textWidth(shown, size)) / 2, by + 8, size, fg);
           return;
         }
         if (v.name === "Slider") {

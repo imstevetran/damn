@@ -915,7 +915,7 @@ struct NodeView: View {
             // Its label shown above it, as on the other targets (and said with it to VoiceOver).
             VStack(alignment: .leading, spacing: 4) {
                 if let label = node.text("label") {
-                    Text(label).font(.subheadline).foregroundStyle(.secondary).accessibilityHidden(true)
+                    Text(label).font(node.number("size").map { .system(size: $0) } ?? .subheadline).foregroundStyle(.secondary).accessibilityHidden(true)
                 }
                 Picker(
                     node.text("label") ?? "",
@@ -925,6 +925,7 @@ struct NodeView: View {
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
+                .font(typeFont)
             }
         case "Slider":
             let range = (node.args["min"]?.number ?? 0)...(max(node.args["max"]?.number ?? 1, (node.args["min"]?.number ?? 0) + 0.0001))

@@ -484,7 +484,7 @@ component Booking {
 | `Link`       | Text that goes to a screen or a web address | `to` (`"/house/3"` or `"https://..."`), `size`, `bold` |
 | `Button`     | Clickable button            | `label` or the views it holds, `onClick`, `variant` (a theme role), `size`, `weight`, `font` |
 | `TextField`  | Text input                  | `value` (two‑way), `onChange`, `size`, `weight`, `font`, `letterSpacing`, `tabular`, `keyboard` |
-| `Picker`     | A choice among options (a dropdown) | `value`, `options` (a list of text), `label`, `onChange(choice)` |
+| `Picker`     | A choice among options (a dropdown) | `value`, `options` (a list of text), `label`, `size` (its text's and its label's), `onChange(choice)` |
 | `Image`      | Image display               | `src`, `width`, `height`      |
 | `Column`     | Vertical stack layout       | children views, `align`, `justify` |
 | `Row`        | Horizontal stack layout     | children views, `align`, `justify`, `wrap` |

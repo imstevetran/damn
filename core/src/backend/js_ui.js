@@ -770,6 +770,8 @@ const __ui = (() => {
       case "Picker": {
         set(d.firstChild, "textContent", a.label == null ? "" : text(a.label));
         d.firstChild.hidden = a.label == null;
+        // size: its text and its label's (the select takes its font from here).
+        s.fontSize = px(a.size) || "";
         const sel = d.lastChild;
         const opts = Array.isArray(a.options) ? a.options.map(text) : [];
         if (sel.dataset.opts !== JSON.stringify(opts)) {
