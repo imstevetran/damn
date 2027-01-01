@@ -2663,22 +2663,12 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     if !code.ends_with('\n') {
         code.push('\n');
     }
+    // (The lines put before the program from here on are counted in its source map.)
+    let own_lines = code.matches('\n').count();
     // A page that only runs on its own site (damn.json: ui.browser.domains).
     let domains = project.as_ref().map(|(_, m)| m.ui.browser.domains.clone()).unwrap_or_default();
     if !domains.is_empty() && !time_travel {
         code = format!("{}{}", domain_lock(&domains), code);
-    }
-    if let Some(map) = map {
-        match &private_maps {
-            None => {
-                write_file(&dir.join("app.js.map"), &map)?;
-                code.push_str("//# sourceMappingURL=app.js.map\n");
-            }
-            Some(keep) => {
-                write_file(&keep.join("app.js.map"), &map)?;
-                println!("The source maps (they hold your source) are kept in {}, not in the page", keep.display());
-            }
-        }
     }
     // The assets' hashes, for the runtime to add to their addresses.
     let assets = asset_versions(file);
@@ -2706,6 +2696,20 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     }
     if !text_files.is_empty() {
         code = format!("globalThis.__elyTextFiles={};\n{}", serde_json::to_string(&text_files).unwrap_or_default(), code);
+    }
+    if let Some(map) = map {
+        let before = ";".repeat(code.matches('\n').count() - own_lines);
+        let map = map.replacen("\"mappings\":\"", &format!("\"mappings\":\"{}", before), 1);
+        match &private_maps {
+            None => {
+                write_file(&dir.join("app.js.map"), &map)?;
+                code.push_str("//# sourceMappingURL=app.js.map\n");
+            }
+            Some(keep) => {
+                write_file(&keep.join("app.js.map"), &map)?;
+                println!("The source maps (they hold your source) are kept in {}, not in the page", keep.display());
+            }
+        }
     }
     let app_version = content_hash(code.as_bytes());
     write_file(&dir.join("app.js"), &code)?;

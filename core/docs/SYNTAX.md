@@ -501,7 +501,10 @@ panic, or a `throw` with no `catch`), wherever it happened: `main`, an
 event handler, a timer, an `async` function. `e` is `{type, message, file,
 line}`, with `type` `"panic"` or `"thrown"` and `file`/`line` nil where
 they aren't known. The error is still printed and the program's exit code
-is still 1; an app keeps running.
+is still 1; an app keeps running. A game whose `onFrame` (or `game.run`
+function) fails stops with its last picture, so this is the place to show that
+it did. On a web page, `file` and `line` are there in a debug build only: a
+released page doesn't carry its source.
 
 ```elysium
 func main() {

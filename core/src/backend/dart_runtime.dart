@@ -971,10 +971,14 @@ String where(StackTrace? st) {
   final frame = RegExp(r'^#\d+\s+(.+?) \((?:file://|package:)?(.*?main\.dart):(\d+)(?::\d+)?\)$');
   final out = StringBuffer();
   var n = 0;
+  // The innermost function without a name (`onFrame={(dt) -> ...}`), for
+  // when none with one was on the way.
+  String? unnamed;
   for (final l in st.toString().split('\n')) {
     final m = frame.firstMatch(l.trim());
     if (m == null) continue;
     var fn = m.group(1)!;
+    if (fn.contains('<anonymous closure>')) unnamed ??= placeOf(int.parse(m.group(3)!));
     // The program's own start-up and closures without a name.
     if (fn.contains('<anonymous closure>') || fn == 'main' || fn.startsWith('runMain')) continue;
     if (fn.endsWith(r'$')) fn = fn.substring(0, fn.length - 1);
@@ -983,6 +987,7 @@ String where(StackTrace? st) {
     out.write('  at $fn ($place)\n');
     if (++n == 8) break;
   }
+  if (n == 0 && unnamed != null) return '  at ($unnamed)\n';
   return out.toString();
 }
 

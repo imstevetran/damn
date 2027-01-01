@@ -1576,6 +1576,9 @@ const __ui = (() => {
   };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+  // (An error the program is told of says its line too.)
+  __ely.hooks.place = (stack) => inspector.place(stack);
+
   // A source map's mappings: the source position of a generated one.
   function lookup(map, line, col) {
     const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

@@ -605,6 +605,20 @@ const __ely = (() => {
     if (!errorHandlers.length || inErrorHandler) return;
     if (e && typeof e === "object") { if (toldErrors.has(e)) return; toldErrors.add(e); }
     const record = errorRecord(e);
+    // A debug page finds its line in the source map, which takes a moment.
+    if (record.file == null && hooks.place && e && e.stack) {
+      hooks.place(String(e.stack)).then((at) => {
+        const m = /^(.+):(\d+)$/.exec(at);
+        if (m) { record.file = m[1].split(/[\\/]/).pop(); record.line = Number(m[2]); }
+        tellRecord(record);
+      });
+      return;
+    }
+    tellRecord(record);
+  }
+  // What the page's own tools (js_ui.js, in a debug build) lend to these.
+  const hooks = { place: null };
+  function tellRecord(record) {
     inErrorHandler = true;
     try {
       for (const f of errorHandlers) {
@@ -646,7 +660,10 @@ const __ely = (() => {
     const at = where(e);
     if (at) writeErr(at);
     // A browser maps its own console's stack (not e.stack): show it there.
-    else if (!isNode && e && e.stack) console.error(e);
+    else if (!isNode && e && e.stack) {
+      console.error(e);
+      if (hooks.place) hooks.place(String(e.stack)).then((found) => { if (found) writeErr("  at " + found + "\n"); });
+    }
     if (isNode) process.exitCode = 1;
     tellError(e);
   }
@@ -4565,8 +4582,9 @@ const __ely = (() => {
           flush3();
           giveSnapshot(canvas);
         } catch (e) {
-          if (e instanceof Panic) { writeErr("panic: " + e.message + "\n"); return; }
-          throw e;
+          // The game stops; the program is told (app.onError).
+          report(e);
+          return;
         }
         const want = cursorAt((now - start) / 1000);
         if (want !== shownCursor) { canvas.style.cursor = want; shownCursor = want; }
@@ -4745,6 +4763,11 @@ const __ely = (() => {
             // before a dev reload) goes to the GPU before its first frame.
             if (!st.setupSent) { st.setupSent = true; for (const [k, a] of [...setupMade.values()]) api[k](...a); }
             st.frame(dt);
+          } catch (e) {
+            // The view stops with its last picture, as on a 2D canvas.
+            st.ended = true;
+            report(e);
+            throw e;
           } finally { gpuOn = false; }
         };
         if (!m.ely_view(c, step)) return back("");
@@ -4757,6 +4780,7 @@ const __ely = (() => {
         };
         requestAnimationFrame(swap);
         const watch = () => {
+          if (st.ended) return;
           const s = m.ely_view_state();
           if (s.startsWith("failed") || s.startsWith("stopped")) return back(s.replace(/^\w+: /, ""));
           if (c.isConnected) setTimeout(watch, 250);
@@ -4792,7 +4816,9 @@ const __ely = (() => {
           flush3();
           giveSnapshot(st.canvas);
         } catch (e) {
-          if (e instanceof Panic) { writeErr("panic: " + e.message + "\n"); embeds.delete(st); } else { report(e); }
+          // This view stops; the program is told (app.onError).
+          embeds.delete(st);
+          report(e);
         } finally {
           const want = cursorAt((now - start) / 1000);
           if (want !== st.cursor) { st.canvas.style.cursor = want; st.cursor = want; }
@@ -7176,6 +7202,7 @@ const __ely = (() => {
   const seal = (v) => { if (v !== null && typeof v === "object") Object.freeze(v); return v; };
 
   return {
+    hooks,
     Panic, Propagate, print, show, write, iadd, isub, imul, idiv, imod, div, mod, add, eq, is, typeName,
     length, at, ati, setAt, setAti, member, range, iter, iterCopy, enumerate, destruct, method, ok, err, isOk, isErr, propagate,
     toThrow, caught, isPanic, checkFailed, noMatch, panic, expect, todo, question, runSpecs, sleep, sleepAsync, resumed, httpAsync,

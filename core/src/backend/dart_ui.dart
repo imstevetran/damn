@@ -1065,9 +1065,10 @@ class _GameViewState extends State<GameView> with SingleTickerProviderStateMixin
       g.drawInspector(dt);
       g.flush3();
       _giveSnapshot(g);
-    } on ely.Panic catch (e) {
+    } catch (e, st) {
+      // The game stops; the program is told (app.onError).
       _ticker.stop();
-      debugPrint('panic: ${e.message}');
+      ely.report(e, st);
       return;
     } finally {
       _game = saved;
