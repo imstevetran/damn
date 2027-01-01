@@ -2066,7 +2066,7 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
         let mut next = Vec::new();
         for (dotted, file) in left {
             let text = std::fs::read_to_string(&file).map_err(|e| fail(format!("couldn't read {}: {}", file.display(), e)))?;
-            let label = file.strip_prefix(dir).unwrap_or(&file).display().to_string();
+            let label = file.strip_prefix(dir).unwrap_or(&file).display().to_string().replace('\\', "/");
             let imports = imports_for(&dotted, &root, &done, file.file_name().is_some_and(|n| n == "__init__.py"));
             match port_module(&text, &label, &ely_name(&dotted), &imports, false) {
                 Ok((code, info)) => {
@@ -2091,7 +2091,7 @@ pub fn port_package(dir: &Path, out: &Path) -> Result<Vec<PathBuf>> {
     let several = pkg.tests.len() > 1;
     for test in &pkg.tests {
         let text = std::fs::read_to_string(test).map_err(|e| fail(format!("couldn't read {}: {}", test.display(), e)))?;
-        let label = test.strip_prefix(dir).unwrap_or(test).display().to_string();
+        let label = test.strip_prefix(dir).unwrap_or(test).display().to_string().replace('\\', "/");
         let imports = imports_for(&format!("{}.tests", root), &root, &done, false);
         match port_module(&text, &label, "tests", &imports, true) {
             Ok((code, _)) => {

@@ -5,7 +5,7 @@
 - iPhone and Mac apps in SwiftUI build on slower Macs: one line of `onScroll` was more than Swift would work out there ("unable to type-check this expression in reasonable time").
 - Ported JavaScript that reads a text as a number (`Number("１２")`) no longer stops a native program when the text starts with a character outside ASCII.
 - The web inspector keeps a long value open when the page redraws at the moment it's opened.
-- On Windows, `damn add` lists a repository's packages with `/`, as `#path:` takes them.
+- On Windows, `damn add` and `damn port` write a package's files and folders with `/`, as `#path:` takes them.
 - `damn install` and `dpm` write `damn.lock` and install into `damn_modules`, and `dpm`'s tree-shaking reads `.dn` and `.dnx` files. They still used the old names.
 - `damn add github:owner/repo` and `damn add git+https://host/owner/repo` (also `git@host:…`, and `#branch`, `#tag` or `#commit`) add a package from a git repository, a private one too, with the sign-in git already has. Damn never asks for a token or keeps one. `#path:packages/name` takes one package of a repository with several, and what it needs from the others. A package whose built files aren't in the repository (`dist/`) is ported from its source (`src/index.ts`).
 - A package's async functions port as `async func`s, with `await` and `fetch`: `await poster.post(url, token, body)`. What can't be ported yet (`Promise.all`, `.then`) throws and says so, as all async code did.

@@ -232,7 +232,7 @@ fn file_label(file: &Path, dir: &Path) -> String {
     }
     // One of them canonical (`\\?\D:\...` on Windows), the other not.
     match (file.canonicalize(), dir.canonicalize()) {
-        (Ok(f), Ok(d)) => f.strip_prefix(&d).map(|r| r.display().to_string()).unwrap_or_else(|_| file.display().to_string()),
+        (Ok(f), Ok(d)) => f.strip_prefix(&d).map(|r| r.display().to_string().replace('\\', "/")).unwrap_or_else(|_| file.display().to_string()),
         _ => file.display().to_string(),
     }
 }
@@ -2569,7 +2569,7 @@ fn original_sources(dir: &Path, main: &Path, source: &str) -> Option<(PathBuf, P
     let stem = main.file_name()?.to_string_lossy().split('.').next()?.to_string();
     let entry = written.iter().find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().split('.').next() == Some(stem.as_str()))).or(written.last())?.clone();
     let mut manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("package.json")).ok()?).ok()?;
-    let rel = entry.strip_prefix(&root).ok()?.display().to_string();
+    let rel = entry.strip_prefix(&root).ok()?.display().to_string().replace('\\', "/");
     manifest["main"] = serde_json::Value::String(format!("./{}", rel));
     if let Some(m) = manifest.as_object_mut() {
         m.remove("exports");
