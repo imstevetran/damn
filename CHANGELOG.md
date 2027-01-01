@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- `db.transaction` undoes its changes when its work throws or fails a check, and passes the error on. The transaction stayed open, so every later one failed.
+- `try { ... } finally { ... }` without a `catch`: it tidies up and passes on what's thrown.
+- A `match` is a value anywhere: `let x = match t { ... }`, `return match t { ... }`, an argument.
+- A case in a `match` may be written with its enum: `case Troop.Horse`, `case types.Troop.Horse`.
+- `while x != nil { ... }`: inside, `x` isn't optional.
+- A generic function whose `match` has an arm that throws takes the type of the other arms.
+- `json.stringify` of an enum's value says the enum's own name, not the name its file was imported as, and has its fields, the same on every target.
+- **Changed:** `string.toInt` and `string.toFloat` read the whole text, and give nil for `"12abc"`; `string.toInt("1.5")` is nil. Use `js.parseInt` and `js.parseFloat` for a number at the start of a text.
+
 ## 0.7.5
 
 - Many more npm packages port with `damn add`: lodash, ramda, dayjs, qs, query-string, mustache, fuse.js, deepmerge, eventemitter3, fast-xml-parser, uuid, js-yaml, validator, he, clsx, picocolors and others, each compared with the original on Node on the JavaScript, native and Dart targets.

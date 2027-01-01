@@ -1,0 +1,10 @@
+/// Summary: Who sent a message.
+enum Sender {
+    Me,
+    Them(name: String)
+}
+
+/// Summary: The sender a name stands for ("" is me).
+func sender(name: String) -> Sender {
+    if name == "" { Sender.Me } else { Sender.Them(name) }
+}

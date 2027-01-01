@@ -1094,6 +1094,9 @@ impl<'a> JsEmitter<'a> {
     }
 
     fn emit_enum(&mut self, en: &Enum) {
+        if en.written != en.name {
+            self.line(&format!("__ely.enumWritten({}, {});", js_string(&en.name), js_string(&en.written)));
+        }
         for v in &en.variants {
             let (_, fields) = self.variants[&v.name].clone();
             let name = mangle(&v.name);
@@ -1452,6 +1455,16 @@ impl<'a> JsEmitter<'a> {
                 self.indent += 1;
                 self.emit_block(&t.try_block, tail);
                 self.indent -= 1;
+                if !t.catches {
+                    self.line("} finally {");
+                    self.indent += 1;
+                    if let Some(fb) = &t.finally_block {
+                        self.emit_block(fb, false);
+                    }
+                    self.indent -= 1;
+                    self.line("}");
+                    return;
+                }
                 self.line("} catch ($e) {");
                 self.indent += 1;
                 // Failed checks and other bugs aren't exceptions: they aren't caught.

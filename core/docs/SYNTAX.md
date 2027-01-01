@@ -169,6 +169,10 @@ func main() {
 }
 ```
 
+A `match` is a value too: `let word = match n { case 1 => "one" case _ => "many" }`,
+`return match t { ... }`, or as an argument. An arm that throws doesn't count
+towards the value's type.
+
 ---
 
 ## 5. Types
@@ -242,7 +246,11 @@ A case can be named through its enum (`Shape.Circle(2.0)`, or `shapes.Shape.Circ
 for a file imported `as shapes`). Two enums may have a case of the same name:
 a bare one is the enum's in the same file, and when that leaves two, the
 compiler asks which (`Light.Turn` or `Car.Turn`). In a `match`, the case is
-that of the value's own enum.
+that of the value's own enum, and may be written with it
+(`case Shape.Circle(r) => ...`).
+
+As JSON, a case is a record of its enum's own name, its own and its fields:
+`json.stringify(Shape.Circle(2.0))` is `{"$enum":"Shape","$tag":"Circle","r":2}`.
 
 ---
 
@@ -416,6 +424,10 @@ func main() {
 }
 ```
 
+Without a `catch`, `try { ... } finally { ... }` tidies up and passes on
+whatever was thrown, so the function is marked `throws` if the `try` can throw.
+`finally` also runs on a `return`, a `break` or a failed check.
+
 ### 7.2 exception Type
 
 The built-in `exception` type represents an error with a message and stack trace. It's available both as a constructor (for creating error values) and as a module (for accessing the message, stack trace, etc.):
@@ -576,7 +588,9 @@ each call, on every target:
 - Lists are lists: `set.values(s)` is a `[String]`, `string.split(s, ",")` a `[String]`.
 - Something that may be missing is optional (`T?`): `env.get("HOME")` is a
   `String?`, `fs.readFile(path)` is `nil` when the file can't be read,
-  `string.toInt("12")` is an `Int?`. Give a default with `??`, or check for `nil`.
+  `string.toInt("12")` is an `Int?` (the whole text is the number, so `"12abc"` and
+  `"1.5"` give `nil`). Give a default with `??`, or check for `nil`: inside
+  `if x != nil { ... }` and `while x != nil { ... }`, `x` isn't optional.
 - `math` takes and gives numbers: `math.abs(-3)` is an `Int`, `math.abs(-3.5)` a `Float`.
 
 A misspelled function, a wrong argument or a wrong count is an error that
@@ -1509,11 +1523,11 @@ func discount(age: Int, purchases: [Float]) -> Float bc "Discount policy v3.2" {
 | If expression        | `if cond then expr else expr`                  |
 | For loop             | `for item in collection { }`                   |
 | While loop           | `while cond { }`                               |
-| Match                | `match val { case pat => expr }`               |
+| Match                | `match val { case pat => expr }` (a value too)  |
 | Range (inclusive)    | `start...end`                                  |
 | Range (exclusive)    | `start..end`                                   |
 | Spread               | `...collection`                                |
-| Try / catch / finally | `try { } catch pat { } finally { }`            |
+| Try / catch / finally | `try { } catch pat { } finally { }` (`catch` or `finally` may be left out) |
 | Error propagation    | `expr?`                                        |
 | Async function       | `async func name() { }`                        |
 | Await                | `await task`                                   |

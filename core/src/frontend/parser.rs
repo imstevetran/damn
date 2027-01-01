@@ -10,6 +10,8 @@ pub struct Parser {
     source: String,
     /// Set by `expect` / `actual(...)` for the function definition that follows.
     next_platform: Platform,
+    /// The enum the last pattern named (`case Troop.Horse`).
+    pattern_of: Option<String>,
 }
 
 impl Parser {
@@ -28,6 +30,7 @@ impl Parser {
             tokens,
             pos: 0,
             next_platform: Platform::Common,
+            pattern_of: None,
         }
     }
 
@@ -1117,6 +1120,7 @@ impl Parser {
         let (_, end) = self.last_span();
         Ok(Node::new(
             Item::Enum(Enum {
+                written: name.clone(),
                 name,
                 variants,
                 doc_comment: None,
@@ -2013,6 +2017,14 @@ impl Parser {
         ))
     }
 
+    /// `match` as a value: `let x = match t { case A => 1 case B => 2 }`.
+    fn parse_match_expr(&mut self) -> Result<Expr> {
+        let m = self.parse_match_stmt()?;
+        let Stmt::Match(m) = m.value else { return Err(self.error("expected `match`")) };
+        let m = m.value;
+        Ok(Expr::MatchExpression { value: m.value, arms: m.arms })
+    }
+
     fn parse_match_stmt(&mut self) -> Result<Node<Stmt>> {
         let start = self.advance_span_start(); // "match"
         let value = self.parse_expr()?;
@@ -2020,10 +2032,12 @@ impl Parser {
         let mut arms = Vec::new();
         while !self.peek_is(&Token::RBrace) && self.pos < self.tokens.len() {
             self.expect(&Token::Case)?;
+            self.pattern_of = None;
             let pattern = self.parse_pattern()?;
+            let of = self.pattern_of.take();
             self.expect(&Token::Arrow)?;
             let body = self.parse_arm_body()?;
-            arms.push(MatchArm { pattern, body });
+            arms.push(MatchArm { of, pattern, body });
         }
         self.expect(&Token::RBrace)?;
         let (_, end) = self.last_span();
@@ -2054,15 +2068,18 @@ impl Parser {
                 break; // else must be the last arm
             }
             self.expect(&Token::Case)?;
+            self.pattern_of = None;
             let pattern = self.parse_pattern()?;
+            let of = self.pattern_of.take();
             self.expect(&Token::Then)?;
             let body = self.parse_block()?;
-            arms.push(MatchArm { pattern, body });
+            arms.push(MatchArm { of, pattern, body });
         }
         self.expect(&Token::RBrace)?;
         // If there's an else block, add it as a wildcard arm
         if let Some(block) = else_block {
             arms.push(MatchArm {
+                of: None,
                 pattern: Pattern::Wildcard,
                 body: block,
             });
@@ -2112,7 +2129,17 @@ impl Parser {
             let (_, val) = self.expect_string()?;
             Ok(Pattern::Literal(Literal::String(val)))
         } else if self.is_identifier() {
-            let name = self.expect_identifier()?;
+            let mut name = self.expect_identifier()?;
+            // `case Troop.Horse`, `case types.Troop.Horse`: the case's enum
+            // written out, as it is elsewhere.
+            let mut of: Vec<String> = Vec::new();
+            while self.peek_is(&Token::Dot) {
+                self.advance(); // "."
+                of.push(std::mem::replace(&mut name, self.expect_identifier()?));
+            }
+            if !of.is_empty() {
+                self.pattern_of = Some(of.join("."));
+            }
             if name == "_" {
                 Ok(Pattern::Wildcard)
             } else if self.peek_is(&Token::LParen) {
@@ -2138,6 +2165,16 @@ impl Parser {
     fn parse_try_catch_stmt(&mut self) -> Result<Node<Stmt>> {
         let start = self.advance_span_start(); // "try"
         let try_block = self.parse_block()?;
+        // `try { ... } finally { ... }`: what's thrown goes on, after `finally`.
+        if self.peek_is(&Token::Finally) {
+            self.advance(); // "finally"
+            let finally_block = Some(self.parse_block()?);
+            let (_, end) = self.last_span();
+            let span = crate::error::SourceSpan::new(start, end - start);
+            let catch_block = Block { statements: Vec::new() };
+            let t = TryCatch { try_block, catches: false, catch_pattern: None, catch_block, finally_block };
+            return Ok(Node::new(Stmt::TryCatch(Box::new(Node::new(t, span.clone()))), span));
+        }
         self.expect(&Token::Catch)?;
         let catch_pattern = if self.is_identifier() || self.peek_is(&Token::Only) || self.peek_is(&Token::LBrace) {
             if !self.peek_is(&Token::LBrace) {
@@ -2160,6 +2197,7 @@ impl Parser {
             Stmt::TryCatch(Box::new(Node::new(
                 TryCatch {
                     try_block,
+                    catches: true,
                     catch_pattern,
                     catch_block,
                     finally_block,
@@ -2824,6 +2862,8 @@ impl Parser {
             self.parse_block_expr()
         } else if self.peek_is(&Token::Switch) {
             self.parse_switch_expr()
+        } else if self.peek_is(&Token::Match) {
+            self.parse_match_expr()
         } else {
             Err(self.error("expected expression"))
         }
@@ -2843,14 +2883,17 @@ impl Parser {
                 break;
             }
             self.expect(&Token::Case)?;
+            self.pattern_of = None;
             let pattern = self.parse_pattern()?;
+            let of = self.pattern_of.take();
             self.expect(&Token::Then)?;
             let body = self.parse_block()?;
-            arms.push(MatchArm { pattern, body });
+            arms.push(MatchArm { of, pattern, body });
         }
         self.expect(&Token::RBrace)?;
         if let Some(block) = else_arm {
             arms.push(MatchArm {
+                of: None,
                 pattern: Pattern::Wildcard,
                 body: block,
             });

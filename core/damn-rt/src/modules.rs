@@ -875,6 +875,17 @@ fn stringify(v: &V, wire: bool) -> String {
     out
 }
 
+/// What an imported enum is called in its own file (`two_Sender` is
+/// `Sender`): JSON says that, whatever name the import gave.
+static ENUMS_WRITTEN: std::sync::RwLock<Vec<(&'static str, &'static str)>> = std::sync::RwLock::new(Vec::new());
+
+pub fn enum_written(name: &'static str, written: &'static str) {
+    let mut all = ENUMS_WRITTEN.write().unwrap();
+    if !all.iter().any(|(n, _)| *n == name) {
+        all.push((name, written));
+    }
+}
+
 /// Writes `v` as JSON onto the end of `out`: one buffer for the whole text.
 fn write_json(out: &mut String, v: &V, wire: bool) {
     use std::fmt::Write as _;
@@ -941,9 +952,17 @@ fn write_json(out: &mut String, v: &V, wire: bool) {
         }
         V::Var(x) => {
             out.push_str("{\"$enum\":");
-            json_quote_into(out, x.enum_name);
+            let names = ENUMS_WRITTEN.read().unwrap();
+            json_quote_into(out, names.iter().find(|(n, _)| *n == x.enum_name).map_or(x.enum_name, |(_, w)| w));
+            drop(names);
             out.push_str(",\"$tag\":");
             json_quote_into(out, x.tag);
+            for (k, v) in x.names.iter().zip(&x.values) {
+                out.push(',');
+                json_quote_into(out, k);
+                out.push(':');
+                write_json(out, v, wire);
+            }
             out.push('}');
         }
         V::Exc(e) => {

@@ -566,7 +566,12 @@ impl<'a> DartEmitter<'a> {
             self.line(&format!("void $ely_components() {{ {} }}", game_components.join(" ")));
             inits.insert(0, "$ely_components".to_string());
         }
-        let init_calls: String = inits.iter().map(|i| format!("{}(); ", i)).collect();
+        // (What imported enums are called in their own files, for JSON.)
+        let written = program.items.iter().filter_map(|i| match &i.value {
+            Item::Enum(en) if en.written != en.name => Some(format!("$ely.enumWritten[{}] = {}; ", dart_string(&en.name), dart_string(&en.written))),
+            _ => None,
+        });
+        let init_calls: String = written.chain(inits.iter().map(|i| format!("{}(); ", i))).collect();
         if self.spawns {
             // A task's isolate starts with empty top-level variables: it sets
             // them up with this first.
@@ -1098,6 +1103,16 @@ impl<'a> DartEmitter<'a> {
                 self.indent += 1;
                 self.emit_block(&t.try_block, tail);
                 self.indent -= 1;
+                if !t.catches {
+                    self.line("} finally {");
+                    self.indent += 1;
+                    if let Some(fb) = &t.finally_block {
+                        self.emit_block(fb, false);
+                    }
+                    self.indent -= 1;
+                    self.line("}");
+                    return;
+                }
                 self.line("} catch ($e) {");
                 self.indent += 1;
                 // Failed checks and other bugs aren't exceptions: they aren't caught.

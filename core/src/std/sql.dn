@@ -39,18 +39,23 @@ class Database {
         if kind == "postgres" { remote[0].exec(text) } else { sqlite.exec(handle, text) }
     }
 
-    /// Summary: Run `work` in a transaction: what it changed is kept when it gives true, and undone when it gives false.
+    /// Summary: Run `work` in a transaction: what it changed is kept when it gives true, and undone when it gives false or stops with an error (which goes on to the caller).
     func transaction(work: () -> Bool) -> Bool {
         if kind == "durable" { return atomically(handle, work) }
         if !exec("BEGIN") { return false }
-        if work() {
-            exec("COMMIT")
-        } else {
-            let why = error()
-            exec("ROLLBACK")
-            problem = why
-            false
+        var kept = false
+        var ended = false
+        try {
+            kept = work()
+            ended = true
+        } finally {
+            if !ended { exec("ROLLBACK") }
         }
+        if kept { return exec("COMMIT") }
+        let why = error()
+        exec("ROLLBACK")
+        problem = why
+        false
     }
 
     /// Summary: Run several statements, all or none (one transaction): each is SQL, or a list of SQL and its values (`["INSERT INTO t (a) VALUES (?)", [1]]`). Whether it worked.

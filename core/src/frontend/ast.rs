@@ -175,6 +175,8 @@ pub struct ClassField {
 #[derive(Debug, Clone)]
 pub struct Enum {
     pub name: String,
+    /// Its name as its file writes it (`name` has the import's too: `two_Sender`).
+    pub written: String,
     pub variants: Vec<EnumVariant>,
     pub doc_comment: Option<String>,
 }
@@ -396,6 +398,8 @@ pub struct Match {
 
 #[derive(Debug, Clone)]
 pub struct MatchArm {
+    /// The enum the pattern's case is written with (`case Troop.Horse`), if any.
+    pub of: Option<String>,
     pub pattern: Pattern,
     pub body: Block,
 }
@@ -412,6 +416,8 @@ pub enum Pattern {
 #[derive(Debug, Clone)]
 pub struct TryCatch {
     pub try_block: Block,
+    /// False for `try { ... } finally { ... }`, which catches nothing.
+    pub catches: bool,
     pub catch_pattern: Option<Pattern>,
     pub catch_block: Block,
     pub finally_block: Option<Block>,

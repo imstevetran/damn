@@ -1699,17 +1699,8 @@ pub fn to_int(v: &V) -> V {
             }
         }
         other => {
-            let text = show(other);
-            let t = text.trim_start();
-            let mut end = 0;
-            for (i, c) in t.char_indices() {
-                if c.is_ascii_digit() || (i == 0 && (c == '+' || c == '-')) {
-                    end = i + c.len_utf8();
-                } else {
-                    break;
-                }
-            }
-            t[..end].parse::<i64>().map(V::Int).unwrap_or(V::Nil)
+            // (The whole text, or nil: "12abc" and "1.5" aren't whole numbers.)
+            show(other).trim().parse::<i64>().map(V::Int).unwrap_or(V::Nil)
         }
     }
 }
@@ -1719,23 +1710,11 @@ pub fn to_float(v: &V) -> V {
         V::Int(n) => V::Float(*n as f64),
         V::Float(f) => V::Float(*f),
         other => {
+            // (Rust reads "inf" and "nan" too, which aren't written numbers.)
             let text = show(other);
-            let t = text.trim_start();
-            // The longest prefix that reads as a number, like parseFloat.
-            let mut best = None;
-            for end in (1..=t.len()).rev() {
-                if !t.is_char_boundary(end) {
-                    continue;
-                }
-                let p = &t[..end];
-                if p.chars().all(|c| c.is_ascii_digit() || "+-.eE".contains(c)) {
-                    if let Ok(f) = p.parse::<f64>() {
-                        best = Some(f);
-                        break;
-                    }
-                }
-            }
-            best.map(V::Float).unwrap_or(V::Nil)
+            let t = text.trim();
+            let plain = t.chars().all(|c| c.is_ascii_digit() || "+-.eE".contains(c));
+            if plain { t.parse::<f64>().map(V::Float).unwrap_or(V::Nil) } else { V::Nil }
         }
     }
 }

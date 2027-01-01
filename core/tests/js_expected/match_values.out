@@ -1,0 +1,11 @@
+16
+["one (1)", "two (2)", "many (9)"]
+me, Bo
+4
+caught nothing there
+5
+3
+1
+[{"$enum":"Sender","$tag":"Me"},{"$enum":"Sender","$tag":"Them","name":"Bo"},{"$enum":"Troop","$tag":"Horse"}]
+[12, -7, nil, nil, nil]
+[1.5, 2000.0, 0.5, nil, nil]

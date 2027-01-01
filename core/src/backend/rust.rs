@@ -540,7 +540,12 @@ impl<'a> RustEmitter<'a> {
                         registrations.push(format!("damn_rt::modules::schedule({}, f_{});", rust_str(spec), ident(&f.name)));
                     }
                 }
-                Item::Enum(en) => self.emit_enum(en),
+                Item::Enum(en) => {
+                    if en.written != en.name {
+                        registrations.push(format!("damn_rt::modules::enum_written({}, {});", rust_str(&en.name), rust_str(&en.written)));
+                    }
+                    self.emit_enum(en)
+                }
                 Item::Class(c) => {
                     registrations.extend(self.emit_class(c));
                     if c.doc_comment.as_deref() == Some(crate::backend::native_ui::MARK) {
@@ -1345,6 +1350,30 @@ impl<'a> RustEmitter<'a> {
         self.line("Ok(V::Nil)");
         self.indent -= 1;
         self.line("})();");
+        if t.catches {
+            self.emit_catch(t, &r, tail);
+        }
+        self.tries.pop();
+        if let Some(fb) = &t.finally_block {
+            self.line("{");
+            self.indent += 1;
+            self.emit_block(fb, &Tail::None);
+            self.indent -= 1;
+            self.line("}");
+        }
+        let mut arms = vec![format!("Ok(_) => {{}}")];
+        if in_loop {
+            let (b, c) = (self.jump(true), self.jump(false));
+            arms.push(format!("Err(Ctl::Brk) => {{ {} }}", b));
+            arms.push(format!("Err(Ctl::Cont) => {{ {} }}", c));
+        }
+        arms.push("Err(e) => return Err(e),".into());
+        self.line(&format!("match {} {{ {} }}", r, arms.join(" ")));
+        self.indent -= 1;
+        self.line("}");
+    }
+
+    fn emit_catch(&mut self, t: &TryCatch, r: &str, tail: &Tail) {
         // The catch body runs in a closure too, so `return` in it works the same way.
         let test = match &t.catch_pattern {
             Some(Pattern::OnlyType(ty)) => format!("Err(e) if catchable(&e) && thrown_is(&e, {})", rust_str(ty)),
@@ -1371,24 +1400,6 @@ impl<'a> RustEmitter<'a> {
         self.line("other => other,");
         self.indent -= 1;
         self.line("};");
-        self.tries.pop();
-        if let Some(fb) = &t.finally_block {
-            self.line("{");
-            self.indent += 1;
-            self.emit_block(fb, &Tail::None);
-            self.indent -= 1;
-            self.line("}");
-        }
-        let mut arms = vec![format!("Ok(_) => {{}}")];
-        if in_loop {
-            let (b, c) = (self.jump(true), self.jump(false));
-            arms.push(format!("Err(Ctl::Brk) => {{ {} }}", b));
-            arms.push(format!("Err(Ctl::Cont) => {{ {} }}", c));
-        }
-        arms.push("Err(e) => return Err(e),".into());
-        self.line(&format!("match {} {{ {} }}", r, arms.join(" ")));
-        self.indent -= 1;
-        self.line("}");
     }
 
     fn emit_match(&mut self, value: &Expr, arms: &[MatchArm], tail: &Tail) {

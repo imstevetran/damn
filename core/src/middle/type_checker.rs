@@ -1864,10 +1864,11 @@ impl TypeChecker {
 
         match (&a, &b) {
             (Type::Var(i), Type::Var(j)) if i == j => return Ok(()),
+            // (First: an arm that throws says nothing about the type of the others.)
+            (Type::Never, _) => return Ok(()),
             (Type::Var(i), _) => return self.bind(*i, &b),
             (_, Type::Var(j)) => return self.bind(*j, &a),
             (Type::Unknown, _) | (_, Type::Unknown) => return Ok(()),
-            (Type::Never, _) => return Ok(()),
             (Type::Error, _) | (_, Type::Error) => return Ok(()),
             _ => {}
         }
@@ -2696,7 +2697,12 @@ impl TypeChecker {
                 let cond = self.check_expr(&ws.condition.value);
                 self.expect_bool(&cond, "`while`");
                 self.loop_depth += 1;
+                // `while p != nil { ... }`: inside, `p` isn't optional (until it's given a value).
+                let present = self.nil_checks(&ws.condition.value, true);
+                self.push_scope();
+                self.narrow(&present);
                 self.check_block(&ws.body);
+                self.pop_scope();
                 self.loop_depth -= 1;
                 Type::Nil
             }
@@ -2724,6 +2730,14 @@ impl TypeChecker {
             }
             Stmt::TryCatch(boxed) => {
                 let tc = &boxed.value;
+                if !tc.catches {
+                    self.want_block = want;
+                    let ty = self.check_block(&tc.try_block);
+                    if let Some(fin) = &tc.finally_block {
+                        self.check_block(fin);
+                    }
+                    return ty.unwrap_or(Type::Nil);
+                }
                 self.try_depth += 1;
                 self.want_block = want;
                 let try_ty = self.check_block(&tc.try_block);
@@ -3944,6 +3958,22 @@ impl TypeChecker {
         for arm in arms {
             self.moved = moved_before.clone();
             self.push_scope();
+            // `case Troop.Horse`: a case that enum has, and the value's own enum.
+            if let (Some(of), Pattern::Binding(name) | Pattern::EnumVariant { name, .. }) = (&arm.of, &arm.pattern) {
+                let joined = of.replace('.', "_");
+                let is = |en: &str| en == joined || en.ends_with(&format!("_{}", joined));
+                let own = match self.shallow(value_ty) {
+                    Type::Named(n, _) if self.enums.contains_key(&n) => Some(n),
+                    _ => None,
+                };
+                if !self.case_in(name, value_ty).is_some_and(|(en, _)| is(&en) && own.as_ref().is_none_or(|o| *o == en)) {
+                    let what = match self.shallow(value_ty) {
+                        Type::Named(n, _) if self.enums.contains_key(&n) && is(&n) => format!("`{}` has no case `{}`", of, name),
+                        _ => format!("this case is `{}.{}`, but the value being matched is {}", of, name, self.type_display(value_ty)),
+                    };
+                    self.errors.push(CompileError::new(what));
+                }
+            }
             match &arm.pattern {
                 Pattern::Wildcard => catch_all = true,
                 Pattern::Binding(name) => {
@@ -4743,7 +4773,7 @@ fn block_ends(b: &Block) -> bool {
             Some(e) => block_ends(&i.value.then_block) && block_ends(e),
             None => false,
         },
-        Stmt::TryCatch(t) => block_ends(&t.value.try_block) && block_ends(&t.value.catch_block),
+        Stmt::TryCatch(t) => block_ends(&t.value.try_block) && (!t.value.catches || block_ends(&t.value.catch_block)),
         Stmt::While(_) => ends_in_endless_loop(b),
         Stmt::Let(_) | Stmt::Assign(_) | Stmt::For(_) | Stmt::Break(_) | Stmt::Continue(_) => false,
         // Anything else (a test, a bench, platform code): not judged here.

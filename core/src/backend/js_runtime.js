@@ -584,12 +584,14 @@ const __ely = (() => {
   // ---------- conversions ----------
   function toInt(v) {
     if (typeof v === "number") return Math.trunc(v);
-    const n = parseInt(String(v), 10);
-    return Number.isNaN(n) ? null : n;
+    // (The whole text, or nil: "12abc" and "1.5" aren't whole numbers.)
+    const t = String(v).trim();
+    return /^[+-]?\d+$/.test(t) ? Number(t) + 0 : null;
   }
   function toFloat(v) {
-    const n = typeof v === "number" ? v : parseFloat(String(v));
-    return Number.isNaN(n) ? null : n;
+    if (typeof v === "number") return Number.isNaN(v) ? null : v;
+    const t = String(v).trim();
+    return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t) ? Number(t) : null;
   }
   const str = (v) => show(v);
 
@@ -1090,16 +1092,30 @@ const __ely = (() => {
       return na && nb ? dot / Math.sqrt(na * nb) : 0;
     },
   };
+  // What an imported enum is called in its own file (`two_Sender` is `Sender`).
+  const enumsWritten = new Map();
+  const enumWritten = (name, written) => { enumsWritten.set(name, written); };
+  const jsonText = (v) => {
+    const t = JSON.stringify(v);
+    if (typeof t !== "string" || !(t.includes('"__js":') || t.includes('"$enum":'))) return t;
+    // JavaScript's null and dates, from a ported package, as JSON has them;
+    // an enum's value with its own file's name and its fields.
+    return JSON.stringify(v, (_, x) => {
+      if (isJsNull(x)) return null;
+      if (isJsDate(x)) return new Date(x.time).toJSON();
+      if (x !== null && typeof x === "object" && x.$enum && Array.isArray(x.$v)) {
+        const { $v, ...rest } = x;
+        return { ...rest, $enum: enumsWritten.get(x.$enum) ?? x.$enum };
+      }
+      return x;
+    });
+  };
   const asArray = (v) => (typeof v === "string" ? (json.parse(v) || []) : Array.isArray(v) ? v : []);
   const json = {
     buildArray: (...items) => items,
     free: () => null,
     parse: (s) => { try { return JSON.parse(s); } catch { return null; } },
-    stringify: (v) => {
-      const t = JSON.stringify(v);
-      // JavaScript's null and dates, from a ported package: as JSON has them.
-      return typeof t === "string" && t.includes('"__js":') ? JSON.stringify(v, (_, x) => (isJsNull(x) ? null : isJsDate(x) ? new Date(x.time).toJSON() : x)) : t;
-    },
+    stringify: (v) => jsonText(v),
     // `json.get(v, "choices.0.message.content")` walks a path; missing is nil.
     get: (v, k) => {
       let o = typeof v === "string" ? json.parse(v) : v;
@@ -3620,10 +3636,10 @@ const __ely = (() => {
       let body = v.body;
       if (body == null) body = "";
       else if (Array.isArray(body)) body = Buffer.from(body);
-      else if (typeof body !== "string") { if (!headers["content-type"]) headers["content-type"] = "application/json"; body = JSON.stringify(body); }
+      else if (typeof body !== "string") { if (!headers["content-type"]) headers["content-type"] = "application/json"; body = jsonText(body); }
       return [Number(v.status), headers, body];
     }
-    return [200, { "content-type": "application/json" }, JSON.stringify(v)];
+    return [200, { "content-type": "application/json" }, jsonText(v)];
   }
   // server.listen(port, {"GET /users/:id": f, "/health": g}): the first
   // route whose path matches the request's (as sent, each part decoded once)
@@ -4067,7 +4083,7 @@ const __ely = (() => {
     },
     text: (body, status) => serverReply(status ?? 200, typeof body === "string" ? body : show(body), "text/plain; charset=utf-8"),
     html: (body, status) => serverReply(status ?? 200, String(body), "text/html; charset=utf-8"),
-    json: (v, status) => serverReply(status ?? 200, JSON.stringify(v), "application/json"),
+    json: (v, status) => serverReply(status ?? 200, jsonText(v), "application/json"),
     pass: (headers) => (globalThis.__elyWorker ? new Passed(headers) : null),
     response: (status, body, headers) => { const h = {}; for (const [k, x] of Object.entries(headers || {})) h[k] = String(x); return { status, headers: h, body: body ?? null }; },
     file(path) {
@@ -7019,7 +7035,7 @@ const __ely = (() => {
     Panic, Propagate, print, show, write, iadd, isub, imul, idiv, imod, div, mod, add, eq, is, typeName,
     length, at, ati, setAt, setAti, member, range, iter, iterCopy, enumerate, destruct, method, ok, err, isOk, isErr, propagate,
     toThrow, caught, isPanic, checkFailed, noMatch, panic, expect, todo, question, runSpecs, sleep, sleepAsync, resumed, httpAsync,
-    benchStart, benchEnd, schedule, toInt, toFloat, str, runMain, keep, restoreKept, globals, seal, spawn, tasks, asTask,
+    benchStart, benchEnd, schedule, enumWritten, toInt, toFloat, str, runMain, keep, restoreKept, globals, seal, spawn, tasks, asTask,
     floor: Math.floor, ceil: Math.ceil, round: Math.round,
     sum: (...xs) => (xs.length === 1 && Array.isArray(xs[0]) ? xs[0] : xs).reduce((a, b) => a + b, 0),
     assert: (c, m) => { if (c !== true) panic("assertion failed" + (m ? ": " + m : "")); return null; },

@@ -1,0 +1,63 @@
+// A `match` as a value, a case written with its enum, an arm that throws,
+// `while x != nil`, and an enum's value as JSON.
+import "./match_values/people.dn" as people
+
+enum Troop { Foot, Horse }
+
+func speed(t: Troop) -> Int {
+    return match t {
+        case Troop.Foot => 4
+        case Troop.Horse => 12
+    }
+}
+
+func who(s: people.Sender) -> String {
+    match s {
+        case people.Sender.Me => "me"
+        case people.Sender.Them(name) => name
+    }
+}
+
+func must<T>(r: Result<T, String>) throws -> T {
+    match r {
+        case ok(v) => v
+        case err(e) => throw e
+    }
+}
+
+/// Summary: A number with a word for it.
+func counted(n: Int) -> String {
+    let word = match n {
+        case 1 => "one"
+        case 2 => "two"
+        case _ => "many"
+    }
+    word + " (" + n + ")"
+}
+
+func main() {
+    print(speed(Troop.Foot) + speed(Troop.Horse))
+    print([1, 2, 9].map((n) -> counted(n)))
+    print(who(people.sender("")) + ", " + who(people.sender("Bo")))
+
+    try {
+        print(must(ok(3)) + 1)
+        print(must(err("nothing there")))
+    } catch e {
+        print("caught " + e)
+    }
+
+    var rest: String? = "a-b-c"
+    while rest != nil {
+        let at = rest.indexOf("-")
+        print(rest.length)
+        rest = if at < 0 { nil } else { rest.substring(at + 1) }
+    }
+
+    // JSON has the enum's own name, whatever name its file was imported as.
+    print(json.stringify([people.sender(""), people.sender("Bo"), Troop.Horse]))
+
+    // The whole text is the number, or there's no number.
+    print(["12", " -7 ", "1.5", "12abc", ""].map((t) -> string.toInt(t)))
+    print(["1.5", "2e3", ".5", "1.5 m", "inf"].map((t) -> string.toFloat(t)))
+}

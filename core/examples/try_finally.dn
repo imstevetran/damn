@@ -1,0 +1,57 @@
+// `try { ... } finally { ... }` tidies up and passes on what's thrown, and a
+// database's transaction is undone when its work stops with an error.
+func open(name: String) throws -> String {
+    if name == "" { throw "no name" }
+    "opened " + name
+}
+
+func visit(name: String) throws -> String {
+    try {
+        return open(name)
+    } finally {
+        print("closing")
+    }
+}
+
+func upTo(last: Int) -> Int {
+    var total = 0
+    for n in 1..10 {
+        try {
+            if n == 2 { continue }
+            if n > last { break }
+            total = total + n
+        } finally {
+            print("seen " + n)
+        }
+    }
+    total
+}
+
+func refuse() throws -> Bool {
+    throw "no more room"
+}
+
+func main() {
+    try {
+        print(visit("door"))
+        print(visit(""))
+    } catch e {
+        print("caught " + e)
+    }
+    print(upTo(3))
+
+    let db = sql.open(":memory:")
+    if db == nil { return }
+    db.exec("CREATE TABLE guests (name TEXT)")
+    try {
+        db.transaction(() -> {
+            db.run("INSERT INTO guests (name) VALUES (?)", ["Ann"])
+            refuse()
+        })
+    } catch e {
+        print("caught " + e)
+    }
+    print((db.query("SELECT * FROM guests", []) ?? []).length)
+    print(db.transaction(() -> db.run("INSERT INTO guests (name) VALUES (?)", ["Bo"]) != nil))
+    print((db.query("SELECT * FROM guests", []) ?? []).length)
+}

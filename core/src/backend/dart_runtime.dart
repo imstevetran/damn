@@ -886,14 +886,15 @@ dynamic schedule(String spec, Function fn) {
 dynamic toInt(dynamic v) {
   if (v is int) return v;
   if (v is double) return v.isFinite ? v.truncate() : null;
-  final m = RegExp(r'^\s*([+-]?\d+)').firstMatch('$v');
-  return m == null ? null : int.tryParse(m.group(1)!);
+  // (The whole text, or nil: "12abc" and "1.5" aren't whole numbers.)
+  final t = '$v'.trim();
+  return RegExp(r'^[+-]?\d+$').hasMatch(t) ? int.tryParse(t) : null;
 }
 
 dynamic toFloat(dynamic v) {
   if (v is num) return v.toDouble();
-  final m = RegExp(r'^\s*([+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)').firstMatch('$v');
-  return m == null ? null : double.tryParse(m.group(1)!);
+  final t = '$v'.trim();
+  return RegExp(r'^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$').hasMatch(t) ? double.tryParse(t) : null;
 }
 
 String str(dynamic v) => show(v);
@@ -4920,6 +4921,9 @@ dynamic _fromJson(dynamic v) {
   return v;
 }
 
+/// What an imported enum is called in its own file (`two_Sender` is `Sender`).
+final Map<String, String> enumWritten = {};
+
 String jsonStringify(dynamic v) {
   if (v == null) return 'null';
   if (v is bool) return '$v';
@@ -4934,7 +4938,10 @@ String jsonStringify(dynamic v) {
   if (v is Map) return '{${_inOrder(v).map((k) => '${cv.jsonEncode('$k')}:${jsonStringify(v[k])}').join(',')}}';
   if (v is Obj) return jsonStringify(v.$fields());
   if (v is Result) return v.ok ? '{"\$result":"ok","value":${jsonStringify(v.value)}}' : '{"\$result":"err","error":${jsonStringify(v.error)}}';
-  if (v is Variant) return '{"\$enum":${cv.jsonEncode(v.enumName)},"\$tag":${cv.jsonEncode(v.tag)}}';
+  if (v is Variant) {
+    final fields = [for (var i = 0; i < v.values.length; i++) ',${cv.jsonEncode(v.names[i])}:${jsonStringify(v.values[i])}'];
+    return '{"\$enum":${cv.jsonEncode(enumWritten[v.enumName] ?? v.enumName)},"\$tag":${cv.jsonEncode(v.tag)}${fields.join()}}';
+  }
   if (v is Exc) return '{"\$exception":true,"message":${cv.jsonEncode(v.message)}}';
   return 'null';
 }
