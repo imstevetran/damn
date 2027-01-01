@@ -439,6 +439,9 @@ class _Game {
   /// How the pictures drawn from here on are scaled (game.filtering).
   bool smooth2 = false;
 
+  /// How they go over what's there (game.blend).
+  BlendMode blend = BlendMode.srcOver;
+
   Future<void> _load(String name) async {
     images[name] = null;
     try {
@@ -583,7 +586,8 @@ class _Game {
     },
     'rect': (a) {
       final (x, y, w, h, c) = (_n(a[0]), _n(a[1]), _n(a[2]), _n(a[3]), _c(a[4]));
-      _draw('rect ${_t(x)} ${_t(y)} ${_t(w)} ${_t(h)} ${a[4]}', (cv) => cv.drawRect(Rect.fromLTWH(x, y, w, h), Paint()..color = c));
+      final how = blend;
+      _draw('rect ${_t(x)} ${_t(y)} ${_t(w)} ${_t(h)} ${a[4]}', (cv) => cv.drawRect(Rect.fromLTWH(x, y, w, h), Paint()..color = c..blendMode = how));
       return null;
     },
     // A menu's view with rounded corners: x, y, w, h, radius, fill (or null),
@@ -628,13 +632,16 @@ class _Game {
     },
     'circle': (a) {
       final (x, y, r, c) = (_n(a[0]), _n(a[1]), _n(a[2]), _c(a[3]));
-      if (r > 0) _draw('circle ${_t(x)} ${_t(y)} ${_t(r)} ${a[3]}', (cv) => cv.drawCircle(Offset(x, y), r, Paint()..color = c));
+      final how = blend;
+      if (r > 0) _draw('circle ${_t(x)} ${_t(y)} ${_t(r)} ${a[3]}', (cv) => cv.drawCircle(Offset(x, y), r, Paint()..color = c..blendMode = how));
       return null;
     },
     'line': (a) {
       final (x1, y1, x2, y2, c) = (_n(a[0]), _n(a[1]), _n(a[2]), _n(a[3]), _c(a[4]));
       final w = a.length > 5 && a[5] != null ? _n(a[5]) : 2.0;
+      final how = blend;
       _draw('line ${_t(x1)} ${_t(y1)} ${_t(x2)} ${_t(y2)} ${a[4]}', (cv) => cv.drawLine(Offset(x1, y1), Offset(x2, y2), Paint()
+        ..blendMode = how
         ..color = c
         ..strokeWidth = w));
       return null;
@@ -671,11 +678,12 @@ class _Game {
       final (x, y) = (_n(a[1]), _n(a[2]));
       double? given(int i) => a.length > i && a[i] != null ? _n(a[i]) : null;
       final quality = smooth2 ? FilterQuality.medium : FilterQuality.none;
+      final how = blend;
       _draw('image $name ${_t(x)} ${_t(y)}', (cv) {
         final img = images[name];
         if (img == null) return;
         final w = given(3) ?? img.width.toDouble(), h = given(4) ?? img.height.toDouble();
-        cv.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), Rect.fromLTWH(x, y, w, h), Paint()..filterQuality = quality);
+        cv.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), Rect.fromLTWH(x, y, w, h), Paint()..filterQuality = quality..blendMode = how);
       });
       return null;
     },
@@ -692,22 +700,27 @@ class _Game {
       final from = Rect.fromLTRB(math.min(sx, sx + sw), math.min(sy, sy + sh), math.max(sx, sx + sw), math.max(sy, sy + sh));
       final to = Rect.fromLTRB(math.min(x, x + w), math.min(y, y + h), math.max(x, x + w), math.max(y, y + h));
       final quality = smooth2 ? FilterQuality.medium : FilterQuality.none;
+      // Turned about its middle, in radians, clockwise.
+      final turn = given(10) ?? 0.0;
+      final how = blend;
       // A colour multiplies it (white becomes the colour; black stays).
       final tint = a.length > 9 && a[9] != null ? _c(a[9]) : null;
-      _draw('sprite $name ${_t(sx)} ${_t(sy)} ${_t(x)} ${_t(y)}${tint == null ? '' : ' ${a[9]}'}', (cv) {
+      _draw('sprite $name ${_t(sx)} ${_t(sy)} ${_t(x)} ${_t(y)}${tint == null ? '' : ' ${a[9]}'}${turn == 0 ? '' : ' turned ${_t(turn)}'}${how == BlendMode.plus ? ' added' : ''}', (cv) {
         final img = images[name];
         if (img == null) return;
         final paint = Paint()
           ..filterQuality = quality
+          ..blendMode = how
           ..colorFilter = tint == null ? null : ColorFilter.mode(tint, BlendMode.modulate);
-        if (!fx && !fy) {
+        if (!fx && !fy && turn == 0) {
           cv.drawImageRect(img, from, to, paint);
           return;
         }
         cv.save();
-        cv.translate(fx ? to.right : to.left, fy ? to.bottom : to.top);
+        cv.translate(to.center.dx, to.center.dy);
+        cv.rotate(turn);
         cv.scale(fx ? -1 : 1, fy ? -1 : 1);
-        cv.drawImageRect(img, from, Offset.zero & to.size, paint);
+        cv.drawImageRect(img, from, Rect.fromCenter(center: Offset.zero, width: to.width, height: to.height), paint);
         cv.restore();
       });
       return null;
@@ -841,6 +854,11 @@ class _Game {
     // "smooth" or "pixel" (the default): how the pictures drawn after it are scaled.
     'filtering': (a) {
       smooth2 = a[0] == 'smooth';
+      return null;
+    },
+    // "add" (light on light: fire, glow) or "normal", for what's drawn after it.
+    'blend': (a) {
+      blend = a[0] == 'add' ? BlendMode.plus : BlendMode.srcOver;
       return null;
     },
     // Lets go of a picture (drawing it again loads it again).

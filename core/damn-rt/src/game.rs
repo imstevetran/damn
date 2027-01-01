@@ -43,6 +43,10 @@ pub(crate) struct State {
     pub viewport: [f32; 4],
     /// Whether the pictures drawn in 2D are read smoothly (game.filtering).
     pub smooth: bool,
+    /// Whether shapes and pictures add their light to what's there
+    /// (game.blend), and whether one that does is being drawn.
+    pub adds: bool,
+    adding: bool,
     /// The images loaded so far, by id; `image_ids` finds them by name.
     pub images: Vec<Image>,
     pub image_ids: std::collections::HashMap<String, usize>,
@@ -175,6 +179,10 @@ pub(crate) struct Image {
 
 /// On a run's image id: read smoothly (game.filtering("smooth")).
 pub(crate) const SMOOTH: i32 = 1 << 24;
+/// On a run's image id: added to what's there (game.blend("add")); a run
+/// with no image that is added has this id of its own.
+pub(crate) const ADDED: i32 = 1 << 25;
+pub(crate) const WHITE_ADDED: i32 = -2;
 
 /// Floats per corner.
 pub(crate) const STRIDE: usize = 8;
@@ -264,6 +272,12 @@ impl State {
 
     /// The triangles that follow are drawn with image `id` (-1: none).
     fn using(&mut self, id: i32) {
+        // (Text and menus are drawn the plain way whatever game.blend says.)
+        let id = match (self.adding, id) {
+            (false, _) => id,
+            (true, id) if id < 0 => WHITE_ADDED,
+            (true, id) => id | ADDED,
+        };
         if self.runs.last().map(|r| r.1) != Some(id) {
             self.runs.push((self.verts.len() / STRIDE, id));
         }
@@ -467,7 +481,20 @@ fn sprite(a: &[V]) -> R {
     let (x, y, w, h) = (num_at(a, 5), num_at(a, 6), given(7, sw.abs()), given(8, sh.abs()));
     // A colour multiplies it (white becomes the colour; black stays).
     let tint = a.get(9).filter(|c| !matches!(c, V::Nil)).map_or([1.0; 4], color);
-    STATE.with(|s| sprite_part(&mut s.borrow_mut(), id, [sx, sy, sw, sh], [x, y, w, h], tint));
+    STATE.with(|s| {
+        let s = &mut *s.borrow_mut();
+        let from = s.verts.len();
+        sprite_part(s, id, [sx, sy, sw, sh], [x, y, w, h], tint);
+        // Turned about its middle, in radians, clockwise.
+        let (sin, cos) = given(10, 0.0).sin_cos();
+        if sin != 0.0 || cos < 0.0 {
+            let (mx, my) = (x + w / 2.0, y + h / 2.0);
+            for v in s.verts[from..].chunks_mut(STRIDE) {
+                let (dx, dy) = (v[0] - mx, v[1] - my);
+                (v[0], v[1]) = (mx + dx * cos - dy * sin, my + dx * sin + dy * cos);
+            }
+        }
+    });
     Ok(V::Nil)
 }
 
@@ -898,6 +925,20 @@ fn decode(bytes: &[u8]) -> Result<Image, String> {
 }
 
 pub fn call(name: &str, a: &[V]) -> Option<R> {
+    // Drawn the way game.blend says: shapes and pictures.
+    let adds = matches!(name, "rect" | "circle" | "line" | "image" | "sprite") && STATE.with(|s| {
+        let s = &mut *s.borrow_mut();
+        s.adding = s.adds;
+        s.adding
+    });
+    let r = call_plain(name, a);
+    if adds {
+        STATE.with(|s| s.borrow_mut().adding = false);
+    }
+    r
+}
+
+fn call_plain(name: &str, a: &[V]) -> Option<R> {
     Some(match name {
         "run" => run(a),
         "clear" => {
@@ -964,6 +1005,11 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
         }
         "image" => image(a),
         "sprite" => sprite(a),
+        "blend" => {
+            let adds = matches!(a.first(), Some(V::Str(m)) if m.as_ref() as &str == "add");
+            STATE.with(|s| s.borrow_mut().adds = adds);
+            Ok(V::Nil)
+        }
         "sound" => {
             sound(a.first().unwrap_or(&V::Nil), &crate::sound::how(a.get(1)))
         }

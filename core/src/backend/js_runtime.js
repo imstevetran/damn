@@ -5927,10 +5927,18 @@ const __ely = (() => {
     }
     // A part of a picture multiplied by a colour, kept for the next frames:
     // the last ones used, up to 4 million pixels of them.
-    let smooth2d = false;
+    let smooth2d = false, adds = false;
+    // Draws with game.blend's way: "add" puts light on light.
+    function lit(draw) {
+      if (!adds) { draw(); return; }
+      ctx.globalCompositeOperation = "lighter";
+      draw();
+      ctx.globalCompositeOperation = "source-over";
+    }
     // A picture's part (sx, sy, sw, sh) over x, y, w, h. A width or height
     // below zero, of the part or of where it goes, mirrors it.
-    function blit(img, sx, sy, sw, sh, x, y, w, h) {
+    // `turn` (radians, clockwise) turns it about its middle.
+    function blit(img, sx, sy, sw, sh, x, y, w, h, turn = 0) {
       const fx = (sw < 0) !== (w < 0), fy = (sh < 0) !== (h < 0);
       if (sw < 0) { sx += sw; sw = -sw; }
       if (sh < 0) { sy += sh; sh = -sh; }
@@ -5939,14 +5947,16 @@ const __ely = (() => {
       const was = ctx.imageSmoothingEnabled;
       ctx.imageSmoothingEnabled = smooth2d;
       if (smooth2d) ctx.imageSmoothingQuality = "high";
-      if (fx || fy) {
+      const moved = fx || fy || turn;
+      if (moved) {
         ctx.save();
-        ctx.translate(fx ? x + w : x, fy ? y + h : y);
+        ctx.translate(x + w / 2, y + h / 2);
+        if (turn) ctx.rotate(turn);
         ctx.scale(fx ? -1 : 1, fy ? -1 : 1);
-        x = y = 0;
+        x = -w / 2; y = -h / 2;
       }
-      ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
-      if (fx || fy) ctx.restore();
+      lit(() => ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h));
+      if (moved) ctx.restore();
       ctx.imageSmoothingEnabled = was;
     }
     const tints = new Map();
@@ -6134,6 +6144,7 @@ const __ely = (() => {
       // How the GPU reads 3D pictures (natively, WebGPU); the canvas draws them its own way.
       // "smooth" or "pixel" (the default): how the pictures drawn after it are scaled.
       filtering: (mode) => { smooth2d = mode === "smooth"; return null; },
+      blend: (mode) => { adds = mode === "add"; return null; },
       // Light shafts through fog need the GPU's shadow map (natively, WebGPU).
       volumetric: (_density) => null,
       // A reflection probe (natively and on WebGPU): the canvas reflects the sky.
@@ -6279,14 +6290,14 @@ const __ely = (() => {
       // A see-through colour ("#FFFFFF/0", "transparent") clears to it: what's
       // under the game's box (a page's dots) shows through.
       clear: (c) => { tris3 = []; sky3 = tint(c); if (ctx) { ctx.clearRect(0, 0, W, H); ctx.fillStyle = col(c); ctx.fillRect(0, 0, W, H); } return null; },
-      rect: (x, y, w, h, c) => { if (ctx) { ctx.fillStyle = col(c); ctx.fillRect(x, y, w, h); } return null; },
+      rect: (x, y, w, h, c) => { if (ctx) { ctx.fillStyle = col(c); lit(() => ctx.fillRect(x, y, w, h)); } return null; },
       // (No radius, or a negative one, draws nothing; canvas would throw.)
       circle: (x, y, r, c) => {
-        if (ctx && r > 0) { ctx.fillStyle = col(c); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+        if (ctx && r > 0) { ctx.fillStyle = col(c); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); lit(() => ctx.fill()); }
         return null;
       },
       line: (x1, y1, x2, y2, c, w) => {
-        if (ctx) { ctx.strokeStyle = col(c); ctx.lineWidth = w ?? 2; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+        if (ctx) { ctx.strokeStyle = col(c); ctx.lineWidth = w ?? 2; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); lit(() => ctx.stroke()); }
         return null;
       },
       // `size` is the line height; letters are monospace, 0.6 of it wide,
@@ -6335,18 +6346,22 @@ const __ely = (() => {
       // A part of a picture (a frame of a sprite sheet): sw x sh pixels from
       // (sx, sy), drawn at x, y and stretched to w x h (its own size if left out).
       // A colour multiplies it (white becomes the colour; black stays).
-      sprite: (name, sx, sy, sw, sh, x, y, w, h, color) => {
+      sprite: (name, sx, sy, sw, sh, x, y, w, h, color, turn) => {
         if (!ctx) return null;
         const img = picture(name);
         if (img && color != null) {
           const [r, g, b, a] = rgb(color), was = ctx.globalAlpha;
           ctx.globalAlpha = was * a / 255;
           const aw = Math.abs(sw), ah = Math.abs(sh);
+          // (White is only its opacity: no copy to make.)
+          if (r === 255 && g === 255 && b === 255) blit(img, sx, sy, sw, sh, x, y, w ?? aw, h ?? ah, turn ?? 0);
+          else {
           const part = tinted(img, name, [Math.min(sx, sx + sw), Math.min(sy, sy + sh), aw, ah], `rgb(${r},${g},${b})`);
           // (The copy is the part alone, so mirroring is the signs' to say.)
-          blit(part, sw < 0 ? part.width : 0, sh < 0 ? part.height : 0, sw < 0 ? -part.width : part.width, sh < 0 ? -part.height : part.height, x, y, w ?? aw, h ?? ah);
+          blit(part, sw < 0 ? part.width : 0, sh < 0 ? part.height : 0, sw < 0 ? -part.width : part.width, sh < 0 ? -part.height : part.height, x, y, w ?? aw, h ?? ah, turn ?? 0);
+          }
           ctx.globalAlpha = was;
-        } else if (img) blit(img, sx, sy, sw, sh, x, y, w ?? Math.abs(sw), h ?? Math.abs(sh));
+        } else if (img) blit(img, sx, sy, sw, sh, x, y, w ?? Math.abs(sw), h ?? Math.abs(sh), turn ?? 0);
         return null;
       },
       // An MP4 from the assets, drawn from a <video> the page doesn't show.

@@ -11,7 +11,7 @@ component Main {
                 <Image src="assets/walker.png" width={80} height={80} fit="cover" />
                 <Image src="assets/walker.png" width={80} height={80} fit="fill" />
             </Row>
-            <Game width={320} height={64} onFrame={(dt) -> {
+            <Game width={448} height={64} onFrame={(dt) -> {
                 game.clear("#1d1b26")
                 game.sprite("walker.png", 0, 0, 16, 16, 0, 0, 64, 64)
                 game.sprite("walker.png", 0, 0, 16, 16, 64, 0, 64, 64, "#ff0000")
@@ -22,6 +22,12 @@ component Main {
                 game.filtering("smooth")
                 game.sprite("walker.png", 0, 0, 16, 16, 256, 0, 64, 64)
                 game.filtering("pixel")
+                // Turned a quarter, and its light added to what's behind it.
+                game.sprite("walker.png", 0, 0, 16, 16, 320, 0, 64, 64, nil, math.pi / 2)
+                game.rect(384, 0, 64, 64, "#204060")
+                game.blend("add")
+                game.sprite("walker.png", 0, 0, 16, 16, 384, 0, 64, 64)
+                game.blend("normal")
             }} />
             <Button label="Cheer" onClick={
                 cheers = cheers + 1

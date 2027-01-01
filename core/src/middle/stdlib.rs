@@ -398,7 +398,9 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("game", "sound", "(Any, Any=) -> Any"),
     ("game", "image", "(String, Num, Num, Num=, Num=) -> Nil"),
     // A part of a picture (a frame of a sprite sheet): name, sx, sy, sw, sh, x, y, w=, h=, color=.
-    ("game", "sprite", "(String, Num, Num, Num, Num, Num, Num, Num?=, Num?=, String?=) -> Nil"),
+    ("game", "sprite", "(String, Num, Num, Num, Num, Num, Num, Num?=, Num?=, String?=, Num?=) -> Nil"),
+    // "add" (light on light: fire, glow) or "normal", for what's drawn after it.
+    ("game", "blend", "(String) -> Nil"),
     // Videos (decision 30): an MP4 from the assets, H.264 Baseline + AAC.
     ("game", "video", "(String, Num, Num, Num=, Num=) -> Nil"),
     ("game", "videoTime", "(String) -> Float"),

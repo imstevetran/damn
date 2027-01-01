@@ -15,5 +15,7 @@ void main() {
     expect(ui.gameViewDrawn, contains('sprite walker.png 0 0 64 0 #ff0000'));
     expect(ui.gameViewDrawn, contains('sprite walker.png 0 0 128 0 #0000ff'));
     expect(ui.gameViewDrawn, contains('sprite walker.png 16 0 192 0'));
+    expect(ui.gameViewDrawn.any((d) => d.startsWith('sprite walker.png 0 0 320 0 turned 1.')), isTrue, reason: '${ui.gameViewDrawn}');
+    expect(ui.gameViewDrawn, contains('sprite walker.png 0 0 384 0 added'));
   });
 }

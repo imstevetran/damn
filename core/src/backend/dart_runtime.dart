@@ -2396,6 +2396,7 @@ final Map<String, dynamic Function(List<dynamic>)> _headlessGame = {
   'loaded': (a) => false,
   'preload': (a) => null,
   'unload': (a) => null,
+  'blend': (a) => null,
   for (final n in ['frame', 'pads']) n: (a) => 0,
   'padName': (a) => '',
   'midiStart': (a) => null,
