@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Changed:** a class takes its values in the order its fields are written. A field with a value of its own used to move after the others, so `class P { let a: Int = 1  let b: Int }` read `P(5, 7)` as b = 5, a = 7. `P(7)` still gives only `b`; something between the two is an error.
+- **Changed:** a server no longer sends an error's own words to the client: the reply is a plain `500`. `server.listen({"port": 8080, "onError": (req, e) -> ...}, handle)` gives the reply yourself, and `app.onError` is told of a handler's errors otherwise.
+- **Changed:** importing a file both with and without `as` is an error when it has a variable, a class or an enum: it was quietly two copies, each with its own.
+- **Changed:** `string.toInt` and `string.toFloat` read the whole text, and give nil for `"12abc"`; `string.toInt("1.5")` is nil. Use `js.parseInt` and `js.parseFloat` for a number at the start of a text.
 - `db.transaction` undoes its changes when its work throws or fails a check, and passes the error on. The transaction stayed open, so every later one failed.
 - `try { ... } finally { ... }` without a `catch`: it tidies up and passes on what's thrown.
 - A `match` is a value anywhere: `let x = match t { ... }`, `return match t { ... }`, an argument.
@@ -19,7 +23,6 @@
 - `<Image fit="cover">` fills its box and cuts what's over; `"contain"` shows all of it and is the usual now on every target (a web page stretched it before; `"fill"` still does).
 - `game.sprite` takes a colour last, which multiplies the picture: one sheet for two teams.
 - `game.sound` and `game.tone` play from a button's click on a web page with no game on it.
-- **Changed:** a class takes its values in the order its fields are written. A field with a value of its own used to move after the others, so `class P { let a: Int = 1  let b: Int }` read `P(5, 7)` as b = 5, a = 7. `P(7)` still gives only `b`; something between the two is an error.
 - An error in a game's `onFrame` reaches `app.onError` on the web and in Flutter apps, and says its file and line (on a web page, in a debug build).
 - On a web page with pictures or other assets, a `<Game>`, a domain lock or language files, an error's line (in the inspector, in `app.onError` and in the browser's own tools) was one or more statements off: fixed.
 - Fading a sprite with a white, see-through colour no longer costs a colour filter in Flutter apps.
@@ -28,13 +31,10 @@
 - A `<Game>` inside an app sees each finger on the web too (`game.touches()`, `game.touchX(i)`), so it can be pinched.
 - `game.sprite` takes an angle after its colour (radians, about its middle), and `game.blend("add")` adds the light of what's drawn to what's there (fire, glow), on every target.
 - `game.filtering("smooth")` blends 2D pictures too when they're scaled (`"pixel"`, the default, keeps them crisp), `game.unload(name)` lets go of a picture, and a width or height below zero mirrors a `game.sprite`, on every target.
-- **Changed:** a server no longer sends an error's own words to the client: the reply is a plain `500`. `server.listen({"port": 8080, "onError": (req, e) -> ...}, handle)` gives the reply yourself, and `app.onError` is told of a handler's errors otherwise.
 - A panic in an `async func` called without `await` reaches `app.onError`, and the program goes on, on Node and Dart as it did natively.
 - A function may be named `only`.
-- **Changed:** importing a file both with and without `as` is an error when it has a variable, a class or an enum: it was quietly two copies, each with its own.
-- `sql` keeps its statements prepared (the last 200 of each open database), so the same query run again is several times faster.
+- `sql` keeps its statements prepared (the last 200 of each open database), so the same query run again is faster: about five times on Node, and by a third on Dart.
 - A `match` arm may give a record: `case 1 => {"why": "one"}`.
-- **Changed:** `string.toInt` and `string.toFloat` read the whole text, and give nil for `"12abc"`; `string.toInt("1.5")` is nil. Use `js.parseInt` and `js.parseFloat` for a number at the start of a text.
 
 ## 0.7.5
 
