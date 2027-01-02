@@ -88,7 +88,7 @@ pub fn inspect_game_values(program: &mut ast::Program) {
 
 fn desugar_destruct_in_block(block: &mut ast::Block) {
     let mut new_stmts: Vec<ast::Node<ast::Stmt>> = Vec::new();
-    for stmt in &mut block.statements {
+    for mut stmt in std::mem::take(&mut block.statements) {
         match &stmt.value {
             ast::Stmt::LetDestruct(boxed) => {
                 // Convert `let {X, Y} = expr` into individual let bindings
@@ -133,7 +133,7 @@ fn desugar_destruct_in_block(block: &mut ast::Block) {
             _ => {
                 // Recurse into inner blocks
                 desugar_destruct_in_stmt(&mut stmt.value);
-                new_stmts.push(stmt.clone());
+                new_stmts.push(stmt);
             }
         }
     }

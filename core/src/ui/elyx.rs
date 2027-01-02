@@ -74,6 +74,34 @@ pub enum ElyxAttrValue {
 /// A source file as a program: `.elyx` files through [`parse_program`],
 /// others through the Damn parser.
 pub fn parse_file(path: &std::path::Path, source: &str) -> Result<Program> {
+    let key = (path.to_path_buf(), source.to_string());
+    if let Some(p) = PARSED.with(|c| c.borrow().as_ref().and_then(|c| c.get(&key).cloned())) {
+        return Ok(p);
+    }
+    let program = parse_afresh(path, source)?;
+    PARSED.with(|c| {
+        if let Some(c) = c.borrow_mut().as_mut() {
+            c.insert(key, program.clone());
+        }
+    });
+    Ok(program)
+}
+
+thread_local! {
+    /// The files parsed so far, while `parsed_once` runs.
+    static PARSED: std::cell::RefCell<Option<std::collections::HashMap<(std::path::PathBuf, String), Program>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `work` with each file parsed only the first time it's asked for
+/// (checking a folder loads the same imports for many of its files).
+pub fn parsed_once<T>(work: impl FnOnce() -> T) -> T {
+    let before = PARSED.with(|c| c.replace(Some(Default::default())));
+    let out = work();
+    PARSED.with(|c| *c.borrow_mut() = before);
+    out
+}
+
+fn parse_afresh(path: &std::path::Path, source: &str) -> Result<Program> {
     crate::error::sources::parsing(path, source, || {
         if path.extension().map_or(false, |e| crate::driver::source::is_markup_ext(e)) {
             parse_program(source)

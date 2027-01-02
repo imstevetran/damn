@@ -2475,8 +2475,15 @@ impl TypeChecker {
                 // mean a module or another variable of that name. (A lambda may
                 // call itself later, so one isn't looked into.)
                 if let Some(val) = &let_stmt.value {
-                    let code = format!("{:?}", val);
-                    if let_stmt.name != "_" && code.contains(&format!("Identifier({:?})", let_stmt.name)) && !code.contains("Lambda") {
+                    let (mut named, mut lambda) = (false, false);
+                    if let_stmt.name != "_" && !matches!(val, Expr::Literal(_)) {
+                        crate::frontend::ast::walk_expr_mut(&mut val.clone(), &mut |e| match e {
+                            Expr::Identifier(n) => named |= *n == let_stmt.name,
+                            Expr::Lambda { .. } => lambda = true,
+                            _ => {}
+                        });
+                    }
+                    if named && !lambda {
                         let n = &let_stmt.name;
                         let what = if self.is_module_name(n) || crate::driver::imports::STD_MODULES.iter().any(|(m, _)| m == n) { format!("the `{}` module", n) } else { format!("the other `{}`", n) };
                         self.errors.push(CompileError::with_span(

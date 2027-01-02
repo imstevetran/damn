@@ -158,6 +158,10 @@ pub fn source_files(paths: &[PathBuf]) -> Vec<PathBuf> {
 /// Every problem in `files`, each once (a file another imports is checked
 /// with it, and its problems aren't said twice).
 pub fn problems_in(files: &[PathBuf], env: &str) -> Vec<Problem> {
+    crate::elyx::parsed_once(|| each_problem_in(files, env))
+}
+
+fn each_problem_in(files: &[PathBuf], env: &str) -> Vec<Problem> {
     let here = std::env::current_dir().ok().and_then(|d| d.canonicalize().ok());
     let shown = |p: &Path| -> String {
         let full = p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
