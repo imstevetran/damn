@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 - **Changed:** a class takes its values in the order its fields are written. A field with a value of its own used to move after the others, so `class P { let a: Int = 1  let b: Int }` read `P(5, 7)` as b = 5, a = 7. `P(7)` still gives only `b`; something between the two is an error.
 - **Changed:** a server no longer sends an error's own words to the client: the reply is a plain `500`. `server.listen({"port": 8080, "onError": (req, e) -> ...}, handle)` gives the reply yourself, and `app.onError` is told of a handler's errors otherwise.
