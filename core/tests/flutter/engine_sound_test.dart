@@ -28,7 +28,7 @@ void main() {
       await tester.pump(frame);
     }
     expect([for (final a in all('load')) (a['samples'] as Float32List).length], [11025, 17640]);
-    expect([for (final a in all('play')) (a['volume'], a['loop'])], [(0.0, true), (0.5, true)]);
+    expect([for (final a in all('play')) (a['volume'], a['loop'], a['side'])], [(0.0, true, 0.0), (0.5, true, 0.0)]);
     final music = all('play')[1]['voice'];
 
     await key(LogicalKeyboardKey.space);

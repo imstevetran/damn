@@ -394,7 +394,7 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("game", "line", "(Num, Num, Num, Num, String, Num=) -> Nil"),
     ("game", "text", "(Any, Num, Num, Num, String) -> Nil"),
     ("game", "tone", "(Num, Num, Num=) -> Nil"),
-    // A file of the assets or samples; a volume or {volume, loop, rate}. Gives {stop(), volume(to, seconds?)}.
+    // A file of the assets or samples; a volume or {volume, loop, side, rate}. Gives {stop(), volume(to, seconds?), side(to, seconds?)}.
     ("game", "sound", "(Any, Any=) -> Any"),
     ("game", "image", "(String, Num, Num, Num=, Num=) -> Nil"),
     // A part of a picture (a frame of a sprite sheet): name, sx, sy, sw, sh, x, y, w=, h=, color=, angle=.

@@ -312,22 +312,28 @@ class _Game {
   final Map<String, Future<bool>> sounds = {};
   final Set<String> soundsIn = {};
 
+  /// The options game.sound has, and those it was said not to.
+  static final Set<String> _soundSays = {'volume', 'loop', 'side', 'rate'};
+
   /// The sounds played so far: each has a number, for its handle.
   int voices = 0;
 
   /// Play a sound and give its handle. What the handle asks for goes to the
   /// plugin after the sound has started, in the order it was asked.
-  Map<String, dynamic> _play(String id, Future<(Float32List, int)> Function() make, double volume, {bool loop = false}) {
+  Map<String, dynamic> _play(String id, Future<(Float32List, int)> Function() make, double volume, {bool loop = false, double side = 0}) {
     final voice = ++voices;
     void tell(String what, Map<String, dynamic> args) => _sound.invokeMethod<void>(what, {'voice': voice, ...args}).catchError((Object _) {});
     var stopped = false;
     final started = _fetch(id, make).then((ok) {
-      if (ok && !stopped) tell('play', {'id': id, 'volume': volume, 'loop': loop});
+      if (ok && !stopped) tell('play', {'id': id, 'volume': volume, 'loop': loop, 'side': side});
       return ok;
     });
     return ely.soundHandle(
       (to, secs) => started.then((ok) {
         if (ok && !stopped) tell('volume', {'volume': to, 'seconds': secs});
+      }),
+      (to, secs) => started.then((ok) {
+        if (ok && !stopped) tell('side', {'side': to, 'seconds': secs});
       }),
       () {
         if (stopped) return;
@@ -777,13 +783,20 @@ class _Game {
       final loud = how is Map ? how['volume'] : how;
       final volume = loud == null ? 1.0 : _n(loud).clamp(0.0, 1.0);
       final loop = said('loop') == true;
+      final at = said('side');
+      final side = at == null ? 0.0 : _n(at).clamp(-1.0, 1.0);
+      if (how is Map) {
+        for (final k in how.keys) {
+          if (_soundSays.add('$k')) debugPrint('game.sound has no option "$k" (it has "volume", "loop", "side" and "rate")');
+        }
+      }
       final what = a[0];
       if (what is List) {
         final rate = said('rate');
         final (id, make) = _made(what, rate is num ? rate.toInt().clamp(1000, 384000) : 44100);
-        return _play(id, make, volume, loop: loop);
+        return _play(id, make, volume, loop: loop, side: side);
       }
-      return _play('$what', () => _clip('$what'), volume, loop: loop);
+      return _play('$what', () => _clip('$what'), volume, loop: loop, side: side);
     },
     'keyDown': (a) => down.contains('${a[0]}'),
     'keyPressed': (a) => pressed.contains('${a[0]}'),

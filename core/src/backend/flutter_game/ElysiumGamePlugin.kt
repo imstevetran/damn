@@ -26,8 +26,9 @@ import io.flutter.plugin.common.MethodChannel
 import kotlin.concurrent.thread
 
 /** Sound for Damn games: `load` keeps a sound's samples under an id,
- *  `play` {id, volume, loop, voice} plays it (`volume` {voice, volume,
- *  seconds} moves that one's volume, `stop` {voice} ends it). The Dart side makes the samples (tones and WAV
+ *  `play` {id, volume, loop, side, voice} plays it (`volume` {voice, volume,
+ *  seconds} moves that one's volume, `side` {voice, side, seconds} where
+ *  it's heard, `stop` {voice} ends it). The Dart side makes the samples (tones and WAV
  *  files), so every platform plays the same ones. Also `share` {name,
  *  bytes}: the share sheet with that file, and `copyPicture` {bytes}: a PNG
  *  on the clipboard (both through [ElysiumFiles]), and `pickFiles` {accept,
@@ -122,14 +123,18 @@ class ElysiumGamePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activi
                 val loop = call.argument<Boolean>("loop") ?: false
                 val number = call.argument<Number>("voice")?.toInt() ?: 0
                 if (clip != null && clip.first.isNotEmpty()) {
-                    val voice = Voice(volume)
+                    val voice = Voice(Moving(volume), Moving(call.argument<Number>("side")?.toFloat() ?: 0f))
                     voices[number] = voice
                     thread { playOrSkip(clip.first, clip.second, loop, number, voice) }
                 }
                 result.success(null)
             }
             "volume" -> {
-                voices[call.argument<Number>("voice")?.toInt() ?: 0]?.fade(call.argument<Number>("volume")?.toFloat() ?: 1f, call.argument<Number>("seconds")?.toDouble() ?: 0.0)
+                voices[call.argument<Number>("voice")?.toInt() ?: 0]?.volume?.go(call.argument<Number>("volume")?.toFloat() ?: 1f, call.argument<Number>("seconds")?.toDouble() ?: 0.0)
+                result.success(null)
+            }
+            "side" -> {
+                voices[call.argument<Number>("voice")?.toInt() ?: 0]?.side?.go(call.argument<Number>("side")?.toFloat() ?: 0f, call.argument<Number>("seconds")?.toDouble() ?: 0.0)
                 result.success(null)
             }
             "stop" -> {
@@ -210,21 +215,34 @@ class ElysiumGamePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activi
     }
 
     /** Something playing: what its handle asks for, read by its thread. */
-    private class Voice(volume: Float) {
+    private class Voice(val volume: Moving, val side: Moving) {
         @Volatile var stopped = false
-        private var from = volume
-        private var to = volume
+
+        /** Each ear's loudness at this moment: the near one's is the volume,
+         *  the far one's falls to nothing at the very side. */
+        @Suppress("DEPRECATION")
+        fun tell(track: AudioTrack) {
+            val (loud, at) = Pair(volume.now(), side.now())
+            val far = loud * maxOf(0f, kotlin.math.cos(kotlin.math.abs(at) * Math.PI.toFloat() / 2))
+            track.setStereoVolume(if (at > 0) far else loud, if (at < 0) far else loud)
+        }
+    }
+
+    /** A number on its way to another. */
+    private class Moving(start: Float) {
+        private var from = start
+        private var to = start
         private var since = 0L
         private var over = 0L
 
-        @Synchronized fun fade(target: Float, seconds: Double) {
+        @Synchronized fun go(target: Float, seconds: Double) {
             from = now()
             to = target
             since = System.nanoTime()
             over = (seconds * 1e9).toLong()
         }
 
-        /** Its volume at this moment. */
+        /** What it is at this moment. */
         @Synchronized fun now(): Float {
             val gone = System.nanoTime() - since
             return if (gone >= over) to else from + (to - from) * (gone.toDouble() / over).toFloat()
@@ -269,7 +287,7 @@ class ElysiumGamePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activi
             .setBufferSizeInBytes(if (whole) samples.size * 4 else maxOf(least, rate / 10 * 4))
             .build()
         try {
-            track.setVolume(voice.now())
+            voice.tell(track)
             if (whole) {
                 track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
                 track.play()
@@ -279,7 +297,7 @@ class ElysiumGamePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activi
                 val piece = maxOf(1, rate / 50)
                 var at = 0
                 while (!voice.stopped && at < samples.size) {
-                    track.setVolume(voice.now())
+                    voice.tell(track)
                     val wrote = track.write(samples, at, minOf(piece, samples.size - at), AudioTrack.WRITE_BLOCKING)
                     if (wrote <= 0) break
                     at += wrote
@@ -302,7 +320,7 @@ class ElysiumGamePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Activi
         val end = System.nanoTime() + ms * 1_000_000
         while (!voice.stopped && System.nanoTime() < end) {
             Thread.sleep(10)
-            track.setVolume(voice.now())
+            voice.tell(track)
         }
     }
 }

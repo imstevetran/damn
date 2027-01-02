@@ -6138,6 +6138,23 @@ const __ely = (() => {
       });
       return audio;
     }
+    const soundSays = new Set(["volume", "loop", "side", "rate"]);
+    // Everything that plays goes through one limiter: where sounds are too
+    // loud together it turns them all down for a moment (cut off, they'd
+    // crackle). A DynamicsCompressor also turns everything up by a fixed
+    // amount (the Web Audio specification's makeup gain), undone here.
+    let limiter = null;
+    const speakers = () => {
+      if (!limiter) {
+        limiter = audio.createDynamicsCompressor();
+        const over = -0.5, ratio = 20;
+        for (const [k, v] of Object.entries({ threshold: over, knee: 0, ratio, attack: 0.001, release: 0.2 })) limiter[k].value = v;
+        const back = audio.createGain();
+        back.gain.value = 10 ** ((over - over / ratio) * 0.6 / 20);
+        limiter.connect(back).connect(audio.destination);
+      }
+      return limiter;
+    };
     // Whether a sound played now is heard (the first press may still be
     // turning the sound on).
     const heard = () => audio.state === "running" || !!(typeof navigator !== "undefined" && navigator.userActivation?.hasBeenActive);
@@ -6508,15 +6525,46 @@ const __ely = (() => {
       videoDone: (name) => { const v = videos.get(name); return v ? v.ended : false; },
       // A WAV (or any file the browser decodes) from the assets, or samples
       // made in code, played once or looped. Gives what stops it and moves
-      // its volume (over 5 ms at least: at once would click).
+      // its volume, or where it's heard (over 5 ms at least: at once would
+      // click).
       sound: (what, how) => {
         // (No game on the page is needed: a button's click may play one.)
-        if (typeof AudioContext === "undefined") return { stop: () => null, volume: () => null };
+        if (typeof AudioContext === "undefined") return { stop: () => null, volume: () => null, side: () => null };
         const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number(n) || 0));
         const h = how !== null && typeof how === "object" ? how : { volume: how };
+        for (const k of Object.keys(h)) if (!soundSays.has(k)) { soundSays.add(k); writeErr(`game.sound has no option "${k}" (it has "volume", "loop", "side" and "rate")\n`); }
         const loop = h.loop === true;
         const clip = Array.isArray(what) || ArrayBuffer.isView(what) ? madeClip(what, h.rate == null ? 44100 : clamp(h.rate, 8000, 96000)) : soundClip(what);
         let volume = h.volume == null ? 1 : clamp(h.volume, 0, 1), gain = null, src = null, stopped = false;
+        // Each ear's own loudness, once it's asked for: the near one's stays,
+        // the far one's falls (as damn-rt/src/sound.rs). `ears` holds them.
+        let side = h.side == null ? 0 : clamp(h.side, -1, 1), ears = null;
+        const ear = (k, at) => (k ? at : -at) >= 0 ? 1 : Math.max(0, Math.cos(Math.abs(at) * Math.PI / 2));
+        const split = () => {
+          const two = audio.createGain(), apart = audio.createChannelSplitter(2), join = audio.createChannelMerger(2);
+          two.channelCount = 2;
+          two.channelCountMode = "explicit";
+          gain.disconnect();
+          gain.connect(two).connect(apart);
+          ears = [0, 1].map((k) => { const g = audio.createGain(); g.gain.value = ear(k, side); apart.connect(g, k); g.connect(join, 0, k); return g.gain; });
+          join.connect(speakers());
+        };
+        // (Where it is now, while it moves: [from, to, since, over].)
+        let going = null;
+        const sideNow = () => (going && audio.currentTime < going[2] + going[3] ? going[0] + (going[1] - going[0]) * (audio.currentTime - going[2]) / going[3] : side);
+        const aside = (to, secs) => {
+          const from = sideNow(), t = audio ? audio.currentTime : 0, over = Math.max(secs, 0.005);
+          side = to;
+          if (!gain) return;
+          if (!ears) { const at = side; side = from; split(); side = at; }
+          going = [from, to, t, over];
+          const steps = Math.min(64, Math.max(1, Math.ceil(over * 60)));
+          for (const k of [0, 1]) {
+            ears[k].cancelScheduledValues(t);
+            ears[k].setValueAtTime(ear(k, from), t);
+            for (let i = 1; i <= steps; i++) ears[k].linearRampToValueAtTime(ear(k, from + (to - from) * i / steps), t + over * i / steps);
+          }
+        };
         const start = (buf) => {
           if (stopped) return;
           src = audio.createBufferSource();
@@ -6524,7 +6572,8 @@ const __ely = (() => {
           src.buffer = buf;
           src.loop = loop;
           gain.gain.value = volume;
-          src.connect(gain).connect(audio.destination);
+          src.connect(gain);
+          if (side === 0) gain.connect(speakers()); else split();
           src.start();
         };
         const on = heard();
@@ -6550,6 +6599,7 @@ const __ely = (() => {
             return null;
           },
           volume: (to, secs) => { if (!stopped) fade(clamp(to, 0, 1), Math.max(0, Number(secs) || 0)); return null; },
+          side: (to, secs) => { if (!stopped) aside(clamp(to, -1, 1), Math.max(0, Number(secs) || 0)); return null; },
         };
       },
       // A square wave, faded in and out over 5 ms (the same on every target).
@@ -6565,7 +6615,7 @@ const __ely = (() => {
         gain.gain.linearRampToValueAtTime(v * 0.5, t + 0.005);
         gain.gain.setValueAtTime(v * 0.5, end - 0.005);
         gain.gain.linearRampToValueAtTime(0, end);
-        osc.connect(gain).connect(audio.destination);
+        osc.connect(gain).connect(speakers());
         osc.start(t);
         osc.stop(end);
         return null;

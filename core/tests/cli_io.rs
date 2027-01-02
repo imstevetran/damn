@@ -181,7 +181,16 @@ fn a_damn_json_is_read_or_a_warning_says_why() {
         let said = build(broken);
         assert_eq!(said.matches("settings are left out").count(), 1, "{broken}: {said}");
         assert!(said.contains("damn.json"), "{said}");
+        // A check finds it, and a release build doesn't go out without its settings.
+        for args in [&["check", "app.dnx"][..], &["check", "."], &["check", "--format", "json", "."], &["build", "--release", "--target", "web", "app.dnx", "-o", "out"]] {
+            let out = Command::new(env!("CARGO_BIN_EXE_damn")).args(args).current_dir(&dir).output().unwrap();
+            let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            assert!(!out.status.success() && said.contains("damn.json") && said.contains("settings can't be read"), "{args:?}: {said}");
+        }
     }
+    // An orientation a web page can't follow is said.
+    assert!(build("{\"name\": \"x\", \"orientation\": \"landscape\"}\n").contains("does nothing on this web page"));
+    assert!(!build("{\"name\": \"x\", \"orientation\": \"any\"}\n").contains("does nothing"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

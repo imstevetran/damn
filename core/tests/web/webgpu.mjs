@@ -74,8 +74,9 @@ try {
   result.adapter = !!(await evaluate("navigator.gpu ? navigator.gpu.requestAdapter().then((a) => !!a) : false"));
   // A game's launch screen goes once its first frame is done.
   while (Date.now() < deadline && await evaluate("!!document.getElementById('ely-launch')")) await sleep(100);
-  // And a view's 2D canvas makes way for the renderer's.
-  while (process.env.WATCH && result.adapter && Date.now() < deadline - 5000 && await evaluate("watched.length < 2")) await sleep(100);
+  // And a view's 2D canvas makes way for the renderer's (STATES: how many
+  // the page goes through).
+  while (process.env.WATCH && result.adapter && Date.now() < deadline - 5000 && await evaluate(`watched.length < ${Number(process.env.STATES ?? 2)}`)) await sleep(100);
   await sleep(2000);
   if (process.env.WATCH) result.states = await evaluate("watched");
   const box = await evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.left, r.top]; })()");

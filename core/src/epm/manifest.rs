@@ -361,6 +361,21 @@ pub fn manifest_or_note(root: &Path) -> Option<Manifest> {
     }
 }
 
+/// A damn.json that can't be read, for a file or folder in its project: the
+/// file, the line and column, and what's wrong. Nothing when it's fine or
+/// there's none.
+pub fn unreadable(of: &Path) -> Option<(PathBuf, usize, usize, String)> {
+    let full = of.canonicalize().ok()?;
+    let dir = if full.is_dir() { full } else { full.parent()?.to_path_buf() };
+    let path = project_file(&find_project_root(&dir)?);
+    let text = match fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) => return Some((path, 0, 0, format!("can't be read: {}", e))),
+    };
+    let e = serde_json::from_str::<Manifest>(&text).err()?;
+    Some((path, e.line(), e.column(), format!("the project's settings can't be read: {}", e)))
+}
+
 /// Resolve environment aliases from the project's elysium.json manifest.
 /// Supports built-in envs (local, dev, test, prod) and custom aliases
 /// defined in the `environments` field of the manifest.

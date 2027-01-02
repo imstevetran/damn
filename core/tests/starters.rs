@@ -263,7 +263,9 @@ fn clean_empties_the_cache() {
         .unwrap();
     let said = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success() && said.contains("2.0 MB freed"), "{}{}", said, String::from_utf8_lossy(&out.stderr));
-    assert!(caches.iter().filter(|c| !c.exists()).count() == 1, "one of {:?} is the cache, and it's gone", caches);
+    // (The lock builds and cleanups share stays.)
+    let empty = |c: &std::path::PathBuf| std::fs::read_dir(c).unwrap().flatten().all(|e| e.file_name() == "in-use.lock");
+    assert!(caches.iter().filter(|c| empty(c)).count() == 1, "one of {:?} is the cache, and it's empty", caches);
     std::fs::remove_dir_all(&home).unwrap();
 }
 

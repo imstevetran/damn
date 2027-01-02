@@ -2393,7 +2393,7 @@ final Map<String, Map<String, Fn>> modules = {
 final Map<String, dynamic Function(List<dynamic>)> _headlessGame = {
   'run': (a) => panic('a game needs a screen: run it with --target ios, android or flutter'),
   for (final n in ['clear', 'rect', 'circle', 'line', 'text', 'tone', 'image', 'sprite', 'video', 'inspect']) n: (a) => null,
-  'sound': (a) => soundHandle((to, secs) {}, () {}),
+  'sound': (a) => soundHandle((to, secs) {}, (to, secs) {}, () {}),
   'videoDone': (a) => false,
   for (final n in ['keyDown', 'keyPressed', 'mouseDown', 'mousePressed', 'mouseButton', 'mouseButtonPressed', 'padPressed']) n: (a) => false,
   for (final n in ['keysDown', 'keysPressed', 'drops']) n: (a) => <dynamic>[],
@@ -2427,14 +2427,18 @@ final Map<String, dynamic Function(List<dynamic>)> _headlessGame = {
 
 final _headless3D = Scene3D();
 
-/// What game.sound gives: `stop()` and `volume(to, seconds?)`.
-Map<String, dynamic> soundHandle(void Function(double to, double secs) fade, void Function() stop) => <String, dynamic>{
+/// What game.sound gives: `stop()`, `volume(to, seconds?)` and `side(to, seconds?)`.
+Map<String, dynamic> soundHandle(void Function(double to, double secs) fade, void Function(double to, double secs) aside, void Function() stop) => <String, dynamic>{
       'stop': ([dynamic _]) {
         stop();
         return null;
       },
       'volume': (dynamic to, [dynamic secs]) {
         fade((to as num).toDouble().clamp(0.0, 1.0), secs is num && secs > 0 ? secs.toDouble() : 0.0);
+        return null;
+      },
+      'side': (dynamic to, [dynamic secs]) {
+        aside((to as num).toDouble().clamp(-1.0, 1.0), secs is num && secs > 0 ? secs.toDouble() : 0.0);
         return null;
       },
     };

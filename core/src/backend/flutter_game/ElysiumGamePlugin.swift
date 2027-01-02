@@ -8,8 +8,8 @@ import AppKit
 #endif
 
 /// Sound for Damn games: `load` keeps a sound's samples under an id,
-/// `play` {id, volume, loop, voice} plays it (`volume` {voice, volume, seconds}
-/// moves that one's volume, `stop` {voice} ends it). The Dart side makes the samples (tones and WAV
+/// `play` {id, volume, loop, side, voice} plays it (`volume` {voice, volume, seconds}
+/// moves that one's volume, `side` {voice, side, seconds} where it's heard, `stop` {voice} ends it). The Dart side makes the samples (tones and WAV
 /// files), so every platform plays the same ones. Also `share` {name,
 /// bytes}: the share sheet with that file (iOS), `copyPicture` {bytes}: a
 /// PNG on the clipboard, and `pickFiles` {accept, multiple, camera}: Photos,
@@ -17,9 +17,22 @@ import AppKit
 public class ElysiumGamePlugin: NSObject, FlutterPlugin {
   private let engine = AVAudioEngine()
   private var clips: [String: AVAudioPCMBuffer] = [:]
-  /// What's playing, by its number, and the volumes on the move.
+  /// What's playing, by its number, and the volumes and sides on the move.
   private var voices: [Int: AVAudioPlayerNode] = [:]
   private var fades: [Int: Timer] = [:]
+  private var turns: [Int: Timer] = [:]
+  /// Everything goes through it: too loud together, the sounds are turned
+  /// down for a moment (cut off, they'd crackle).
+  private lazy var limiter: AVAudioUnitEffect = {
+    let unit = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+      componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
+      componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
+    engine.attach(unit)
+    let format = engine.mainMixerNode.outputFormat(forBus: 0)
+    engine.connect(engine.mainMixerNode, to: unit, format: format)
+    engine.connect(unit, to: engine.outputNode, format: format)
+    return unit
+  }()
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     #if os(iOS)
@@ -53,12 +66,17 @@ public class ElysiumGamePlugin: NSObject, FlutterPlugin {
       result(nil)
     case "play":
       if let id = a["id"] as? String, let buffer = clips[id] {
-        play(buffer, volume: (a["volume"] as? NSNumber)?.floatValue ?? 1, loop: a["loop"] as? Bool ?? false, voice: (a["voice"] as? NSNumber)?.intValue ?? 0)
+        play(buffer, volume: (a["volume"] as? NSNumber)?.floatValue ?? 1, loop: a["loop"] as? Bool ?? false, side: (a["side"] as? NSNumber)?.floatValue ?? 0, voice: (a["voice"] as? NSNumber)?.intValue ?? 0)
       }
       result(nil)
     case "volume":
       if let voice = (a["voice"] as? NSNumber)?.intValue {
         fade(voice, to: (a["volume"] as? NSNumber)?.floatValue ?? 1, seconds: (a["seconds"] as? NSNumber)?.doubleValue ?? 0)
+      }
+      result(nil)
+    case "side":
+      if let voice = (a["voice"] as? NSNumber)?.intValue {
+        turn(voice, to: (a["side"] as? NSNumber)?.floatValue ?? 0, seconds: (a["seconds"] as? NSNumber)?.doubleValue ?? 0)
       }
       result(nil)
     case "stop":
@@ -126,7 +144,10 @@ public class ElysiumGamePlugin: NSObject, FlutterPlugin {
     }
   }
 
-  private func play(_ buffer: AVAudioPCMBuffer, volume: Float, loop: Bool, voice: Int) {
+  private func play(_ buffer: AVAudioPCMBuffer, volume: Float, loop: Bool, side: Float, voice: Int) {
+    // (No sound output: the engine can't be joined up.)
+    guard engine.outputNode.outputFormat(forBus: 0).channelCount > 0 else { return }
+    _ = limiter
     let player = AVAudioPlayerNode()
     engine.attach(player)
     engine.connect(player, to: engine.mainMixerNode, format: buffer.format)
@@ -138,6 +159,7 @@ public class ElysiumGamePlugin: NSObject, FlutterPlugin {
     }
     voices[voice] = player
     player.volume = volume
+    player.pan = side
     player.scheduleBuffer(buffer, at: nil, options: loop ? .loops : []) { [weak self] in
       DispatchQueue.main.async { self?.end(voice) }
     }
@@ -147,29 +169,38 @@ public class ElysiumGamePlugin: NSObject, FlutterPlugin {
   /// Take a voice away (it ended, or was stopped).
   private func end(_ voice: Int) {
     fades.removeValue(forKey: voice)?.invalidate()
+    turns.removeValue(forKey: voice)?.invalidate()
     guard let player = voices.removeValue(forKey: voice) else { return }
     player.stop()
     engine.detach(player)
   }
 
-  /// Move a voice's volume in steps of 1/60 s.
+  /// Move a voice's volume.
   private func fade(_ voice: Int, to: Float, seconds: Double) {
     fades.removeValue(forKey: voice)?.invalidate()
     guard let player = voices[voice] else { return }
+    fades[voice] = move(from: player.volume, to: to, seconds: seconds) { player.volume = $0 }
+  }
+
+  /// Move where a voice is heard, -1 (left) to 1 (right).
+  private func turn(_ voice: Int, to: Float, seconds: Double) {
+    turns.removeValue(forKey: voice)?.invalidate()
+    guard let player = voices[voice] else { return }
+    turns[voice] = move(from: player.pan, to: to, seconds: seconds) { player.pan = $0 }
+  }
+
+  /// From one number to another in steps of 1/60 s (at once: no timer).
+  private func move(from: Float, to: Float, seconds: Double, set: @escaping (Float) -> Void) -> Timer? {
     let steps = Int((seconds * 60).rounded(.up))
     if steps < 1 {
-      player.volume = to
-      return
+      set(to)
+      return nil
     }
-    let from = player.volume
     var step = 0
-    fades[voice] = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+    return Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { timer in
       step += 1
-      player.volume = step >= steps ? to : from + (to - from) * Float(step) / Float(steps)
-      if step >= steps {
-        timer.invalidate()
-        self?.fades.removeValue(forKey: voice)
-      }
+      set(step >= steps ? to : from + (to - from) * Float(step) / Float(steps))
+      if step >= steps { timer.invalidate() }
     }
   }
 }

@@ -16,6 +16,7 @@ use super::source::{has_imports, read_source};
 use super::stubs::{filter_stubs, filter_stubs_raw};
 
 pub fn check_file(file: &PathBuf, env: &str) -> error::Result<()> {
+    readable_settings(file)?;
     let (_source, mut program) = if has_imports(file)? {
         let (src, p, aliases) = load_with_imports(file)?;
         (src, filter_stubs(p, &aliases, env))
@@ -112,6 +113,14 @@ pub fn diagnose(file: &PathBuf, env: &str) -> Vec<error::CompileError> {
     }
 }
 
+/// An error when the project's damn.json can't be read.
+pub fn readable_settings(file: &Path) -> error::Result<()> {
+    match crate::epm::manifest::unreadable(file) {
+        Some((path, _, _, why)) => Err(error::CompileError::new(format!("{}: {}", path.display(), why))),
+        None => Ok(()),
+    }
+}
+
 /// One problem `check` found, placed: what a coding agent reads.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Problem {
@@ -168,6 +177,18 @@ fn each_problem_in(files: &[PathBuf], env: &str) -> Vec<Problem> {
         here.as_ref().and_then(|h| full.strip_prefix(h).ok().map(|r| r.display().to_string())).unwrap_or_else(|| p.display().to_string())
     };
     let mut out: Vec<Problem> = Vec::new();
+    // The projects' damn.json: a build would go on without its settings.
+    let folders: std::collections::BTreeSet<&Path> = files.iter().filter_map(|f| f.parent()).collect();
+    for folder in folders {
+        let folder = if folder.as_os_str().is_empty() { Path::new(".") } else { folder };
+        if let Some((path, line, column, message)) = crate::epm::manifest::unreadable(folder) {
+            let source = fs::read_to_string(&path).ok().and_then(|t| t.lines().nth(line.saturating_sub(1)).map(String::from)).unwrap_or_default();
+            let p = Problem { file: shown(&path), line, column, length: 1, message, help: None, source };
+            if !out.contains(&p) {
+                out.push(p);
+            }
+        }
+    }
     for file in files {
         let env = super::resolve_env_alias(file, env);
         for e in diagnose(file, &env) {
@@ -960,6 +981,57 @@ fn free_native_target() {
     *NATIVE_HELD.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
+/// Who uses the build folders now, over all the `damn`s running: each holds
+/// the lock with the others from before Cargo starts until it has copied
+/// what Cargo made, and a cleanup needs it alone. Without it one `damn`'s
+/// cleanup could take a file another was about to read.
+fn in_use_lock() -> Option<fs::File> {
+    let _ = fs::create_dir_all(elysium_cache());
+    fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(elysium_cache().join(IN_USE)).ok()
+}
+
+const IN_USE: &str = "in-use.lock";
+
+/// The cache is in use until this is dropped (one inside another is the
+/// same use). The last one dropped tidies the cache up, if nobody else
+/// uses it then.
+pub(crate) struct CacheUse;
+
+#[derive(Default)]
+struct Use {
+    depth: usize,
+    lock: Option<fs::File>,
+    /// What Cargo said it made or used: note_use_and_trim's.
+    made: Vec<Vec<u8>>,
+}
+
+static USE: std::sync::Mutex<Use> = std::sync::Mutex::new(Use { depth: 0, lock: None, made: Vec::new() });
+
+pub(crate) fn use_cache() -> CacheUse {
+    let mut u = USE.lock().unwrap_or_else(|e| e.into_inner());
+    u.depth += 1;
+    if u.depth == 1 {
+        u.lock = in_use_lock().filter(|f| f.lock_shared().is_ok());
+    }
+    CacheUse
+}
+
+impl Drop for CacheUse {
+    fn drop(&mut self) {
+        let mut u = USE.lock().unwrap_or_else(|e| e.into_inner());
+        u.depth -= 1;
+        if u.depth > 0 {
+            return;
+        }
+        u.lock = None;
+        let made = std::mem::take(&mut u.made);
+        if !made.is_empty() {
+            let alone = in_use_lock().filter(|f| f.try_lock().is_ok());
+            note_use_and_trim(&made, alone.is_some());
+        }
+    }
+}
+
 /// Where Damn keeps what it builds and downloads to go faster next time.
 pub fn elysium_cache() -> PathBuf {
     dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("elysium")
@@ -976,9 +1048,27 @@ pub fn clean_cache() -> error::Result<(PathBuf, u64)> {
         }
     }
     let dir = elysium_cache();
+    if !dir.exists() {
+        return Ok((dir, 0));
+    }
+    // A build that's running keeps its files until it's done.
+    let alone = in_use_lock();
+    if let Some(f) = &alone {
+        if f.try_lock().is_err() {
+            eprintln!("Waiting for a build that's running...");
+            let _ = f.lock();
+        }
+    }
     let bytes = size(&dir);
-    if dir.exists() {
-        fs::remove_dir_all(&dir).map_err(|e| error::CompileError::new(format!("couldn't empty {}: {}", dir.display(), e)))?;
+    let failed = |e: std::io::Error| error::CompileError::new(format!("couldn't empty {}: {}", dir.display(), e));
+    for e in fs::read_dir(&dir).map_err(failed)?.flatten() {
+        // (The lock's own file stays: a build waiting for it must find the
+        // same one as the next.)
+        if e.file_name() == IN_USE {
+            continue;
+        }
+        let p = e.path();
+        if e.file_type().is_ok_and(|t| t.is_dir()) { fs::remove_dir_all(&p) } else { fs::remove_file(&p) }.map_err(failed)?;
     }
     Ok((dir, bytes))
 }
@@ -998,8 +1088,9 @@ fn cache_cap() -> Option<u64> {
 /// libraries every program uses are used by every build, so they stay; what
 /// goes is programs not built for a while and the runtime's old versions.
 /// Cargo builds again whatever it later needs that's gone. A build folder
-/// another build is using (Cargo holds its lock) is left for next time.
-fn note_use_and_trim(stdout: &[u8]) {
+/// another build is using (Cargo holds its lock) is left for next time, and
+/// nothing goes unless this `damn` is the only one building (`alone`).
+fn note_use_and_trim(made: &[Vec<u8>], alone: bool) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let index = native_root().join("used.tsv");
     let mut used: std::collections::HashMap<PathBuf, u64> = fs::read_to_string(&index)
@@ -1008,8 +1099,8 @@ fn note_use_and_trim(stdout: &[u8]) {
         .filter_map(|l| l.split_once('\t'))
         .filter_map(|(t, p)| Some((PathBuf::from(p), t.parse().ok()?)))
         .collect();
-    for line in String::from_utf8_lossy(stdout).lines() {
-        let Ok(msg) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+    for line in made.iter().flat_map(|m| m.split(|b| *b == b'\n')) {
+        let Ok(msg) = serde_json::from_slice::<serde_json::Value>(line) else { continue };
         if msg["reason"] != "compiler-artifact" {
             continue;
         }
@@ -1020,10 +1111,12 @@ fn note_use_and_trim(stdout: &[u8]) {
     }
     let target = native_target();
     used.retain(|p, _| p.exists());
-    if let Some(cap) = cache_cap() {
-        trim_cache(&target, cap, now, &mut used);
+    if alone {
+        if let Some(cap) = cache_cap() {
+            trim_cache(&target, cap, now, &mut used);
+        }
+        trim_runtimes(&native_root(), &native_cache(), now);
     }
-    trim_runtimes(&native_root(), &native_cache(), now);
     let text: String = used.iter().map(|(p, t)| format!("{}\t{}\n", t, p.display())).collect();
     let _ = fs::write(&index, text);
 }
@@ -1090,12 +1183,6 @@ fn trim_cache(target: &Path, cap: u64, now: u64, used: &mut std::collections::Ha
             }
         }
     }
-    let mut all = Vec::new();
-    files(target, &mut all);
-    let total: u64 = all.iter().map(|f| f.1).sum();
-    if total <= cap {
-        return;
-    }
     // The build folders: target/<profile> and target/<triple>/<profile>,
     // each with Cargo's lock file in it.
     let mut folders = Vec::new();
@@ -1119,6 +1206,13 @@ fn trim_cache(target: &Path, cap: u64, now: u64, used: &mut std::collections::Ha
         if held.len() == CARGO_LOCKS.len() {
             locks.push((f.clone(), held));
         }
+    }
+    // (Looked at with the locks held: what a build has just written is new.)
+    let mut all = Vec::new();
+    files(target, &mut all);
+    let total: u64 = all.iter().map(|f| f.1).sum();
+    if total <= cap {
+        return;
     }
     // Oldest use first (a file Cargo never listed: when it was written);
     // nothing used or written in the last ten minutes.
@@ -1183,6 +1277,7 @@ pub fn build_native_for(file: &PathBuf, output: Option<PathBuf>, env: &str, trip
 /// they are instead.
 fn build_native_with(file: &PathBuf, output: Option<PathBuf>, env: &str, test: bool, assets: bool, triple: Option<&str>) -> error::Result<PathBuf> {
     use crate::backend::rust;
+    let _use = use_cache();
     let (program, type_checker) = load_checked(file, env, "native")?;
     if !test {
         refuse_video(&program, "native")?;
@@ -1271,7 +1366,9 @@ fn build_view_gpu(file: &Path, dir: &Path) -> Result<(), String> {
         return Err("WebGPU needs Rust (https://rustup.rs)".into());
     }
     let tool = wasm_bindgen_tool()?;
-    let name = "ely_view_webgpu";
+    let name = format!("ely_view_webgpu_{}", &native_cache().to_string_lossy().rsplit('-').next().unwrap_or_default()[..8]);
+    let name = name.as_str();
+    let _use = use_cache();
     let app = native_cache().join("apps").join(name);
     let rt = native_cache().join("damn-rt");
     write_runtime(&rt).map_err(|e| e.message)?;
@@ -1308,6 +1405,7 @@ fn build_view_gpu(file: &Path, dir: &Path) -> Result<(), String> {
 
 pub fn build_webgpu(file: &PathBuf, dir: &Path, env: &str) -> error::Result<PathBuf> {
     use crate::backend::rust;
+    let _use = use_cache();
     // The file named is the game: a page (no `main` of its own) isn't, even
     // when what it imports has one, or calls game.*.
     let own = crate::elyx::parse_file(file, &read_source(file)?)?;
@@ -1727,7 +1825,11 @@ pub(crate) fn write_crate(dir: &std::path::Path, name: &str, code: &str, kind: C
 
 /// `cargo build --offline` in a generated crate, with the shared target folder.
 pub(crate) fn cargo_build(dir: &std::path::Path, triple: Option<&str>, release: bool, envs: &[(String, String)]) -> error::Result<()> {
+    let _use = use_cache();
     match cargo_build_once(dir, triple, release, envs, true) {
+        // Something outside took a file away while Cargo was using it (a
+        // cleanup by hand or by an older `damn`): Cargo makes it again.
+        Err(e) if e.message.starts_with(LOST) => cargo_build_once(dir, triple, release, envs, true),
         // A crate the runtime needs isn't downloaded yet (the first game
         // build fetches wgpu and winit): fetch it once, then build again.
         Err(e)
@@ -1740,6 +1842,19 @@ pub(crate) fn cargo_build(dir: &std::path::Path, triple: Option<&str>, release: 
         }
         other => other,
     }
+}
+
+/// A file Cargo had made was gone when it needed it.
+const LOST: &str = "a file in the build cache went missing while building";
+
+/// Cargo's errors name a file of its own folder that isn't there: nothing's
+/// wrong with the program.
+fn lost_a_file(errors: &str, target: &Path) -> bool {
+    let target = target.display().to_string();
+    let lines: Vec<&str> = errors.lines().collect();
+    lines.iter().enumerate().any(|(i, l)| {
+        l.contains(&target) && lines[i..lines.len().min(i + 5)].iter().any(|l| l.contains("No such file or directory") || l.contains("os error 2)") || l.contains("os error 3)"))
+    })
 }
 
 fn cargo_build_once(dir: &std::path::Path, triple: Option<&str>, release: bool, envs: &[(String, String)], offline: bool) -> error::Result<()> {
@@ -1786,7 +1901,7 @@ fn cargo_build_once(dir: &std::path::Path, triple: Option<&str>, release: bool, 
         .output()
         .map_err(|e| error::CompileError::new(format!("couldn't start cargo (is Rust installed?): {}", e)))?;
     if out.status.success() {
-        note_use_and_trim(&out.stdout);
+        USE.lock().unwrap_or_else(|e| e.into_inner()).made.push(out.stdout);
         return Ok(());
     }
     let text = String::from_utf8_lossy(&out.stderr);
@@ -1804,6 +1919,9 @@ fn cargo_build_once(dir: &std::path::Path, triple: Option<&str>, release: bool, 
         return Err(error::CompileError::new(format!("you're using offline mode:\n{}", text.trim_end())));
     }
     let first: Vec<&str> = text.lines().filter(|l| l.contains("error")).take(8).collect();
+    if lost_a_file(&text, &native_target()) {
+        return Err(error::CompileError::new(format!("{LOST} (build again; if it stays, `damn clean` empties the cache):\n{}", text.trim_end())));
+    }
     // A version Cargo can't choose: its whole explanation, not a compiler bug.
     if text.contains("failed to select a version") {
         return Err(error::CompileError::new(format!("cargo couldn't choose versions for what the runtime needs:\n{}", text.trim_end())));
@@ -1853,6 +1971,7 @@ pub fn screen_code(file: &PathBuf, env: &str, time_travel: bool, host: &str) -> 
 /// answers the host's calls on standard input (`start`, `event <id> <name>
 /// <value>`), one line of JSON each. Tests drive apps with it.
 pub fn build_screen_driver(file: &PathBuf, output: Option<PathBuf>, env: &str) -> error::Result<PathBuf> {
+    let _use = use_cache();
     let code = format!("{}
 fn main() {{
     __drive();
@@ -1954,6 +2073,7 @@ pub fn core_library(file: &PathBuf, env: &str) -> error::Result<(String, Vec<(St
 /// `damn build --target lib`: a core module as a library for this computer,
 /// with Dart bindings (`core_<m>.dart`) that open it.
 pub fn build_lib(file: &PathBuf, output: Option<PathBuf>, env: &str) -> error::Result<PathBuf> {
+    let _use = use_cache();
     let (code, _, _) = core_library(file, env)?;
     let m = core_name(file);
     let name = format!("ely_core_{}", m);
@@ -1977,6 +2097,7 @@ pub fn build_lib(file: &PathBuf, output: Option<PathBuf>, env: &str) -> error::R
 /// `damn build --target wasm32`: a core module as WebAssembly for the
 /// browser, `<m>.wasm`, with `<m>.js` (an ES module) to load and call it.
 pub fn build_wasm(file: &PathBuf, output: Option<PathBuf>, env: &str) -> error::Result<PathBuf> {
+    let _use = use_cache();
     let (code, functions, dts) = core_library(file, env)?;
     let m = core_name(file);
     let name = format!("ely_core_{}", m);
@@ -2122,11 +2243,13 @@ pub fn run_dart(file: &PathBuf, env: &str, test: bool) -> error::Result<()> {
 
 /// The Flutter project name for a source file: `todo_app.dnx` → `todo_app`.
 /// A program's crate in the build cache: its name and a hash of where it
-/// is, so two programs with the same file name (built at once) don't share one.
+/// is and of this compiler's runtime, so two programs with the same file name,
+/// or one built by two versions of Damn at once, don't share one.
 fn cache_name(file: &PathBuf) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     file.canonicalize().unwrap_or_else(|_| file.clone()).hash(&mut h);
+    native_cache().hash(&mut h);
     format!("{}_{:08x}", flutter_name(file), h.finish() as u32)
 }
 
@@ -2701,6 +2824,14 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
     if code.contains(".view(\"Game\"") && project.as_ref().map_or(true, |(_, m)| m.ui.browser.webgpu != Some(false)) {
         match build_view_gpu(file, &dir.join("gpu")) {
             Ok(()) => code = format!("globalThis.__elyGpu=\"gpu/view.js\";\n{}", code),
+            // (Without Rust or wasm-bindgen here, the canvas is what this
+            // computer can make. A build to ship that could have had the
+            // renderer and doesn't isn't the one that was asked for.)
+            Err(why) if super::options::get().release && which("cargo").is_some() && wasm_bindgen_tool().is_ok() => {
+                return Err(error::CompileError::new(format!(
+                    "the <Game> view's WebGPU renderer didn't build: {why}\n(`\"ui\": {{\"browser\": {{\"webgpu\": false}}}}` in damn.json ships the page without it, drawing on a 2D canvas)"
+                )));
+            }
             Err(why) => eprintln!("note: the <Game> view draws on a 2D canvas: {}", why),
         }
     }
@@ -2792,6 +2923,9 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
                 super::orientation::web(dir, o)?;
             }
         }
+    }
+    if !web_app && project.as_ref().is_some_and(|(_, m)| matches!(m.orientation, Some(o) if o != crate::epm::manifest::Orientation::Any)) {
+        eprintln!("note: damn.json's \"orientation\" does nothing on this web page: a browser follows it only in an installed app, whose manifest.webmanifest goes in the ui.browser.public folder (phone builds follow it as it is)");
     }
     let pages: Vec<(String, Option<String>)> = if several {
         languages.iter().enumerate().map(|(k, l)| (l.clone(), (k > 0).then(|| l.clone()))).collect()
@@ -3620,6 +3754,15 @@ fn doc_comments(text: &str) -> std::collections::HashMap<String, String> {
 
 #[cfg(test)]
 mod cache_tests {
+    #[test]
+    fn a_lost_file_isnt_the_programs_fault() {
+        let target = std::path::Path::new("/c/native/target");
+        let lost = "error: could not parse/generate dep info at: /c/native/target/wasm32-unknown-unknown/release/deps/ely_view_webgpu.d\n\nCaused by:\n  No such file or directory (os error 2)\n";
+        assert!(super::lost_a_file(lost, target));
+        assert!(!super::lost_a_file("src/main.rs:3:5: error[E0308]: mismatched types\n", target));
+        assert!(!super::lost_a_file("error: couldn't read `src/a.png`: No such file or directory (os error 2)\n", target));
+    }
+
     use super::trim_cache;
     use std::fs;
     use std::time::{Duration, SystemTime};

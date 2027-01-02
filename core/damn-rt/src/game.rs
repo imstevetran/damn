@@ -572,7 +572,7 @@ fn video(a: &[V]) -> R {
         if let Some((samples, rate)) = &movie.sound {
             if crate::setting("ELYSIUM_GAME_CAPTURE").is_err() {
                 let clip = crate::game_window::Clip { samples: std::sync::Arc::new(samples.clone()), rate: *rate };
-                crate::game_window::play(&clip, 1.0, false);
+                crate::game_window::play(&clip, 1.0, false, 0.0);
             }
         }
         VIDEOS.with(|v| v.borrow_mut().insert(name.clone(), Playing { movie, id, start: now }));
@@ -1281,7 +1281,7 @@ pub fn square(freq: f32, secs: f32, volume: f32, rate: u32) -> Vec<f32> {
 fn tone(freq: f32, secs: f32, volume: f32) {
     if crate::setting("ELYSIUM_GAME_CAPTURE").is_err() {
         let clip = crate::game_window::Clip { samples: std::sync::Arc::new(square(freq, secs, 1.0, 48000)), rate: 48000 };
-        crate::game_window::play(&clip, volume, false);
+        crate::game_window::play(&clip, volume, false, 0.0);
     }
 }
 
@@ -1301,10 +1301,10 @@ fn sound(what: &V, how: &crate::sound::How) -> R {
         name => sound_clip(&show(name))?,
     };
     if crate::setting("ELYSIUM_GAME_CAPTURE").is_err() {
-        let id = crate::game_window::play(&clip, how.volume, how.looped);
-        return Ok(crate::sound::handle(move |to, secs| crate::game_window::fade_sound(id, to, secs), move || crate::game_window::stop_sound(id)));
+        let id = crate::game_window::play(&clip, how.volume, how.looped, how.side);
+        return Ok(crate::sound::handle(move |to, secs| crate::game_window::fade_sound(id, to, secs), move |to, secs| crate::game_window::sound_aside(id, to, secs), move || crate::game_window::stop_sound(id)));
     }
-    Ok(crate::sound::handle(|_, _| {}, || {}))
+    Ok(crate::sound::handle(|_, _| {}, |_, _| {}, || {}))
 }
 
 /// Whether `name` is a sound of the assets, by its name's ending.
@@ -1346,7 +1346,7 @@ fn sound_clip(name: &str) -> Result<crate::game_window::Clip, Ctl> {
 
 #[cfg(not(feature = "gpu"))]
 fn sound(_: &V, _: &crate::sound::How) -> R {
-    Ok(crate::sound::handle(|_, _| {}, || {}))
+    Ok(crate::sound::handle(|_, _| {}, |_, _| {}, || {}))
 }
 
 /// A WAV file as mono samples (-1..1) and their rate: 8, 16, 24 or 32-bit

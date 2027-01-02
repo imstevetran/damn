@@ -439,6 +439,7 @@ fn view_watched(page: &str, points: &str, watch: &str) -> Option<String> {
         .arg(format!("http://127.0.0.1:{}/index.html", port))
         .arg(work.join("profile"))
         .arg(points)
+        .env("STATES", if page == "gives_back.dnx" { "3" } else { "2" })
         .env("WATCH", watch)
         .output()
         .unwrap();

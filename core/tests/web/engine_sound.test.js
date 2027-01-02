@@ -13,6 +13,10 @@ class FakeAudio extends EventTarget {
     const ramps = [];
     return { ramps, connect: (to) => to, gain: { value: 1, cancelScheduledValues() {}, setValueAtTime(v) { this.value = v; }, linearRampToValueAtTime(v, t) { this.value = v; ramps.push([v, Math.round((t - 1) * 1000) / 1000]); } } };
   }
+  createDynamicsCompressor() {
+    const p = () => ({ value: 0 });
+    return { threshold: p(), knee: p(), ratio: p(), attack: p(), release: p(), connect: (to) => to };
+  }
   createBufferSource() {
     const s = { connect: (g) => { s.out = g; return g; }, start: () => { s.first = s.out.gain.value; played.push(s); }, stop: (t) => { s.stopped = t; } };
     return s;

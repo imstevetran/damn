@@ -34,7 +34,10 @@ fn main() {
             driver::options::set(driver::options::BuildOptions { release: *release, source_maps: *source_maps, board: board.clone(), port: None, paths, base: base.clone() });
             let file = &entry_or_exit(file, "build");
             let env = driver::resolve_env_alias(file, env);
-            match driver::build_for(target, file, output.clone(), &env) {
+            // What's shipped has its settings (another build says they're
+            // left out, and goes on).
+            let settings = if *release { driver::readable_settings(file) } else { Ok(()) };
+            match settings.and_then(|()| driver::build_for(target, file, output.clone(), &env)) {
                 Ok(true) => Ok(()),
                 Err(e) => Err(e),
                 Ok(false) => unreachable!("every target is built by build_for"),

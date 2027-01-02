@@ -3852,7 +3852,7 @@ fn wake_audio() {
 /// Play `clip` once, or again and again (the device opens on the first
 /// sound), and give its number for the two below. Without a sound device
 /// the game plays on in silence.
-pub fn play(clip: &Clip, volume: f32, looped: bool) -> i64 {
+pub fn play(clip: &Clip, volume: f32, looped: bool, side: f32) -> i64 {
     thread_local! { static NEXT: std::cell::Cell<i64> = const { std::cell::Cell::new(1) }; }
     let id = NEXT.with(|n| n.replace(n.get() + 1));
     AUDIO.with(|a| {
@@ -3861,7 +3861,7 @@ pub fn play(clip: &Clip, volume: f32, looped: bool) -> i64 {
             *a = open_audio();
         }
     });
-    with_voices(|m| m.play(id, clip.samples.clone(), clip.rate, volume, looped));
+    with_voices(|m| m.play(id, clip.samples.clone(), clip.rate, volume, looped, side));
     id
 }
 
@@ -3871,6 +3871,11 @@ fn with_voices(f: impl FnOnce(&mut crate::sound::Mixer)) {
             f(&mut voices.lock().unwrap());
         }
     });
+}
+
+/// Move where a sound is heard to `to` over `secs` seconds.
+pub fn sound_aside(id: i64, to: f32, secs: f32) {
+    with_voices(|m| m.aside(id, to, secs));
 }
 
 /// Move a sound's volume to `to` over `secs` seconds.
