@@ -2,6 +2,7 @@
 
 ## 0.8.1
 
+- A release build for the web keeps every assignment. `second = second || x` followed by `first = first || second` became one line, and `second` stayed as it was once `first` was true; the same happened with `&&` and `??`, and could leave out a call. Earlier versions have it too, so build your release again. The tests now compare hundreds of random programs with their minified code.
 - **Changed:** `damn test <folder>` runs the specs of every file below the folder, as `damn check` does; it took only the files right in it. When no spec was found it says so and ends with an error code. It said ALL TESTS PASSED, so a script could look green without one test having run.
 - A game drawn by the graphics chip (natively, on WebGPU) reads JPEG pictures, baseline and progressive, and photos show upright. Only PNG worked, and a `<Game>` view stopped at the first JPEG. On a web page it reads WebP and GIF as well.
 - A game's picture that can't be read is named once in the console, and the frame draws on without it, as on a 2D canvas. It ended the game.
