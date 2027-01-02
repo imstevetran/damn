@@ -3,6 +3,7 @@
 //! this computer that's a window and Metal, Vulkan or DirectX; in a browser
 //! (the `webgpu` feature) a canvas on the page and WebGPU.
 
+use crate::game3d::copies::{Batch, COPY, MESH};
 use crate::game::{STATE, STRIDE, STRIDE3};
 use crate::value::*;
 use std::sync::Arc;
@@ -88,6 +89,28 @@ struct Out {
     o.normal = normal;
     o.surface = surface;
     o.tangent = tangent;
+    return o;
+}
+// A copy of a model the GPU keeps (copies.rs): the part's corners, and the
+// copy's matrix, colour and surface.
+struct Copy { @location(4) x: vec4<f32>, @location(5) y: vec4<f32>, @location(6) z: vec4<f32>, @location(7) color: vec4<f32>, @location(8) glow: vec4<f32>, @location(9) k: vec4<f32> };
+@vertex fn vs_copy(@location(0) at: vec3<f32>, @location(1) uv: vec2<f32>, @location(2) normal: vec4<f32>, @location(3) tangent: vec4<f32>, c: Copy) -> Out {
+    let p = vec4<f32>(at, 1.0);
+    let world = vec3<f32>(dot(c.x, p), dot(c.y, p), dot(c.z, p));
+    // A direction turns by the cofactors (the inverse transpose, up to its
+    // size), so a shape stretched one way stays lit rightly.
+    let side = select(1.0, -1.0, dot(c.x.xyz, cross(c.y.xyz, c.z.xyz)) < 0.0);
+    let n = vec3<f32>(dot(cross(c.y.xyz, c.z.xyz), normal.xyz), dot(cross(c.z.xyz, c.x.xyz), normal.xyz), dot(cross(c.x.xyz, c.y.xyz), normal.xyz)) * side;
+    let t = vec3<f32>(dot(c.x.xyz, tangent.xyz), dot(c.y.xyz, tangent.xyz), dot(c.z.xyz, tangent.xyz));
+    var o: Out;
+    o.pos = camera.m * vec4<f32>(world, 1.0);
+    o.uv = uv;
+    o.color = c.color;
+    o.lit = c.glow.xyz;
+    o.world = world;
+    o.normal = n / max(length(n), 1e-20);
+    o.surface = vec3<f32>(c.glow.w, c.k.x, c.k.y + normal.w * 4.0);
+    o.tangent = vec4<f32>(t / max(length(t), 1e-20) * c.k.z, tangent.w * side);
     return o;
 }
 fn lin(c: vec3<f32>) -> vec3<f32> {
@@ -405,6 +428,11 @@ const SHADOW_SHADER: &str = r#"
 @group(0) @binding(0) var<uniform> sunView: mat4x4<f32>;
 @vertex fn vs(@location(0) world: vec3<f32>) -> @builtin(position) vec4<f32> {
     return sunView * vec4<f32>(world, 1.0);
+}
+// (A kept model's copy: its matrix, as SHADER3's vs_copy.)
+@vertex fn vs_copy(@location(0) at: vec3<f32>, @location(4) x: vec4<f32>, @location(5) y: vec4<f32>, @location(6) z: vec4<f32>) -> @builtin(position) vec4<f32> {
+    let p = vec4<f32>(at, 1.0);
+    return sunView * vec4<f32>(dot(x, p), dot(y, p), dot(z, p), 1.0);
 }
 "#;
 
@@ -824,6 +852,19 @@ struct Painter {
     pipeline_added: wgpu::RenderPipeline,
     /// For 3D: depth-tested, drawn before the 2D triangles.
     pipeline3: wgpu::RenderPipeline,
+    /// Kept models (copies.rs), as pipeline3, pipeline3_hdr, prepass3 and
+    /// sun_pipeline draw the rest; each part's corners and how many; the
+    /// frame's copies, their batches, and where their cameras start.
+    copies3: wgpu::RenderPipeline,
+    copies3_hdr: wgpu::RenderPipeline,
+    prepass_copies: wgpu::RenderPipeline,
+    sun_copies: wgpu::RenderPipeline,
+    meshes: Vec<(wgpu::Buffer, u32)>,
+    copies: Option<wgpu::Buffer>,
+    batches: Vec<Batch>,
+    first_camera: usize,
+    /// Left out of a pass (the see-through runs drawn after the solid ones).
+    no_copies: std::cell::Cell<bool>,
     /// The depth buffer, made again when the picture's size changes.
     depth: Option<((u32, u32), wgpu::TextureView)>,
     layout: wgpu::BindGroupLayout,
@@ -938,6 +979,19 @@ struct Painter {
     probe_face: std::cell::Cell<Option<u32>>,
     probe_layout: wgpu::BindGroupLayout,
     probe_pipeline: wgpu::RenderPipeline,
+}
+
+/// A viewport (in game pixels; none: all of it) in the picture's pixels.
+fn cut_to(vp: [f32; 4], size: (u32, u32), game: (f64, f64)) -> (u32, u32, u32, u32) {
+    if vp[2] <= 0.0 || game.0 <= 0.0 || game.1 <= 0.0 {
+        return (0, 0, size.0, size.1);
+    }
+    let (kx, ky) = (size.0 as f64 / game.0, size.1 as f64 / game.1);
+    let x0 = ((vp[0] as f64 * kx).round().max(0.0) as u32).min(size.0);
+    let y0 = ((vp[1] as f64 * ky).round().max(0.0) as u32).min(size.1);
+    let x1 = (((vp[0] + vp[2]) as f64 * kx).round().max(0.0) as u32).min(size.0);
+    let y1 = (((vp[1] + vp[3]) as f64 * ky).round().max(0.0) as u32).min(size.1);
+    (x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0))
 }
 
 /// Put `rgba` into all of `texture`, and its smaller copies (mipmaps) into
@@ -1124,7 +1178,7 @@ impl Painter {
                 entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &sun_view, offset: i * 256, size: wgpu::BufferSize::new(64) }) }],
             }))
             .collect();
-        let sun_pipeline = shadow_pipeline(device, &sun_layout);
+        let (sun_pipeline, sun_copies) = (shadow_pipeline(device, &sun_layout, false), shadow_pipeline(device, &sun_layout, true));
         let tex = |binding: u32| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -1311,8 +1365,9 @@ impl Painter {
                 count: None,
             }],
         });
-        let prepass3 = depth_pipeline3(device, &cameras_layout);
-        let mut p = Painter { pipeline: pipeline(device, format, &layout, false), pipeline_added: pipeline(device, format, &layout, true), pipeline3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, false), pipeline3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, false), glass3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, true), glass3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, true), depth: None, white: dummy(device, &layout, &sampler), flat: dummy(device, &layout, &sampler), layout, sampler, sampler_smooth, sampler3, smooth3: false, images: Vec::new(), srgb, scene, scene_group, sun_map, sun_pipeline, sun_view, sun_layers, sun_groups, sun_count: 0, casters: None, hdr: None, post_layout, bloom_layout, down_first, down, up, show, smooth, post, no_glow, scene_layout, sun_pick, prepass3, ao: None, ao_layout, ao_settings, occlude, soften, no_ao, scene_reads: None, cameras_layout, cameras: None, bounce: None, bounce_settings, gather, spread, spread_wide, scene_bounce: None, sky_layout, sky_pipeline, sky_pipeline_hdr, sky_settings, sky_pick, sky_group: None, sky_view: None, lamp_map, lamp_faces, lamp_settings, lamp_views, lamp_groups, lamp_count: 0, light_map, light_layers, light_settings, light_views, light_groups, light_count: 0, behind: None, only: std::cell::Cell::new((0, usize::MAX)), probe: None, probe_face: std::cell::Cell::new(None), probe_layout, probe_pipeline };
+        let (prepass3, prepass_copies) = (depth_pipeline3(device, &cameras_layout, false), depth_pipeline3(device, &cameras_layout, true));
+        let (copies3, copies3_hdr) = (pipeline3(device, format, &layout, &scene_layout, &cameras_layout, false, true), pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, false, true));
+        let mut p = Painter { pipeline: pipeline(device, format, &layout, false), pipeline_added: pipeline(device, format, &layout, true), pipeline3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, false, false), pipeline3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, false, false), glass3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, true, false), glass3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, true, false), copies3, copies3_hdr, prepass_copies, sun_copies, meshes: Vec::new(), copies: None, batches: Vec::new(), first_camera: 0, no_copies: std::cell::Cell::new(false), depth: None, white: dummy(device, &layout, &sampler), flat: dummy(device, &layout, &sampler), layout, sampler, sampler_smooth, sampler3, smooth3: false, images: Vec::new(), srgb, scene, scene_group, sun_map, sun_pipeline, sun_view, sun_layers, sun_groups, sun_count: 0, casters: None, hdr: None, post_layout, bloom_layout, down_first, down, up, show, smooth, post, no_glow, scene_layout, sun_pick, prepass3, ao: None, ao_layout, ao_settings, occlude, soften, no_ao, scene_reads: None, cameras_layout, cameras: None, bounce: None, bounce_settings, gather, spread, spread_wide, scene_bounce: None, sky_layout, sky_pipeline, sky_pipeline_hdr, sky_settings, sky_pick, sky_group: None, sky_view: None, lamp_map, lamp_faces, lamp_settings, lamp_views, lamp_groups, lamp_count: 0, light_map, light_layers, light_settings, light_views, light_groups, light_count: 0, behind: None, only: std::cell::Cell::new((0, usize::MAX)), probe: None, probe_face: std::cell::Cell::new(None), probe_layout, probe_pipeline };
         p.white = p.upload(device, queue, 1, 1, &[255, 255, 255, 255]).0;
         p.flat = p.upload(device, queue, 1, 1, &[128, 128, 255, 255]).2;
         p
@@ -1358,10 +1413,12 @@ impl Painter {
         let casters = crate::game3d::sun_casters();
         let views = crate::game3d::sun_views();
         self.sun_count = views.len().min(3);
-        if !casters.is_empty() {
+        if !casters.is_empty() || self.sun_count > 0 {
             for (i, m) in views.iter().take(3).enumerate() {
                 queue.write_buffer(&self.sun_view, (i * 256) as u64, as_bytes(m));
             }
+        }
+        if !casters.is_empty() {
             let bytes = as_bytes(&casters);
             if self.casters.as_ref().map_or(true, |b| b.size() < bytes.len() as u64) {
                 self.casters = Some(device.create_buffer(&wgpu::BufferDescriptor {
@@ -1401,7 +1458,40 @@ impl Painter {
             queue.write_buffer(&self.bounce_settings, 0, as_bytes(&k));
         }
         // Each 3D run's camera matrix, 256 bytes apart (as dynamic offsets need).
-        let mats: Vec<[f32; 16]> = STATE.with(|s| s.borrow().mats3.clone());
+        let mut mats: Vec<[f32; 16]> = STATE.with(|s| s.borrow().mats3.clone());
+        // (Then those of the kept models' copies, which go to the GPU here.)
+        self.first_camera = mats.len();
+        crate::game3d::copies::with_frame(|f| {
+            mats.extend_from_slice(&f.cameras);
+            self.batches.clone_from(&f.batches);
+            let bytes = as_bytes(&f.data);
+            if bytes.is_empty() {
+                return;
+            }
+            if self.copies.as_ref().map_or(true, |b| b.size() < bytes.len() as u64) {
+                self.copies = Some(device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("elysium copies"),
+                    size: (bytes.len() as u64).next_power_of_two(),
+                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                }));
+            }
+            queue.write_buffer(self.copies.as_ref().unwrap(), 0, bytes);
+        });
+        let from = self.meshes.len();
+        crate::game3d::copies::new_meshes(from, |m| {
+            let bytes = as_bytes(&m.corners);
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("elysium model"),
+                size: (bytes.len() as u64).max(4),
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            if !bytes.is_empty() {
+                queue.write_buffer(&buffer, 0, bytes);
+            }
+            self.meshes.push((buffer, (m.corners.len() / MESH) as u32));
+        });
         if !mats.is_empty() {
             let mut data = vec![0.0f32; mats.len() * 64];
             for (k, m) in mats.iter().enumerate() {
@@ -1555,7 +1645,7 @@ impl Painter {
     #[allow(clippy::too_many_arguments)]
     fn probe_passes(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, buffer: &wgpu::Buffer, runs3: &[(usize, i32, [f32; 4], i32)], count: usize, count3: usize, clear: wgpu::Color) {
         let Some(probe) = self.probe.as_ref() else { return };
-        if count3 == 0 || crate::game3d::probe().is_none() {
+        if !self.any3(count3) || crate::game3d::probe().is_none() {
             return;
         }
         let last = probe.map.create_view(&wgpu::TextureViewDescriptor::default());
@@ -1608,6 +1698,12 @@ impl Painter {
     /// in `lit` (or only their depth, for soft corners).
     #[allow(clippy::too_many_arguments)]
     fn runs3(&self, pass: &mut wgpu::RenderPass<'_>, pipeline: &wgpu::RenderPipeline, lit: Option<&wgpu::BindGroup>, buffer: &wgpu::Buffer, runs3: &[(usize, i32, [f32; 4], i32)], count: usize, count3: usize, size: (u32, u32), game: (f64, f64)) {
+        // The copies first, all of them solid: a picture's soft edge (a
+        // leaf's) blends with what's behind it, which must be there already.
+        let copies = !self.batches.is_empty() && !self.no_copies.get();
+        if copies {
+            self.draw_copies(pass, pipeline, lit, runs3.first().map_or(self.batches[0].viewport, |r| r.2), size, game);
+        }
         if count3 > 0 {
             // The 3D corners follow the 2D ones, with their own size.
             pass.set_vertex_buffer(0, buffer.slice((count * STRIDE * 4) as u64..));
@@ -1639,22 +1735,13 @@ impl Painter {
                 let g = if id < 0 { &self.white } else { &self.images[id as usize].3 };
                 let face = self.probe_face.get();
                 // Cut to its viewport (the picture's pixels per game pixel across).
-                let (x, y, w, h) = if face.is_none() && vp[2] > 0.0 && game.0 > 0.0 && game.1 > 0.0 {
-                    let (kx, ky) = (size.0 as f64 / game.0, size.1 as f64 / game.1);
-                    let x0 = ((vp[0] as f64 * kx).round().max(0.0) as u32).min(size.0);
-                    let y0 = ((vp[1] as f64 * ky).round().max(0.0) as u32).min(size.1);
-                    let x1 = (((vp[0] + vp[2]) as f64 * kx).round().max(0.0) as u32).min(size.0);
-                    let y1 = (((vp[1] + vp[3]) as f64 * ky).round().max(0.0) as u32).min(size.1);
-                    (x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0))
-                } else {
-                    (0, 0, size.0, size.1)
-                };
+                let (x, y, w, h) = cut_to(if face.is_none() { vp } else { [0.0; 4] }, size, game);
                 if w == 0 || h == 0 {
                     continue;
                 }
                 pass.set_scissor_rect(x, y, w, h);
                 // The sky first, behind everything (in the first run's viewport).
-                if let (0, Some(scene), Some(sky), None) = (i, lit, self.sky_group.as_ref(), face) {
+                if let (true, Some(scene), Some(sky), None) = (i == 0 && !copies, lit, self.sky_group.as_ref(), face) {
                     pass.set_pipeline(if std::ptr::eq(pipeline, &self.pipeline3_hdr) { &self.sky_pipeline_hdr } else { &self.sky_pipeline });
                     pass.set_bind_group(0, sky, &[]);
                     pass.draw(0..3, 0..1);
@@ -1676,12 +1763,79 @@ impl Painter {
         }
     }
 
+    /// Whether the frame has any 3D.
+    fn any3(&self, count3: usize) -> bool {
+        count3 > 0 || !self.batches.is_empty()
+    }
+
+    /// The kept models' copies into `pass`, as `runs3` draws the rest
+    /// (the sky before them, in the viewport `sky`).
+    fn draw_copies(&self, pass: &mut wgpu::RenderPass<'_>, pipeline: &wgpu::RenderPipeline, lit: Option<&wgpu::BindGroup>, sky: [f32; 4], size: (u32, u32), game: (f64, f64)) {
+        let Some(copies) = &self.copies else { return };
+        let face = self.probe_face.get();
+        let pipe = if std::ptr::eq(pipeline, &self.pipeline3) {
+            &self.copies3
+        } else if std::ptr::eq(pipeline, &self.pipeline3_hdr) {
+            &self.copies3_hdr
+        } else {
+            &self.prepass_copies
+        };
+        if let (Some(_), Some(group), None) = (lit, self.sky_group.as_ref(), face) {
+            let (x, y, w, h) = cut_to(sky, size, game);
+            pass.set_scissor_rect(x, y, w, h);
+            pass.set_pipeline(if std::ptr::eq(pipeline, &self.pipeline3_hdr) { &self.sky_pipeline_hdr } else { &self.sky_pipeline });
+            pass.set_bind_group(0, group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        for b in &self.batches {
+            let (x, y, w, h) = cut_to(if face.is_none() { b.viewport } else { [0.0; 4] }, size, game);
+            if w == 0 || h == 0 {
+                continue;
+            }
+            pass.set_scissor_rect(x, y, w, h);
+            // (A probe sees all round: also what the camera doesn't.)
+            let many = if face.is_some() { b.count } else { b.seen };
+            if many == 0 {
+                continue;
+            }
+            pass.set_pipeline(pipe);
+            if let Some(scene) = lit {
+                pass.set_bind_group(0, if b.image < 0 { &self.white } else { &self.images[b.image as usize].3 }, &[]);
+                pass.set_bind_group(1, scene, &[]);
+                pass.set_bind_group(2, if b.normal < 0 { &self.flat } else { &self.images[b.normal as usize].3 }, &[]);
+            }
+            if let (Some(f), Some(probe)) = (face, self.probe.as_ref()) {
+                pass.set_bind_group(3, &probe.camera_group, &[f * 256]);
+            } else if let Some((_, cameras)) = &self.cameras {
+                pass.set_bind_group(3, cameras, &[((self.first_camera + b.camera) * 256) as u32]);
+            }
+            let (mesh, corners) = &self.meshes[b.mesh];
+            pass.set_vertex_buffer(0, mesh.slice(..));
+            pass.set_vertex_buffer(1, copies.slice(..));
+            pass.draw(0..*corners, b.start..b.start + many);
+        }
+        pass.set_scissor_rect(0, 0, size.0.max(1), size.1.max(1));
+    }
+
+    /// The kept models' copies into a shadow map, seen by `view`.
+    fn cast_copies(&self, pass: &mut wgpu::RenderPass<'_>, view: &wgpu::BindGroup) {
+        let Some(copies) = &self.copies else { return };
+        for b in self.batches.iter().filter(|b| b.casts) {
+            let (mesh, corners) = &self.meshes[b.mesh];
+            pass.set_pipeline(&self.sun_copies);
+            pass.set_bind_group(0, view, &[]);
+            pass.set_vertex_buffer(0, mesh.slice(..));
+            pass.set_vertex_buffer(1, copies.slice(..));
+            pass.draw(0..*corners, b.start..b.start + b.count);
+        }
+    }
+
     /// Soft corners: the 3D's depth first, then how open each pixel is from
     /// it, evened out; the scene's bind group reads the result (or white
     /// when they're off).
     #[allow(clippy::too_many_arguments)]
     fn occlusion_passes(&mut self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, size: (u32, u32), buffer: &wgpu::Buffer, runs3: &[(usize, i32, [f32; 4], i32)], count: usize, count3: usize, game: (f64, f64)) {
-        let on = count3 > 0 && crate::game3d::occlusion().is_some();
+        let on = self.any3(count3) && crate::game3d::occlusion().is_some();
         let wanted = if on { Some(size) } else { None };
         if on && self.ao.as_ref().map(|a| a.size) != Some(size) {
             let make = || {
@@ -1703,7 +1857,7 @@ impl Painter {
             self.scene_reads = None;
         }
         // Bounced light, at half size.
-        let bounce_on = count3 > 0 && crate::game3d::bounce().is_some();
+        let bounce_on = self.any3(count3) && crate::game3d::bounce().is_some();
         let half = ((size.0 / 2).max(1), (size.1 / 2).max(1));
         if bounce_on && self.bounce.as_ref().map(|b| b.size) != Some(half) {
             let make = || {
@@ -1726,7 +1880,7 @@ impl Painter {
             self.scene_reads = None;
         }
         // What's behind glass: a copy of the solid 3D, the screen's size.
-        let behind_on = count3 > 0 && crate::game3d::transmission();
+        let behind_on = self.any3(count3) && crate::game3d::transmission();
         if behind_on && self.behind.as_ref().map(|b| b.0) != Some(size) {
             let t = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("elysium behind glass"),
@@ -1856,7 +2010,9 @@ impl Painter {
                 multiview_mask: None,
             });
             self.only.set((g, usize::MAX));
+            self.no_copies.set(true);
             self.draw3(&mut pass, &self.pipeline3_hdr, buffer, runs3, count, count3, size, game);
+            self.no_copies.set(false);
         }
         self.only.set((0, usize::MAX));
         if let (Some(scene), Some(bounce)) = (self.scene_bounce.as_ref(), self.bounce.as_ref()) {
@@ -1969,9 +2125,13 @@ impl Painter {
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..corners, 0..1);
             }
+            if self.sun_count > 0 {
+                self.cast_copies(&mut pass, &self.sun_groups[layer]);
+            }
         }
         // Each shadow-casting added light's map.
-        if let (Some(casters), true) = (self.casters.as_ref(), corners > 0) {
+        let casting = corners > 0 || self.batches.iter().any(|b| b.casts);
+        if casting {
             for layer in 0..self.light_count {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("elysium light shadows"),
@@ -1985,14 +2145,17 @@ impl Painter {
                     occlusion_query_set: None,
                     multiview_mask: None,
                 });
-                pass.set_pipeline(&self.sun_pipeline);
-                pass.set_bind_group(0, &self.light_groups[layer], &[]);
-                pass.set_vertex_buffer(0, casters.slice(..));
-                pass.draw(0..corners, 0..1);
+                if let (Some(casters), true) = (self.casters.as_ref(), corners > 0) {
+                    pass.set_pipeline(&self.sun_pipeline);
+                    pass.set_bind_group(0, &self.light_groups[layer], &[]);
+                    pass.set_vertex_buffer(0, casters.slice(..));
+                    pass.draw(0..corners, 0..1);
+                }
+                self.cast_copies(&mut pass, &self.light_groups[layer]);
             }
         }
         // Each shadow-casting lamp's six faces.
-        if let (Some(casters), true) = (self.casters.as_ref(), corners > 0) {
+        if casting {
             for face in 0..self.lamp_count {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("elysium lamp shadows"),
@@ -2006,16 +2169,19 @@ impl Painter {
                     occlusion_query_set: None,
                     multiview_mask: None,
                 });
-                pass.set_pipeline(&self.sun_pipeline);
-                pass.set_bind_group(0, &self.lamp_groups[face], &[]);
-                pass.set_vertex_buffer(0, casters.slice(..));
-                pass.draw(0..corners, 0..1);
+                if let (Some(casters), true) = (self.casters.as_ref(), corners > 0) {
+                    pass.set_pipeline(&self.sun_pipeline);
+                    pass.set_bind_group(0, &self.lamp_groups[face], &[]);
+                    pass.set_vertex_buffer(0, casters.slice(..));
+                    pass.draw(0..corners, 0..1);
+                }
+                self.cast_copies(&mut pass, &self.lamp_groups[face]);
             }
         }
         self.probe_passes(device, encoder, buffer, runs3, count, count3, clear);
         self.occlusion_passes(device, encoder, size, buffer, runs3, count, count3, game);
         let (settings, post_on) = crate::game3d::post();
-        let post_on = post_on && count3 > 0;
+        let post_on = post_on && self.any3(count3);
         if post_on {
             self.post_passes(device, encoder, size, buffer, runs3, count, count3, clear, game, settings);
         }
@@ -3076,7 +3242,21 @@ fn scene_bind(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, scene: &wgp
 
 /// The 3D's depth alone (for soft corners): the 3D shader's corners, no
 /// colour.
-fn depth_pipeline3(device: &wgpu::Device, cameras: &wgpu::BindGroupLayout) -> wgpu::RenderPipeline {
+/// The 3D's corners, STRIDE3 numbers each.
+const LAYOUT3: [Option<wgpu::VertexBufferLayout<'static>>; 1] = [Some(wgpu::VertexBufferLayout {
+    array_stride: (STRIDE3 * 4) as u64,
+    step_mode: wgpu::VertexStepMode::Vertex,
+    attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x2, 2 => Float32x4, 3 => Float32x3, 4 => Float32x3, 5 => Float32x3, 6 => Float32x3, 7 => Float32x4],
+})];
+
+/// A kept model's corners (slot 0) and its copies (slot 1): see copies.rs.
+const COPY_LAYOUT: [Option<wgpu::VertexBufferLayout<'static>>; 2] = [
+    Some(wgpu::VertexBufferLayout { array_stride: (MESH * 4) as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Float32x4, 3 => Float32x4] }),
+    Some(wgpu::VertexBufferLayout { array_stride: (COPY * 4) as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &wgpu::vertex_attr_array![4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x4] }),
+];
+
+/// The depth alone, for soft corners (`copies`: of kept models).
+fn depth_pipeline3(device: &wgpu::Device, cameras: &wgpu::BindGroupLayout, copies: bool) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("elysium 3d depth"), source: wgpu::ShaderSource::Wgsl(SHADER3.into()) });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("elysium 3d depth"), bind_group_layouts: &[None, None, None, Some(cameras)], immediate_size: 0 });
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -3084,13 +3264,9 @@ fn depth_pipeline3(device: &wgpu::Device, cameras: &wgpu::BindGroupLayout) -> wg
         layout: Some(&layout),
         vertex: wgpu::VertexState {
             module: &shader,
-            entry_point: Some("vs"),
+            entry_point: Some(if copies { "vs_copy" } else { "vs" }),
             compilation_options: Default::default(),
-            buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: (STRIDE3 * 4) as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x2, 2 => Float32x4, 3 => Float32x3, 4 => Float32x3, 5 => Float32x3, 6 => Float32x3, 7 => Float32x4],
-            })],
+            buffers: if copies { &COPY_LAYOUT } else { &LAYOUT3 },
         },
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: Some(wgpu::DepthStencilState {
@@ -3144,7 +3320,7 @@ fn post_pipeline(device: &wgpu::Device, module: &wgpu::ShaderModule, layout: &wg
 /// Draws the sun's shadow map: depth only, from the casters' corners (x, y,
 /// z), both sides of each triangle, pushed back a little by its slope so
 /// a surface doesn't shade itself.
-fn shadow_pipeline(device: &wgpu::Device, layout: &wgpu::BindGroupLayout) -> wgpu::RenderPipeline {
+fn shadow_pipeline(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, copies: bool) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("elysium sun shadows"), source: wgpu::ShaderSource::Wgsl(SHADOW_SHADER.into()) });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("elysium sun shadows"), bind_group_layouts: &[Some(layout)], immediate_size: 0 });
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -3152,9 +3328,9 @@ fn shadow_pipeline(device: &wgpu::Device, layout: &wgpu::BindGroupLayout) -> wgp
         layout: Some(&layout),
         vertex: wgpu::VertexState {
             module: &shader,
-            entry_point: Some("vs"),
+            entry_point: Some(if copies { "vs_copy" } else { "vs" }),
             compilation_options: Default::default(),
-            buffers: &[Some(wgpu::VertexBufferLayout { array_stride: 12, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x3] })],
+            buffers: if copies { &COPY_LAYOUT } else { &[Some(wgpu::VertexBufferLayout { array_stride: 12, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x3] })] },
         },
         fragment: None,
         primitive: wgpu::PrimitiveState::default(),
@@ -3191,7 +3367,7 @@ fn sampler3(device: &wgpu::Device, smooth: bool) -> wgpu::Sampler {
 
 /// The 3D's pipeline: solid (writing depth), or see-through (`glass`:
 /// tested against the depth, not writing it, so what's behind still shows).
-fn pipeline3(device: &wgpu::Device, format: wgpu::TextureFormat, images: &wgpu::BindGroupLayout, scene: &wgpu::BindGroupLayout, cameras: &wgpu::BindGroupLayout, glass: bool) -> wgpu::RenderPipeline {
+fn pipeline3(device: &wgpu::Device, format: wgpu::TextureFormat, images: &wgpu::BindGroupLayout, scene: &wgpu::BindGroupLayout, cameras: &wgpu::BindGroupLayout, glass: bool, copies: bool) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("elysium 3d"), source: wgpu::ShaderSource::Wgsl(SHADER3.into()) });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("elysium 3d"), bind_group_layouts: &[Some(images), Some(scene), Some(images), Some(cameras)], immediate_size: 0 });
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -3199,13 +3375,9 @@ fn pipeline3(device: &wgpu::Device, format: wgpu::TextureFormat, images: &wgpu::
         layout: Some(&layout),
         vertex: wgpu::VertexState {
             module: &shader,
-            entry_point: Some("vs"),
+            entry_point: Some(if copies { "vs_copy" } else { "vs" }),
             compilation_options: Default::default(),
-            buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: (STRIDE3 * 4) as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x2, 2 => Float32x4, 3 => Float32x3, 4 => Float32x3, 5 => Float32x3, 6 => Float32x3, 7 => Float32x4],
-            })],
+            buffers: if copies { &COPY_LAYOUT } else { &LAYOUT3 },
         },
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: Some(wgpu::DepthStencilState {

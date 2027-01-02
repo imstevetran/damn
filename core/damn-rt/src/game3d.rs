@@ -36,6 +36,9 @@ use crate::value::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+#[path = "copies.rs"]
+pub mod copies;
+
 type V3 = [f32; 3];
 type UV = [f32; 2];
 
@@ -99,6 +102,8 @@ struct Scene {
     /// Last frame's casters, kept for the GPU's shadow map (drawn from the
     /// sun after the frame), and the sun's view that map is drawn in.
     sun_casters: Vec<[V3; 3]>,
+    /// The boxes around the copies the GPU draws (see copies.rs), which cast too.
+    sun_boxes: Vec<V3>,
     sun_view: Option<([[f32; 4]; 4], f32)>,
     /// Sharper shadow maps near the eye (cascades): each one's view and
     /// bias, and the ball (centre, radius) it covers.
@@ -337,8 +342,8 @@ const SHADOW_BIAS: f32 = 0.025;
 /// one), and deep enough for the ground behind them. Rows of a matrix that
 /// takes world points to x, y in -1..1 and depth in 0..1, and the bias in
 /// that depth.
-fn sun_view(casters: &[[V3; 3]], light: V3, area: Option<(V3, f32)>) -> Option<([[f32; 4]; 4], f32)> {
-    if casters.is_empty() {
+fn sun_view(casters: &[[V3; 3]], boxes: &[V3], light: V3, area: Option<(V3, f32)>) -> Option<([[f32; 4]; 4], f32)> {
+    if casters.is_empty() && boxes.is_empty() {
         return None;
     }
     let f = norm([-light[0], -light[1], -light[2]]);
@@ -346,7 +351,7 @@ fn sun_view(casters: &[[V3; 3]], light: V3, area: Option<(V3, f32)>) -> Option<(
     let r = norm(cross(f, up));
     let u = cross(r, f);
     let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
-    for p in casters.iter().flatten() {
+    for p in casters.iter().flatten().chain(boxes) {
         let q = [dot(*p, r), dot(*p, u), dot(*p, f)];
         for k in 0..3 {
             lo[k] = lo[k].min(q[k]);
@@ -645,7 +650,7 @@ pub const LIGHT_SHADOWS: usize = 2;
 pub fn light_views() -> Vec<([f32; 16], f32)> {
     SCENE.with(|s| {
         let s = s.borrow();
-        if !s.shadows || s.sun_casters.is_empty() {
+        if !s.shadows || (s.sun_casters.is_empty() && s.sun_boxes.is_empty()) {
             return Vec::new();
         }
         s.lights
@@ -653,7 +658,7 @@ pub fn light_views() -> Vec<([f32; 16], f32)> {
             .zip(&s.lights_quiet)
             .take(LIGHT_SHADOWS)
             .filter(|(_, quiet)| !**quiet)
-            .filter_map(|((d, _, _), _)| sun_view(&s.sun_casters, *d, None))
+            .filter_map(|((d, _, _), _)| sun_view(&s.sun_casters, &s.sun_boxes, *d, None))
             .map(|(m, bias)| {
                 let mut o = [0.0f32; 16];
                 for (col, row) in (0..4).flat_map(|c| (0..4).map(move |r| (c, r))) {
@@ -677,7 +682,7 @@ pub const LAMP_MAP: u32 = 512;
 pub fn lamp_views() -> Vec<[f32; 16]> {
     SCENE.with(|s| {
         let s = s.borrow();
-        if !s.shadows || s.sun_casters.is_empty() {
+        if !s.shadows || (s.sun_casters.is_empty() && s.sun_boxes.is_empty()) {
             return Vec::new();
         }
         let mut out = Vec::new();
@@ -787,6 +792,7 @@ thread_local! {
         planes: Vec::new(),
         casters: Vec::new(),
         sun_casters: Vec::new(),
+        sun_boxes: Vec::new(),
         sun_view: None,
         shadow_area: None,
         cascades: Vec::new(),
@@ -1318,6 +1324,7 @@ pub fn forget_frame() {
         s.casters.clear();
         s.blockers.clear();
         s.sun_casters.clear();
+        s.sun_boxes.clear();
         s.sun_view = None;
     });
 }
@@ -1325,6 +1332,12 @@ pub fn forget_frame() {
 /// Draw the frame's shadows (before its triangles go to the GPU).
 pub fn finish_frame() {
     unmoved();
+    // Decals are cut from triangles, and a plane's soft shadows are worked
+    // out from them: a frame with either has its copies as triangles.
+    copies::finish(SCENE.with(|s| {
+        let s = s.borrow();
+        !s.decals.is_empty() || (cpu_shadows(&s) && !s.planes.is_empty())
+    }));
     finish_planes();
     let decals = SCENE.with(|s| std::mem::take(&mut s.borrow_mut().decals));
     if !decals.is_empty() {
@@ -1348,7 +1361,8 @@ fn finish_planes() {
         let mut s = s.borrow_mut();
         let casters = std::mem::take(&mut s.casters);
         // The sun's shadows fall on every surface by the GPU's shadow map.
-        s.sun_view = sun_view(&casters, s.light, s.shadow_area);
+        let boxes = copies::boxes();
+        s.sun_view = sun_view(&casters, &boxes, s.light, s.shadow_area);
         // Near the eye, sharper maps on balls along the view (unless the
         // program chose where the map is spent).
         s.cascades = if s.shadow_area.is_none() && s.sun_view.is_some() {
@@ -1357,13 +1371,14 @@ fn finish_planes() {
                 .iter()
                 .filter_map(|&d| {
                     let c = [s.eye[0] + f[0] * d * 0.6, s.eye[1] + f[1] * d * 0.6, s.eye[2] + f[2] * d * 0.6];
-                    sun_view(&casters, s.light, Some((c, d))).map(|v| (v, c, d))
+                    sun_view(&casters, &boxes, s.light, Some((c, d))).map(|v| (v, c, d))
                 })
                 .collect()
         } else {
             Vec::new()
         };
         s.sun_casters = casters;
+        s.sun_boxes = boxes;
         (std::mem::take(&mut s.planes), std::mem::take(&mut s.blockers), s.lights.clone(), s.lamps.clone())
     });
     // Those that cast no shadows reach everywhere (with none that cast,
@@ -1703,21 +1718,11 @@ fn lit_corners(tris: &[Tri], paint: Paint, closed: Option<V3>, ground: Option<Gr
             };
             // The way the picture goes across, in the world (for a normal
             // map), with the side its up is on; its length is the relief.
-            let tangent = {
-                let (e1, e2) = (sub(t[1], t[0]), sub(t[2], t[0]));
-                let (du1, dv1, du2, dv2) = (tri.uv[1][0] - tri.uv[0][0], tri.uv[1][1] - tri.uv[0][1], tri.uv[2][0] - tri.uv[0][0], tri.uv[2][1] - tri.uv[0][1]);
-                let det = du1 * dv2 - du2 * dv1;
-                if paint.normal < 0 || det.abs() < 1e-12 {
-                    [1.0, 0.0, 0.0, 1.0]
-                } else {
-                    let r = 1.0 / det;
-                    let tg = norm([(e1[0] * dv2 - e2[0] * dv1) * r, (e1[1] * dv2 - e2[1] * dv1) * r, (e1[2] * dv2 - e2[2] * dv1) * r]);
-                    // Down the picture (v grows down it); its up is the other way.
-                    let down = [(e2[0] * du1 - e1[0] * du2) * r, (e2[1] * du1 - e1[1] * du2) * r, (e2[2] * du1 - e1[2] * du2) * r];
-                    let side = if dot(cross(n, tg), down) > 0.0 { -1.0 } else { 1.0 };
-                    let k = paint.relief.max(1e-3);
-                    [tg[0] * k, tg[1] * k, tg[2] * k, side]
-                }
+            let tangent = if paint.normal < 0 {
+                [1.0, 0.0, 0.0, 1.0]
+            } else {
+                let (tg, k) = (tangent(tri, n), paint.relief.max(1e-3));
+                [tg[0] * k, tg[1] * k, tg[2] * k, tg[3]]
             };
             for (k, (p, uv)) in t.iter().zip(&tri.uv).enumerate() {
                 let (d, flat) = facing(k);
@@ -1735,6 +1740,24 @@ fn lit_corners(tris: &[Tri], paint: Paint, closed: Option<V3>, ground: Option<Gr
         }
         debug_assert!(out.len() % STRIDE3 == 0);
     }
+}
+
+/// The way a triangle's picture goes across, in its space, with the side
+/// its up is on; `n` is the triangle's own direction.
+fn tangent(tri: &Tri, n: V3) -> [f32; 4] {
+    let t = &tri.p;
+    let (e1, e2) = (sub(t[1], t[0]), sub(t[2], t[0]));
+    let (du1, dv1, du2, dv2) = (tri.uv[1][0] - tri.uv[0][0], tri.uv[1][1] - tri.uv[0][1], tri.uv[2][0] - tri.uv[0][0], tri.uv[2][1] - tri.uv[0][1]);
+    let det = du1 * dv2 - du2 * dv1;
+    if det.abs() < 1e-12 {
+        return [1.0, 0.0, 0.0, 1.0];
+    }
+    let r = 1.0 / det;
+    let tg = norm([(e1[0] * dv2 - e2[0] * dv1) * r, (e1[1] * dv2 - e2[1] * dv1) * r, (e1[2] * dv2 - e2[2] * dv1) * r]);
+    // Down the picture (v grows down it); its up is the other way.
+    let down = [(e2[0] * du1 - e1[0] * du2) * r, (e2[1] * du1 - e1[1] * du2) * r, (e2[2] * du1 - e1[2] * du2) * r];
+    let side = if dot(cross(n, tg), down) > 0.0 { -1.0 } else { 1.0 };
+    [tg[0], tg[1], tg[2], side]
 }
 
 /// A four-cornered face (a, b along the bottom, then c, d along the top),
@@ -2100,6 +2123,16 @@ fn load_model(name: &str) -> Option<Loaded> {
     }
 }
 
+/// A model part's own colour and picture.
+fn part_paint(part: &crate::gltf::Part) -> Result<Paint, Ctl> {
+    let id = match &part.picture {
+        Some(crate::gltf::Picture::File(f)) => crate::game::load(f)?,
+        Some(crate::gltf::Picture::Bytes { key, bytes }) => crate::game::load_bytes(key, bytes),
+        None => None,
+    };
+    Ok(Paint::plain(part.color, id.map_or(-1, |i| i as i32)))
+}
+
 /// The model `name`, loaded the first time it's asked for.
 fn model_named(name: &str) -> Option<Loaded> {
     SCENE.with(|s| {
@@ -2134,6 +2167,13 @@ pub fn call(name: &str, a: &[V]) -> Option<R> {
     // A plane is kept too while there are no shadows (with them, it takes
     // the shadows of whatever moves above it).
     let still = matches!(name, "box" | "cube" | "sphere" | "model") || (name == "plane" && !SCENE.with(|s| s.borrow().shadows));
+    if name == "model" && RECORD.with(|r| r.borrow().is_none()) {
+        match copies::model(a) {
+            Ok(true) => return Some(Ok(V::Nil)),
+            Ok(false) => {}
+            Err(e) => return Some(Err(e)),
+        }
+    }
     if still && RECORD.with(|r| r.borrow().is_none()) {
         return Some(keep(name, a, || shape(name, a).unwrap_or(Ok(V::Nil))));
     }
@@ -2395,6 +2435,7 @@ fn shape(name: &str, a: &[V]) -> Option<R> {
             let on = !matches!(a.first(), Some(V::Bool(false)) | Some(V::Nil));
             SCENE.with(|s| s.borrow_mut().shadows = on);
             if !on {
+                copies::no_shadows();
                 forget_frame();
             }
             Ok(V::Nil)
@@ -2567,14 +2608,7 @@ fn shape(name: &str, a: &[V]) -> Option<R> {
                         .collect();
                     let p = match given {
                         Some(g) => g,
-                        None => {
-                            let id = match &part.picture {
-                                Some(crate::gltf::Picture::File(f)) => match crate::game::load(f) { Ok(id) => id, Err(e) => return Some(Err(e)) },
-                                Some(crate::gltf::Picture::Bytes { key, bytes }) => crate::game::load_bytes(key, bytes),
-                                None => None,
-                            };
-                            Paint::plain(part.color, id.map_or(-1, |i| i as i32))
-                        }
+                        None => match part_paint(part) { Ok(p) => p, Err(e) => return Some(Err(e)) },
                     };
                     emit(&moved, p, None);
                 }
@@ -2621,7 +2655,7 @@ mod tests {
         let light = norm([0.4, 1.0, 0.3]);
         let cube = box_tris([0.0, 0.5, 0.0], [1.0; 3], 0.0, 1, 0.0);
         let casters: Vec<[V3; 3]> = cube.iter().map(|t| t.p).collect();
-        let (m, bias) = sun_view(&casters, light, None).expect("a view");
+        let (m, bias) = sun_view(&casters, &[], light, None).expect("a view");
         for p in casters.iter().flatten() {
             let q: Vec<f32> = m.iter().map(|r| r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]).collect();
             assert!(q[0].abs() <= 1.0 && q[1].abs() <= 1.0 && (0.0..=1.0).contains(&q[2]), "{:?}", q);

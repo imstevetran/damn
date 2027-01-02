@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Models without bones are kept on the graphics chip, natively and on WebGPU: `game.model` only says where the next copy goes, how it's turned, how big and in what colour, and its shadow comes with it. Every corner was sent again each frame. 700 copies of a 1,500-triangle model ended the program; on a busy Mac they now take about 5 ms a frame (issue 44, first part).
+- `http` calls that wait, on Node, go through one thread that's kept, and use a server's connection again: 50 calls to a server on the same computer took 4.6 s and take 0.15 s. Each started a Node process (issue 56).
+- In a `Stack` on a web page, a later view is drawn over an earlier one, pinned or not (issue 57).
+- **Changed:** importing a file no longer runs its `func main()`, so a file can be a tool and a library. It ran when the file had no other top-level code (issue 52).
+- A program's own function named `wait`, `seal`, `todo` or `question` is called at the start of a line too. The language's own statement ran there, without a word (issue 51).
 - A class, a function or a variable may have the name of an enum's case (`class River` and `enum Ground { Plain, River }`): the web page or Dart program didn't start, and natively a call to such a function gave the case. `Ground.River` is the case, and a bare `River` is the other.
 - In a class's methods its own fields come before a module another file imports by that name, and so do a component's props and state: `view.get("a")` of a field `view` called the function of a module some file imports `as view`.
 - Checking a large program (`damn check src`) is much faster, and a build's check gains too.

@@ -199,6 +199,7 @@ impl State {
     /// Start a frame: nothing drawn yet.
     pub fn reset(&mut self) {
         crate::game3d::forget_frame();
+        crate::game3d::copies::forget();
         self.verts.clear();
         self.runs.clear();
         self.verts3.clear();
