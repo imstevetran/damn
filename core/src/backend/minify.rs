@@ -37,7 +37,9 @@ pub fn minify(code: &str) -> Result<Minified, String> {
             // collapse_vars and inline are off: each moved `let b = g()` into
             // an `a && b` that reads it (inline after inlining the function
             // it's in), so g() wasn't called when a was false (gap 114).
-            compress: Some(CompressOptions { module: true, collapse_vars: false, inline: 0, ..Default::default() }),
+            // sequences, and more than one pass, folded an assignment into the
+            // next line's `||`, `&&` or `??`, so it ran only sometimes (issue 61).
+            compress: Some(CompressOptions { module: true, collapse_vars: false, inline: 0, sequences: 0, passes: 1, ..Default::default() }),
             mangle: Some(MangleOptions { top_level: Some(true), ..Default::default() }),
             ..Default::default()
         };
@@ -133,6 +135,97 @@ mod tests {
         let m = minify(code).unwrap();
         let Ok(out) = std::process::Command::new("node").args(["--input-type=module", "-e", &m.code]).output() else { return };
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "false 2", "{}", m.code);
+    }
+
+    /// An assignment before one that reads it runs, whatever the other says (issue 61).
+    #[test]
+    fn an_assignment_isnt_folded_into_the_next() {
+        for op in ["||", "&&", "??"] {
+            let first = if op == "&&" { "false" } else { "true" };
+            let code = format!("let first = {}, second = null;\nfunction look(comes) {{ second = (second ?? comes); first = (first {} second); }}\nlook(7);\nconsole.log(first, second);\n", first, op);
+            let m = minify(&code).unwrap();
+            let Ok(out) = std::process::Command::new("node").args(["--input-type=module", "-e", &m.code]).output() else { return };
+            assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), format!("{} 7", first), "{}", m.code);
+        }
+    }
+
+    /// A small random program: functions that assign the module's variables
+    /// and their own, with `&&`, `||`, `??`, `?:`, calls and returns, in the
+    /// shapes the compiler writes. It prints all its state after each call.
+    fn a_program(seed: u64) -> String {
+        struct G(u64);
+        impl G {
+            fn n(&mut self, max: u64) -> u64 {
+                self.0 ^= self.0 << 13;
+                self.0 ^= self.0 >> 7;
+                self.0 ^= self.0 << 17;
+                (self.0 >> 11) % max
+            }
+            fn name(&mut self) -> String {
+                ["a", "b", "c", "d", "x", "y", "p", "q"][self.n(8) as usize].to_string()
+            }
+            fn expr(&mut self, deep: u32) -> String {
+                if deep == 0 || self.n(5) == 0 {
+                    return if self.n(6) == 0 { ["true", "false", "null", "0", "1"][self.n(5) as usize].to_string() } else { self.name() };
+                }
+                let (l, r) = (self.expr(deep - 1), self.expr(deep - 1));
+                match self.n(9) {
+                    0 | 1 => format!("({} || {})", l, r),
+                    2 | 3 => format!("({} && {})", l, r),
+                    4 => format!("(({}) ?? {})", l, r),
+                    5 => format!("({} ? {} : {})", l, r, self.name()),
+                    6 => format!("tick({})", l),
+                    7 => format!("({} === {})", l, r),
+                    _ => format!("(!{})", l),
+                }
+            }
+            fn stmt(&mut self, deep: u32) -> String {
+                match self.n(8) {
+                    0 if deep > 0 => format!("if ({}) {{ {} }} else {{ {} }}", self.expr(1), self.block(deep - 1), self.block(deep - 1)),
+                    1 if deep > 0 => format!("if ({}) {{ {} }}", self.expr(1), self.block(deep - 1)),
+                    2 => format!("{{ let t = {}; {} = (t {} {}); }}", self.expr(2), self.name(), ["||", "&&"][self.n(2) as usize], self.name()),
+                    3 => format!("rec.v = {}; {} = ({} || rec.v);", self.expr(1), self.name(), self.name()),
+                    _ => format!("{} = {};", self.name(), self.expr(2)),
+                }
+            }
+            fn block(&mut self, deep: u32) -> String {
+                (0..1 + self.n(4)).map(|_| self.stmt(deep)).collect::<Vec<_>>().join(" ")
+            }
+        }
+        let mut g = G(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let mut out = String::from("let a = true, b = false, c = null, d = false, calls = 0;\nconst rec = { v: null }, said = [];\nfunction tick(v) { calls = calls + 1; d = !d; return v; }\n");
+        for k in 0..3 {
+            // (p can't read itself or q, which come later.)
+            let p = g.expr(1).replace(['p', 'q'], "x");
+            out += &format!("function f{}(x, y) {{ let p = {}; let q = false; {} return {}; }}\n", k, p, g.block(2), g.expr(2));
+        }
+        out += "for (const [x, y] of [[true, false], [false, true], [null, true], [false, false]]) { for (const f of [f0, f1, f2]) { let r; try { r = f(x, y); } catch (e) { r = \"threw\"; } said.push([r, a, b, c, d, calls, rec.v]); } }\nout.push(JSON.stringify(said));\n";
+        out
+    }
+
+    /// A release build means what the program says (issue 61: `b = b || x`,
+    /// then `a = a || b`, became `a = a || (b = b || x)`, and b stayed as it
+    /// was). Random programs give the same, minified or not.
+    #[test]
+    fn random_programs_mean_the_same_minified() {
+        let many: u64 = std::env::var("MINIFY_PROGRAMS").ok().and_then(|n| n.parse().ok()).unwrap_or(600);
+        let run = |parts: &[String]| -> Option<Vec<String>> {
+            let all: String = parts.iter().map(|p| format!("{{ {} }}\n", p)).collect();
+            let file = std::env::temp_dir().join(format!("damn-minify-{}-{}.mjs", std::process::id(), parts.len() + all.len()));
+            std::fs::write(&file, format!("const out = [];\n{}console.log(out.join(\"\\n\"));\n", all)).unwrap();
+            let out = std::process::Command::new("node").arg(&file).output();
+            let _ = std::fs::remove_file(&file);
+            let out = out.ok()?;
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            Some(String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect())
+        };
+        let plain: Vec<String> = (1..=many).map(a_program).collect();
+        let small: Vec<String> = plain.iter().map(|p| minify(p).unwrap().code).collect();
+        let (Some(want), Some(got)) = (run(&plain), run(&small)) else { return };
+        assert_eq!(want.len(), many as usize);
+        let wrong: Vec<usize> = (0..want.len()).filter(|&i| want[i] != got[i]).collect();
+        let first = wrong.iter().min_by_key(|&&i| plain[i].len());
+        assert!(wrong.is_empty(), "{} of {} programs differ; the shortest:\n{}\nminified:\n{}", wrong.len(), many, plain[*first.unwrap()], small[*first.unwrap()]);
     }
 
     #[test]

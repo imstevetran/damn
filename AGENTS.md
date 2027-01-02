@@ -147,6 +147,7 @@ damn run app.dn                    # compile natively and run (on Node if Rust i
 damn run --target js app.dn        # run on Node
 damn run tool.dn -- notes.txt -v   # arguments: env.args() or env.flags(); input: console.readLine()
 damn test app.dn                   # run the file's spec blocks
+damn test src                      # every spec below a folder
 damn test src --changed             # only the specs that use what isn't committed changes (through the calls)
 damn impact src                     # what a change touches: the declarations changed, their users, the specs to run
 damn check app.dn                  # type-check only (files or folders; --format short or json for agents)

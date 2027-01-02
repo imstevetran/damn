@@ -370,6 +370,29 @@ fn the_gallery_page_shows_every_template() {
     }
 }
 
+/// `damn test <folder>` runs the specs of the folders below it too, beside a
+/// main file, and a folder where nothing ran is no pass.
+#[test]
+fn test_takes_every_spec_below_a_folder() {
+    let work = std::env::temp_dir().join(format!("damn-test-folder-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(work.join("src/shop/rules")).unwrap();
+    std::fs::create_dir_all(work.join("src/node_modules/x")).unwrap();
+    std::fs::write(work.join("src/main.dnx"), "component App {\n    render {\n        <Text>\"hi\"</Text>\n    }\n}\n").unwrap();
+    std::fs::write(work.join("src/node_modules/x/x.dn"), "spec \"theirs\" {\n    it \"isn't ours\" {\n        expect 1 == 2\n    }\n}\n").unwrap();
+    for path in ["src", "src/main.dnx", "nowhere"] {
+        let (ok, out) = elysium(&["test", path], &work);
+        assert!(!ok && !out.contains("PASSED"), "{}: {}", path, out);
+    }
+    std::fs::write(work.join("src/shop/rules/tax.dn"), "spec \"tax\" {\n    it \"adds\" {\n        expect 1 + 1 == 2\n    }\n}\n").unwrap();
+    let (ok, out) = elysium(&["test", "src"], &work);
+    assert!(ok && out.contains("tax.dn") && out.contains("ALL TESTS PASSED ✓ across 1 file(s)"), "{}", out);
+    std::fs::write(work.join("src/shop/bad.dn"), "spec \"bad\" {\n    it \"fails\" {\n        expect 1 == 2\n    }\n}\n").unwrap();
+    let (ok, out) = elysium(&["test", "src"], &work);
+    assert!(!ok && out.contains("SOME TESTS FAILED ✗ across 2 file(s)"), "{}", out);
+    std::fs::remove_dir_all(&work).unwrap();
+}
+
 /// `damn test --changed` runs only the spec files whose specs reach a
 /// changed declaration through the calls (here two files away), not every
 /// file that imports the changed one; `damn impact` names the same.

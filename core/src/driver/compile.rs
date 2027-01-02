@@ -1441,7 +1441,18 @@ if (!navigator.gpu) {{
   // before the game starts.
   const loading = Promise.all([{list}].map(async (name) => {{
     const res = await fetch("assets/" + name);
-    return [name, res.ok ? new Uint8Array(await res.arrayBuffer()) : null];
+    if (!res.ok) return [name, null];
+    let file = await res.blob();
+    // The game reads PNG and JPEG: the browser makes a PNG of the others.
+    if (/\.(webp|gif|bmp|avif)$/i.test(name)) {{
+      try {{
+        const img = await createImageBitmap(file), c = document.createElement("canvas");
+        c.width = img.width; c.height = img.height;
+        c.getContext("2d").drawImage(img, 0, 0);
+        file = (await new Promise((done) => c.toBlob(done))) ?? file;
+      }} catch {{}}
+    }}
+    return [name, new Uint8Array(await file.arrayBuffer())];
   }}));
   await init();
   for (const [name, bytes] of await loading) if (bytes) ely_asset(name, bytes);

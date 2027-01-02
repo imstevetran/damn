@@ -411,6 +411,60 @@ fn games_draw_with_webgpu_in_the_browser() {
     assert!(report.contains("\"pixels\":[[0,255,0],[231,76,60],[16,32,48],[16,32,48]]"), "{}", report);
 }
 
+/// What a page of tests/webgpu shows in Chrome, as webgpu.mjs reports it;
+/// None where it can't run (see above).
+fn view_report(page: &str, points: &str) -> Option<String> {
+    let chrome = chrome()?;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let work = std::env::temp_dir().join(format!("damn-view-{}-{}", page, std::process::id()));
+    let dir = work.join("site");
+    let build = Command::new(env!("CARGO_BIN_EXE_elysium")).args(["build", "--target", "web"]).arg(root.join("tests/webgpu").join(page)).arg("-o").arg(&dir).output().unwrap();
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    if !dir.join("gpu/view.js").exists() {
+        eprintln!("no WebGPU renderer built here; skipping ({})", String::from_utf8_lossy(&build.stderr).trim());
+        remove_soon(&work);
+        return None;
+    }
+    let port = serve(dir);
+    let watch = r#"{ const on = [...document.querySelectorAll("canvas")].filter((c) => { const s = getComputedStyle(c); return s.display !== "none" && s.opacity !== "0"; }); return on.length ? on.map((c) => c.$elyOver ? "WebGPU" : "2D").join("+") : null; }"#;
+    let out = Command::new("node")
+        .arg(root.join("tests/web/webgpu.mjs"))
+        .arg(&chrome)
+        .arg(format!("http://127.0.0.1:{}/index.html", port))
+        .arg(work.join("profile"))
+        .arg(points)
+        .env("WATCH", watch)
+        .output()
+        .unwrap();
+    remove_soon(&work);
+    let report = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if report.contains("\"adapter\":false") {
+        eprintln!("Chrome has no WebGPU adapter here; skipping ({})", report);
+        return None;
+    }
+    Some(report)
+}
+
+/// A <Game> view drawn with WebGPU reads JPEG and WebP pictures, and a
+/// picture that can't be read is named and left out.
+#[test]
+fn a_view_draws_jpegs_and_goes_on_without_a_broken_picture() {
+    // The JPEG, the WebP, what comes after the broken one, and where it would be.
+    let Some(report) = view_report("pictures.dnx", "[[40,40],[140,40],[240,40],[240,130]]") else { return };
+    assert!(report.contains("\"pixels\":[[40,91,200],[200,60,40],[0,255,0],[16,32,48]]"), "{}", report);
+    assert!(report.contains("\"states\":[\"2D\",\"WebGPU\"]"), "{}", report);
+    // (Once from the canvas, once from the renderer.)
+    assert!(report.matches("can't load the image").count() == 2, "{}", report);
+}
+
+/// An error of the WebGPU renderer's own sends the view back to its 2D canvas.
+#[test]
+fn a_view_goes_back_to_its_canvas_when_the_renderer_fails() {
+    let Some(report) = view_report("gives_back.dnx", "[[40,40]]") else { return };
+    assert!(report.contains("\"pixels\":[[0,255,0]]"), "{}", report);
+    assert!(report.contains("\"states\":[\"2D\",\"WebGPU\",\"2D\"]"), "{}", report);
+}
+
 /// A page's <Game> view keeps its 2D canvas until WebGPU has drawn a whole
 /// frame of it, so it's never blank between the two. Skipped as above.
 #[test]
