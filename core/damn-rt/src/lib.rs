@@ -40,6 +40,8 @@ pub mod fiber;
 pub mod game;
 pub mod game3d;
 pub mod gltf;
+#[cfg(feature = "gpu")]
+mod jpeg;
 pub mod gpio;
 pub mod i2c;
 pub mod mqtt;

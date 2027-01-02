@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- A game drawn by the graphics chip (natively, on WebGPU) reads JPEG pictures, baseline and progressive, and photos show upright. Only PNG worked, and a `<Game>` view stopped at the first JPEG. On a web page it reads WebP and GIF as well.
+- A game's picture that can't be read is named once in the console, and the frame draws on without it, as on a 2D canvas. It ended the game.
+- A `<Game>` view goes back to its 2D canvas when the WebGPU renderer itself gives an error, as it did before 0.8.0. An error in the program still stops the view and reaches `app.onError`.
+
 ## 0.8.0
 
 - **Changed:** a class takes its values in the order its fields are written. A field with a value of its own used to move after the others, so `class P { let a: Int = 1  let b: Int }` read `P(5, 7)` as b = 5, a = 7. `P(7)` still gives only `b`; something between the two is an error.

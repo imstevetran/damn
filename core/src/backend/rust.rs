@@ -31,6 +31,7 @@ pub const RUNTIME_FILES: &[(&str, &str)] = &[
     ("src/game.rs", include_str!("../../damn-rt/src/game.rs")),
     ("src/game_ui.rs", include_str!("../../damn-rt/src/game_ui.rs")),
     ("src/game3d.rs", include_str!("../../damn-rt/src/game3d.rs")),
+    ("src/jpeg.rs", include_str!("../../damn-rt/src/jpeg.rs")),
     ("src/gltf.rs", include_str!("../../damn-rt/src/gltf.rs")),
     ("src/gpio.rs", include_str!("../../damn-rt/src/gpio.rs")),
     ("src/i2c.rs", include_str!("../../damn-rt/src/i2c.rs")),

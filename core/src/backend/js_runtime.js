@@ -4703,8 +4703,27 @@ const __ely = (() => {
     // that variable back.
     const setupMade = new Map();
     const gpuLocal = new Set(["_setup", "_setupAgain", "_embed", "_draw", "inspect", "run", "sound", "tone", "snapshot", "ui", "uiLayout", "component", "theme"]);
-    const gpuCall = (name, args) => JSON.parse(gpuMod.ely_game(name, JSON.stringify(args.map((x) => (x === undefined ? null : x)))) ?? "null");
+    // (What the renderer itself refuses is thrown as text, and kept here:
+    // the view goes back to its 2D canvas, which draws it or reports it.)
+    let gpuFault = null;
+    const gpuCall = (name, args) => {
+      const sent = JSON.stringify(args.map((x) => (x === undefined ? null : x)));
+      try { return JSON.parse(gpuMod.ely_game(name, sent) ?? "null"); } catch (e) { gpuFault = e; throw e; }
+    };
     let gpuThemed = null;
+    // A file's bytes for the renderer, which reads PNG and JPEG: the browser
+    // makes a PNG of its other pictures.
+    const forGpu = async (name, file) => {
+      if (/\.(webp|gif|bmp|avif)$/i.test(name)) {
+        try {
+          const img = await createImageBitmap(file), c = document.createElement("canvas");
+          c.width = img.width; c.height = img.height;
+          c.getContext("2d").drawImage(img, 0, 0);
+          file = (await new Promise((done) => c.toBlob(done))) ?? file;
+        } catch {} // (Not a picture: the renderer says so when it's drawn.)
+      }
+      return new Uint8Array(await file.arrayBuffer());
+    };
     function gpuTry(st) {
       if (gpuView || typeof globalThis.__elyGpu !== "string" || typeof navigator === "undefined" || !navigator.gpu || typeof document === "undefined") return;
       gpuView = st;
@@ -4746,7 +4765,7 @@ const __ely = (() => {
         // The assets its 3D loads (models, pictures), as the game build does,
         // fetched all at once and while the renderer loads.
         const loading = fetch(new URL("gpu/assets.json", document.baseURI)).then((r) => (r.ok ? r.json() : []), () => [])
-          .then((names) => Promise.all(names.map((n) => fetch(assetUrl("assets/" + n)).then(async (r) => (r.ok ? [n, new Uint8Array(await r.arrayBuffer())] : null)).catch(() => null))));
+          .then((names) => Promise.all(names.map((n) => fetch(assetUrl("assets/" + n)).then(async (r) => (r.ok ? [n, await forGpu(n, await r.blob())] : null)).catch(() => null))));
         const m = await import(new URL(globalThis.__elyGpu, document.baseURI).href);
         await m.default();
         for (const a of await loading) if (a) m.ely_asset(a[0], a[1]);
@@ -4778,6 +4797,7 @@ const __ely = (() => {
             if (!st.setupSent) { st.setupSent = true; for (const [k, a] of [...setupMade.values()]) api[k](...a); }
             st.frame(dt);
           } catch (e) {
+            if (gpuFault !== null && e === gpuFault) { gpuFault = null; throw e; }
             // The view stops with its last picture, as on a 2D canvas.
             st.ended = true;
             report(e);

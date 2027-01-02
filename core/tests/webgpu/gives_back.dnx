@@ -1,0 +1,20 @@
+// The WebGPU renderer gives an error of its own after a while (this model
+// has no animations): the view goes on, on its 2D canvas.
+
+var drawn = 0
+
+component App {
+    render {
+        <Game width={320} height={200} onFrame={(dt) -> {
+            game.clear("#102030")
+            game.rect(0, 0, 90, 90, if game.gpu() { "#0000ff" } else { "#00ff00" })
+            if game.gpu() {
+                drawn = drawn + 1
+                if drawn > 30 {
+                    game.pose("still.obj", "Run", 0.0)
+                    game.model("still.obj", 0, 0, 0)
+                }
+            }
+        }} />
+    }
+}

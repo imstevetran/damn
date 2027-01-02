@@ -1,0 +1,14 @@
+// Pictures a <Game> view draws with WebGPU as its 2D canvas does: a JPEG and
+// a WebP, and one that can't be read, which the frame draws on without.
+
+component App {
+    render {
+        <Game width={320} height={200} onFrame={(dt) -> {
+            game.clear("#102030")
+            game.image("broken.jpg", 200, 100, 100, 80)
+            game.image("blue.jpg", 0, 0, 90, 90)
+            game.sprite("red.webp", 0, 0, 8, 8, 100, 0, 90, 90)
+            game.rect(200, 0, 100, 80, "#00ff00")
+        }} />
+    }
+}

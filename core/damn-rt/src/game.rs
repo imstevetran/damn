@@ -849,16 +849,25 @@ fn assets() -> std::path::PathBuf {
     }
 }
 
-/// The id of image `name`, loading it the first time. None without a window.
+/// The id of image `name`, loading it the first time. None without a
+/// window, or when it can't be read: that's said once, and the frame draws
+/// on without it, as on a 2D canvas.
 #[cfg(feature = "gpu")]
 pub(crate) fn load(name: &str) -> Result<Option<usize>, Ctl> {
     if let Some(id) = STATE.with(|s| s.borrow().image_ids.get(name).copied()) {
         return Ok(Some(id));
     }
-    let path = assets().join(name);
-    let image = read_asset(name)
-        .and_then(|b| decode(&b))
-        .map_err(|e| Ctl::Panic(format!("can't load the image {}: {}", path.display(), e)))?;
+    if UNREAD.with(|u| u.borrow().contains(name)) {
+        return Ok(None);
+    }
+    let image = match read_asset(name).and_then(|b| decode(&b)) {
+        Ok(image) => image,
+        Err(e) => {
+            UNREAD.with(|u| u.borrow_mut().insert(name.to_string()));
+            crate::value::write_err(&format!("can't load the image {}: {}\n", assets().join(name).display(), e));
+            return Ok(None);
+        }
+    };
     Ok(Some(STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.images.push(image);
@@ -866,6 +875,12 @@ pub(crate) fn load(name: &str) -> Result<Option<usize>, Ctl> {
         s.image_ids.insert(name.to_string(), id);
         id
     })))
+}
+
+#[cfg(feature = "gpu")]
+thread_local! {
+    /// The pictures that can't be read: each is tried, and told of, once.
+    static UNREAD: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
 }
 
 #[cfg(not(feature = "gpu"))]
@@ -912,9 +927,16 @@ pub(crate) fn give_snapshot(fs: Vec<V>, png: &[u8]) -> Result<(), Ctl> {
     Ok(())
 }
 
-/// A PNG file as RGBA bytes.
+/// A PNG or JPEG file as RGBA bytes.
 #[cfg(feature = "gpu")]
 fn decode(bytes: &[u8]) -> Result<Image, String> {
+    if crate::jpeg::is_jpeg(bytes) {
+        let (width, height, rgba) = crate::jpeg::decode(bytes)?;
+        return Ok(Image { width, height, rgba, version: 0 });
+    }
+    if !bytes.starts_with(b"\x89PNG") {
+        return Err("it isn't a PNG or a JPEG picture".into());
+    }
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
@@ -1077,6 +1099,8 @@ fn call_plain(name: &str, a: &[V]) -> Option<R> {
         // again loads it again.
         "unload" => {
             let name = show(a.first().unwrap_or(&V::Nil));
+            #[cfg(feature = "gpu")]
+            UNREAD.with(|u| u.borrow_mut().remove(&name));
             STATE.with(|s| {
                 let s = &mut *s.borrow_mut();
                 if let Some(id) = s.image_ids.remove(&name) {
