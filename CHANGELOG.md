@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A `<Game>` view on a web page fetches a file of the assets when it's first drawn, asked for (`game.loaded`) or preloaded. It fetched the whole folder before its first picture from the graphics chip, and gave the sounds to the renderer too (issue 62).
 - `"orientation": "landscape"` in `damn.json` (or `"portrait"`) keeps an app or a game that way on iPhone, iPad and Android, and in an installed web app (issue 60).
 - Models without bones are kept on the graphics chip, natively and on WebGPU: `game.model` only says where the next copy goes, how it's turned, how big and in what colour, and its shadow comes with it. Every corner was sent again each frame. 700 copies of a 1,500-triangle model ended the program; on a busy Mac they now take about 5 ms a frame (issue 44, first part).
 - `http` calls that wait, on Node, go through one thread that's kept, and use a server's connection again: 50 calls to a server on the same computer took 4.6 s and take 0.15 s. Each started a Node process (issue 56).

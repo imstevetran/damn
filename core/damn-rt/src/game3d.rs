@@ -1185,9 +1185,11 @@ fn keep(name: &str, a: &[V], draw: impl FnOnce() -> R) -> R {
         return draw();
     }
     RECORD.with(|r| *r.borrow_mut() = Some(Vec::new()));
+    let before = crate::game::waits();
     let out = draw();
     let parts = RECORD.with(|r| r.borrow_mut().take()).unwrap_or_default();
-    if out.is_ok() {
+    // (Drawn without a picture or a model that's still loading: not kept.)
+    if out.is_ok() && crate::game::waits() == before {
         let parts = parts.into_iter().map(|(tris, paint, closed)| keep_part(tris, paint, closed)).collect();
         KEPT.with(|k| {
             let mut k = k.borrow_mut();
@@ -2109,9 +2111,12 @@ pub fn ready(name: &str) -> bool {
 
 fn load_model(name: &str) -> Option<Loaded> {
     if crate::gltf::is_gltf(name) {
+        let before = crate::game::waits();
         let bytes = crate::game::asset_bytes(name)?;
         match crate::gltf::load(name, &bytes, &|f| crate::game::asset_bytes(f)) {
             Ok(model) => Some(Loaded { rest: model.pose(None), model: Some(std::rc::Rc::new(model)) }),
+            // (A file beside it is still on its way to the page.)
+            Err(_) if crate::game::waits() != before => None,
             Err(e) => {
                 write_err(&format!("can't read the model assets/{}: {}\n", name, e));
                 None
@@ -2135,10 +2140,16 @@ fn part_paint(part: &crate::gltf::Part) -> Result<Paint, Ctl> {
 
 /// The model `name`, loaded the first time it's asked for.
 fn model_named(name: &str) -> Option<Loaded> {
-    SCENE.with(|s| {
-        let mut s = s.borrow_mut();
-        s.models.entry(name.to_string()).or_insert_with(|| load_model(name)).clone()
-    })
+    if let Some(known) = SCENE.with(|s| s.borrow().models.get(name).cloned()) {
+        return known;
+    }
+    let before = crate::game::waits();
+    let model = load_model(name);
+    if crate::game::waits() == before {
+        crate::game::read_through(name);
+        SCENE.with(|s| s.borrow_mut().models.insert(name.to_string(), model.clone()));
+    }
+    model
 }
 
 /// The parts of `name` as posed (`game.pose`), or at rest.

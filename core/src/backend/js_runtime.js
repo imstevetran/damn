@@ -4774,13 +4774,43 @@ const __ely = (() => {
         if (!embeds.has(st) && st.canvas.isConnected) { embeds.add(st); st.last = performance.now(); if (!embedLoop) { embedLoop = true; requestAnimationFrame(embedTick); } }
       };
       (async () => {
-        // The assets its 3D loads (models, pictures), as the game build does,
-        // fetched all at once and while the renderer loads.
-        const loading = fetch(new URL("gpu/assets.json", document.baseURI)).then((r) => (r.ok ? r.json() : []), () => [])
-          .then((names) => Promise.all(names.map((n) => fetch(assetUrl("assets/" + n)).then(async (r) => (r.ok ? [n, await forGpu(n, await r.blob())] : null)).catch(() => null))));
+        // The names in the assets folder. A file is fetched when the
+        // renderer first asks for it (drawn, game.loaded, game.preload).
+        const listed = fetch(new URL("gpu/assets.json", document.baseURI)).then((r) => (r.ok ? r.json() : null)).then((l) => l && new Set(l)).catch(() => null);
         const m = await import(new URL(globalThis.__elyGpu, document.baseURI).href);
         await m.default();
-        for (const a of await loading) if (a) m.ely_asset(a[0], a[1]);
+        m.ely_wanted();
+        const all = await listed;
+        const give = async (n) => {
+          if (all && !all.has(n)) return m.ely_no_asset(n);
+          // One the 2D canvas is fetching comes from the browser's cache then.
+          const img = images.get(n);
+          if (img && !img.complete) await new Promise((done) => { img.addEventListener("load", done); img.addEventListener("error", done); });
+          const url = assetUrl("assets/" + n);
+          for (let tries = 0; ; tries++) {
+            let r;
+            try {
+              // (A name with its version never changes: the cached one will do.)
+              r = await fetch(url, url.includes("?v=") ? { cache: "force-cache" } : undefined);
+              if (r.ok) return m.ely_asset(n, await forGpu(n, await r.blob()));
+            } catch {}
+            // No connection, or the server is busy: again in a moment.
+            if (tries >= 4 || (r && !r.ok && r.status < 500 && r.status !== 429)) return m.ely_no_asset(n);
+            await new Promise((done) => setTimeout(done, 1000 * 2 ** tries));
+          }
+        };
+        const wanted = () => { for (const n of m.ely_wanted()) give(n); };
+        // What the 2D canvas shows by now goes to the renderer before it
+        // takes over, so nothing seen goes missing; the canvas draws on.
+        const given = new Set();
+        for (;;) {
+          const shown = [...images].filter(([n, img]) => img.complete && img.naturalWidth && !/^(blob|data):/.test(img.src)).map(([n]) => n);
+          for (const [n, model] of models) if (model) shown.push(n);
+          const more = shown.filter((n) => !given.has(n));
+          if (!more.length) break;
+          for (const n of more) given.add(n);
+          await Promise.all(more.map(give));
+        }
         gpuMod = m;
         if (!place()) return back("");
         // Kept over the view each frame (a redraw may move or rebuild its parent).
@@ -4814,7 +4844,7 @@ const __ely = (() => {
             st.ended = true;
             report(e);
             throw e;
-          } finally { gpuOn = false; }
+          } finally { gpuOn = false; wanted(); }
         };
         if (!m.ely_view(c, step)) return back("");
         // The first frame is done: the renderer's canvas takes the view's place.
@@ -6616,12 +6646,21 @@ const __ely = (() => {
     for (const k of Object.keys(api)) {
       if (gpuLocal.has(k)) continue;
       const f = api[k];
+      // (Sounds are played by the page here too, so it loads them.)
+      const isSound = (n) => /\.(wav|mp3|ogg|m4a|aac|flac)$/i.test(String(n));
+      if (k === "loaded" || k === "unload") {
+        api[k] = (n) => (gpuOn && !isSound(n) ? gpuCall(k, [n]) : f(n));
+        continue;
+      }
       if (k === "material" || k === "preload") {
         api[k] = (...a) => {
           const key = k === "material" ? k + ":" + String(a[0]) : k + ":" + JSON.stringify(a[0]);
           try { setupMade.set(key, [k, JSON.parse(JSON.stringify(a))]); } catch {}
-          // (Sounds are played by the page here too, so it loads them.)
-          if (gpuOn && k === "preload") f((Array.isArray(a[0]) ? a[0] : []).filter((n) => /\.(wav|mp3|ogg|m4a|aac|flac)$/i.test(String(n))));
+          if (gpuOn && k === "preload") {
+            const names = Array.isArray(a[0]) ? a[0] : [];
+            f(names.filter(isSound));
+            return gpuCall(k, [names.filter((n) => !isSound(n))]);
+          }
           return gpuOn ? gpuCall(k, a) : f(...a);
         };
         continue;

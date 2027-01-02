@@ -414,6 +414,13 @@ fn games_draw_with_webgpu_in_the_browser() {
 /// What a page of tests/webgpu shows in Chrome, as webgpu.mjs reports it;
 /// None where it can't run (see above).
 fn view_report(page: &str, points: &str) -> Option<String> {
+    let watch = r#"{ const on = [...document.querySelectorAll("canvas")].filter((c) => { const s = getComputedStyle(c); return s.display !== "none" && s.opacity !== "0"; }); return on.length ? on.map((c) => c.$elyOver ? "WebGPU" : "2D").join("+") : null; }"#;
+    view_watched(page, points, watch)
+}
+
+/// The same, with what `watch` (the body of a JavaScript function) said as
+/// the page went on, each answer once, in "states".
+fn view_watched(page: &str, points: &str, watch: &str) -> Option<String> {
     let chrome = chrome()?;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let work = std::env::temp_dir().join(format!("damn-view-{}-{}", page, std::process::id()));
@@ -426,7 +433,6 @@ fn view_report(page: &str, points: &str) -> Option<String> {
         return None;
     }
     let port = serve(dir);
-    let watch = r#"{ const on = [...document.querySelectorAll("canvas")].filter((c) => { const s = getComputedStyle(c); return s.display !== "none" && s.opacity !== "0"; }); return on.length ? on.map((c) => c.$elyOver ? "WebGPU" : "2D").join("+") : null; }"#;
     let out = Command::new("node")
         .arg(root.join("tests/web/webgpu.mjs"))
         .arg(&chrome)
@@ -455,6 +461,16 @@ fn a_view_draws_jpegs_and_goes_on_without_a_broken_picture() {
     assert!(report.contains("\"states\":[\"2D\",\"WebGPU\"]"), "{}", report);
     // (Once from the canvas, once from the renderer.)
     assert!(report.matches("can't load the image").count() == 2, "{}", report);
+}
+
+/// A <Game> view fetches only the files it draws: one from the start, one
+/// that only the WebGPU renderer draws, and none of the others in assets/.
+#[test]
+fn a_view_fetches_only_what_it_draws() {
+    let watch = r#"{ return performance.getEntriesByType("resource").map((e) => e.name.match(/assets\/([^?]*)/)?.[1]).filter(Boolean).join("+") || null; }"#;
+    let Some(report) = view_watched("asks.dnx", "[[40,40],[140,40]]", watch) else { return };
+    assert!(report.contains("\"pixels\":[[40,91,200],[200,60,40]]"), "{}", report);
+    assert!(report.contains("+red.webp") && !report.contains("broken") && !report.contains("walker") && !report.contains("still"), "{}", report);
 }
 
 /// An error of the WebGPU renderer's own sends the view back to its 2D canvas.

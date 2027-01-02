@@ -824,11 +824,71 @@ thread_local! {
     static ASSETS: RefCell<std::collections::HashMap<String, Vec<u8>>> = RefCell::new(Default::default());
 }
 
-/// The page hands over each file of the assets folder before `main` runs.
+/// The page hands over a file of the assets folder: each of them before a
+/// game's `main` runs, or one a <Game> view asked for (`ely_wanted`).
 #[cfg(all(feature = "webgpu", target_arch = "wasm32"))]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn ely_asset(name: String, bytes: Vec<u8>) {
     ASSETS.with(|a| a.borrow_mut().insert(name, bytes));
+}
+
+/// The files a <Game> view's page is asked for as they're first used.
+#[cfg(all(feature = "gpu", target_arch = "wasm32"))]
+#[derive(Default)]
+struct Wanted {
+    /// The page fetches files when they're asked for (it calls `ely_wanted`).
+    on: bool,
+    new: Vec<String>,
+    asked: HashSet<String>,
+    missing: HashSet<String>,
+    /// How often a file that isn't here yet was asked for.
+    waits: u64,
+}
+
+#[cfg(all(feature = "gpu", target_arch = "wasm32"))]
+thread_local! {
+    static WANTED: RefCell<Wanted> = RefCell::new(Wanted::default());
+}
+
+/// The files asked for since the last call. The page fetches each, then
+/// gives it with `ely_asset`, or says there's none with `ely_no_asset`.
+#[cfg(all(feature = "webgpu", target_arch = "wasm32"))]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn ely_wanted() -> Vec<String> {
+    WANTED.with(|w| {
+        let w = &mut *w.borrow_mut();
+        w.on = true;
+        std::mem::take(&mut w.new)
+    })
+}
+
+#[cfg(all(feature = "webgpu", target_arch = "wasm32"))]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn ely_no_asset(name: String) {
+    WANTED.with(|w| w.borrow_mut().missing.insert(name));
+}
+
+/// How often a file that is still on its way was asked for: when it grew
+/// while something was made, that isn't whole, so it isn't kept.
+pub(crate) fn waits() -> u64 {
+    #[cfg(all(feature = "gpu", target_arch = "wasm32"))]
+    return WANTED.with(|w| w.borrow().waits);
+    #[cfg(not(all(feature = "gpu", target_arch = "wasm32")))]
+    0
+}
+
+/// A file was read into what's drawn: its bytes needn't stay in memory,
+/// since the page can fetch it again.
+pub(crate) fn read_through(name: &str) {
+    #[cfg(all(feature = "gpu", target_arch = "wasm32"))]
+    WANTED.with(|w| {
+        let mut w = w.borrow_mut();
+        if w.on && w.asked.remove(name) {
+            ASSETS.with(|a| a.borrow_mut().remove(name));
+        }
+    });
+    #[cfg(not(all(feature = "gpu", target_arch = "wasm32")))]
+    let _ = name;
 }
 
 #[cfg(all(feature = "gpu", target_arch = "wasm32"))]
@@ -837,7 +897,20 @@ fn read_asset(name: &str) -> Result<Vec<u8>, String> {
     if let Some(bytes) = crate::gltf::data_uri(name) {
         return Ok(bytes);
     }
-    ASSETS.with(|a| a.borrow().get(name).cloned()).ok_or_else(|| "it isn't in the assets folder".to_string())
+    if let Some(bytes) = ASSETS.with(|a| a.borrow().get(name).cloned()) {
+        return Ok(bytes);
+    }
+    WANTED.with(|w| {
+        let w = &mut *w.borrow_mut();
+        if !w.on || w.missing.contains(name) {
+            return Err("it isn't in the assets folder".to_string());
+        }
+        w.waits += 1;
+        if w.asked.insert(name.to_string()) {
+            w.new.push(name.to_string());
+        }
+        Err("it's still loading".to_string())
+    })
 }
 
 /// Where the game's pictures are: `ELYSIUM_ASSETS` (set by `damn run`),
@@ -861,14 +934,18 @@ pub(crate) fn load(name: &str) -> Result<Option<usize>, Ctl> {
     if UNREAD.with(|u| u.borrow().contains(name)) {
         return Ok(None);
     }
+    let before = waits();
     let image = match read_asset(name).and_then(|b| decode(&b)) {
         Ok(image) => image,
+        // (Still on its way to the page: drawn once it's here.)
+        Err(_) if waits() != before => return Ok(None),
         Err(e) => {
             UNREAD.with(|u| u.borrow_mut().insert(name.to_string()));
             crate::value::write_err(&format!("can't load the image {}: {}\n", assets().join(name).display(), e));
             return Ok(None);
         }
     };
+    read_through(name);
     Ok(Some(STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.images.push(image);
@@ -1094,7 +1171,8 @@ fn call_plain(name: &str, a: &[V]) -> Option<R> {
         // Files dropped on the window this frame: name, path, size in bytes, where.
         // game.loaded(name): whether a model or picture of the assets is
         // ready (asking starts loading it); game.preload(names) starts them.
-        // Here the files are read at once, so they're ready when they exist.
+        // A program's own files are read at once, so they're ready when they
+        // exist; a <Game> view's page fetches them first (ely_wanted).
         "loaded" => Ok(V::Bool(crate::game3d::ready(&a.first().map(show).unwrap_or_default()))),
         // Lets go of a picture: an empty one takes its place, and drawing it
         // again loads it again.
