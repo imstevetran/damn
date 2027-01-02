@@ -148,6 +148,10 @@ pub struct TypeChecker {
     loop_depth: u32,
     /// Type variable bindings: `subst[id]` is what `Type::Var(id)` stands for.
     subst: Vec<Option<Type>>,
+    /// While `try_unify` tries something (`trying` deep): the variables it
+    /// gave a type, and what each had before.
+    tried: Vec<(u32, Option<Type>)>,
+    trying: usize,
     /// Generic parameters (`<T>`) in scope while resolving type annotations.
     generic_scope: HashMap<String, Type>,
     /// Generic parameters of each generic function, by function name.
@@ -164,6 +168,9 @@ pub struct TypeChecker {
     variants: HashMap<String, (String, Vec<Type>)>,
     /// Functions declared `throws` (decision 16).
     throwing: std::collections::HashSet<String>,
+    /// The bodies are being checked for the first time, for what they give:
+    /// the errors found now aren't kept, so they need no suggestions.
+    first_round: bool,
     /// The current function is declared `throws`.
     can_throw: bool,
     /// How many `try` blocks we're inside.
@@ -309,6 +316,8 @@ impl TypeChecker {
             in_async: false,
             loop_depth: 0,
             subst: Vec::new(),
+            tried: Vec::new(),
+            trying: 0,
             generic_scope: HashMap::new(),
             fn_generics: HashMap::new(),
             expected_return: None,
@@ -318,6 +327,7 @@ impl TypeChecker {
             enums: HashMap::new(),
             variants: HashMap::new(),
             throwing: std::collections::HashSet::new(),
+            first_round: false,
             can_throw: false,
             try_depth: 0,
             lambda_throws: None,
@@ -1351,6 +1361,7 @@ impl TypeChecker {
         // their bodies (so calls that come before a function's body in the
         // file still see its real types); only the second run's errors count.
         for round in 0..2 {
+            self.first_round = round == 0;
             for item in &program.items {
                 let found = self.errors.len();
                 let placed = |e: CompileError| placed(e, &item.span);
@@ -1755,7 +1766,10 @@ impl TypeChecker {
         if self.occurs(id, t) {
             return Err(format!("a type can't contain itself ({})", self.type_display(t)));
         }
-        self.subst[id as usize] = Some(t.clone());
+        let was = self.subst[id as usize].replace(t.clone());
+        if self.trying > 0 {
+            self.tried.push((id, was));
+        }
         Ok(())
     }
 
@@ -1809,10 +1823,20 @@ impl TypeChecker {
 
     /// Try a unification; if it fails, undo any variable bindings it made.
     fn try_unify(&mut self, a: &Type, b: &Type) -> std::result::Result<(), String> {
-        let snapshot = self.subst.clone();
+        // (The table grows with the program, so it isn't copied: what the try
+        // changes is noted, and put back.)
+        let (count, from) = (self.subst.len(), self.tried.len());
+        self.trying += 1;
         let r = self.check_type_equality(a, b);
+        self.trying -= 1;
         if r.is_err() {
-            self.subst = snapshot;
+            for (id, was) in self.tried.drain(from..).rev() {
+                self.subst[id as usize] = was;
+            }
+            self.subst.truncate(count);
+        }
+        if self.trying == 0 {
+            self.tried.clear();
         }
         r
     }
@@ -3132,6 +3156,9 @@ impl TypeChecker {
 
     /// The visible name closest to a misspelled one, if any is close.
     fn closest_name(&self, name: &str) -> Option<String> {
+        if self.first_round {
+            return None;
+        }
         fn distance(a: &str, b: &str) -> usize {
             let a: Vec<char> = a.chars().collect();
             let b: Vec<char> = b.chars().collect();
@@ -3151,9 +3178,11 @@ impl TypeChecker {
         candidates.extend(self.class_fields.keys());
         candidates.extend(self.top_names.iter());
         let limit = if name.len() <= 4 { 1 } else { 2 };
+        let length = name.chars().count();
         candidates
             .into_iter()
-            .filter(|c| !c.starts_with("__"))
+            // (Names whose lengths differ by more are further off than that.)
+            .filter(|c| !c.starts_with("__") && c.chars().count().abs_diff(length) <= limit)
             .map(|c| (distance(name, c), c))
             .filter(|(d, _)| *d <= limit)
             .min()

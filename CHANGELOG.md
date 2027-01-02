@@ -31,6 +31,7 @@
 - A class's method no longer stands in for another file's variable or function of its name, or for another class's method, when types are checked (`can't assign Nil to `answer``, with a variable `answer` and a class that has an `answer()`).
 - A class, a function or a variable may have the name of an enum's case (`class River` and `enum Ground { Plain, River }`): the web page or Dart program didn't start, and natively a call to such a function gave the case. `Ground.River` is the case, and a bare `River` is the other.
 - In a class's methods its own fields come before a module another file imports by that name, and so do a component's props and state: `view.get("a")` of a field `view` called the function of a module some file imports `as view`.
+- Checking a large program is far faster: a game of 168 files takes 17 seconds of processor time instead of 145 (`damn check src`), and a build's check gains too.
 - A `<Game>` inside an app sees each finger on the web too (`game.touches()`, `game.touchX(i)`), so it can be pinched.
 - `game.sprite` takes an angle after its colour (radians, about its middle), and `game.blend("add")` adds the light of what's drawn to what's there (fire, glow), on every target.
 - `game.filtering("smooth")` blends 2D pictures too when they're scaled (`"pixel"`, the default, keeps them crisp), `game.unload(name)` lets go of a picture, and a width or height below zero mirrors a `game.sprite`, on every target.
