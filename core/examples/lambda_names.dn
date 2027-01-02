@@ -1,0 +1,11 @@
+// A lambda's parameter with the name of its file's own variable: a lambda
+// inside it reads the parameter, also when another file calls it.
+import "./lambda_names/troops.dn" as troops
+
+func main() {
+    troops.pick("bow")
+    let units = [{"side": "a", "troop": "spear"}]
+    print(troops.tell({"side": "a", "units": units}))
+    print(troops.tell({"side": "b", "units": units}))
+    print(troops.troop)
+}

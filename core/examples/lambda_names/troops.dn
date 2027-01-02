@@ -1,0 +1,6 @@
+var troop: String = ""
+func pick(v: Any) { troop = v }
+func tell(b: Any) -> Bool {
+    let has = (mine: Bool, troop: String) -> b.units.any((u) -> (u.side == b.side) == mine && u.troop == troop)
+    has(true, "spear")
+}
