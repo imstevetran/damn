@@ -191,6 +191,16 @@ pub struct Animation {
     pub length: f32,
 }
 
+/// A bone's matrix, as three rows.
+pub type Bone = [f32; 12];
+
+/// A part before it's posed: its triangles, and the bones each corner
+/// follows, with how much of each.
+pub struct RigPart {
+    pub tris: Vec<Tri>,
+    pub follows: Vec<([u16; 4], [f32; 4])>,
+}
+
 /// A glTF model as read: posed at rest, or at a moment of an animation.
 #[derive(Clone)]
 pub struct Model {
@@ -508,6 +518,157 @@ impl Model {
     /// Its parts, placed in the model's space: at rest, or at `seconds` into
     /// animation `which` (round and round).
     pub fn pose(&self, at: Option<(usize, f32)>) -> Vec<Part> {
+        let (world, order, morph) = self.places(at);
+        let mut parts = Vec::new();
+        for ni in order {
+            let node = &self.nodes[ni];
+            let Some(prims) = node.mesh.and_then(|m| self.meshes.get(m)) else { continue };
+            let place = world[ni].unwrap_or(IDENTITY);
+            // A skinned mesh follows its joints (its own node's place doesn't count).
+            let joints = self.joints_of(ni, &world);
+            for prim in prims {
+                // The corners (and directions) moved by the morph targets.
+                let owned;
+                let prim = if prim.targets.is_empty() {
+                    prim
+                } else {
+                    let (pos, normals) = morphed(prim, &morph[ni]);
+                    owned = Prim { pos, normals, ..prim.clone() };
+                    &owned
+                };
+                let corners = prim.pos.len() / 3;
+                // Each corner's matrix: the node's, or its joints' by their weights.
+                let mats: Vec<M4> = match (&joints, &prim.joints, &prim.weights) {
+                    (Some(js), Some(jn), Some(wt)) => (0..corners)
+                        .map(|i| {
+                            let mut m = [[0.0; 4]; 4];
+                            let mut total = 0.0;
+                            for k in 0..4 {
+                                let w = wt[i * 4 + k];
+                                let Some(jm) = js.get(jn[i * 4 + k] as usize) else { continue };
+                                if w == 0.0 {
+                                    continue;
+                                }
+                                total += w;
+                                for r in 0..4 {
+                                    for c in 0..4 {
+                                        m[r][c] += jm[r][c] * w;
+                                    }
+                                }
+                            }
+                            if total == 0.0 { place } else { m }
+                        })
+                        .collect(),
+                    _ => vec![place; corners],
+                };
+                let mut tris = Vec::with_capacity(prim.order.len() / 3);
+                for t in prim.order.chunks_exact(3) {
+                    if t.iter().any(|&i| i >= corners) {
+                        continue;
+                    }
+                    let p = |i: usize| apply(&mats[i], [prim.pos[i * 3], prim.pos[i * 3 + 1], prim.pos[i * 3 + 2]]);
+                    let q = |i: usize| match &prim.uv {
+                        Some(u) if u.len() >= i * 2 + 2 => [u[i * 2], u[i * 2 + 1]],
+                        _ => [0.0, 0.0],
+                    };
+                    // A direction turns with its corner, but doesn't move.
+                    let d = |i: usize, ns: &Vec<f32>| -> V3 {
+                        let (m, v) = (&mats[i], [ns[i * 3], ns[i * 3 + 1], ns[i * 3 + 2]]);
+                        let r = [0, 1, 2].map(|k| m[k][0] * v[0] + m[k][1] * v[1] + m[k][2] * v[2]);
+                        let l = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
+                        if l == 0.0 { [0.0, 1.0, 0.0] } else { [r[0] / l, r[1] / l, r[2] / l] }
+                    };
+                    let n = prim.normals.as_ref().map(|ns| [d(t[0], ns), d(t[1], ns), d(t[2], ns)]);
+                    tris.push(Tri { p: [p(t[0]), p(t[1]), p(t[2])], uv: [q(t[0]), q(t[1]), q(t[2])], n });
+                }
+                parts.push(Part { tris, color: prim.color, picture: prim.picture.clone() });
+            }
+        }
+        parts
+    }
+
+    /// The matrices of the joints that node `ni`'s mesh follows, if it has a skin.
+    fn joints_of(&self, ni: usize, world: &[Option<M4>]) -> Option<Vec<M4>> {
+        self.nodes[ni].skin.and_then(|k| self.skins.get(k)).map(|sk| {
+            sk.joints.iter().zip(sk.inverse.iter().chain(std::iter::repeat(&IDENTITY))).map(|(&j, inv)| mul(&world.get(j).copied().flatten().unwrap_or(IDENTITY), inv)).collect()
+        })
+    }
+
+    /// The model as the graphics chip poses it: each part's corners before
+    /// any pose, and the bones each follows (numbers in `bones`), in `pose`'s
+    /// order. None for what that can't do: morph targets, and corners with
+    /// bones but no directions of their own (a flat face's comes from where
+    /// its corners end up).
+    pub fn rig(&self) -> Option<Vec<RigPart>> {
+        let (_, order, _) = self.places(None);
+        let mut parts = Vec::new();
+        let mut base = 0;
+        for ni in order {
+            let node = &self.nodes[ni];
+            let Some(prims) = node.mesh.and_then(|m| self.meshes.get(m)) else { continue };
+            let joints = node.skin.and_then(|k| self.skins.get(k)).map(|s| s.joints.len());
+            // (After a node's joints comes its own place, for corners without any.)
+            let own = base + joints.unwrap_or(0);
+            for prim in prims {
+                if !prim.targets.is_empty() || (joints.is_some() && prim.joints.is_some() && prim.normals.is_none()) {
+                    return None;
+                }
+                let corners = prim.pos.len() / 3;
+                let follows = |i: usize| -> ([u16; 4], [f32; 4]) {
+                    let (mut which, mut much) = ([own as u16; 4], [0.0; 4]);
+                    if let (Some(n), Some(jn), Some(wt)) = (joints, &prim.joints, &prim.weights) {
+                        for k in 0..4 {
+                            let j = jn[i * 4 + k] as usize;
+                            if j < n && wt[i * 4 + k] != 0.0 {
+                                (which[k], much[k]) = ((base + j) as u16, wt[i * 4 + k]);
+                            }
+                        }
+                    }
+                    if much.iter().sum::<f32>() == 0.0 {
+                        much = [1.0, 0.0, 0.0, 0.0];
+                        which = [own as u16; 4];
+                    }
+                    (which, much)
+                };
+                let mut part = RigPart { tris: Vec::with_capacity(prim.order.len() / 3), follows: Vec::with_capacity(prim.order.len()) };
+                for t in prim.order.chunks_exact(3) {
+                    if t.iter().any(|&i| i >= corners) {
+                        continue;
+                    }
+                    let three = |v: &Vec<f32>, i: usize| [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]];
+                    let q = |i: usize| match &prim.uv {
+                        Some(u) if u.len() >= i * 2 + 2 => [u[i * 2], u[i * 2 + 1]],
+                        _ => [0.0, 0.0],
+                    };
+                    let n = prim.normals.as_ref().map(|ns| [three(ns, t[0]), three(ns, t[1]), three(ns, t[2])]);
+                    part.tris.push(Tri { p: [three(&prim.pos, t[0]), three(&prim.pos, t[1]), three(&prim.pos, t[2])], uv: [q(t[0]), q(t[1]), q(t[2])], n });
+                    part.follows.extend(t.iter().map(|&i| follows(i)));
+                }
+                parts.push(part);
+            }
+            base = own + 1;
+        }
+        (base < 65536).then_some(parts)
+    }
+
+    /// Every bone's matrix (three rows) at a moment, as `rig` numbers them.
+    pub fn bones(&self, at: Option<(usize, f32)>) -> Vec<Bone> {
+        let (world, order, _) = self.places(at);
+        let mut out = Vec::new();
+        for ni in order {
+            if self.nodes[ni].mesh.and_then(|m| self.meshes.get(m)).is_none() {
+                continue;
+            }
+            out.extend(self.joints_of(ni, &world).unwrap_or_default());
+            out.push(world[ni].unwrap_or(IDENTITY));
+        }
+        out.iter().map(|m| std::array::from_fn(|k| m[k / 4][k % 4])).collect()
+    }
+
+    /// Where each node is in the model (at rest, or in an animation), the
+    /// nodes from the roots down, and each one's morph target weights.
+    #[allow(clippy::type_complexity)]
+    fn places(&self, at: Option<(usize, f32)>) -> (Vec<Option<M4>>, Vec<usize>, Vec<Vec<f32>>) {
         let mut trs: Vec<(Option<M4>, V3, [f32; 4], V3)> = self.nodes.iter().map(|n| (n.matrix, n.t, n.r, n.s)).collect();
         // Each node's morph target weights: animated, its own, or its mesh's.
         let mut morph: Vec<Vec<f32>> = self
@@ -568,74 +729,7 @@ impl Model {
                 walk.push((c, here));
             }
         }
-        let mut parts = Vec::new();
-        for ni in order {
-            let node = &self.nodes[ni];
-            let Some(prims) = node.mesh.and_then(|m| self.meshes.get(m)) else { continue };
-            let place = world[ni].unwrap_or(IDENTITY);
-            // A skinned mesh follows its joints (its own node's place doesn't count).
-            let joints: Option<Vec<M4>> = node.skin.and_then(|k| self.skins.get(k)).map(|sk| {
-                sk.joints.iter().zip(sk.inverse.iter().chain(std::iter::repeat(&IDENTITY))).map(|(&j, inv)| mul(&world.get(j).copied().flatten().unwrap_or(IDENTITY), inv)).collect()
-            });
-            for prim in prims {
-                // The corners (and directions) moved by the morph targets.
-                let owned;
-                let prim = if prim.targets.is_empty() {
-                    prim
-                } else {
-                    let (pos, normals) = morphed(prim, &morph[ni]);
-                    owned = Prim { pos, normals, ..prim.clone() };
-                    &owned
-                };
-                let corners = prim.pos.len() / 3;
-                // Each corner's matrix: the node's, or its joints' by their weights.
-                let mats: Vec<M4> = match (&joints, &prim.joints, &prim.weights) {
-                    (Some(js), Some(jn), Some(wt)) => (0..corners)
-                        .map(|i| {
-                            let mut m = [[0.0; 4]; 4];
-                            let mut total = 0.0;
-                            for k in 0..4 {
-                                let w = wt[i * 4 + k];
-                                let Some(jm) = js.get(jn[i * 4 + k] as usize) else { continue };
-                                if w == 0.0 {
-                                    continue;
-                                }
-                                total += w;
-                                for r in 0..4 {
-                                    for c in 0..4 {
-                                        m[r][c] += jm[r][c] * w;
-                                    }
-                                }
-                            }
-                            if total == 0.0 { place } else { m }
-                        })
-                        .collect(),
-                    _ => vec![place; corners],
-                };
-                let mut tris = Vec::with_capacity(prim.order.len() / 3);
-                for t in prim.order.chunks_exact(3) {
-                    if t.iter().any(|&i| i >= corners) {
-                        continue;
-                    }
-                    let p = |i: usize| apply(&mats[i], [prim.pos[i * 3], prim.pos[i * 3 + 1], prim.pos[i * 3 + 2]]);
-                    let q = |i: usize| match &prim.uv {
-                        Some(u) if u.len() >= i * 2 + 2 => [u[i * 2], u[i * 2 + 1]],
-                        _ => [0.0, 0.0],
-                    };
-                    // A direction turns with its corner, but doesn't move.
-                    let d = |i: usize, ns: &Vec<f32>| -> V3 {
-                        let (m, v) = (&mats[i], [ns[i * 3], ns[i * 3 + 1], ns[i * 3 + 2]]);
-                        let r = [0, 1, 2].map(|k| m[k][0] * v[0] + m[k][1] * v[1] + m[k][2] * v[2]);
-                        let l = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
-                        if l == 0.0 { [0.0, 1.0, 0.0] } else { [r[0] / l, r[1] / l, r[2] / l] }
-                    };
-                    let n = prim.normals.as_ref().map(|ns| [d(t[0], ns), d(t[1], ns), d(t[2], ns)]);
-                    tris.push(Tri { p: [p(t[0]), p(t[1]), p(t[2])], uv: [q(t[0]), q(t[1]), q(t[2])], n });
-                }
-                parts.push(Part { tris, color: prim.color, picture: prim.picture.clone() });
-            }
-        }
-        parts
+        (world, order, morph)
     }
 
     /// The number of the animation `which` names (its name, or its number).
@@ -720,6 +814,32 @@ mod tests {
         let top: Vec<V3> = parts[0].tris.iter().rev().take(2).flat_map(|t| t.p).collect();
         let n = top.len() as f32;
         [0, 1, 2].map(|k| top.iter().map(|p| p[k]).sum::<f32>() / n)
+    }
+
+    /// The corners and bones the graphics chip is given put every corner
+    /// where `pose` puts it, for a model with a skin and one without.
+    #[test]
+    fn a_rig_and_its_bones_are_the_pose() {
+        let arm = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../examples/game3d/assets/arm.glb")).unwrap();
+        let moments = [None, Some((0, 0.5)), Some((0, 1.7)), Some((1, 0.6))];
+        for (name, bytes, at) in [("arm.glb", arm.as_slice(), &moments[..]), ("things/tri.gltf", sample().as_bytes(), &moments[..1])] {
+            let model = load(name, bytes, &|_| None).unwrap();
+            let rig = model.rig().unwrap();
+            for &at in at {
+                let (bones, posed) = (model.bones(at), model.pose(at));
+                assert_eq!(rig.len(), posed.len());
+                for (part, want) in rig.iter().zip(&posed) {
+                    assert_eq!((part.tris.len(), part.follows.len()), (want.tris.len(), want.tris.len() * 3));
+                    for (i, (which, much)) in part.follows.iter().enumerate() {
+                        let (p, q) = (part.tris[i / 3].p[i % 3], want.tris[i / 3].p[i % 3]);
+                        for r in 0..3 {
+                            let got: f32 = (0..4).map(|k| much[k] * (0..3).map(|c| bones[which[k] as usize][r * 4 + c] * p[c]).sum::<f32>() + much[k] * bones[which[k] as usize][r * 4 + 3]).sum();
+                            assert!((got - q[r]).abs() < 1e-4, "{} {:?} corner {}: {} {}", name, at, i, got, q[r]);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

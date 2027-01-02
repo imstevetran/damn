@@ -3,8 +3,12 @@
 //! sized, its colour and surface). Copies of the same part with the same
 //! picture are drawn together, however many there are.
 //!
+//! A posed model (`game.pose`) is the same: its corners stay on the chip as
+//! they are before any pose, and a frame brings only the bones' matrices,
+//! once for all the copies at the same moment of the same animation.
+//!
 //! What this can't draw the same way is drawn the long way, corner by
-//! corner: a posed model, one that's see-through (by its colour, or by its
+//! corner: a model whose shape changes by morph targets, one that's see-through (by its colour, or by its
 //! picture, which hides what's drawn after it), and every copy of a frame with decals
 //! or with shadows worked out on the processor (another light's or a lamp's,
 //! on a plane).
@@ -15,14 +19,28 @@ use super::*;
 /// (w 1: a flat face, lit from either side) and its tangent.
 pub const MESH: usize = 13;
 /// A copy on the GPU: its matrix (three rows), its colour, its own light
-/// with its roughness, then its metalness, flags and relief.
+/// with its roughness, then its metalness, flags, relief and the first of
+/// its pose's bones.
 pub const COPY: usize = 24;
+/// What a corner follows, on the GPU: four bones and how much of each.
+pub const SKIN: usize = 8;
 
 /// A part's corners as the GPU keeps them, and the ball around them.
 pub struct Mesh {
     pub corners: Vec<f32>,
+    /// For a part posed on the GPU: each corner's bones (SKIN numbers).
+    pub skin: Vec<f32>,
     lo: V3,
     hi: V3,
+    /// For each bone that moves corners: its number, and the box around them.
+    holds: Vec<(usize, V3, V3)>,
+}
+
+/// A model at a moment of an animation: the first of its bones in
+/// `Frame::bones`, and the box around each of its parts.
+struct Posed {
+    first: usize,
+    boxes: Vec<(V3, V3)>,
 }
 
 /// Copies drawn together.
@@ -49,6 +67,8 @@ pub struct Frame {
     pub batches: Vec<Batch>,
     pub data: Vec<f32>,
     pub cameras: Vec<[f32; 16]>,
+    /// The poses' bones, each a matrix of three rows.
+    pub bones: Vec<crate::gltf::Bone>,
 }
 
 /// A batch while the frame is being drawn.
@@ -71,6 +91,11 @@ struct Copies {
     meshes: Vec<Mesh>,
     /// Each model's parts, as meshes.
     models: HashMap<String, std::rc::Rc<Vec<usize>>>,
+    /// Each posed model's parts, as meshes (None: the long way).
+    rigs: HashMap<String, Option<std::rc::Rc<Vec<usize>>>>,
+    /// The frame's poses, by model, animation and time, and their bones.
+    posed: HashMap<(String, usize, u32), std::rc::Rc<Posed>>,
+    bones: Vec<crate::gltf::Bone>,
     open: Vec<Open>,
     find: HashMap<Key, usize>,
     cameras: Vec<[f32; 16]>,
@@ -108,7 +133,49 @@ fn mesh_of(tris: &[Tri]) -> Mesh {
             corners.extend_from_slice(&tangent);
         }
     }
-    Mesh { corners, lo, hi }
+    Mesh { corners, skin: Vec::new(), lo, hi, holds: Vec::new() }
+}
+
+/// A part the GPU poses: its corners before any pose, and their bones.
+fn rig_mesh(part: &crate::gltf::RigPart) -> Mesh {
+    let mut mesh = mesh_of(&part.tris);
+    let mut holds: std::collections::BTreeMap<usize, (V3, V3)> = Default::default();
+    for (i, (which, much)) in part.follows.iter().enumerate() {
+        mesh.skin.extend(which.iter().map(|&b| b as f32));
+        mesh.skin.extend_from_slice(much);
+        let p = part.tris[i / 3].p[i % 3];
+        for (&b, &w) in which.iter().zip(much) {
+            if w != 0.0 {
+                let (lo, hi) = holds.entry(b as usize).or_insert((p, p));
+                for a in 0..3 {
+                    lo[a] = lo[a].min(p[a]);
+                    hi[a] = hi[a].max(p[a]);
+                }
+            }
+        }
+    }
+    mesh.holds = holds.into_iter().map(|(b, (lo, hi))| (b, lo, hi)).collect();
+    mesh
+}
+
+/// The box around a posed part: a corner is always between the places its
+/// bones would take it to, so the boxes of each bone's corners, moved with
+/// it, hold them all.
+fn posed_box(mesh: &Mesh, bones: &[crate::gltf::Bone]) -> (V3, V3) {
+    let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+    for (b, from, to) in &mesh.holds {
+        let m = &bones[*b];
+        for a in 0..3 {
+            let (mut mid, mut half) = (m[a * 4 + 3], 0.0);
+            for k in 0..3 {
+                mid += m[a * 4 + k] * (from[k] + to[k]) / 2.0;
+                half += m[a * 4 + k].abs() * (to[k] - from[k]) / 2.0;
+            }
+            lo[a] = lo[a].min(mid - half);
+            hi[a] = hi[a].max(mid + half);
+        }
+    }
+    (lo, hi)
 }
 
 /// Whether picture `id` is solid all over (none is). One whose pixels
@@ -130,10 +197,25 @@ pub(super) fn model(a: &[V]) -> Result<bool, Ctl> {
     let name: &str = name;
     let (scale, spin) = (n(a, 4, 1.0), n(a, 5, 0.0));
     // (A model of no size, or turned inside out by its size.)
-    if OFF.with(|o| *o) || !(scale > 0.0) || SCENE.with(|s| s.borrow().poses.contains_key(name)) {
+    if OFF.with(|o| *o) || !(scale > 0.0) {
         return Ok(false);
     }
     let Some(loaded) = model_named(name) else { return Ok(false) };
+    // (A pose it doesn't have: the long way says so.)
+    let moment = match SCENE.with(|s| s.borrow().poses.get(name).cloned()) {
+        None => None,
+        Some((which, secs)) => match loaded.model.as_ref().and_then(|m| m.animation(&which)) {
+            Some(k) if secs.is_finite() => Some((k, secs)),
+            _ => return Ok(false),
+        },
+    };
+    let rig = match (&moment, &loaded.model) {
+        (Some(_), Some(model)) => match COPIES.with(|c| c.borrow_mut().rig(name, model)) {
+            Some(r) => Some(r),
+            None => return Ok(false),
+        },
+        _ => None,
+    };
     let given = match a.get(6) {
         None | Some(V::Nil) => None,
         Some(_) => Some(paint(a, 6)?),
@@ -160,9 +242,14 @@ pub(super) fn model(a: &[V]) -> Result<bool, Ctl> {
     let casts = SCENE.with(|s| s.borrow().shadows);
     COPIES.with(|c| {
         let c = &mut *c.borrow_mut();
-        let parts = match c.models.get(name) {
-            Some(p) => p.clone(),
-            None => {
+        let posed = match (&rig, moment, &loaded.model) {
+            (Some(parts), Some((which, secs)), Some(model)) => Some(c.pose(name, parts, model, which, secs)),
+            _ => None,
+        };
+        let parts = match (rig, c.models.get(name)) {
+            (Some(r), _) => r,
+            (None, Some(p)) => p.clone(),
+            (None, None) => {
                 let first = c.meshes.len();
                 c.meshes.extend(loaded.rest.iter().map(|p| mesh_of(&p.tris)));
                 let parts = std::rc::Rc::new((first..c.meshes.len()).collect::<Vec<_>>());
@@ -173,16 +260,51 @@ pub(super) fn model(a: &[V]) -> Result<bool, Ctl> {
         if c.cameras.last() != Some(&camera) {
             c.cameras.push(camera);
         }
-        for (&mesh, &p) in parts.iter().zip(&paints) {
-            c.add(mesh, p, &m, viewport, casts);
+        for (k, (&mesh, &p)) in parts.iter().zip(&paints).enumerate() {
+            let (first, (lo, hi)) = match &posed {
+                Some(pose) => (pose.first, pose.boxes[k]),
+                None => (0, (c.meshes[mesh].lo, c.meshes[mesh].hi)),
+            };
+            c.add(mesh, p, &m, viewport, casts, first, lo, hi);
         }
     });
     Ok(true)
 }
 
 impl Copies {
-    fn add(&mut self, mesh: usize, p: Paint, m: &Xform, viewport: [f32; 4], casts: bool) {
-        let (lo, hi) = (self.meshes[mesh].lo, self.meshes[mesh].hi);
+    /// A model's parts as the GPU poses them, made the first time.
+    fn rig(&mut self, name: &str, model: &crate::gltf::Model) -> Option<std::rc::Rc<Vec<usize>>> {
+        if let Some(r) = self.rigs.get(name) {
+            return r.clone();
+        }
+        let made = model.rig().map(|parts| {
+            let first = self.meshes.len();
+            self.meshes.extend(parts.iter().map(rig_mesh));
+            std::rc::Rc::new((first..self.meshes.len()).collect::<Vec<_>>())
+        });
+        self.rigs.insert(name.to_string(), made.clone());
+        made
+    }
+
+    /// The model at this moment, its bones worked out once a frame.
+    fn pose(&mut self, name: &str, parts: &[usize], model: &crate::gltf::Model, which: usize, secs: f32) -> std::rc::Rc<Posed> {
+        // (Round and round: a whole turn later is the same moment.)
+        let length = model.animations[which].length;
+        let secs = if length > 0.0 { secs.rem_euclid(length) } else { 0.0 };
+        let key = (name.to_string(), which, secs.to_bits());
+        if let Some(p) = self.posed.get(&key) {
+            return p.clone();
+        }
+        let bones = model.bones(Some((which, secs)));
+        let boxes = parts.iter().map(|&k| posed_box(&self.meshes[k], &bones)).collect();
+        let pose = std::rc::Rc::new(Posed { first: self.bones.len(), boxes });
+        self.bones.extend(bones);
+        self.posed.insert(key, pose.clone());
+        pose
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn add(&mut self, mesh: usize, p: Paint, m: &Xform, viewport: [f32; 4], casts: bool, bones: usize, lo: V3, hi: V3) {
         if lo[0] > hi[0] {
             return; // (no triangles)
         }
@@ -204,7 +326,7 @@ impl Copies {
         let flags = if p.normal >= 0 { BUMPY } else { 0.0 } + if p.unlit { UNLIT } else { 0.0 };
         to.extend_from_slice(m);
         to.extend_from_slice(&p.c);
-        to.extend_from_slice(&[p.emissive[0], p.emissive[1], p.emissive[2], p.roughness, p.metalness, flags, p.relief.max(1e-3), 0.0]);
+        to.extend_from_slice(&[p.emissive[0], p.emissive[1], p.emissive[2], p.roughness, p.metalness, flags, p.relief.max(1e-3), bones as f32]);
     }
 }
 
@@ -224,6 +346,8 @@ pub fn forget() {
         c.find.clear();
         c.cameras.clear();
         c.boxes.clear();
+        c.posed.clear();
+        c.bones.clear();
         c.frame = Frame::default();
     });
 }
@@ -251,16 +375,18 @@ pub(super) fn finish(long: bool) {
         let open = std::mem::take(&mut c.open);
         c.find.clear();
         let cameras = std::mem::take(&mut c.cameras);
+        let bones = std::mem::take(&mut c.bones);
+        c.posed.clear();
         if long {
             c.boxes.clear();
             for o in &open {
                 for data in o.seen.chunks_exact(COPY).chain(o.unseen.chunks_exact(COPY)) {
-                    draw_long(&c.meshes[o.mesh], o, data, cameras[o.camera]);
+                    draw_long(&c.meshes[o.mesh], o, data, cameras[o.camera], &bones);
                 }
             }
             return;
         }
-        let mut f = Frame { cameras, ..Frame::default() };
+        let mut f = Frame { cameras, bones, ..Frame::default() };
         for o in open {
             f.batches.push(Batch {
                 mesh: o.mesh,
@@ -281,7 +407,7 @@ pub(super) fn finish(long: bool) {
 }
 
 /// One copy as triangles, as the long way draws them.
-fn draw_long(mesh: &Mesh, o: &Open, data: &[f32], camera: [f32; 16]) {
+fn draw_long(mesh: &Mesh, o: &Open, data: &[f32], camera: [f32; 16], bones: &[crate::gltf::Bone]) {
     let m: Xform = data[..12].try_into().unwrap();
     let paint = Paint {
         c: data[12..16].try_into().unwrap(),
@@ -296,8 +422,23 @@ fn draw_long(mesh: &Mesh, o: &Open, data: &[f32], camera: [f32; 16]) {
     let tris: Vec<Tri> = mesh
         .corners
         .chunks_exact(3 * MESH)
-        .map(|t| {
-            let of = |k: usize, at: usize| -> V3 { t[k * MESH + at..k * MESH + at + 3].try_into().unwrap() };
+        .enumerate()
+        .map(|(i, t)| {
+            // (A posed part's corner: its place, or its direction, moved by its bones.)
+            let of = |k: usize, at: usize| -> V3 {
+                let v: V3 = t[k * MESH + at..k * MESH + at + 3].try_into().unwrap();
+                let Some(s) = mesh.skin.get((i * 3 + k) * SKIN..(i * 3 + k + 1) * SKIN) else { return v };
+                let mut out = [0.0; 3];
+                for j in 0..4 {
+                    if s[4 + j] != 0.0 {
+                        let b = &bones[data[23] as usize + s[j] as usize];
+                        for (r, to) in out.iter_mut().enumerate() {
+                            *to += s[4 + j] * (b[r * 4] * v[0] + b[r * 4 + 1] * v[1] + b[r * 4 + 2] * v[2] + if at == 0 { b[r * 4 + 3] } else { 0.0 });
+                        }
+                    }
+                }
+                if at == 0 { out } else { norm(out) }
+            };
             placed(&Tri {
                 p: [of(0, 0), of(1, 0), of(2, 0)],
                 uv: [0, 1, 2].map(|k| [t[k * MESH + 3], t[k * MESH + 4]]),

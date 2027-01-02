@@ -2675,11 +2675,11 @@ mod tests {
         assert!((bias / depth - SHADOW_BIAS).abs() < 1e-5, "{} {}", bias, depth);
         // game.shadowArea narrows it to a ball: far casters fall outside.
         let far: Vec<[V3; 3]> = box_tris([40.0, 0.5, 0.0], [1.0; 3], 0.0, 1, 0.0).iter().map(|t| t.p).chain(casters.iter().copied()).collect();
-        let (wide, _) = sun_view(&far, light, None).unwrap();
-        let (near, _) = sun_view(&far, light, Some(([0.0, 0.5, 0.0], 2.0))).unwrap();
+        let (wide, _) = sun_view(&far, &[], light, None).unwrap();
+        let (near, _) = sun_view(&far, &[], light, Some(([0.0, 0.5, 0.0], 2.0))).unwrap();
         assert!(near[0][0].abs() > wide[0][0].abs() * 5.0, "the area's map is sharper");
         // Nothing to cast: no view.
-        assert!(sun_view(&[], light, None).is_none());
+        assert!(sun_view(&[], &[], light, None).is_none());
     }
 
     #[test]

@@ -4,7 +4,8 @@
 
 - A `<Game>` view on a web page fetches a file of the assets when it's first drawn, asked for (`game.loaded`) or preloaded. It fetched the whole folder before its first picture from the graphics chip, and gave the sounds to the renderer too (issue 62).
 - `"orientation": "landscape"` in `damn.json` (or `"portrait"`) keeps an app or a game that way on iPhone, iPad and Android, and in an installed web app (issue 60).
-- Models without bones are kept on the graphics chip, natively and on WebGPU: `game.model` only says where the next copy goes, how it's turned, how big and in what colour, and its shadow comes with it. Every corner was sent again each frame. 700 copies of a 1,500-triangle model ended the program; on a busy Mac they now take about 5 ms a frame (issue 44, first part).
+- Models are kept on the graphics chip, natively and on WebGPU: `game.model` only says where the next copy goes, how it's turned, how big and in what colour, and its shadow comes with it. Every corner was sent again each frame. 700 copies of a 1,500-triangle model ended the program; on a busy Mac they now take about 5 ms a frame (issue 44).
+- A posed model (`game.pose`) is kept there too: a frame sends only its bones, once for all the copies at the same moment of the same animation. 700 walking figures of 1,500 triangles, each at its own moment, take the processor about 6 ms a frame; 50 took about 4 ms before. A model with morph targets is still worked out on the processor (issue 44).
 - `http` calls that wait, on Node, go through one thread that's kept, and use a server's connection again: 50 calls to a server on the same computer took 4.6 s and take 0.15 s. Each started a Node process (issue 56).
 - In a `Stack` on a web page, a later view is drawn over an earlier one, pinned or not (issue 57).
 - **Changed:** importing a file no longer runs its `func main()`, so a file can be a tool and a library. It ran when the file had no other top-level code (issue 52).

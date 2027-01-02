@@ -3,7 +3,7 @@
 //! this computer that's a window and Metal, Vulkan or DirectX; in a browser
 //! (the `webgpu` feature) a canvas on the page and WebGPU.
 
-use crate::game3d::copies::{Batch, COPY, MESH};
+use crate::game3d::copies::{Batch, COPY, MESH, SKIN};
 use crate::game::{STATE, STRIDE, STRIDE3};
 use crate::value::*;
 use std::sync::Arc;
@@ -69,6 +69,8 @@ struct LightShadows { k: vec4<f32>, views: array<mat4x4<f32>, 2> };
 // (w 1; 0 for the eye's camera).
 struct Camera { m: mat4x4<f32>, probe: vec4<f32> };
 @group(3) @binding(0) var<uniform> camera: Camera;
+// The posed models' bones (vs_skin): each three rows of a matrix.
+@group(3) @binding(1) var bones: texture_2d<f32>;
 struct Out {
     @builtin(position) pos: vec4<f32>,
     @location(0) uv: vec2<f32>,
@@ -95,6 +97,17 @@ struct Out {
 // copy's matrix, colour and surface.
 struct Copy { @location(4) x: vec4<f32>, @location(5) y: vec4<f32>, @location(6) z: vec4<f32>, @location(7) color: vec4<f32>, @location(8) glow: vec4<f32>, @location(9) k: vec4<f32> };
 @vertex fn vs_copy(@location(0) at: vec3<f32>, @location(1) uv: vec2<f32>, @location(2) normal: vec4<f32>, @location(3) tangent: vec4<f32>, c: Copy) -> Out {
+    return copied(at, uv, normal, tangent, c);
+}
+// A copy of a posed model: each corner goes where its bones take it first.
+@vertex fn vs_skin(@location(0) at: vec3<f32>, @location(1) uv: vec2<f32>, @location(2) normal: vec4<f32>, @location(3) tangent: vec4<f32>, c: Copy, @location(10) which: vec4<f32>, @location(11) much: vec4<f32>) -> Out {
+    let m = skin(c.k.w, which, much);
+    let p = vec4<f32>(at, 1.0) * m;
+    let n = vec4<f32>(normal.xyz, 0.0) * m;
+    let t = vec4<f32>(tangent.xyz, 0.0) * m;
+    return copied(p, uv, vec4<f32>(n / max(length(n), 1e-20), normal.w), vec4<f32>(t, tangent.w), c);
+}
+fn copied(at: vec3<f32>, uv: vec2<f32>, normal: vec4<f32>, tangent: vec4<f32>, c: Copy) -> Out {
     let p = vec4<f32>(at, 1.0);
     let world = vec3<f32>(dot(c.x, p), dot(c.y, p), dot(c.z, p));
     // A direction turns by the cofactors (the inverse transpose, up to its
@@ -429,12 +442,38 @@ const SHADOW_SHADER: &str = r#"
 @vertex fn vs(@location(0) world: vec3<f32>) -> @builtin(position) vec4<f32> {
     return sunView * vec4<f32>(world, 1.0);
 }
+@group(1) @binding(0) var bones: texture_2d<f32>;
+@vertex fn vs_skin(@location(0) at: vec3<f32>, @location(4) x: vec4<f32>, @location(5) y: vec4<f32>, @location(6) z: vec4<f32>, @location(9) k: vec4<f32>, @location(10) which: vec4<f32>, @location(11) much: vec4<f32>) -> @builtin(position) vec4<f32> {
+    let p = vec4<f32>(vec4<f32>(at, 1.0) * skin(k.w, which, much), 1.0);
+    return sunView * vec4<f32>(dot(x, p), dot(y, p), dot(z, p), 1.0);
+}
 // (A kept model's copy: its matrix, as SHADER3's vs_copy.)
 @vertex fn vs_copy(@location(0) at: vec3<f32>, @location(4) x: vec4<f32>, @location(5) y: vec4<f32>, @location(6) z: vec4<f32>) -> @builtin(position) vec4<f32> {
     let p = vec4<f32>(at, 1.0);
     return sunView * vec4<f32>(dot(x, p), dot(y, p), dot(z, p), 1.0);
 }
 "#;
+
+/// A corner's matrix (its rows as columns here) from the bones it follows,
+/// numbered from the copy's first: for SHADER3 and SHADOW_SHADER.
+const SKIN_SHADER: &str = r#"
+fn skin(first: f32, which: vec4<f32>, much: vec4<f32>) -> mat3x4<f32> {
+    var m = mat3x4<f32>(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0));
+    for (var j = 0; j < 4; j++) {
+        if much[j] == 0.0 { continue; }
+        let b = (u32(first) + u32(which[j])) * 3u;
+        for (var r = 0u; r < 3u; r++) {
+            m[r] += much[j] * textureLoad(bones, vec2<u32>((b + r) % BONES_WIDE, (b + r) / BONES_WIDE), 0);
+        }
+    }
+    return m;
+}
+"#;
+/// How many rows of bones the texture has side by side.
+const BONES_WIDE: u32 = 1024;
+fn with_skin(shader: &str) -> String {
+    format!("const BONES_WIDE = {}u;\n{}{}", BONES_WIDE, shader, SKIN_SHADER)
+}
 
 /// Soft corners, after Bevy's screen-space ambient occlusion (MIT or
 /// Apache-2.0): from the depth of the 3D drawn first, each pixel's place in
@@ -859,7 +898,16 @@ struct Painter {
     copies3_hdr: wgpu::RenderPipeline,
     prepass_copies: wgpu::RenderPipeline,
     sun_copies: wgpu::RenderPipeline,
-    meshes: Vec<(wgpu::Buffer, u32)>,
+    /// (The same three for posed models, whose corners follow bones.)
+    skins3: wgpu::RenderPipeline,
+    skins3_hdr: wgpu::RenderPipeline,
+    prepass_skins: wgpu::RenderPipeline,
+    sun_skins: wgpu::RenderPipeline,
+    /// The frame's bones, and the group shadow maps read them by.
+    bones: (wgpu::Texture, wgpu::BindGroup),
+    bones_layout: wgpu::BindGroupLayout,
+    /// Each mesh's corners, how many, and what they follow if it's posed.
+    meshes: Vec<(wgpu::Buffer, u32, Option<wgpu::Buffer>)>,
     copies: Option<wgpu::Buffer>,
     batches: Vec<Batch>,
     first_camera: usize,
@@ -1178,7 +1226,9 @@ impl Painter {
                 entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &sun_view, offset: i * 256, size: wgpu::BufferSize::new(64) }) }],
             }))
             .collect();
-        let (sun_pipeline, sun_copies) = (shadow_pipeline(device, &sun_layout, false), shadow_pipeline(device, &sun_layout, true));
+        let bones_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("elysium bones"), entries: &[bones_entry(0)] });
+        let bones = bones_texture(device, &bones_layout, 1);
+        let [sun_pipeline, sun_copies, sun_skins] = [Corners::Own, Corners::Copies, Corners::Posed].map(|c| shadow_pipeline(device, &sun_layout, &bones_layout, c));
         let tex = |binding: u32| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -1363,11 +1413,12 @@ impl Painter {
                 visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: true, min_binding_size: std::num::NonZeroU64::new(80) },
                 count: None,
-            }],
+            }, bones_entry(1)],
         });
-        let (prepass3, prepass_copies) = (depth_pipeline3(device, &cameras_layout, false), depth_pipeline3(device, &cameras_layout, true));
-        let (copies3, copies3_hdr) = (pipeline3(device, format, &layout, &scene_layout, &cameras_layout, false, true), pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, false, true));
-        let mut p = Painter { pipeline: pipeline(device, format, &layout, false), pipeline_added: pipeline(device, format, &layout, true), pipeline3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, false, false), pipeline3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, false, false), glass3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, true, false), glass3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, true, false), copies3, copies3_hdr, prepass_copies, sun_copies, meshes: Vec::new(), copies: None, batches: Vec::new(), first_camera: 0, no_copies: std::cell::Cell::new(false), depth: None, white: dummy(device, &layout, &sampler), flat: dummy(device, &layout, &sampler), layout, sampler, sampler_smooth, sampler3, smooth3: false, images: Vec::new(), srgb, scene, scene_group, sun_map, sun_pipeline, sun_view, sun_layers, sun_groups, sun_count: 0, casters: None, hdr: None, post_layout, bloom_layout, down_first, down, up, show, smooth, post, no_glow, scene_layout, sun_pick, prepass3, ao: None, ao_layout, ao_settings, occlude, soften, no_ao, scene_reads: None, cameras_layout, cameras: None, bounce: None, bounce_settings, gather, spread, spread_wide, scene_bounce: None, sky_layout, sky_pipeline, sky_pipeline_hdr, sky_settings, sky_pick, sky_group: None, sky_view: None, lamp_map, lamp_faces, lamp_settings, lamp_views, lamp_groups, lamp_count: 0, light_map, light_layers, light_settings, light_views, light_groups, light_count: 0, behind: None, only: std::cell::Cell::new((0, usize::MAX)), probe: None, probe_face: std::cell::Cell::new(None), probe_layout, probe_pipeline };
+        let [prepass3, prepass_copies, prepass_skins] = [Corners::Own, Corners::Copies, Corners::Posed].map(|c| depth_pipeline3(device, &cameras_layout, c));
+        let [copies3, copies3_hdr] = [format, HDR].map(|f| pipeline3(device, f, &layout, &scene_layout, &cameras_layout, false, Corners::Copies));
+        let [skins3, skins3_hdr] = [format, HDR].map(|f| pipeline3(device, f, &layout, &scene_layout, &cameras_layout, false, Corners::Posed));
+        let mut p = Painter { pipeline: pipeline(device, format, &layout, false), pipeline_added: pipeline(device, format, &layout, true), pipeline3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, false, Corners::Own), pipeline3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, false, Corners::Own), glass3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, true, Corners::Own), glass3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, true, Corners::Own), copies3, copies3_hdr, prepass_copies, sun_copies, skins3, skins3_hdr, prepass_skins, sun_skins, bones, bones_layout, meshes: Vec::new(), copies: None, batches: Vec::new(), first_camera: 0, no_copies: std::cell::Cell::new(false), depth: None, white: dummy(device, &layout, &sampler), flat: dummy(device, &layout, &sampler), layout, sampler, sampler_smooth, sampler3, smooth3: false, images: Vec::new(), srgb, scene, scene_group, sun_map, sun_pipeline, sun_view, sun_layers, sun_groups, sun_count: 0, casters: None, hdr: None, post_layout, bloom_layout, down_first, down, up, show, smooth, post, no_glow, scene_layout, sun_pick, prepass3, ao: None, ao_layout, ao_settings, occlude, soften, no_ao, scene_reads: None, cameras_layout, cameras: None, bounce: None, bounce_settings, gather, spread, spread_wide, scene_bounce: None, sky_layout, sky_pipeline, sky_pipeline_hdr, sky_settings, sky_pick, sky_group: None, sky_view: None, lamp_map, lamp_faces, lamp_settings, lamp_views, lamp_groups, lamp_count: 0, light_map, light_layers, light_settings, light_views, light_groups, light_count: 0, behind: None, only: std::cell::Cell::new((0, usize::MAX)), probe: None, probe_face: std::cell::Cell::new(None), probe_layout, probe_pipeline };
         p.white = p.upload(device, queue, 1, 1, &[255, 255, 255, 255]).0;
         p.flat = p.upload(device, queue, 1, 1, &[128, 128, 255, 255]).2;
         p
@@ -1463,6 +1514,7 @@ impl Painter {
         self.first_camera = mats.len();
         crate::game3d::copies::with_frame(|f| {
             mats.extend_from_slice(&f.cameras);
+            self.give_bones(device, queue, &f.bones);
             self.batches.clone_from(&f.batches);
             let bytes = as_bytes(&f.data);
             if bytes.is_empty() {
@@ -1490,7 +1542,13 @@ impl Painter {
             if !bytes.is_empty() {
                 queue.write_buffer(&buffer, 0, bytes);
             }
-            self.meshes.push((buffer, (m.corners.len() / MESH) as u32));
+            let follows = (!m.skin.is_empty()).then(|| {
+                let bytes = as_bytes(&m.skin);
+                let buffer = device.create_buffer(&wgpu::BufferDescriptor { label: Some("elysium model bones"), size: bytes.len() as u64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+                queue.write_buffer(&buffer, 0, bytes);
+                buffer
+            });
+            self.meshes.push((buffer, (m.corners.len() / MESH) as u32, follows));
         });
         if !mats.is_empty() {
             let mut data = vec![0.0f32; mats.len() * 64];
@@ -1500,11 +1558,7 @@ impl Painter {
             let need = (data.len() * 4) as u64;
             if self.cameras.as_ref().map_or(true, |(b, _)| b.size() < need) {
                 let buffer = device.create_buffer(&wgpu::BufferDescriptor { label: Some("elysium cameras"), size: need.next_power_of_two().max(256), usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-                let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("elysium cameras"),
-                    layout: &self.cameras_layout,
-                    entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &buffer, offset: 0, size: std::num::NonZeroU64::new(80) }) }],
-                });
+                let group = self.camera_group(device, &buffer);
                 self.cameras = Some((buffer, group));
             }
             queue.write_buffer(&self.cameras.as_ref().unwrap().0, 0, as_bytes(&data));
@@ -1620,11 +1674,7 @@ impl Painter {
         let map = texture("elysium probe", PROBE_MAP.0, PROBE_MAP.1, 1, n, HDR, false);
         let levels = (0..n).map(|k| map.create_view(&wgpu::TextureViewDescriptor { base_mip_level: k, mip_level_count: Some(1), ..Default::default() })).collect();
         let cameras = device.create_buffer(&wgpu::BufferDescriptor { label: Some("elysium probe cameras"), size: 6 * 256, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        let camera_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("elysium probe cameras"),
-            layout: &self.cameras_layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &cameras, offset: 0, size: std::num::NonZeroU64::new(80) }) }],
-        });
+        let camera_group = self.camera_group(device, &cameras);
         let settings = device.create_buffer(&wgpu::BufferDescriptor { label: Some("elysium probe"), size: (6 * 16 + 4) * 4, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let unwrap_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("elysium probe"),
@@ -1773,12 +1823,12 @@ impl Painter {
     fn draw_copies(&self, pass: &mut wgpu::RenderPass<'_>, pipeline: &wgpu::RenderPipeline, lit: Option<&wgpu::BindGroup>, sky: [f32; 4], size: (u32, u32), game: (f64, f64)) {
         let Some(copies) = &self.copies else { return };
         let face = self.probe_face.get();
-        let pipe = if std::ptr::eq(pipeline, &self.pipeline3) {
-            &self.copies3
+        let (still, posed) = if std::ptr::eq(pipeline, &self.pipeline3) {
+            (&self.copies3, &self.skins3)
         } else if std::ptr::eq(pipeline, &self.pipeline3_hdr) {
-            &self.copies3_hdr
+            (&self.copies3_hdr, &self.skins3_hdr)
         } else {
-            &self.prepass_copies
+            (&self.prepass_copies, &self.prepass_skins)
         };
         if let (Some(_), Some(group), None) = (lit, self.sky_group.as_ref(), face) {
             let (x, y, w, h) = cut_to(sky, size, game);
@@ -1798,7 +1848,8 @@ impl Painter {
             if many == 0 {
                 continue;
             }
-            pass.set_pipeline(pipe);
+            let (mesh, corners, follows) = &self.meshes[b.mesh];
+            pass.set_pipeline(if follows.is_some() { posed } else { still });
             if let Some(scene) = lit {
                 pass.set_bind_group(0, if b.image < 0 { &self.white } else { &self.images[b.image as usize].3 }, &[]);
                 pass.set_bind_group(1, scene, &[]);
@@ -1809,21 +1860,66 @@ impl Painter {
             } else if let Some((_, cameras)) = &self.cameras {
                 pass.set_bind_group(3, cameras, &[((self.first_camera + b.camera) * 256) as u32]);
             }
-            let (mesh, corners) = &self.meshes[b.mesh];
             pass.set_vertex_buffer(0, mesh.slice(..));
             pass.set_vertex_buffer(1, copies.slice(..));
+            if let Some(f) = follows {
+                pass.set_vertex_buffer(2, f.slice(..));
+            }
             pass.draw(0..*corners, b.start..b.start + many);
         }
         pass.set_scissor_rect(0, 0, size.0.max(1), size.1.max(1));
+    }
+
+    /// The cameras in `buffer`, 256 bytes apart, with the bones beside them.
+    fn camera_group(&self, device: &wgpu::Device, buffer: &wgpu::Buffer) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("elysium cameras"),
+            layout: &self.cameras_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer, offset: 0, size: std::num::NonZeroU64::new(80) }) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&self.bones.0.create_view(&Default::default())) },
+            ],
+        })
+    }
+
+    /// The frame's bones to the GPU, in a texture that grows as needed.
+    fn give_bones(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, bones: &[crate::gltf::Bone]) {
+        if bones.is_empty() {
+            return;
+        }
+        let high = (bones.len() as u32 * 3).div_ceil(BONES_WIDE);
+        if self.bones.0.height() < high {
+            self.bones = bones_texture(device, &self.bones_layout, high.next_power_of_two());
+            if let Some((buffer, _)) = self.cameras.take() {
+                let group = self.camera_group(device, &buffer);
+                self.cameras = Some((buffer, group));
+            }
+            if let Some(mut probe) = self.probe.take() {
+                probe.camera_group = self.camera_group(device, &probe.cameras);
+                self.probe = Some(probe);
+            }
+        }
+        let mut rows = bones.concat();
+        rows.resize((high * BONES_WIDE * 4) as usize, 0.0);
+        queue.write_texture(
+            self.bones.0.as_image_copy(),
+            as_bytes(&rows),
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(BONES_WIDE * 16), rows_per_image: Some(high) },
+            wgpu::Extent3d { width: BONES_WIDE, height: high, depth_or_array_layers: 1 },
+        );
     }
 
     /// The kept models' copies into a shadow map, seen by `view`.
     fn cast_copies(&self, pass: &mut wgpu::RenderPass<'_>, view: &wgpu::BindGroup) {
         let Some(copies) = &self.copies else { return };
         for b in self.batches.iter().filter(|b| b.casts) {
-            let (mesh, corners) = &self.meshes[b.mesh];
-            pass.set_pipeline(&self.sun_copies);
+            let (mesh, corners, follows) = &self.meshes[b.mesh];
+            pass.set_pipeline(if follows.is_some() { &self.sun_skins } else { &self.sun_copies });
             pass.set_bind_group(0, view, &[]);
+            if let Some(f) = follows {
+                pass.set_bind_group(1, &self.bones.1, &[]);
+                pass.set_vertex_buffer(2, f.slice(..));
+            }
             pass.set_vertex_buffer(0, mesh.slice(..));
             pass.set_vertex_buffer(1, copies.slice(..));
             pass.draw(0..*corners, b.start..b.start + b.count);
@@ -3249,24 +3345,83 @@ const LAYOUT3: [Option<wgpu::VertexBufferLayout<'static>>; 1] = [Some(wgpu::Vert
     attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x2, 2 => Float32x4, 3 => Float32x3, 4 => Float32x3, 5 => Float32x3, 6 => Float32x3, 7 => Float32x4],
 })];
 
-/// A kept model's corners (slot 0) and its copies (slot 1): see copies.rs.
-const COPY_LAYOUT: [Option<wgpu::VertexBufferLayout<'static>>; 2] = [
+/// A kept model's corners (slot 0), its copies (slot 1), and for a posed one
+/// what each corner follows (slot 2): see copies.rs.
+static KEPT_LAYOUT: [Option<wgpu::VertexBufferLayout<'static>>; 3] = [
     Some(wgpu::VertexBufferLayout { array_stride: (MESH * 4) as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Float32x4, 3 => Float32x4] }),
     Some(wgpu::VertexBufferLayout { array_stride: (COPY * 4) as u64, step_mode: wgpu::VertexStepMode::Instance, attributes: &wgpu::vertex_attr_array![4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x4] }),
+    Some(wgpu::VertexBufferLayout { array_stride: (SKIN * 4) as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![10 => Float32x4, 11 => Float32x4] }),
 ];
 
-/// The depth alone, for soft corners (`copies`: of kept models).
-fn depth_pipeline3(device: &wgpu::Device, cameras: &wgpu::BindGroupLayout, copies: bool) -> wgpu::RenderPipeline {
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("elysium 3d depth"), source: wgpu::ShaderSource::Wgsl(SHADER3.into()) });
+/// Whose corners a pipeline draws: the frame's own, a kept model's copies,
+/// or those of one posed by bones.
+#[derive(Clone, Copy, PartialEq)]
+enum Corners {
+    Own,
+    Copies,
+    Posed,
+}
+
+impl Corners {
+    fn entry(self) -> &'static str {
+        match self {
+            Corners::Own => "vs",
+            Corners::Copies => "vs_copy",
+            Corners::Posed => "vs_skin",
+        }
+    }
+
+    fn buffers<'a>(self, own: &'a [Option<wgpu::VertexBufferLayout<'static>>]) -> &'a [Option<wgpu::VertexBufferLayout<'static>>] {
+        match self {
+            Corners::Own => own,
+            Corners::Copies => &KEPT_LAYOUT[..2],
+            Corners::Posed => &KEPT_LAYOUT,
+        }
+    }
+}
+
+fn bones_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::VERTEX,
+        ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
+        count: None,
+    }
+}
+
+/// A texture for `high` rows of bones, and its group.
+fn bones_texture(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, high: u32) -> (wgpu::Texture, wgpu::BindGroup) {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("elysium bones"),
+        size: wgpu::Extent3d { width: BONES_WIDE, height: high, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba32Float,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("elysium bones"),
+        layout,
+        entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&texture.create_view(&Default::default())) }],
+    });
+    (texture, group)
+}
+
+/// The depth alone, for soft corners.
+fn depth_pipeline3(device: &wgpu::Device, cameras: &wgpu::BindGroupLayout, corners: Corners) -> wgpu::RenderPipeline {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("elysium 3d depth"), source: wgpu::ShaderSource::Wgsl(with_skin(SHADER3).into()) });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("elysium 3d depth"), bind_group_layouts: &[None, None, None, Some(cameras)], immediate_size: 0 });
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("elysium 3d depth"),
         layout: Some(&layout),
         vertex: wgpu::VertexState {
             module: &shader,
-            entry_point: Some(if copies { "vs_copy" } else { "vs" }),
+            entry_point: Some(corners.entry()),
             compilation_options: Default::default(),
-            buffers: if copies { &COPY_LAYOUT } else { &LAYOUT3 },
+            buffers: corners.buffers(&LAYOUT3),
         },
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: Some(wgpu::DepthStencilState {
@@ -3320,17 +3475,18 @@ fn post_pipeline(device: &wgpu::Device, module: &wgpu::ShaderModule, layout: &wg
 /// Draws the sun's shadow map: depth only, from the casters' corners (x, y,
 /// z), both sides of each triangle, pushed back a little by its slope so
 /// a surface doesn't shade itself.
-fn shadow_pipeline(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, copies: bool) -> wgpu::RenderPipeline {
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("elysium sun shadows"), source: wgpu::ShaderSource::Wgsl(SHADOW_SHADER.into()) });
-    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("elysium sun shadows"), bind_group_layouts: &[Some(layout)], immediate_size: 0 });
+fn shadow_pipeline(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, bones: &wgpu::BindGroupLayout, corners: Corners) -> wgpu::RenderPipeline {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("elysium sun shadows"), source: wgpu::ShaderSource::Wgsl(with_skin(SHADOW_SHADER).into()) });
+    let both = [Some(layout), Some(bones)];
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("elysium sun shadows"), bind_group_layouts: if corners == Corners::Posed { &both } else { &both[..1] }, immediate_size: 0 });
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("elysium sun shadows"),
         layout: Some(&layout),
         vertex: wgpu::VertexState {
             module: &shader,
-            entry_point: Some(if copies { "vs_copy" } else { "vs" }),
+            entry_point: Some(corners.entry()),
             compilation_options: Default::default(),
-            buffers: if copies { &COPY_LAYOUT } else { &[Some(wgpu::VertexBufferLayout { array_stride: 12, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x3] })] },
+            buffers: corners.buffers(&[Some(wgpu::VertexBufferLayout { array_stride: 12, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x3] })]),
         },
         fragment: None,
         primitive: wgpu::PrimitiveState::default(),
@@ -3367,17 +3523,17 @@ fn sampler3(device: &wgpu::Device, smooth: bool) -> wgpu::Sampler {
 
 /// The 3D's pipeline: solid (writing depth), or see-through (`glass`:
 /// tested against the depth, not writing it, so what's behind still shows).
-fn pipeline3(device: &wgpu::Device, format: wgpu::TextureFormat, images: &wgpu::BindGroupLayout, scene: &wgpu::BindGroupLayout, cameras: &wgpu::BindGroupLayout, glass: bool, copies: bool) -> wgpu::RenderPipeline {
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("elysium 3d"), source: wgpu::ShaderSource::Wgsl(SHADER3.into()) });
+fn pipeline3(device: &wgpu::Device, format: wgpu::TextureFormat, images: &wgpu::BindGroupLayout, scene: &wgpu::BindGroupLayout, cameras: &wgpu::BindGroupLayout, glass: bool, corners: Corners) -> wgpu::RenderPipeline {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("elysium 3d"), source: wgpu::ShaderSource::Wgsl(with_skin(SHADER3).into()) });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("elysium 3d"), bind_group_layouts: &[Some(images), Some(scene), Some(images), Some(cameras)], immediate_size: 0 });
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("elysium 3d"),
         layout: Some(&layout),
         vertex: wgpu::VertexState {
             module: &shader,
-            entry_point: Some(if copies { "vs_copy" } else { "vs" }),
+            entry_point: Some(corners.entry()),
             compilation_options: Default::default(),
-            buffers: if copies { &COPY_LAYOUT } else { &LAYOUT3 },
+            buffers: corners.buffers(&LAYOUT3),
         },
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: Some(wgpu::DepthStencilState {
