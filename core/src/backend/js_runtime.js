@@ -5102,6 +5102,8 @@ const __ely = (() => {
           ? (() => { const each = tri.n.map((d, k) => shine(d, false, t[k])); return [0, 1, 2].map((ch) => (each[0][ch] + each[1][ch] + each[2][ch]) / 3); })()
           : (() => { const each = t.map((p) => (outward && !ground ? shine(outward, false, p) : shine(n, true, p))); return [0, 1, 2].map((ch) => (each[0][ch] + each[1][ch] + each[2][ch]) / 3); })();
         if (opts && opts.unlit) lit = [1, 1, 1];
+        // (A card's or a puff's colour goes over its picture.)
+        if (opts && opts.over) lit = lit.map((x, k) => x * opts.over[k] / 255);
         // A smooth or metal surface: the shine of each light and the sky in
         // it, for the whole triangle (the GPU's shader works it per pixel).
         if (rough < 1 || metal > 0) {
@@ -5156,6 +5158,9 @@ const __ely = (() => {
           const out = img
             ? { pts, depth, iw, over, img, uv, shade: white ? 1 - lit[0] : 0, tint: white ? null : lit }
             : { pts, depth, iw, over, fill, rgba: [lc(r, 0), lc(g, 1), lc(b, 2), a] };
+          // A card is cut out; a puff is see-through, this much at most.
+          if (opts && opts.cut) out.cut = true;
+          if (opts && opts.soft != null) out.soft = opts.soft;
           // A plane's piece: where it is, so one under a higher plane can be left out.
           if (opts && opts.flat != null) out.flat = [opts.flat, Math.min(t[0][0], t[1][0], t[2][0]), Math.max(t[0][0], t[1][0], t[2][0]), Math.min(t[0][2], t[1][2], t[2][2]), Math.max(t[0][2], t[1][2], t[2][2])];
           tris3.push(out);
@@ -5187,8 +5192,9 @@ const __ely = (() => {
     }
     // Shadows (game.shadows): the same sums as game3d.rs. Triangles that
     // face the light (all of an open model's) are kept to cast this frame.
-    function cast(tris, mid) {
-      if (!scene.shadows) return;
+    function cast(tris, mid, c) {
+      // (A material with "shadow": false throws none.)
+      if (!scene.shadows || (c != null && matOf(c) && !matOf(c).casts)) return;
       // Other lights and lamps shade the ground through any face, so with
       // them every triangle blocks them.
       // Each shape's, with a ball around them (game3d.rs's Blocker).
@@ -5513,8 +5519,9 @@ const __ely = (() => {
             vec4 p = c;
             if (t.z > 0.5) {
               vec4 x = texture(pic, t.xy);
+              if (t.z > 1.5) { if (x.a < 0.5) discard; x.a = 1.0; }
               if (x.a < 8.0 / 255.0) discard;
-              p = vec4(x.rgb * c.rgb, x.a);
+              p = vec4(x.rgb * c.rgb, x.a * c.a);
             }
             o = vec4(p.rgb * p.a, p.a);
           }`));
@@ -5598,7 +5605,7 @@ const __ely = (() => {
           const pic = t.img || null;
           if (pic !== runPic) { if (i > start) runs.push([start, i, runPic]); start = i; runPic = pic; }
           let cr, cg, cb, ca;
-          if (t.img) { const m = t.tint ? t.tint : [1 - t.shade, 1 - t.shade, 1 - t.shade]; cr = m[0]; cg = m[1]; cb = m[2]; ca = 1; }
+          if (t.img) { const m = t.tint ? t.tint : [1 - t.shade, 1 - t.shade, 1 - t.shade]; cr = m[0]; cg = m[1]; cb = m[2]; ca = t.soft ?? 1; }
           else { cr = t.rgba[0] / 255; cg = t.rgba[1] / 255; cb = t.rgba[2] / 255; ca = t.rgba[3] / 255; }
           for (let k = 0; k < 3; k++) {
             // Back from the screen to clip space: x and y times w, and a
@@ -5612,7 +5619,7 @@ const __ely = (() => {
             data[n++] = w;
             data[n++] = cr; data[n++] = cg; data[n++] = cb; data[n++] = ca;
             const uv = t.uv && t.uv[k];
-            data[n++] = uv ? uv[0] : 0; data[n++] = uv ? uv[1] : 0; data[n++] = t.img ? 1 : 0;
+            data[n++] = uv ? uv[0] : 0; data[n++] = uv ? uv[1] : 0; data[n++] = t.img ? (t.cut ? 2 : 1) : 0;
           }
         });
         runs.push([start, tris.length, runPic]);
@@ -5650,7 +5657,7 @@ const __ely = (() => {
       const solid = [], over = [], clear = [];
       for (const t of list) {
         if (t.over) over.push(t);
-        else if (!t.img && t.rgba[3] < 255) clear.push(t);
+        else if (t.soft != null || (!t.img && t.rgba[3] < 255)) clear.push(t);
         else solid.push(t);
       }
       over.sort((p, q) => q.depth - p.depth);
@@ -5724,7 +5731,9 @@ const __ely = (() => {
                 const tx = Math.min(tex.w - 1, Math.floor((u >= 1 && fu < 1e-6 ? 1 : fu) * tex.w)), ty = Math.min(tex.h - 1, Math.floor((v >= 1 && fv < 1e-6 ? 1 : fv) * tex.h));
                 const c4 = tex.data[ty * tex.w + tx];
                 pa = c4 >>> 24;
+                if (t.cut) { if (pa < 128) continue; pa = 255; }
                 if (pa < 8) continue;
+                if (t.soft != null) pa *= t.soft;
                 pr = c4 & 255; pg = (c4 >>> 8) & 255; pb = (c4 >>> 16) & 255;
               }
               pr *= mul[0]; pg *= mul[1]; pb *= mul[2];
@@ -5806,6 +5815,32 @@ const __ely = (() => {
     const fogPieces = (size) => (scene.fog ? Math.min(8, Math.max(1, Math.ceil(size / ((scene.fog[2] - scene.fog[1]) / 3)))) : 1);
     const grid = (c, size, plane, at) => Math.max(lampPieces(size, at), plane && scene.shadows && scene.lights.length ? 8 : 1, plane ? fogPieces(size) : 1, isPicture(c) || (matOf(c) && matOf(c).picture) ? 4 : 1);
     const repeatOf = (c) => (matOf(c) ? matOf(c).repeat : 0);
+    // The camera's right and its up, in the world.
+    const viewWays = () => {
+      const f = norm3(sub3(scene.look, scene.eye));
+      const right = norm3(cross3(f, Math.abs(f[0]) < 1e-4 && Math.abs(f[2]) < 1e-4 ? [0, 0, -1] : [0, 1, 0]));
+      return [right, cross3(right, f)];
+    };
+    // What game.card and game.puff are given: the picture, its part, where,
+    // how tall and the colour over it; null while the picture loads.
+    const cutOut = (a) => {
+      const img = ctx ? picture(String(a[0])) : null;
+      if (!img) return null;
+      const iw = img.naturalWidth, ih = img.naturalHeight;
+      let [sx, sy, sw, sh] = [1, 2, 3, 4].map((i) => num(a[i], 0));
+      if (!sw || !sh) [sx, sy, sw, sh] = [0, 0, iw, ih];
+      const tall = num(a[8], 1) * Math.hypot(xf[1], xf[5], xf[9]), wide = tall * Math.abs(sw / sh);
+      if (!(tall > 0)) return null;
+      const at = at3([num(a[5], 0), num(a[6], 0), num(a[7], 0)]);
+      const u0 = sx / iw, v0 = sy / ih, u1 = (sx + sw) / iw, v1 = (sy + sh) / ih;
+      // Its two triangles: from `low` to `high` of its height, along `up`.
+      const quad = (across, up, low, high) => {
+        const p = (x, y) => at.map((v, i) => v + across[i] * x * wide + up[i] * y * tall), n = [[0, 1, 0], [0, 1, 0], [0, 1, 0]];
+        const [A, B, C, D] = [p(-0.5, low), p(0.5, low), p(0.5, high), p(-0.5, high)];
+        return [{ p: [A, B, C], uv: [[u0, v1], [u1, v1], [u1, v0]], n }, { p: [A, C, D], uv: [[u0, v1], [u1, v0], [u0, v0]], n }];
+      };
+      return { img, at, quad, over: a[9] == null ? [255, 255, 255, 255] : rgb(a[9]) };
+    };
     function boxTris(at, size, spin, g, repeat) {
       const [hx, hy, hz] = size.map((v) => v / 2), sn = Math.sin(spin), cs = Math.cos(spin);
       const p = (x, y, z) => [at[0] + x * cs + z * sn, at[1] + y, at[2] - x * sn + z * cs];
@@ -6305,23 +6340,23 @@ const __ely = (() => {
         rgba[3] = Math.round(rgba[3] * clamp(f.opacity, 1) * (1 - 0.6 * clamp(f.transmission, 0)));
         // "emissive": a strength (its own colour glows that much), or the colour it glows.
         const emissive = typeof f.emissive === "string" ? rgb(f.emissive).slice(0, 3).map((v, k) => (rgba[k] > 5 ? Math.min(4, v / rgba[k]) : v / 255)) : [0, 1, 2].map(() => Math.max(0, num(f.emissive, 0)));
-        materials.set(String(name), { rgba, picture, repeat: Math.max(0, num(f.repeat, 0)), roughness: clamp(f.roughness, 0.5), metalness: clamp(f.metalness, 0), emissive });
+        materials.set(String(name), { rgba, picture, repeat: Math.max(0, num(f.repeat, 0)), roughness: clamp(f.roughness, 0.5), metalness: clamp(f.metalness, 0), emissive, casts: f.shadow !== false });
         return null;
       },
-      cube: (x, y, z, s, c, spin) => { const t = placed3(boxTris([x, y, z], [s, s, s], num(spin, 0), grid(c, num(s, 1), false, [num(x, 0), num(y, 0), num(z, 0)]), repeatOf(c))), mid = at3([x, y, z]); cast(t, mid); emit(t, c, mid); return null; },
-      box: (x, y, z, w, h, d, c, spin) => { const t = placed3(boxTris([x, y, z], [w, h, d], num(spin, 0), grid(c, Math.max(num(w, 1), num(h, 1), num(d, 1)), false, [num(x, 0), num(y, 0), num(z, 0)]), repeatOf(c))), mid = at3([x, y, z]); cast(t, mid); emit(t, c, mid); return null; },
+      cube: (x, y, z, s, c, spin) => { const t = placed3(boxTris([x, y, z], [s, s, s], num(spin, 0), grid(c, num(s, 1), false, [num(x, 0), num(y, 0), num(z, 0)]), repeatOf(c))), mid = at3([x, y, z]); cast(t, mid, c); emit(t, c, mid); return null; },
+      box: (x, y, z, w, h, d, c, spin) => { const t = placed3(boxTris([x, y, z], [w, h, d], num(spin, 0), grid(c, Math.max(num(w, 1), num(h, 1), num(d, 1)), false, [num(x, 0), num(y, 0), num(z, 0)]), repeatOf(c))), mid = at3([x, y, z]); cast(t, mid, c); emit(t, c, mid); return null; },
       sphere: (x, y, z, r, c) => {
         const t = sphereTris([x, y, z], r), rep = repeatOf(c);
         // A repeating picture goes round it by its circumference, and over it by half that.
         if (rep > 0) { const su = times(2 * Math.PI * r, rep), sv = times(Math.PI * r, rep); for (const tri of t) tri.uv = tri.uv.map(([u, v]) => [u * su, v * sv]); }
-        const moved = placed3(t), mid = at3([x, y, z]); cast(moved, mid); emit(moved, c, mid); return null; },
+        const moved = placed3(t), mid = at3([x, y, z]); cast(moved, mid, c); emit(moved, c, mid); return null; },
       plane: (x, y, z, w, d, c) => {
         const hw = w / 2, hd = d / 2;
         // The picture's top is the far side (towards -z).
         const g = grid(c, 2 * Math.max(hw, hd), true, [x, y, z]);
         // Tilted or moved by game.rotate and the rest: a flat shape like any
         // other (it casts a shadow; the ground's shadows don't fall on it).
-        if (turned3()) { const t = placed3(quad([x - hw, y, z + hd], [x + hw, y, z + hd], [x + hw, y, z - hd], [x - hw, y, z - hd], g, [], repeatOf(c))); cast(t, null); emit(t, c, null); return null; }
+        if (turned3()) { const t = placed3(quad([x - hw, y, z + hd], [x + hw, y, z + hd], [x + hw, y, z - hd], [x - hw, y, z - hd], g, [], repeatOf(c))); cast(t, null, c); emit(t, c, null); return null; }
         emit(quad([x - hw, y, z + hd], [x + hw, y, z + hd], [x + hw, y, z - hd], [x - hw, y, z - hd], g, [], repeatOf(c)), c, null, null, { flat: y });
         scene.flats.push([y, x - hw, x + hw, z - hd, z + hd]);
         if (scene.shadows && hw > 0 && hd > 0) scene.planes.push({ at: [x, y, z], half: [hw, hd], c, g, rk: [times(2 * hw, repeatOf(c)), times(2 * hd, repeatOf(c))] });
@@ -6341,7 +6376,7 @@ const __ely = (() => {
           const n = norm3(cross3(sub3(p[1], p[0]), sub3(p[2], p[0])));
           t.push({ p, uv: p.map((q) => [times(q[0], rep), times(q[2], rep)]), n: [n, n, n] });
         }
-        const moved = placed3(t); cast(moved, null); emit(moved, c, null); return null;
+        const moved = placed3(t); cast(moved, null, c); emit(moved, c, null); return null;
       },
       // A line through points (x, y, z after each other), so many pixels wide
       // wherever it is, hidden behind what's in front of it; "0.3 0.2" dashes
@@ -6394,6 +6429,23 @@ const __ely = (() => {
         if (t.length) emit(t, String(c), null, null, { unlit: true });
         return null;
       },
+      // A picture's part in 3D, turned to the eye (game3d.rs's card and puff):
+      // a card stands at its place, cut out; a puff is round its place, soft.
+      card: (...a) => {
+        const k = cutOut(a);
+        if (!k) return null;
+        const d = [scene.eye[0] - k.at[0], 0, scene.eye[2] - k.at[2]], across = dot3(d, d) < 1e-8 ? viewWays()[0] : norm3([d[2], 0, -d[0]]);
+        emit(k.quad(across, [0, 1, 0], 0, 1), null, null, { rgba: [255, 255, 255, 255], img: k.img }, { over: k.over, cut: true });
+        return null;
+      },
+      puff: (...a) => {
+        const k = cutOut(a);
+        if (!k) return null;
+        const [r, u] = viewWays(), sn = Math.sin(num(a[10], 0)), cs = Math.cos(num(a[10], 0));
+        const across = r.map((v, i) => v * cs - u[i] * sn), up = u.map((v, i) => v * cs + r[i] * sn);
+        emit(k.quad(across, up, -0.5, 0.5), null, null, { rgba: [255, 255, 255, 255], img: k.img }, { over: k.over, soft: k.over[3] / 255 });
+        return null;
+      },
       push: () => { transform3("push", []); return null; },
       pop: () => { transform3("pop", []); return null; },
       translate: (...a) => { transform3("translate", a); return null; },
@@ -6412,7 +6464,7 @@ const __ely = (() => {
         for (const part of parts) {
           const turn = (v) => [v[0] * cs + v[2] * sn, v[1], -v[0] * sn + v[2] * cs];
           const moved = placed3(part.tris.map((t) => ({ p: t.p.map(place), uv: t.uv, n: t.n ? t.n.map(turn) : null })));
-          cast(moved, null);
+          cast(moved, null, c);
           // A colour (or picture) in the call is the whole model's.
           if (c != null) { emit(moved, c); continue; }
           const img = part.picture ? (part.picture.file ? picture(part.picture.file) : pictureBytes(part.picture)) : null;

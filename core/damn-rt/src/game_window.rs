@@ -110,6 +110,21 @@ struct Copy { @location(4) x: vec4<f32>, @location(5) y: vec4<f32>, @location(6)
 fn copied(at: vec3<f32>, uv: vec2<f32>, normal: vec4<f32>, tangent: vec4<f32>, c: Copy) -> Out {
     let p = vec4<f32>(at, 1.0);
     let world = vec3<f32>(dot(c.x, p), dot(c.y, p), dot(c.z, p));
+    // A card (game.card): its part of the picture is where a model's own
+    // light is, and it's lit as the ground it stands on, whichever way it's
+    // turned.
+    if c.k.y > 63.5 {
+        var o: Out;
+        o.pos = camera.m * vec4<f32>(world, 1.0);
+        o.uv = mix(c.glow.xy, c.glow.zw, uv);
+        o.color = c.color;
+        o.lit = vec3<f32>(0.0);
+        o.world = world;
+        o.normal = vec3<f32>(0.0, 1.0, 0.0);
+        o.surface = vec3<f32>(1.0, 0.0, c.k.y);
+        o.tangent = vec4<f32>(1.0, 0.0, 0.0, 1.0);
+        return o;
+    }
     // A direction turns by the cofactors (the inverse transpose, up to its
     // size), so a shape stretched one way stays lit rightly.
     let side = select(1.0, -1.0, dot(c.x.xyz, cross(c.y.xyz, c.z.xyz)) < 0.0);
@@ -280,6 +295,7 @@ fn bounce_at(p: vec2<i32>, size: vec2<i32>) -> vec3<f32> {
     let bumpy = (flags & 8u) != 0u;
     let ground = (flags & 16u) != 0u;
     let unlit = (flags & 32u) != 0u;
+    let card = (flags & 64u) != 0u;
     let v = normalize(scene.eye.xyz - i.world);
     let geo = normalize(i.normal);
     // A normal map tilts the surface at each pixel: its red across the
@@ -288,7 +304,15 @@ fn bounce_at(p: vec2<i32>, size: vec2<i32>) -> vec3<f32> {
     // Sampled outside the `if`: WebGPU samples only in uniform control flow
     // (a surface with no normal map has the flat one).
     let bump = textureSample(bumps, bumpsPick, i.uv).rgb;
-    let tex = textureSample(pic, pick, i.uv);
+    var tex = textureSample(pic, pick, i.uv);
+    // A card is there or it isn't: cut where its picture is half clear. The
+    // picture's smaller copies thin out a narrow part (a branch), so what's
+    // far away is cut later.
+    let texels = fwidth(i.uv) * vec2<f32>(textureDimensions(pic));
+    if card {
+        if tex.a * (1.0 + 0.25 * max(log2(max(max(texels.x, texels.y), 1.0)), 0.0)) < 0.5 { discard; }
+        tex.a = 1.0;
+    }
     if bumpy {
         var m = bump;
         if scene.counts.z > 0.5 { m = pow(m, vec3<f32>(1.0 / 2.2)); }
@@ -2055,6 +2079,10 @@ impl Painter {
                 continue;
             }
             let (mesh, corners, follows) = &self.meshes[b.mesh];
+            // (The depth alone doesn't know where a card is cut out.)
+            if b.card && lit.is_none() {
+                continue;
+            }
             pass.set_pipeline(if follows.is_some() { posed } else { still });
             if let Some(scene) = lit {
                 pass.set_bind_group(0, if b.image < 0 { &self.white } else { &self.images[b.image as usize].3 }, &[]);

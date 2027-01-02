@@ -498,6 +498,11 @@ const TABLE: &[(&str, &str, &str)] = &[
     // (three point numbers each, counter-clockwise from the side it faces).
     ("game", "line3d", "([Num], String, Num=, String=) -> Nil"),
     ("game", "mesh", "([Num], [Int], String) -> Nil"),
+    // A picture's part in 3D, turned to the camera: a card stands at a place
+    // and is cut out (a man, a tree); a puff has soft edges (dust, smoke).
+    // (picture, sx, sy, sw, sh, x, y, z, height, colour, a puff's angle)
+    ("game", "card", "(String, Num, Num, Num, Num, Num, Num, Num, Num, String=) -> Nil"),
+    ("game", "puff", "(String, Num, Num, Num, Num, Num, Num, Num, Num, String=, Num=) -> Nil"),
     ("game", "uiLayout", "(String, Num=, Num=, Any=) -> [{view: String, x: Float, y: Float, w: Float, h: Float}]"),
     // server: answer HTTP requests (the handler gets {method, path, query, headers, body})
     // with a third function, requests that ask for a WebSocket become sockets

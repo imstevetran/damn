@@ -851,6 +851,28 @@ fn focus_and_motion_blur_what_they_should() {
     assert!(far < ball * 2 / 3, "a far post is soft: {} (the ball {})", far, ball);
 }
 
+/// Pictures in 3D: a card is cut out (what's behind it shows beside it, and
+/// it hides what it covers), a puff darkens what's behind it softly, and a
+/// material can throw no shadow.
+#[test]
+fn cards_are_cut_out_and_puffs_are_soft() {
+    let Some(px) = capture("game3d/cards", 4, 640, 400) else { return };
+    let green = |c: (u8, u8, u8)| c.1 > c.0 + 30 && c.1 > c.2 + 20;
+    let red = |c: (u8, u8, u8)| c.0 > c.1 + 50 && c.0 > c.2 + 50;
+    assert!(green(px(205, 215)), "the tree in front of the box: {:?}", px(205, 215));
+    assert!(red(px(270, 200)), "the box beside the tree's crown: {:?}", px(270, 200));
+    // From the crown to the box in a step: no half-clear pixels between.
+    let between = (200..286).filter(|&x| !green(px(x, 200)) && !red(px(x, 200))).count();
+    assert!(between <= 1, "the crown's edge is hard: {}", between);
+    assert!(green(px(560, 168)), "the far wood: {:?}", px(560, 168));
+    // The dark smoke is dark in its middle and lets the box show at its rim.
+    let (middle, rim, clear) = (px(374, 232).0, px(345, 260).0, px(480, 250).0);
+    assert!(middle < 70 && rim > middle + 40 && rim < clear + 10, "smoke: {} {} (the box {})", middle, rim, clear);
+    // The left box's shadow falls on the grass; the right one throws none.
+    let (shaded, lit) = (px(322, 262).1, px(428, 262).1);
+    assert!(lit > shaded + 50, "a shadow, and none: {} {}", shaded, lit);
+}
+
 /// A panorama sky behind the 3D, the right way round: the red band that's
 /// at the middle of the picture straight ahead (towards -z), blue sky to the
 /// sides, brown ground below the horizon.

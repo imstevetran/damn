@@ -1254,7 +1254,7 @@ fn call_plain(name: &str, a: &[V]) -> Option<R> {
         "height" => Ok(V::Float(STATE.with(|s| s.borrow().size.1))),
         "time" => Ok(V::Float(STATE.with(|s| s.borrow().time))),
         "video" => video(a),
-        "camera" | "project" | "light" | "addLight" | "lamp" | "spot" | "shadows" | "shadowArea" | "fog" | "occlusion" | "bounce" | "skyLight" | "antialias" | "focus" | "motionBlur" | "moving" | "decal" | "filtering" | "grade" | "volumetric" | "probe" | "sky" | "bloom" | "tonemap" | "exposure" | "pose" | "animations" | "material" | "cube" | "box" | "sphere" | "plane" | "model" | "mesh" | "line3d" | "push" | "pop" | "translate" | "rotate" | "scaleBy" => return crate::game3d::call(name, a),
+        "camera" | "project" | "light" | "addLight" | "lamp" | "spot" | "shadows" | "shadowArea" | "fog" | "occlusion" | "bounce" | "skyLight" | "antialias" | "focus" | "motionBlur" | "moving" | "decal" | "filtering" | "grade" | "volumetric" | "probe" | "sky" | "bloom" | "tonemap" | "exposure" | "pose" | "animations" | "material" | "cube" | "box" | "sphere" | "plane" | "model" | "mesh" | "line3d" | "card" | "puff" | "push" | "pop" | "translate" | "rotate" | "scaleBy" => return crate::game3d::call(name, a),
         "ui" => crate::game_ui::ui(a),
         "uiLayout" => crate::game_ui::ui_layout(a),
         "videoTime" => Ok(V::Float(video_clock(a).0)),

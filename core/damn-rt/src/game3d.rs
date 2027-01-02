@@ -194,6 +194,8 @@ pub struct Material {
     /// Light of its own, in red, green and blue (a share of full light),
     /// whatever lights reach it: a bulb, a screen, a flame.
     pub emissive: [f32; 3],
+    /// Whether what it's on throws a shadow (`"shadow": false` for none).
+    pub casts: bool,
 }
 
 /// What a shape is painted with: its colour, its picture (-1: none), how
@@ -214,11 +216,13 @@ pub struct Paint {
     pub emissive: [f32; 3],
     /// Its colour as it is, whatever the light (a line).
     pub unlit: bool,
+    /// Whether it throws a shadow (`Material::casts`).
+    pub casts: bool,
 }
 
 impl Paint {
     fn plain(c: [f32; 4], image: i32) -> Paint {
-        Paint { c, image, repeat: 0.0, roughness: 1.0, metalness: 0.0, lamps_done: false, normal: -1, relief: 1.0, emissive: [0.0; 3], unlit: false }
+        Paint { c, image, repeat: 0.0, roughness: 1.0, metalness: 0.0, lamps_done: false, normal: -1, relief: 1.0, emissive: [0.0; 3], unlit: false, casts: true }
     }
 }
 
@@ -233,6 +237,8 @@ pub const BUMPY: f32 = 8.0;
 pub const GROUND: f32 = 16.0;
 /// A line (game.line3d): its colour as it is, whatever the light.
 pub const UNLIT: f32 = 32.0;
+/// A card (game.card): its picture is cut out at its edges.
+pub const CARD: f32 = 64.0;
 
 /// The scene's lights for the GPU, which works out lamps and shine at each
 /// pixel: the sky (rgb, ambient), the eye, the sun (direction, then
@@ -1075,7 +1081,9 @@ fn emit(tris: &[Tri], p: Paint, closed: Option<V3>) {
             parts.push((tris.to_vec(), p, closed));
         }
     });
-    cast(tris);
+    if p.casts {
+        cast(tris);
+    }
     emit_lit(tris, p, closed, None);
 }
 
@@ -1331,7 +1339,7 @@ fn draw_kept(part: &KeptPart) {
         let s = s.borrow();
         (s.shadows, s.eye, !s.lights.is_empty(), !s.lamps.is_empty())
     });
-    if shadows {
+    if shadows && part.paint.casts {
         SCENE.with(|s| {
             let mut s = s.borrow_mut();
             if cpu_shadows(&s) {
@@ -2127,15 +2135,86 @@ fn paint(a: &[V], i: usize) -> Result<Paint, Ctl> {
                 Some(p) => crate::game::load(p)?.map_or(-1, |id| id as i32),
                 None => -1,
             };
-            Paint { c: m.color, image, repeat: m.repeat, roughness: m.roughness, metalness: m.metalness, lamps_done: false, normal, relief: m.relief, emissive: m.emissive, unlit: false }
+            Paint { c: m.color, image, repeat: m.repeat, roughness: m.roughness, metalness: m.metalness, lamps_done: false, normal, relief: m.relief, emissive: m.emissive, unlit: false, casts: m.casts }
         }
         Some(v) => Paint::plain(color(v), -1),
     })
 }
 
+/// What `game.card` and `game.puff` are given: the picture, its part (as
+/// fractions of it), where, how wide and tall, and the colour over it.
+struct CutOut {
+    image: i32,
+    uv: [f32; 4],
+    at: V3,
+    /// As drawn, without the part's rim.
+    size: [f32; 2],
+    /// As asked for.
+    tall: f32,
+    tint: [f32; 4],
+}
+
+/// None while the picture loads, or when there's nothing to see.
+fn cut_out(a: &[V]) -> Result<Option<CutOut>, Ctl> {
+    let Some(image) = crate::game::load(&a.first().map(show).unwrap_or_default())? else { return Ok(None) };
+    let (iw, ih, high) = STATE.with(|s| {
+        let s = s.borrow();
+        let i = &s.images[image];
+        (i.width.max(1) as f32, i.height.max(1) as f32, if s.viewport[3] > 0.0 { s.viewport[3] } else { s.size.1 as f32 })
+    });
+    let (mut sx, mut sy, mut sw, mut sh) = (n(a, 1, 0.0), n(a, 2, 0.0), n(a, 3, 0.0), n(a, 4, 0.0));
+    if sw == 0.0 || sh == 0.0 {
+        (sx, sy, sw, sh) = (0.0, 0.0, iw, ih);
+    }
+    // Sized as the shapes are now (game.scaleBy).
+    let grown = XFORM.with(|x| {
+        let m = x.borrow().0;
+        (m[1] * m[1] + m[5] * m[5] + m[9] * m[9]).sqrt()
+    });
+    let tall = n(a, 8, 1.0) * grown;
+    if !(tall > 0.0) {
+        return Ok(None);
+    }
+    let at = at_now([n(a, 5, 0.0), n(a, 6, 0.0), n(a, 7, 0.0)]);
+    let wide = tall * (sw / sh).abs();
+    // Blended (smoothly read, or drawn smaller than it is), the part's edge
+    // would take in what's beside it on its sheet: that much is left out,
+    // from the picture and from the card alike.
+    let (eye, fov, smooth) = SCENE.with(|s| {
+        let s = s.borrow();
+        (s.eye, s.fov, s.smooth)
+    });
+    let to = sub(at, eye);
+    let drawn = tall * high / (2.0 * dot(to, to).sqrt().max(0.1) * (fov.to_radians() / 2.0).tan());
+    let each = sh.abs() / drawn.max(0.001);
+    let rim = if each > 1.0 { 0.5 * each } else if smooth { 0.5 } else { 0.0 };
+    let (rx, ry) = (rim.min(sw.abs() / 8.0), rim.min(sh.abs() / 8.0));
+    let (rx, ry) = (rx * sw.signum(), ry * sh.signum());
+    Ok(Some(CutOut {
+        image: image as i32,
+        uv: [(sx + rx) / iw, (sy + ry) / ih, (sx + sw - rx) / iw, (sy + sh - ry) / ih],
+        at,
+        size: [wide * (1.0 - 2.0 * rx / sw), tall * (1.0 - 2.0 * ry / sh)],
+        tall,
+        tint: a.get(9).filter(|c| !matches!(c, V::Nil)).map_or([1.0; 4], color),
+    }))
+}
+
+/// The camera's right and its up, in the world.
+fn view_ways() -> (V3, V3) {
+    let f = SCENE.with(|s| {
+        let s = s.borrow();
+        norm(sub(s.look, s.eye))
+    });
+    let up = if f[0].abs() < 1e-4 && f[2].abs() < 1e-4 { [0.0, 0.0, -1.0] } else { [0.0, 1.0, 0.0] };
+    let right = norm(cross(f, up));
+    (right, cross(right, f))
+}
+
 /// `game.material(name, {...})`: a material made (or changed) from a record:
 /// "color", "picture", "repeat" (metres), "roughness", "metalness", "opacity",
-/// "normal" (a normal map), "relief" (how deep it is, 1) and "emissive".
+/// "normal" (a normal map), "relief" (how deep it is, 1), "emissive" and
+/// "shadow" (false: what it's on throws none).
 fn material(a: &[V]) -> R {
     let name = a.first().map(show).unwrap_or_default();
     let field = |k: &str| match a.get(1) {
@@ -2182,7 +2261,7 @@ fn material(a: &[V]) -> R {
     } else {
         num("metalness", 0.0).clamp(0.0, 1.0)
     };
-    let m = Material { color: c, picture, repeat: num("repeat", 0.0).max(0.0), roughness: num("roughness", 0.5).clamp(0.0, 1.0), metalness, normal, relief: num("relief", 1.0).clamp(0.0, 4.0), emissive };
+    let m = Material { color: c, picture, repeat: num("repeat", 0.0).max(0.0), roughness: num("roughness", 0.5).clamp(0.0, 1.0), metalness, normal, relief: num("relief", 1.0).clamp(0.0, 4.0), emissive, casts: !matches!(field("shadow"), Some(V::Bool(false))) };
     SCENE.with(|s| {
         let mut s = s.borrow_mut();
         s.materials.insert(name, m);
@@ -2698,6 +2777,46 @@ fn shape(name: &str, a: &[V]) -> Option<R> {
             if !tris.is_empty() {
                 emit_lit(&tris, p, None, None);
             }
+            Ok(V::Nil)
+        }
+        "card" => {
+            // game.card(picture, sx, sy, sw, sh, x, y, z, height, colour?):
+            // the picture's part stands at x, y, z, as tall as `height`,
+            // turned about its foot to the eye, cut out where it's clear.
+            let c = match cut_out(a) { Ok(Some(c)) => c, Ok(None) => return Some(Ok(V::Nil)), Err(e) => return Some(Err(e)) };
+            let eye = SCENE.with(|s| s.borrow().eye);
+            let to = [eye[0] - c.at[0], 0.0, eye[2] - c.at[2]];
+            // (Seen from right above: as the picture's top is up.)
+            let across = if dot(to, to) < 1e-8 { view_ways().0 } else { norm([to[2], 0.0, -to[0]]) };
+            let (w, h) = (c.size[0], c.size[1]);
+            // (Its picture's rim left out, its foot is a little higher.)
+            let foot = c.at[1] + (c.tall - h) / 2.0;
+            let m: Xform = [across[0] * w, 0.0, -across[2], c.at[0], 0.0, h, 0.0, foot, across[2] * w, 0.0, across[0], c.at[2]];
+            copies::card(c.image, c.tint, &m, c.uv);
+            Ok(V::Nil)
+        }
+        "puff" => {
+            // game.puff(picture, sx, sy, sw, sh, x, y, z, height, colour?,
+            // angle?): the picture's part round x, y, z, facing the eye, its
+            // soft edges over what's behind: drawn after all that's solid,
+            // the farthest first.
+            let c = match cut_out(a) { Ok(Some(c)) => c, Ok(None) => return Some(Ok(V::Nil)), Err(e) => return Some(Err(e)) };
+            let (right, up) = view_ways();
+            let (sn, cs) = n(a, 10, 0.0).sin_cos();
+            let (w, h) = (c.size[0] / 2.0, c.size[1] / 2.0);
+            let corner = |x: f32, y: f32| -> V3 {
+                let (x, y) = (x * w, y * h);
+                let (x, y) = (x * cs + y * sn, y * cs - x * sn);
+                [0, 1, 2].map(|k| c.at[k] + right[k] * x + up[k] * y)
+            };
+            let p = [corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)];
+            let [u0, v0, u1, v1] = c.uv;
+            let uv = [[u0, v1], [u1, v1], [u1, v0], [u0, v0]];
+            let lit = Some([[0.0, 1.0, 0.0]; 3]);
+            let mut paint = Paint::plain(c.tint, c.image);
+            paint.c[3] = paint.c[3].min(0.998);
+            let tris = [[0, 1, 2], [0, 2, 3]].map(|t| Tri { p: t.map(|k| p[k]), uv: t.map(|k| uv[k]), n: lit });
+            emit_lit(&tris, paint, None, None);
             Ok(V::Nil)
         }
         "pose" => {

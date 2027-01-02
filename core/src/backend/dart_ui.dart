@@ -498,7 +498,12 @@ class _Game {
   }
 
   // 3D: the frame's triangles, drawn far to near under the 2D that follows.
-  final three = ely.Scene3D();
+  late final three = ely.Scene3D()
+    ..sizeOf = (name) {
+      if (!images.containsKey(name)) _load(name);
+      final img = images[name];
+      return img == null ? null : (img.width.toDouble(), img.height.toDouble());
+    };
   final Map<String, Object?> models = {};
 
   // A model's file once it has loaded: an OBJ's text, or the bytes of a

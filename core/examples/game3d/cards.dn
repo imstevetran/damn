@@ -1,0 +1,31 @@
+// Pictures in 3D. game.card stands one cell of a sheet at a place, turned to
+// the camera and cut out where the picture is clear: trees and people by the
+// hundred. game.puff has soft edges, for smoke and dust, and is drawn after
+// everything solid, the farthest first. The box on the right is of a material
+// that throws no shadow.
+
+func main() {
+    game.filtering("smooth")
+    game.material("ghost", {"color": "#e8c547", "shadow": false})
+    game.run("Cards", 640, 400, (dt) -> {
+        game.clear("#9cc4e4")
+        game.camera(0.0, 2.2, 7.0, 0.0, 1.2, 0.0)
+        game.light(0.5, 1.0, 0.4)
+        game.shadows(true)
+        game.plane(0.0, 0.0, -15.0, 60.0, 50.0, "#8a9a5b")
+        // A tree in front of a red box: the box shows beside its crown.
+        game.box(-2.0, 1.0, -1.0, 2.4, 2.0, 0.4, "#c8402f")
+        game.card("cards.png", 0, 0, 64, 64, -2.0, 0.0, 1.0, 2.4)
+        // A wood far away.
+        for i in 0..240 {
+            game.card("cards.png", 0, 0, 64, 64, (i % 40 - 20) * 1.1, 0.0, -14.0 - math.floor(i / 40) * 2.0, 2.4)
+        }
+        game.cube(0.8, 0.5, 0.5, 1.0, "#e8c547")
+        game.cube(3.0, 0.5, 0.5, 1.0, "ghost")
+        // Smoke in front of the yellow box, and farther puffs behind it.
+        game.puff("cards.png", 64, 0, 64, 64, 0.8, 1.0, 2.0, 1.8, "#20242c")
+        for i in 0..8 {
+            game.puff("cards.png", 64, 0, 64, 64, 0.8 + i * 0.1, 1.8 + i * 0.35, 0.0 - i * 0.2, 1.2 + i * 0.2, "#dddddd99", i * 0.7)
+        }
+    })
+}

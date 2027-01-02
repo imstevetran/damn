@@ -34,6 +34,8 @@ pub struct Mesh {
     hi: V3,
     /// For each bone that moves corners: its number, and the box around them.
     holds: Vec<(usize, V3, V3)>,
+    /// `game.card`'s quad: drawn cut out, and left out of the depth-only pass.
+    pub card: bool,
 }
 
 /// A model at a moment of an animation: the first of its bones in
@@ -52,6 +54,8 @@ pub struct Batch {
     pub viewport: [f32; 4],
     /// Whether they cast shadows.
     pub casts: bool,
+    /// Whether they're cards (`Mesh::card`).
+    pub card: bool,
     /// Its camera, in `Frame::cameras`.
     pub camera: usize,
     /// Its copies in `Frame::data`: where they start, how many the camera
@@ -99,6 +103,8 @@ struct Copies {
     open: Vec<Open>,
     find: HashMap<Key, usize>,
     cameras: Vec<[f32; 16]>,
+    /// The one mesh every card is a copy of.
+    card: Option<usize>,
     /// The corners of a box around each copy, for the shadow maps to fit.
     boxes: Vec<V3>,
     /// Whether each picture (at a version) is solid all over.
@@ -133,7 +139,7 @@ fn mesh_of(tris: &[Tri]) -> Mesh {
             corners.extend_from_slice(&tangent);
         }
     }
-    Mesh { corners, skin: Vec::new(), lo, hi, holds: Vec::new() }
+    Mesh { corners, skin: Vec::new(), lo, hi, holds: Vec::new(), card: false }
 }
 
 /// A part the GPU poses: its corners before any pose, and their bones.
@@ -265,7 +271,7 @@ pub(super) fn model(a: &[V]) -> Result<bool, Ctl> {
                 Some(pose) => (pose.first, pose.boxes[k]),
                 None => (0, (c.meshes[mesh].lo, c.meshes[mesh].hi)),
             };
-            c.add(mesh, p, &m, viewport, casts, first, lo, hi);
+            c.add(mesh, p, &m, viewport, casts && p.casts, first, lo, hi);
         }
     });
     Ok(true)
@@ -305,6 +311,13 @@ impl Copies {
 
     #[allow(clippy::too_many_arguments)]
     fn add(&mut self, mesh: usize, p: Paint, m: &Xform, viewport: [f32; 4], casts: bool, bones: usize, lo: V3, hi: V3) {
+        let flags = if p.normal >= 0 { BUMPY } else { 0.0 } + if p.unlit { UNLIT } else { 0.0 };
+        self.put(mesh, p, m, viewport, casts, lo, hi, [p.emissive[0], p.emissive[1], p.emissive[2], p.roughness, p.metalness, flags, p.relief.max(1e-3), bones as f32]);
+    }
+
+    /// A copy with its last eight numbers as given (see COPY).
+    #[allow(clippy::too_many_arguments)]
+    fn put(&mut self, mesh: usize, p: Paint, m: &Xform, viewport: [f32; 4], casts: bool, lo: V3, hi: V3, rest: [f32; 8]) {
         if lo[0] > hi[0] {
             return; // (no triangles)
         }
@@ -323,11 +336,39 @@ impl Copies {
             self.boxes.extend_from_slice(&ends);
         }
         let to = if in_sight(&self.cameras[camera], &ends) { &mut self.open[k].seen } else { &mut self.open[k].unseen };
-        let flags = if p.normal >= 0 { BUMPY } else { 0.0 } + if p.unlit { UNLIT } else { 0.0 };
         to.extend_from_slice(m);
         to.extend_from_slice(&p.c);
-        to.extend_from_slice(&[p.emissive[0], p.emissive[1], p.emissive[2], p.roughness, p.metalness, flags, p.relief.max(1e-3), bones as f32]);
+        to.extend_from_slice(&rest);
     }
+}
+
+/// `game.card`: a picture's part standing at a place, as a copy of one quad.
+/// Its matrix has the card's way across, its way up and its place; where a
+/// model's own light goes is its part of the picture.
+pub(super) fn card(image: i32, c: [f32; 4], m: &Xform, uv: [f32; 4]) {
+    if m.iter().any(|v| !v.is_finite()) {
+        return;
+    }
+    let camera = camera_cols();
+    let viewport = STATE.with(|s| s.borrow().viewport);
+    COPIES.with(|k| {
+        let k = &mut *k.borrow_mut();
+        let mesh = match k.card {
+            Some(i) => i,
+            None => {
+                let (a, b, c, d) = ([-0.5, 0.0, 0.0], [0.5, 0.0, 0.0], [0.5, 1.0, 0.0], [-0.5, 1.0, 0.0]);
+                let (ua, ub, uc, ud) = ([0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]);
+                let mut quad = mesh_of(&[Tri { p: [a, b, c], uv: [ua, ub, uc], n: None }, Tri { p: [a, c, d], uv: [ua, uc, ud], n: None }]);
+                quad.card = true;
+                k.meshes.push(quad);
+                *k.card.insert(k.meshes.len() - 1)
+            }
+        };
+        if k.cameras.last() != Some(&camera) {
+            k.cameras.push(camera);
+        }
+        k.put(mesh, Paint::plain(c, image), m, viewport, false, [-0.5, 0.0, 0.0], [0.5, 1.0, 0.0], [uv[0], uv[1], uv[2], uv[3], 0.0, CARD, 1.0, 0.0]);
+    });
 }
 
 /// Whether a box (its eight corners) may be in the camera's sight: not when
@@ -372,19 +413,21 @@ pub(super) fn boxes() -> Vec<V3> {
 pub(super) fn finish(long: bool) {
     COPIES.with(|c| {
         let c = &mut *c.borrow_mut();
-        let open = std::mem::take(&mut c.open);
+        let mut open = std::mem::take(&mut c.open);
         c.find.clear();
         let cameras = std::mem::take(&mut c.cameras);
         let bones = std::mem::take(&mut c.bones);
         c.posed.clear();
         if long {
             c.boxes.clear();
-            for o in &open {
+            // (Cards stay copies: they take no decal and throw no shadow.)
+            let (cards, rest) = open.into_iter().partition(|o| c.meshes[o.mesh].card);
+            open = cards;
+            for o in &rest {
                 for data in o.seen.chunks_exact(COPY).chain(o.unseen.chunks_exact(COPY)) {
                     draw_long(&c.meshes[o.mesh], o, data, cameras[o.camera], &bones);
                 }
             }
-            return;
         }
         let mut f = Frame { cameras, bones, ..Frame::default() };
         for o in open {
@@ -394,6 +437,7 @@ pub(super) fn finish(long: bool) {
                 normal: o.paint.normal,
                 viewport: o.viewport,
                 casts: o.casts,
+                card: c.meshes[o.mesh].card,
                 camera: o.camera,
                 start: (f.data.len() / COPY) as u32,
                 seen: (o.seen.len() / COPY) as u32,

@@ -2448,7 +2448,7 @@ Map<String, dynamic> soundHandle(void Function(double to, double secs) fade, voi
 // is lit flat and put through the camera here. Flutter's canvas has no depth
 // buffer, so a frame's triangles are drawn far to near.
 
-const scene3dNames = ['viewport', 'camera', 'project', 'light', 'addLight', 'lamp', 'spot', 'shadows', 'shadowArea', 'fog', 'occlusion', 'bounce', 'skyLight', 'antialias', 'focus', 'motionBlur', 'moving', 'decal', 'filtering', 'grade', 'volumetric', 'probe', 'sky', 'bloom', 'tonemap', 'exposure', 'pose', 'animations', 'material', 'cube', 'box', 'sphere', 'plane', 'model', 'mesh', 'line3d', 'push', 'pop', 'translate', 'rotate', 'scaleBy'];
+const scene3dNames = ['viewport', 'camera', 'project', 'light', 'addLight', 'lamp', 'spot', 'shadows', 'shadowArea', 'fog', 'occlusion', 'bounce', 'skyLight', 'antialias', 'focus', 'motionBlur', 'moving', 'decal', 'filtering', 'grade', 'volumetric', 'probe', 'sky', 'bloom', 'tonemap', 'exposure', 'pose', 'animations', 'material', 'cube', 'box', 'sphere', 'plane', 'model', 'mesh', 'line3d', 'card', 'puff', 'push', 'pop', 'translate', 'rotate', 'scaleBy'];
 
 /// A triangle on the screen: its corners (x, y, x, y, x, y), how far it is
 /// (0 near to 1 far), its lit colour (0–1; twelve numbers, a colour for each
@@ -2757,7 +2757,9 @@ class Mat3 {
   final double repeat, roughness, metalness;
   // Light of its own, in red, green and blue (a share of full light).
   final List<double> emissive;
-  Mat3(this.rgba, this.picture, this.repeat, this.roughness, this.metalness, this.emissive);
+  // Whether what it's on throws a shadow ("shadow": false for none).
+  final bool casts;
+  Mat3(this.rgba, this.picture, this.repeat, this.roughness, this.metalness, this.emissive, this.casts);
 }
 
 /// How many times a picture goes across `len` metres (game3d.rs's times).
@@ -3889,6 +3891,9 @@ class Scene3D {
   /// Pictures inside models, by key, for the screen to decode.
   final Map<String, Uint8List> embedded = {};
 
+  /// A picture's width and height once it has loaded (the screen's).
+  (double, double)? Function(String)? sizeOf;
+
   /// `game.<name>(...)` for the 3D names; `rgba` reads a colour (0–1) and
   /// `model` gives a model's file once it has loaded: an OBJ's text, or a
   /// glTF model's (and its buffers') bytes.
@@ -3916,6 +3921,7 @@ class Scene3D {
     List<double> col(int i) => mat(i)?.rgba ?? (i < a.length && a[i] != null && !isPicture(a[i]) ? rgba(a[i]) : (i < a.length && isPicture(a[i]) ? const [1.0, 1.0, 1.0, 1.0] : const [0.8, 0.8, 0.8, 1.0]));
     String? pic(int i) => mat(i) != null ? mat(i)!.picture : i < a.length && isPicture(a[i]) ? '${a[i]}' : null;
     double rep(int i) => mat(i)?.repeat ?? 0;
+    bool casts(int i) => mat(i)?.casts ?? true;
     (double, double) surf(int i) {
       _glow = mat(i)?.emissive ?? const [0, 0, 0];
       return mat(i) == null ? (1.0, 0.0) : (mat(i)!.roughness, mat(i)!.metalness);
@@ -3954,13 +3960,49 @@ class Scene3D {
         // level mesh casts its shadow whole: its pieces would only add work.
         final moved = _pieces(placed);
         final level = _level(placed);
-        cast(level ? placed : moved);
+        if (casts(2)) cast(level ? placed : moved);
         _surface = surf(2);
         if (level) {
           _emitLevel(moved, col(2), pic(2), w, h);
         } else {
           emit(moved, col(2), pic(2), w, h);
         }
+      case 'card' || 'puff':
+        // A picture's part in 3D, turned to the eye (game3d.rs's card and
+        // puff): a card stands at its place; a puff is round its place, soft.
+        // There's no depth buffer here, so a card's edge is the picture's own.
+        final file = '${a[0]}', size = sizeOf?.call(file);
+        if (size == null) return null;
+        var (sx, sy, sw, sh) = (n(1, 0), n(2, 0), n(3, 0), n(4, 0));
+        if (sw == 0 || sh == 0) (sx, sy, sw, sh) = (0, 0, size.$1, size.$2);
+        final foot = _at3([n(5, 0), n(6, 0), n(7, 0)]), head = _at3([n(5, 0), n(6, 0) + 1, n(7, 0)]), by = _sub(head, foot);
+        final tall = n(8, 1) * math_.sqrt(_dot(by, by)), wide = tall * (sw / sh).abs();
+        if (!(tall > 0)) return null;
+        final f = _norm(_sub(look, eye));
+        final right = _norm(_cross(f, f[0].abs() < 1e-4 && f[2].abs() < 1e-4 ? <double>[0, 0, -1] : <double>[0, 1, 0])), over = _cross(right, f);
+        final P3 across, up;
+        final double low;
+        if (name == 'card') {
+          final d = <double>[eye[0] - foot[0], 0, eye[2] - foot[2]];
+          across = _dot(d, d) < 1e-8 ? right : _norm([d[2], 0, -d[0]]);
+          up = <double>[0, 1, 0];
+          low = 0;
+        } else {
+          final sn = math_.sin(n(10, 0)), cs = math_.cos(n(10, 0));
+          across = [for (var k = 0; k < 3; k++) right[k] * cs - over[k] * sn];
+          up = [for (var k = 0; k < 3; k++) over[k] * cs + right[k] * sn];
+          low = -0.5;
+        }
+        P3 p(double x, double y) => [for (var k = 0; k < 3; k++) foot[k] + across[k] * x * wide + up[k] * y * tall];
+        final c0 = p(-0.5, low), c1 = p(0.5, low), c2 = p(0.5, low + 1), c3 = p(-0.5, low + 1);
+        final u0 = sx / size.$1, v0 = sy / size.$2, u1 = (sx + sw) / size.$1, v1 = (sy + sh) / size.$2;
+        const lit = [[0.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
+        _surface = (1, 0);
+        _glow = const [0, 0, 0];
+        emit([
+          Face3([c0, c1, c2], [[u0, v1], [u1, v1], [u1, v0]], lit),
+          Face3([c0, c2, c3], [[u0, v1], [u1, v0], [u0, v0]], lit),
+        ], a.length > 9 && a[9] != null ? rgba(a[9]) : const [1.0, 1.0, 1.0, 1.0], file, w, h);
       case 'line3d':
         // A line through points (x, y, z after each other), so many pixels
         // wide wherever it is; "0.3 0.2" dashes it (metres drawn, metres left
@@ -4117,18 +4159,18 @@ class Scene3D {
         final glow = f['emissive'] is String
             ? [for (var k = 0; k < 3; k++) c[k] > 0.02 ? math_.min(4.0, rgba(f['emissive'])[k] / c[k]) : rgba(f['emissive'])[k]]
             : [for (var k = 0; k < 3; k++) math_.max(0.0, num_('emissive', 0))];
-        materials['${a[0]}'] = Mat3(c, picture, math_.max(0.0, num_('repeat', 0)), num_('roughness', 0.5).clamp(0.0, 1.0), num_('metalness', 0).clamp(0.0, 1.0), glow);
+        materials['${a[0]}'] = Mat3(c, picture, math_.max(0.0, num_('repeat', 0)), num_('roughness', 0.5).clamp(0.0, 1.0), num_('metalness', 0).clamp(0.0, 1.0), glow, f['shadow'] != false);
       case 'cube':
         final s = n(3, 1);
         final mid = [n(0, 0), n(1, 0), n(2, 0)];
         final t = _placed3(boxTris(mid, [s, s, s], n(5, 0), gBox(4, s), rep(4))), at = _at3(mid);
-        cast(t, at);
+        if (casts(4)) cast(t, at);
         _surface = surf(4);
         emit(t, col(4), pic(4), w, h, at);
       case 'box':
         final mid = [n(0, 0), n(1, 0), n(2, 0)];
         final t = _placed3(boxTris(mid, [n(3, 1), n(4, 1), n(5, 1)], n(7, 0), gBox(6, math_.max(n(3, 1), math_.max(n(4, 1), n(5, 1)))), rep(6))), at = _at3(mid);
-        cast(t, at);
+        if (casts(6)) cast(t, at);
         _surface = surf(6);
         emit(t, col(6), pic(6), w, h, at);
       case 'sphere':
@@ -4142,7 +4184,7 @@ class Scene3D {
         }
         t = _placed3(t);
         final at = _at3(mid);
-        cast(t, at);
+        if (casts(4)) cast(t, at);
         _surface = surf(4);
         emit(t, col(4), pic(4), w, h, at);
       case 'plane':
@@ -4159,7 +4201,7 @@ class Scene3D {
         // other (it casts a shadow; the ground's shadows don't fall on it).
         if (_turned3) {
           final t = _pieces(_placed3(out));
-          cast(t);
+          if (casts(5)) cast(t);
           emit(t, col(5), pic(5), w, h);
           break;
         }
@@ -4187,7 +4229,7 @@ class Scene3D {
         for (final part in parts) {
           P3 turn(P3 v) => [v[0] * cs + v[2] * sn, v[1], -v[0] * sn + v[2] * cs];
           final moved = _placed3([for (final t in part.tris) Face3([for (final p in t.p) place(p)], t.uv, t.n == null ? null : [for (final v in t.n!) turn(v)])]);
-          cast(moved);
+          if (casts(6)) cast(moved);
           if (given) {
             _surface = surf(6);
             emit(moved, col(6), pic(6), w, h);
