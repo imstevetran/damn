@@ -12,7 +12,7 @@
 - **Changed:** importing a file no longer runs its `func main()`, so a file can be a tool and a library. It ran when the file had no other top-level code (issue 52).
 - A program's own function named `wait`, `seal`, `todo` or `question` is called at the start of a line too. The language's own statement ran there, without a word (issue 51).
 - A class, a function or a variable may have the name of an enum's case (`class River` and `enum Ground { Plain, River }`): the web page or Dart program didn't start, and natively a call to such a function gave the case. `Ground.River` is the case, and a bare `River` is the other.
-- In a class's methods its own fields come before a module another file imports by that name, and so do a component's props and state: `view.get("a")` of a field `view` called the function of a module some file imports `as view`.
+- In a class's methods its own fields come before a module another file imports by that name, and so do a component's props and state: `view.get("a")` of a field `view` called the function of a module some file imports `as view`. So `url.make` and `websocket` go together in one program (issue 64).
 - Checking a large program (`damn check src`) is much faster, and a build's check gains too.
 
 ## 0.8.1

@@ -223,3 +223,24 @@ fn the_projects_entry_is_the_default_file() {
     assert!(!ok && err.contains("which file? `damn run app.dn`"), "{}", err);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Every standard library in one program, in both orders: none of them takes
+/// another's name for its own (websocket has a field `url`; issue 64).
+#[test]
+fn the_standard_libraries_go_together() {
+    let std = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/std");
+    let mut names: Vec<String> = std::fs::read_dir(std).unwrap().flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix(".dn").map(String::from)).collect();
+    names.sort();
+    assert!(names.len() > 20, "{:?}", names);
+    let dir = std::env::temp_dir().join(format!("damn-std-together-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for order in ["forward", "back"] {
+        let file = dir.join(format!("{}.dn", order));
+        let imports: String = names.iter().map(|n| format!("import \"std/{n}\" as {n}\n")).collect();
+        std::fs::write(&file, imports + "func main() {\n    print(url.make(\"a\", {\"q\": \"b c\"}))\n}\n").unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_elysium")).arg("check").arg(&file).output().unwrap();
+        assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        names.reverse();
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
