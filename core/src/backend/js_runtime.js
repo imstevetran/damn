@@ -6275,6 +6275,9 @@ const __ely = (() => {
       bloom: (_s) => null,
       // The canvas smooths its edges already.
       antialias: (_on) => null,
+      focus: (_from, _to, _strength) => null,
+      motionBlur: (_strength) => null,
+      moving: (..._it) => null,
       // Colour grading runs as the GPU's picture goes on the screen (natively, WebGPU).
       grade: (_settings) => null,
       // How the GPU reads 3D pictures (natively, WebGPU); the canvas draws them its own way.

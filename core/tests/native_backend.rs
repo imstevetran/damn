@@ -833,6 +833,24 @@ fn antialias_softens_the_edges() {
     assert!(soft > 350, "soft edge pixels: {}", soft);
 }
 
+/// game.focus and game.motionBlur: across the edge of something, how many
+/// pixels are neither one side's colour nor the other's. The ball is in focus
+/// and goes along with the camera: sharp. The posts beside it pass by, and
+/// the ones behind are out of focus: soft.
+#[test]
+fn focus_and_motion_blur_what_they_should() {
+    let Some(px) = capture("game3d/focus", 6, 640, 400) else { return };
+    // The steepest step between two neighbours on a row: an edge that's sharp
+    // has one big step, a soft one many small ones.
+    let step = |y: usize, from: usize, to: usize| (from..to).map(|x| (px(x, y).0 as i32 - px(x + 1, y).0 as i32).abs()).max().unwrap();
+    let ball = step(205, 405, 440);
+    let post = step(230, 30, 110);
+    let far = step(175, 90, 110);
+    assert!(ball > 50, "the ball's edge is sharp: {}", ball);
+    assert!(post < ball * 2 / 3, "a post going by is soft: {} (the ball {})", post, ball);
+    assert!(far < ball * 2 / 3, "a far post is soft: {} (the ball {})", far, ball);
+}
+
 /// A panorama sky behind the 3D, the right way round: the red band that's
 /// at the middle of the picture straight ahead (towards -z), blue sky to the
 /// sides, brown ground below the horizon.

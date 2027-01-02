@@ -139,6 +139,17 @@ struct Scene {
     bloom: f32,
     /// Smooth edges (game.antialias): FXAA as the 3D goes on the screen.
     antialias: bool,
+    /// What's sharp (game.focus): from and to how many metres away, and how
+    /// strongly the rest blurs.
+    focus: Option<[f32; 3]>,
+    /// Blur along the camera's own movement (game.motionBlur).
+    motion: f32,
+    /// The last frame's camera, where it stood and how long ago.
+    seen: Option<([f32; 16], V3, f64)>,
+    /// When this frame started.
+    clock: Option<f64>,
+    /// What moves this frame (game.moving): where, how wide, how fast.
+    moving: Vec<(V3, f32, V3)>,
     /// Colour grading (game.grade): saturation, contrast, warmth, tint,
     /// gamma; nothing when it's off.
     grade: Option<[f32; 5]>,
@@ -395,8 +406,92 @@ pub fn post() -> ([f32; 4], bool) {
         let s = s.borrow();
         // Bounced light is gathered from the picture of high range too.
         // Smooth edges are made as the picture goes on the screen too.
-        ([s.bloom, s.tonemap as f32, s.exposure, if s.antialias { 1.0 } else { 0.0 }], s.bloom > 0.0 || s.tonemap > 0 || s.exposure != 0.0 || s.bounce.0 > 0.0 || s.antialias || s.grade.is_some() || s.transmission)
+        ([s.bloom, s.tonemap as f32, s.exposure, if s.antialias { 1.0 } else { 0.0 }], s.bloom > 0.0 || s.tonemap > 0 || s.exposure != 0.0 || s.bounce.0 > 0.0 || s.antialias || s.focus.is_some() || s.motion > 0.0 || s.grade.is_some() || s.transmission)
     })
+}
+
+/// How many moving things the blur follows in a frame (game.moving).
+pub const MOVING: usize = 24;
+
+/// The numbers of the blur's settings: two matrices, what's sharp, how
+/// strong, then three groups of four for each moving thing.
+pub const BLUR: usize = 40 + MOVING * 12;
+
+/// A 60th of a second: how long the blur's picture is open, whatever a
+/// frame takes, so a slow frame doesn't smear more.
+const OPEN: f32 = 1.0 / 60.0;
+
+/// The blur passes' settings, or nothing when they're off. The camera's
+/// matrix a 60th of a second ago (world to clip space) and the inverse of
+/// this frame's; what's sharp, from and to, the widest blur as a part of
+/// the picture's height, and how many things move; the motion's strength,
+/// whether the focus is on, and the two numbers that turn depth into
+/// distance. Then the moving things: where and how wide, where a 60th of a
+/// second takes them, and where they are on the picture.
+pub fn blur() -> Option<[f32; BLUR]> {
+    let (focus, motion, seen, moving) = SCENE.with(|s| {
+        let s = s.borrow();
+        (s.focus, s.motion, s.seen, if s.motion > 0.0 { s.moving.clone() } else { Vec::new() })
+    });
+    if focus.is_none() && motion <= 0.0 {
+        return None;
+    }
+    let u = screen_settings((1.0, 0.0))?;
+    let now: [f32; 16] = u[..16].try_into().unwrap();
+    let mut b = [0.0; BLUR];
+    b[..32].copy_from_slice(&u[..32]);
+    if let Some((was, eye, ago)) = seen {
+        let at = &u[32..35];
+        // Nothing moved where the camera jumped (a cut): further than it
+        // could fly in a frame, or turned by more than 35 degrees.
+        let went: f32 = (0..3).map(|k| (at[k] - eye[k]).powi(2)).sum();
+        let turned: f32 = (0..3).map(|c| now[c * 4 + 3] * was[c * 4 + 3]).sum();
+        if went < 25.0 && turned > 0.82 {
+            // As far back as a 60th of a second (a frame that took longer
+            // moved the camera further).
+            let part = (OPEN / ago.max(1e-4) as f32).min(1.0);
+            for k in 0..16 {
+                b[k] = now[k] + (was[k] - now[k]) * part;
+            }
+        }
+    }
+    let [from, to, strength] = focus.unwrap_or_default();
+    b[32..36].copy_from_slice(&[from, to, strength * 0.012, moving.len() as f32]);
+    b[36..40].copy_from_slice(&[motion, if focus.is_some() { 1.0 } else { 0.0 }, u[38], u[39]]);
+    let was: [f32; 16] = b[..16].try_into().unwrap();
+    let clip = |m: &[f32; 16], p: V3| -> [f32; 4] { std::array::from_fn(|r| (0..3).map(|c| m[c * 4 + r] * p[c]).sum::<f32>() + m[12 + r]) };
+    for (k, (p, radius, v)) in moving.iter().enumerate() {
+        let o = &mut b[40 + k * 12..52 + k * 12];
+        o[..4].copy_from_slice(&[p[0], p[1], p[2], *radius]);
+        let before = [p[0] - v[0] * OPEN, p[1] - v[1] * OPEN, p[2] - v[2] * OPEN];
+        // (Seen by the camera as it was then: what goes along with it stays
+        // where it is on the picture, and sharp.)
+        let (a, w) = (clip(&now, *p), clip(&was, before));
+        // (Off behind the camera, or around it: it has no place on the picture.)
+        if a[3] > *radius && w[3] > 0.01 {
+            let uv = |c: [f32; 4]| [c[0] / c[3] * 0.5 + 0.5, 0.5 - c[1] / c[3] * 0.5];
+            let (a2, w2) = (uv(a), uv(w));
+            o[4..8].copy_from_slice(&[a2[0], a2[1], a2[0] - w2[0], a2[1] - w2[1]]);
+            // Its radius up the picture, as a part of the picture's height.
+            let up = (0..3).map(|c| now[c * 4 + 1] * now[c * 4 + 1]).sum::<f32>().sqrt();
+            o[8] = radius * up / (a[3] - radius) * 0.5;
+        }
+    }
+    Some(b)
+}
+
+/// A frame starts: the last one's camera is where its blur starts from.
+fn remember_camera() {
+    let time = crate::game::STATE.with(|s| s.borrow().time);
+    let (then, on) = SCENE.with(|s| {
+        let mut s = s.borrow_mut();
+        (s.clock.replace(time), s.motion > 0.0)
+    });
+    let was = then.filter(|_| on).and_then(|then| {
+        let u = screen_settings((1.0, 0.0))?;
+        Some((u[..16].try_into().unwrap(), u[32..35].try_into().unwrap(), time - then))
+    });
+    SCENE.with(|s| s.borrow_mut().seen = was);
 }
 
 /// Whether a material bends what's behind it (so glass reads the picture
@@ -805,6 +900,11 @@ thread_local! {
         sky_light: None,
         bloom: 0.0,
         antialias: false,
+        focus: None,
+        motion: 0.0,
+        seen: None,
+        clock: None,
+        moving: Vec::new(),
         grade: None,
         smooth: false,
         sky: -1,
@@ -1286,6 +1386,7 @@ fn camera_cols() -> [f32; 16] {
 /// calls made once last frame are the ones
 /// this frame made, and shapes unused for a second are let go.
 pub fn keep_frame() {
+    remember_camera();
     KEPT.with(|k| {
         let mut k = k.borrow_mut();
         k.3 += 1;
@@ -1323,6 +1424,7 @@ pub fn forget_frame() {
     SCENE.with(|s| {
         let mut s = s.borrow_mut();
         s.planes.clear();
+        s.moving.clear();
         s.casters.clear();
         s.blockers.clear();
         s.sun_casters.clear();
@@ -2344,6 +2446,30 @@ fn shape(name: &str, a: &[V]) -> Option<R> {
         "antialias" => {
             let on = !matches!(a.first(), Some(V::Bool(false)) | Some(V::Nil) | None);
             SCENE.with(|s| s.borrow_mut().antialias = on);
+            Ok(V::Nil)
+        }
+        "focus" => {
+            let from = n(a, 0, 0.0).max(0.0);
+            let to = n(a, 1, 0.0).max(from);
+            let strength = n(a, 2, 1.0).clamp(0.0, 4.0);
+            SCENE.with(|s| s.borrow_mut().focus = if strength > 0.0 { Some([from, to, strength]) } else { None });
+            Ok(V::Nil)
+        }
+        "moving" => {
+            // Something about `radius` wide at x, y, z goes this way, in
+            // metres a second.
+            let it = ([n(a, 0, 0.0), n(a, 1, 0.0), n(a, 2, 0.0)], n(a, 3, 1.0).max(0.01), [n(a, 4, 0.0), n(a, 5, 0.0), n(a, 6, 0.0)]);
+            SCENE.with(|s| {
+                let mut s = s.borrow_mut();
+                if s.moving.len() < MOVING {
+                    s.moving.push(it);
+                }
+            });
+            Ok(V::Nil)
+        }
+        "motionBlur" => {
+            let k = n(a, 0, 0.0).clamp(0.0, 2.0);
+            SCENE.with(|s| s.borrow_mut().motion = k);
             Ok(V::Nil)
         }
         "bloom" => {

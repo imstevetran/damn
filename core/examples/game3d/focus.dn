@@ -1,0 +1,30 @@
+// Blur as a film camera makes it (natively and on WebGPU; elsewhere the
+// picture stays sharp). game.focus keeps what's 5 to 8 metres away sharp and
+// blurs the rest, more the further it is from there; game.motionBlur blurs
+// along the way the camera moves. game.moving says what moves by itself: the
+// ball goes along with the camera, so it stays sharp.
+
+var x = 0.0
+
+func main() {
+    game.focus(5.0, 8.0, 1.0)
+    game.motionBlur(1.0)
+    game.run("Focus", 640, 400, (dt) -> {
+        x = x + 9.0 / 60.0
+        game.clear("#9cc4e4")
+        game.camera(x, 1.6, 0.0, x, 1.2, -6.0)
+        game.light(0.4, 1.0, 0.6)
+        game.plane(x, 0.0, -40.0, 120.0, 100.0, "#6a8f4e")
+        game.sphere(x + 1.2, 1.0, -6.0, 0.6, "#ffffff")
+        game.moving(x + 1.2, 1.0, -6.0, 0.7, 9.0, 0.0, 0.0)
+        // Posts two metres apart, near, in focus and far.
+        let first = math.floor(x / 2.0)
+        for i in 0..40 {
+            let at = (first + i - 20) * 2.0
+            let color = if i % 2 == 0 { "#c8402f" } else { "#f2f2f2" }
+            game.box(at, 1.0, -6.5, 0.3, 2.0, 0.3, color)
+            game.box(at, 1.5, -30.0, 0.6, 3.0, 0.6, color)
+        }
+        game.text("FOCUS", 12.0, 12.0, 20.0, "white")
+    })
+}

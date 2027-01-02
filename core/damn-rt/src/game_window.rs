@@ -869,6 +869,149 @@ fn graded(c: vec3<f32>) -> vec3<f32> {
 }
 "#;
 
+/// Blur of the finished 3D, before its glow. `moved`: along the way each
+/// point went on the screen in a 60th of a second as the camera moved, found
+/// from its depth, and along the way of what's within a moving ball. `focused`: by distance. What's out of
+/// focus is shown from a picture a quarter as wide and as high (`small_far`,
+/// `small_near`, each spread once by `softer`), so a soft place costs less
+/// than a filter over the whole picture would.
+const BLUR_SHADER: &str = r#"
+struct Moving { at: vec4<f32>, on: vec4<f32>, size: vec4<f32> };
+struct Blur { was: mat4x4<f32>, inv: mat4x4<f32>, focus: vec4<f32>, k: vec4<f32>, moving: array<Moving, 24> };
+@group(0) @binding(0) var depth: texture_depth_2d;
+@group(0) @binding(1) var<uniform> blur: Blur;
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var pick: sampler;
+struct V { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
+@vertex fn full(@builtin(vertex_index) i: u32) -> V {
+    let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+    var o: V;
+    o.pos = vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+    o.uv = vec2<f32>(p.x, 1.0 - p.y);
+    return o;
+}
+fn depth_at(uv: vec2<f32>) -> f32 {
+    let size = vec2<f32>(textureDimensions(depth));
+    return textureLoad(depth, vec2<i32>(clamp(uv * size, vec2<f32>(0.0), size - 1.0)), 0);
+}
+fn far(d: f32) -> f32 { return blur.k.w / (d + blur.k.z); }
+fn world(uv: vec2<f32>) -> vec3<f32> {
+    let w = blur.inv * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth_at(uv), 1.0);
+    return w.xyz / w.w;
+}
+// At most a twentieth of the picture's height.
+fn short(v: vec2<f32>, size: vec2<f32>) -> vec2<f32> {
+    return v * min(1.0, size.y * 0.05 / max(length(v * size), 1e-6));
+}
+@fragment fn moved(i: V) -> @location(0) vec4<f32> {
+    let size = vec2<f32>(textureDimensions(src));
+    let here = textureSampleLevel(src, pick, i.uv, 0.0);
+    let at = world(i.uv);
+    // (Each pixel starts a little further along, so few samples don't band.)
+    let turn = fract(52.9829189 * fract(dot(i.pos.xy, vec2<f32>(0.06711056, 0.00583715))));
+    // Something that moves here, or whose blur reaches here.
+    for (var b = 0; b < i32(blur.focus.w); b = b + 1) {
+        let m = blur.moving[b];
+        if m.size.x <= 0.0 { continue; }
+        let v = short(m.on.zw * blur.k.x, size);
+        let to = (i.uv - m.on.xy) * size;
+        if length(to) > m.size.x * size.y + length(v * size) { continue; }
+        let inside = distance(at, m.at.xyz) < m.at.w;
+        // (It goes along with the camera.)
+        if length(v * size) < 1.0 {
+            if inside { return here; }
+            continue;
+        }
+        var sum = vec3<f32>(0.0);
+        var met = 0.0;
+        for (var k = 0; k < 12; k = k + 1) {
+            let uv = i.uv + v * ((f32(k) + turn) / 12.0 - 0.5);
+            let c = textureSampleLevel(src, pick, uv, 0.0).rgb;
+            if distance(world(uv), m.at.xyz) < m.at.w {
+                // (It goes behind what's nearer than it.)
+                let nearer = !inside && far(depth_at(i.uv)) < far(depth_at(uv)) - 0.05;
+                sum += select(c, here.rgb, nearer);
+                met += 1.0;
+            } else {
+                sum += select(here.rgb, c, inside);
+            }
+        }
+        if met > 0.0 { return vec4<f32>(sum / 12.0, here.a); }
+    }
+    let p = blur.was * vec4<f32>(at, 1.0);
+    if p.w <= 0.0 { return here; }
+    let v = short((i.uv - vec2<f32>(p.x / p.w * 0.5 + 0.5, 0.5 - p.y / p.w * 0.5)) * blur.k.x, size);
+    if length(v * size) < 1.0 { return here; }
+    var sum = vec3<f32>(0.0);
+    for (var k = 0; k < 12; k = k + 1) {
+        sum += textureSampleLevel(src, pick, i.uv + v * ((f32(k) + turn) / 12.0 - 0.5), 0.0).rgb;
+    }
+    return vec4<f32>(sum / 12.0, here.a);
+}
+// How wide a point this far away blurs, in pixels across from its middle.
+fn spread(z: f32, most: f32) -> f32 {
+    let f = blur.focus;
+    if z > f.y { return most * (1.0 - f.y / z); }
+    if z < f.x { return most * min(f.x / max(z, 1e-3) - 1.0, 1.0); }
+    return 0.0;
+}
+// The small picture the soft places are shown from, a quarter as wide and as
+// high: what's blurred behind what's sharp, or (near) before it. Only what
+// blurs goes in, and alpha is how much did, so what's sharp leaves no halo.
+fn small(uv: vec2<f32>, near: bool) -> vec4<f32> {
+    let size = vec2<f32>(textureDimensions(src));
+    let most = blur.focus.z * size.y;
+    var sum = vec4<f32>(0.0);
+    for (var y = 0; y < 4; y = y + 1) {
+        for (var x = 0; x < 4; x = x + 1) {
+            let at = uv + (vec2<f32>(f32(x), f32(y)) - 1.5) / size;
+            let z = far(depth_at(at));
+            let side = (z < blur.focus.x) == near;
+            let w = select(0.0, clamp(spread(z, most) * 0.5, 0.0, 1.0), side);
+            sum += vec4<f32>(textureSampleLevel(src, pick, at, 0.0).rgb * w, w);
+        }
+    }
+    return sum / 16.0;
+}
+@fragment fn small_far(i: V) -> @location(0) vec4<f32> { return small(i.uv, false); }
+@fragment fn small_near(i: V) -> @location(0) vec4<f32> { return small(i.uv, true); }
+// Spread over its neighbours, `step` small pixels apart.
+fn soft(uv: vec2<f32>, step: f32) -> vec4<f32> {
+    let px = step / vec2<f32>(textureDimensions(src));
+    var sum = textureSampleLevel(src, pick, uv, 0.0) * 4.0;
+    for (var k = 0; k < 8; k = k + 1) {
+        let a = f32(k) * 0.78539816;
+        sum += textureSampleLevel(src, pick, uv + vec2<f32>(cos(a), sin(a)) * px, 0.0) * select(1.0, 2.0, k % 2 == 0);
+    }
+    return sum / 16.0;
+}
+@fragment fn softer(i: V) -> @location(0) vec4<f32> {
+    return soft(i.uv, max(blur.focus.z * f32(textureDimensions(src).y) * 0.6, 1.0));
+}
+// The sharp picture, and the small ones where it's out of focus.
+@group(0) @binding(4) var behind: texture_2d<f32>;
+@group(0) @binding(5) var before: texture_2d<f32>;
+@fragment fn focused(i: V) -> @location(0) vec4<f32> {
+    let size = vec2<f32>(textureDimensions(src));
+    let most = blur.focus.z * size.y;
+    let here = textureSampleLevel(src, pick, i.uv, 0.0);
+    let z = far(depth_at(i.uv));
+    var c = here.rgb;
+    if z > blur.focus.y {
+        let b = textureSampleLevel(behind, pick, i.uv, 0.0);
+        if b.a > 0.001 { c = mix(c, b.rgb / b.a, smoothstep(0.3, 2.5, spread(z, most))); }
+    }
+    if blur.focus.x > 0.1 {
+        let n = textureSampleLevel(before, pick, i.uv, 0.0);
+        if n.a > 0.001 {
+            let own = select(0.0, smoothstep(0.3, 2.5, spread(z, most)), z < blur.focus.x);
+            c = mix(c, n.rgb / n.a, max(clamp(n.a * 1.3, 0.0, 1.0), own * step(0.5, n.a)));
+        }
+    }
+    return vec4<f32>(c, here.a);
+}
+"#;
+
 /// The picture of high range the 3D is drawn into, and bloom's.
 const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
@@ -879,6 +1022,33 @@ struct Hdr {
     texture: wgpu::Texture,
     view: wgpu::TextureView,
     levels: Vec<wgpu::TextureView>,
+    /// A second picture for the blur passes, and whether the last one
+    /// finished in it.
+    spare: Option<wgpu::TextureView>,
+    /// The small pictures what's out of focus is shown from: behind, before,
+    /// and each of them spread.
+    small: Vec<wgpu::TextureView>,
+    in_spare: bool,
+}
+
+impl Hdr {
+    /// The finished 3D.
+    fn finished(&self) -> &wgpu::TextureView {
+        self.spare.as_ref().filter(|_| self.in_spare).unwrap_or(&self.view)
+    }
+}
+
+/// The blur passes: their pipelines and settings.
+struct Blur {
+    layout: wgpu::BindGroupLayout,
+    settings: wgpu::Buffer,
+    moved: wgpu::RenderPipeline,
+    focused: wgpu::RenderPipeline,
+    /// The final focus pass's layout: the others' and the two small pictures.
+    focus_layout: wgpu::BindGroupLayout,
+    small_far: wgpu::RenderPipeline,
+    small_near: wgpu::RenderPipeline,
+    softer: wgpu::RenderPipeline,
 }
 
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -956,6 +1126,7 @@ struct Painter {
     hdr: Option<Hdr>,
     post_layout: wgpu::BindGroupLayout,
     bloom_layout: wgpu::BindGroupLayout,
+    blur: Blur,
     down_first: wgpu::RenderPipeline,
     down: wgpu::RenderPipeline,
     up: wgpu::RenderPipeline,
@@ -1257,6 +1428,36 @@ impl Painter {
         let add = wgpu::BlendState { color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add }, alpha: wgpu::BlendComponent::REPLACE };
         let up = post_pipeline(device, &post_module, &bloom_layout, "up", HDR, Some(add), false);
         let show = post_pipeline(device, &post_module, &post_layout, "show", format, None, true);
+        let blur = {
+            let entries = [
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 1,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
+                        count: None,
+                    },
+                    tex(2),
+                    wgpu::BindGroupLayoutEntry { binding: 3, ..pick },
+                tex(4),
+                tex(5),
+            ];
+            let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("elysium blur"), entries: &entries[..4] });
+            let focus_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("elysium blur"), entries: &entries });
+            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("elysium blur"), source: wgpu::ShaderSource::Wgsl(BLUR_SHADER.into()) });
+            let moved = post_pipeline(device, &module, &layout, "moved", HDR, None, false);
+            let focused = post_pipeline(device, &module, &focus_layout, "focused", HDR, None, false);
+            let small_far = post_pipeline(device, &module, &layout, "small_far", HDR, None, false);
+            let small_near = post_pipeline(device, &module, &layout, "small_near", HDR, None, false);
+            let softer = post_pipeline(device, &module, &layout, "softer", HDR, None, false);
+            let settings = device.create_buffer(&wgpu::BufferDescriptor { label: Some("elysium blur"), size: (crate::game3d::BLUR * 4) as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+            Blur { layout, settings, moved, focused, focus_layout, small_far, small_near, softer }
+        };
         let smooth = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("elysium post"), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
         let post = device.create_buffer(&wgpu::BufferDescriptor { label: Some("elysium post"), size: 48, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let no_glow = device
@@ -1418,7 +1619,7 @@ impl Painter {
         let [prepass3, prepass_copies, prepass_skins] = [Corners::Own, Corners::Copies, Corners::Posed].map(|c| depth_pipeline3(device, &cameras_layout, c));
         let [copies3, copies3_hdr] = [format, HDR].map(|f| pipeline3(device, f, &layout, &scene_layout, &cameras_layout, false, Corners::Copies));
         let [skins3, skins3_hdr] = [format, HDR].map(|f| pipeline3(device, f, &layout, &scene_layout, &cameras_layout, false, Corners::Posed));
-        let mut p = Painter { pipeline: pipeline(device, format, &layout, false), pipeline_added: pipeline(device, format, &layout, true), pipeline3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, false, Corners::Own), pipeline3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, false, Corners::Own), glass3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, true, Corners::Own), glass3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, true, Corners::Own), copies3, copies3_hdr, prepass_copies, sun_copies, skins3, skins3_hdr, prepass_skins, sun_skins, bones, bones_layout, meshes: Vec::new(), copies: None, batches: Vec::new(), first_camera: 0, no_copies: std::cell::Cell::new(false), depth: None, white: dummy(device, &layout, &sampler), flat: dummy(device, &layout, &sampler), layout, sampler, sampler_smooth, sampler3, smooth3: false, images: Vec::new(), srgb, scene, scene_group, sun_map, sun_pipeline, sun_view, sun_layers, sun_groups, sun_count: 0, casters: None, hdr: None, post_layout, bloom_layout, down_first, down, up, show, smooth, post, no_glow, scene_layout, sun_pick, prepass3, ao: None, ao_layout, ao_settings, occlude, soften, no_ao, scene_reads: None, cameras_layout, cameras: None, bounce: None, bounce_settings, gather, spread, spread_wide, scene_bounce: None, sky_layout, sky_pipeline, sky_pipeline_hdr, sky_settings, sky_pick, sky_group: None, sky_view: None, lamp_map, lamp_faces, lamp_settings, lamp_views, lamp_groups, lamp_count: 0, light_map, light_layers, light_settings, light_views, light_groups, light_count: 0, behind: None, only: std::cell::Cell::new((0, usize::MAX)), probe: None, probe_face: std::cell::Cell::new(None), probe_layout, probe_pipeline };
+        let mut p = Painter { pipeline: pipeline(device, format, &layout, false), pipeline_added: pipeline(device, format, &layout, true), pipeline3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, false, Corners::Own), pipeline3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, false, Corners::Own), glass3: pipeline3(device, format, &layout, &scene_layout, &cameras_layout, true, Corners::Own), glass3_hdr: pipeline3(device, HDR, &layout, &scene_layout, &cameras_layout, true, Corners::Own), copies3, copies3_hdr, prepass_copies, sun_copies, skins3, skins3_hdr, prepass_skins, sun_skins, bones, bones_layout, meshes: Vec::new(), copies: None, batches: Vec::new(), first_camera: 0, no_copies: std::cell::Cell::new(false), depth: None, white: dummy(device, &layout, &sampler), flat: dummy(device, &layout, &sampler), layout, sampler, sampler_smooth, sampler3, smooth3: false, images: Vec::new(), srgb, scene, scene_group, sun_map, sun_pipeline, sun_view, sun_layers, sun_groups, sun_count: 0, casters: None, hdr: None, post_layout, bloom_layout, blur, down_first, down, up, show, smooth, post, no_glow, scene_layout, sun_pick, prepass3, ao: None, ao_layout, ao_settings, occlude, soften, no_ao, scene_reads: None, cameras_layout, cameras: None, bounce: None, bounce_settings, gather, spread, spread_wide, scene_bounce: None, sky_layout, sky_pipeline, sky_pipeline_hdr, sky_settings, sky_pick, sky_group: None, sky_view: None, lamp_map, lamp_faces, lamp_settings, lamp_views, lamp_groups, lamp_count: 0, light_map, light_layers, light_settings, light_views, light_groups, light_count: 0, behind: None, only: std::cell::Cell::new((0, usize::MAX)), probe: None, probe_face: std::cell::Cell::new(None), probe_layout, probe_pipeline };
         p.white = p.upload(device, queue, 1, 1, &[255, 255, 255, 255]).0;
         p.flat = p.upload(device, queue, 1, 1, &[128, 128, 255, 255]).2;
         p
@@ -1504,6 +1705,9 @@ impl Painter {
         }
         queue.write_buffer(&self.light_settings, 0, as_bytes(&settings));
         self.light_count = views.len();
+        if let Some(b) = crate::game3d::blur() {
+            queue.write_buffer(&self.blur.settings, 0, as_bytes(&b));
+        }
         if let Some(k) = crate::game3d::occlusion() {
             queue.write_buffer(&self.ao_settings, 0, as_bytes(&k));
         }
@@ -2072,7 +2276,32 @@ impl Painter {
             let levels = (0..n)
                 .map(|k| chain.create_view(&wgpu::TextureViewDescriptor { base_mip_level: k, mip_level_count: Some(1), ..Default::default() }))
                 .collect();
-            self.hdr = Some(Hdr { size, texture, view, levels });
+            self.hdr = Some(Hdr { size, texture, view, levels, spare: None, small: Vec::new(), in_spare: false });
+        }
+        let blur = crate::game3d::blur();
+        {
+            let hdr = self.hdr.as_mut().unwrap();
+            hdr.in_spare = false;
+            let picture = |part: u32| {
+                let t = device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("elysium blur"),
+                    size: wgpu::Extent3d { width: (size.0 / part).max(1), height: (size.1 / part).max(1), depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: HDR,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                    texture_binding_view_dimension: None,
+                });
+                t.create_view(&wgpu::TextureViewDescriptor::default())
+            };
+            if blur.is_some() && hdr.spare.is_none() {
+                hdr.spare = Some(picture(1));
+            }
+            if blur.is_some_and(|b| b[37] > 0.0) && hdr.small.is_empty() {
+                hdr.small = (0..4).map(|_| picture(4)).collect();
+            }
         }
         let depth = &self.depth.as_ref().unwrap().1;
         let hdr = self.hdr.as_ref().unwrap();
@@ -2086,8 +2315,8 @@ impl Painter {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("elysium 3d hdr"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &hdr.view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(clear), store: wgpu::StoreOp::Store } })],
-                // Kept when bounced light is gathered from it, or glass is drawn after.
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: if self.scene_bounce.is_some() || split.is_some() { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }), stencil_ops: None }),
+                // Kept when bounced light is gathered from it, glass is drawn after, or the picture is blurred.
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: if self.scene_bounce.is_some() || split.is_some() || blur.is_some() { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }), stencil_ops: None }),
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,
@@ -2102,7 +2331,7 @@ impl Painter {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("elysium 3d glass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &hdr.view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: if self.scene_bounce.is_some() { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }), stencil_ops: None }),
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: if self.scene_bounce.is_some() || blur.is_some() { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }), stencil_ops: None }),
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,
@@ -2143,13 +2372,57 @@ impl Painter {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("elysium 3d hdr bounced"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &hdr.view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(clear), store: wgpu::StoreOp::Store } })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }), stencil_ops: None }),
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: if blur.is_some() { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }), stencil_ops: None }),
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
             self.runs3(&mut pass, &self.pipeline3_hdr, Some(scene), buffer, runs3, count, count3, size, game);
         }
+        let mut in_spare = false;
+        if let (Some(b), Some(spare)) = (blur, hdr.spare.as_ref()) {
+            let mut over = |pipeline: &wgpu::RenderPipeline, from: &wgpu::TextureView, to: &wgpu::TextureView, small: Option<[&wgpu::TextureView; 2]>| {
+                let mut entries = vec![
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(depth) },
+                    wgpu::BindGroupEntry { binding: 1, resource: self.blur.settings.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(from) },
+                    wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.smooth) },
+                ];
+                for (k, view) in small.into_iter().flatten().enumerate() {
+                    entries.push(wgpu::BindGroupEntry { binding: 4 + k as u32, resource: wgpu::BindingResource::TextureView(view) });
+                }
+                let layout = if small.is_some() { &self.blur.focus_layout } else { &self.blur.layout };
+                let g = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("elysium blur"), layout, entries: &entries });
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("elysium blur"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: to, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store } })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                pass.set_pipeline(pipeline);
+                pass.set_bind_group(0, &g, &[]);
+                pass.draw(0..3, 0..1);
+            };
+            if b[36] > 0.0 {
+                over(&self.blur.moved, &hdr.view, spare, None);
+                in_spare = true;
+            }
+            if let (true, [behind, before, far, near]) = (b[37] > 0.0, &hdr.small[..]) {
+                let (from, to) = if in_spare { (spare, &hdr.view) } else { (&hdr.view, spare) };
+                over(&self.blur.small_far, from, behind, None);
+                over(&self.blur.softer, behind, far, None);
+                // (Nothing is nearer than a range that starts at the eye.)
+                if b[32] > 0.1 {
+                    over(&self.blur.small_near, from, before, None);
+                    over(&self.blur.softer, before, near, None);
+                }
+                over(&self.blur.focused, from, to, Some([far, near]));
+                in_spare = !in_spare;
+            }
+        }
+        let finished = if in_spare { hdr.spare.as_ref().unwrap_or(&hdr.view) } else { &hdr.view };
         let levels = hdr.levels.len();
         if settings[0] > 0.0 {
             let pass_over = |encoder: &mut wgpu::CommandEncoder, pipeline: &wgpu::RenderPipeline, from: &wgpu::TextureView, to: &wgpu::TextureView, load: wgpu::LoadOp<wgpu::Color>| {
@@ -2171,7 +2444,7 @@ impl Painter {
                 pass.draw(0..3, 0..1);
             };
             let black = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
-            pass_over(encoder, &self.down_first, &hdr.view, &hdr.levels[0], black);
+            pass_over(encoder, &self.down_first, finished, &hdr.levels[0], black);
             for k in 1..levels {
                 pass_over(encoder, &self.down, &hdr.levels[k - 1], &hdr.levels[k], black);
             }
@@ -2180,6 +2453,7 @@ impl Painter {
             }
         }
         let _ = levels;
+        self.hdr.as_mut().unwrap().in_spare = in_spare;
     }
 
     /// One frame into `encoder` (a `size` picture): clear to `clear`, the 3D
@@ -2309,7 +2583,7 @@ impl Painter {
                 label: Some("elysium post"),
                 layout: &self.post_layout,
                 entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&hdr.view) },
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(hdr.finished()) },
                     wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.smooth) },
                     wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(glow) },
                     wgpu::BindGroupEntry { binding: 3, resource: self.post.as_entire_binding() },

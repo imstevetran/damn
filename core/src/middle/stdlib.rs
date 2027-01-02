@@ -454,6 +454,12 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("game", "shadowArea", "(Float, Float, Float, Float) -> Nil"),
     ("game", "bloom", "(Float) -> Nil"),
     ("game", "antialias", "(Bool) -> Nil"),
+    // What's between these distances from the camera is sharp; how strongly the rest blurs (0: off).
+    ("game", "focus", "(Float, Float, Float) -> Nil"),
+    // Blur along the camera's movement; how strongly (0: off).
+    ("game", "motionBlur", "(Float) -> Nil"),
+    // With motionBlur on: something at x, y, z, this wide (its radius), goes dx, dy, dz metres a second.
+    ("game", "moving", "(Float, Float, Float, Float, Float, Float, Float) -> Nil"),
     ("game", "grade", "(Any) -> Nil"),
     ("game", "filtering", "(String) -> Nil"),
     ("game", "volumetric", "(Num) -> Nil"),
