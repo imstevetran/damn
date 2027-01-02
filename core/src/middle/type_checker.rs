@@ -2851,6 +2851,10 @@ impl TypeChecker {
                 Type::Nil
             }
             Stmt::Wait(w) => {
+                // (One of another file's: in its own file it's called, see the parser.)
+                if self.functions.contains_key("wait") {
+                    self.errors.push(CompileError::with_span("`wait` at the start of a line is the language's own pause, not the imported function: import its file with a name (`import \"...\" as tools`) and call `tools.wait(...)`".to_string(), w.value.millis.span.clone()));
+                }
                 let t = self.check_expr(&w.value.millis.value);
                 if matches!(self.resolve(&t), Type::Float | Type::String | Type::Bool) {
                     let msg = format!("`wait` takes a whole number of milliseconds, not a {}: `.toInt()` makes one", self.type_display(&t));

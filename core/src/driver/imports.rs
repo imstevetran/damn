@@ -1015,12 +1015,17 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                     })
                     .collect();
                 // The file's setup: its top-level code (`__init_main` when it also
-                // has a `func main()`, which then isn't run on import).
+                // has a `func main()`). A `func main()` is for running the file
+                // itself: an import leaves it out, so a tool can be a library too.
                 let has_setup = imported_program
                     .items
                     .iter()
                     .any(|it| matches!(&it.value, ast::Item::Function(f) if f.name == "__init_main"));
-                let setup_name = if has_setup { "__init_main" } else { "main" };
+                let own_main = imported_program
+                    .items
+                    .iter()
+                    .any(|it| matches!(&it.value, ast::Item::Function(f) if f.name == "main" && !f.top_level));
+                let setup_name = if has_setup || own_main { "__init_main" } else { "main" };
                 let is_setup = |it: &ast::Item| matches!(it, ast::Item::Function(f) if f.name == setup_name);
                 // The module's top-level variables, which also get the prefix.
                 let module_vars: std::collections::HashSet<String> = imported_program
@@ -1046,8 +1051,7 @@ fn import_into(file: &Path, import_path: &str, alias: &Option<String>, state: &m
                 let first_item = all_items.len();
                 // Add all items from the imported file (skip its own imports for now)
                 for imported_item in &imported_program.items {
-                    let skipped_main = has_setup
-                        && matches!(&imported_item.value, ast::Item::Function(f) if f.name == "main");
+                    let skipped_main = matches!(&imported_item.value, ast::Item::Function(f) if f.name == "main" && !f.top_level);
                     // An imported file's tests stay with it: `damn test` on that file runs them.
                     let is_spec = matches!(imported_item.value, ast::Item::Spec(..));
                     if !matches!(imported_item.value, ast::Item::Import(..)) && !skipped_main && !is_spec {

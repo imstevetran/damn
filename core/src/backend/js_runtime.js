@@ -2412,20 +2412,33 @@ const __ely = (() => {
     }
   }
   const httpReplyOf = (status, hs, more) => ({ status, headers: Object.fromEntries(hs), ...more });
+  // A call that waits for its answer runs in a worker thread kept for the
+  // next ones, so a server's connection is used again. Nil: it failed.
+  let httpWorker = null;
+  function httpThread() {
+    const { port, flag } = require("worker_threads").workerData;
+    const reply = (m, moved) => { port.postMessage(m, moved); Atomics.store(flag, 0, 1); Atomics.notify(flag, 0); };
+    port.on("message", ([method, url, body, headers, redirect]) => {
+      fetch(url, { method, body: body == null ? undefined : body.b64 != null ? Buffer.from(body.b64, "base64") : body.text, headers: headers ?? undefined, redirect })
+        .then(async (r) => { const b = await r.arrayBuffer(); reply({ status: r.status, headers: [...r.headers], body: new Uint8Array(b) }, [b]); })
+        .catch((e) => reply({ error: String(e && e.cause ? e.cause.message || e.cause : e) }));
+    });
+  }
+  function httpCall(method, url, body, headers, redirect) {
+    let r;
+    try { r = threadCall(httpWorker ??= threadOf(httpThread), [method, httpSafe(url), bodyWire(body), httpHeaders(headers, body), redirect]); } catch (e) { r = { error: e.message }; }
+    if (r && !r.error) return r;
+    writeErr("http " + method + " " + url + " failed: " + String((r && r.error) || "no answer").trim() + "\n");
+    return null;
+  }
   function httpSync(method, url, body, headers) {
     needNode("http");
     // Packages reach devices through addresses like `__ble__/scan`; the
     // native target bridges those, this one can't.
     const dev = String(url).match(/^__([a-z]+)__\//);
     if (dev) panic(dev[1].toUpperCase() + " devices can't be reached from the JavaScript target; use --target native");
-    const cp = nodeRequire("child_process");
-    const script = "const [m,u,b,h]=JSON.parse(process.argv[1]);fetch(u,{method:m,body:b==null?undefined:b.b64!=null?Buffer.from(b.b64,'base64'):b.text,headers:h??undefined}).then(r=>r.text()).then(t=>process.stdout.write(t),e=>{process.stderr.write(String(e&&e.cause?e.cause.message||e.cause:e));process.exit(3)})";
-    try {
-      return cp.execFileSync(process.execPath, ["-e", script, JSON.stringify([method, httpSafe(url), bodyWire(body), httpHeaders(headers, body)])], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 30 });
-    } catch (e) {
-      writeErr("http " + method + " " + url + " failed: " + String(e.stderr || e.message).trim() + "\n");
-      return null;
-    }
+    const r = httpCall(method, url, body, headers, "follow");
+    return r && new TextDecoder().decode(r.body);
   }
   // http.fetch: the whole reply, {status, headers, body}, whatever its
   // status (a 404 too); nil only when no reply came.
@@ -2434,15 +2447,8 @@ const __ely = (() => {
   const replyOf = (status, hs, buf) => httpReply(status, hs, new TextDecoder().decode(buf), Array.from(buf));
   function httpFetchSync(method, url, body, headers) {
     needNode("http");
-    const cp = nodeRequire("child_process");
-    const script = "const [m,u,b,h]=JSON.parse(process.argv[1]);fetch(u,{method:m,body:b==null?undefined:b.b64!=null?Buffer.from(b.b64,'base64'):b.text,headers:h??undefined,redirect:'manual'}).then(async r=>process.stdout.write(JSON.stringify({status:r.status,headers:[...r.headers],body:Buffer.from(await r.arrayBuffer()).toString('base64')})),e=>{process.stderr.write(String(e&&e.cause?e.cause.message||e.cause:e));process.exit(3)})";
-    try {
-      const r = JSON.parse(cp.execFileSync(process.execPath, ["-e", script, JSON.stringify([String(method).toUpperCase(), httpSafe(url), bodyWire(body), httpHeaders(headers, body)])], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 30 }));
-      return replyOf(r.status, r.headers, new Uint8Array(Buffer.from(r.body, "base64")));
-    } catch (e) {
-      writeErr("http " + method + " " + url + " failed: " + String(e.stderr || e.message).trim() + "\n");
-      return null;
-    }
+    const r = httpCall(String(method).toUpperCase(), url, body, headers, "manual");
+    return r && replyOf(r.status, r.headers, r.body);
   }
   // `http.*` in an async func: fetch, while other work goes on. The same
   // replies as httpSync (a failed request gives nil and a note on stderr).
@@ -2607,6 +2613,22 @@ const __ely = (() => {
     receive: (broker, topic, wait) => mqttSync("receive", broker, topic, null, false, wait == null ? 5000 : Math.max(0, Number(wait))),
   };
 
+  // A worker thread running `main` (on its own: it only sees workerData), and
+  // a call to it that waits for the answer.
+  function threadOf(main) {
+    const { port1, port2 } = new nodeThreads.MessageChannel();
+    const flag = new Int32Array(new SharedArrayBuffer(4));
+    const w = new nodeThreads.Worker("(" + main.toString() + ")()", { eval: true, workerData: { port: port2, flag }, transferList: [port2] });
+    w.unref();
+    return { port: port1, flag };
+  }
+  function threadCall(thread, message) {
+    Atomics.store(thread.flag, 0, 0);
+    thread.port.postMessage(message);
+    Atomics.wait(thread.flag, 0, 0);
+    const m = nodeThreads.receiveMessageOnPort(thread.port);
+    return m ? m.message : null;
+  }
   // tcp: connections kept in a worker thread; each call waits there for its
   // answer (Atomics.wait), as the native target's calls do.
   let tcpWorker = null;
@@ -2713,18 +2735,8 @@ const __ely = (() => {
   }
   function tcpCall(op, a, b, c) {
     if (!isNode || !nodeThreads) panic("tcp needs a computer: a page can't open a connection (run it natively or on Node)");
-    if (!tcpWorker) {
-      const { port1, port2 } = new nodeThreads.MessageChannel();
-      const flag = new Int32Array(new SharedArrayBuffer(4));
-      const w = new nodeThreads.Worker("(" + tcpThread.toString() + ")()", { eval: true, workerData: { port: port2, flag }, transferList: [port2] });
-      w.unref();
-      tcpWorker = { port: port1, flag };
-    }
-    Atomics.store(tcpWorker.flag, 0, 0);
-    tcpWorker.port.postMessage([op, a, b, c]);
-    Atomics.wait(tcpWorker.flag, 0, 0);
-    const m = nodeThreads.receiveMessageOnPort(tcpWorker.port);
-    const [err, value] = m ? m.message : ["tcp " + op + " failed", null];
+    const m = threadCall(tcpWorker ??= threadOf(tcpThread), [op, a, b, c]);
+    const [err, value] = m || ["tcp " + op + " failed", null];
     if (err) writeErr(err + "\n");
     return value;
   }

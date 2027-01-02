@@ -1,0 +1,8 @@
+/// Summary: Twice a number.
+func twice(n: Int) -> Int {
+    n * 2
+}
+
+func main() {
+    print("the plain tool ran")
+}

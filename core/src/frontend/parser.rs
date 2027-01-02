@@ -30,6 +30,21 @@ impl Parser {
                 tokens[i].1 = Token::Identifier(word);
             }
         }
+        // `wait`, `seal`, `todo` and `question` start a statement, unless the
+        // file has a function of that name: there they're the function.
+        let names = [Token::Wait, Token::Seal, Token::Todo, Token::KwQuestion];
+        let (mut depth, mut own) = (0, Vec::new());
+        for (i, t) in tokens.iter().enumerate() {
+            match &t.1 {
+                Token::LBrace => depth += 1,
+                Token::RBrace => depth -= 1,
+                Token::Func if depth == 0 => own.extend(tokens.get(i + 1).map(|n| n.1.clone()).filter(|n| names.contains(n))),
+                _ => {}
+            }
+        }
+        for t in tokens.iter_mut().filter(|t| own.contains(&t.1)) {
+            t.1 = Token::Identifier(input[t.0..t.2].to_string());
+        }
         Self {
             source: input.to_string(),
             tokens,

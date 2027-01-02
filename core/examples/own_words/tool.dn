@@ -1,0 +1,13 @@
+// A tool that's a library too: run by itself it works, and an import only
+// takes its functions.
+
+var made = "set up"
+
+/// Summary: Whether the tool's own values were set up.
+func state_of() -> String {
+    made
+}
+
+func main() {
+    print("the tool ran")
+}

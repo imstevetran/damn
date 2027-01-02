@@ -35,7 +35,8 @@ only let data = fs.readFile("data.txt") ?? ""   // exclusive ownership (no alias
 A `let` or `var` at the top of a file belongs to the whole file: its
 functions can use it, and it's set up when the program starts (for an
 imported file, before the importing file's code runs). The file's other
-top-level statements are its program; `damn test` doesn't run them.
+top-level statements are its program; `damn test` doesn't run them. A
+`func main()` is for running the file itself: importing the file doesn't run it.
 
 ```elysium
 var visits = 0

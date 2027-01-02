@@ -1,0 +1,31 @@
+// An imported file's `main` doesn't run, and a function named like one of
+// the language's own statements (wait, seal, todo, question) is the program's.
+import "./own_words/plain.dn"
+import "./own_words/tool.dn" as tool
+
+func wait(a: String, b: String) {
+    print("my wait " + a + b)
+}
+
+func seal(name: String) {
+    print("my seal " + name)
+}
+
+func todo() {
+    print("my todo")
+}
+
+func question(n: Int) -> Int {
+    print("my question " + n)
+    n + 1
+}
+
+func main() {
+    wait("x", "y")
+    seal("door")
+    todo()
+    question(1)
+    print(question(2))
+    print(twice(4))
+    print(tool.state_of())
+}

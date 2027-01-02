@@ -1696,6 +1696,8 @@ const __ui = (() => {
     .ely-card { overflow: hidden; border-radius: var(--ely-radius, 12px); padding: 12px; background: var(--ely-surface, #f3f0f7); box-shadow: 0 1px 2px rgba(0,0,0,.2); }
     .ely-stack { display: grid; position: relative; justify-items: start; align-items: start; }
     .ely-stack > * { grid-area: 1 / 1; }
+    /* (Each in its turn, pinned or not: a later view goes over an earlier one.) */
+    :where(.ely-stack > *) { position: relative; }
     /* Pinned: as big as it needs (a Row too), unless it gives a width or both its sides. */
     .ely-stack > .ely-pinned { position: absolute; width: auto; }
     .ely-fill > * { flex-grow: 1; min-height: 0; }
