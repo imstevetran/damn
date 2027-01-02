@@ -1,0 +1,46 @@
+// A class, a function or a variable may have the name of an enum's case, and
+// a class's field the name another file gives an import.
+import "./name_clashes/tools.dn" as view
+import "./name_clashes/scene.dn"
+
+enum Ground {
+    Plain,
+    River,
+    Hill(height: Int),
+    Ford
+}
+
+class River {
+    let length: Int
+}
+
+func Hill(steps: Int) -> Int {
+    steps * 2
+}
+
+var Ford = "a car"
+
+func name(g: Ground) -> String {
+    match g {
+        case Plain => "plain"
+        case River => "river"
+        case Hill(h) => "hill of " + h
+        case Ground.Ford => "ford"
+    }
+}
+
+func main() {
+    print(River(3).length)
+    print(Hill(4))
+    print(Ford)
+    for g in [Plain, Ground.River, Ground.Hill(7), Ground.Ford] {
+        print(name(g))
+    }
+    print(Ground.River == Ground.River)
+    print(json.stringify(Ground.Hill(2)))
+    // The module, in the file that imports it, and a field elsewhere.
+    print(view.get("z"))
+    print(Scene(Box(4)).show())
+    // Another file's enum, with cases named as things here are.
+    print(weather(true) + " " + weather(false))
+}

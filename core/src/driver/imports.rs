@@ -314,24 +314,27 @@ struct Loading {
 
 /// The names a file gives to things at its top (functions, variables, types).
 fn top_names(program: &ast::Program) -> Vec<String> {
-    let mut names = Vec::new();
-    for item in &program.items {
-        match &item.value {
-            ast::Item::Function(f) if f.top_level || f.name == "main" || f.name.starts_with("__init_") => names.extend(f.body.statements.iter().filter_map(|s| if let ast::Stmt::Let(l) = &s.value { Some(l.value.name.clone()) } else { None })),
-            ast::Item::Function(f) => names.push(f.name.clone()),
-            ast::Item::Class(c) => names.push(c.name.clone()),
-            ast::Item::Enum(e) => names.push(e.name.clone()),
-            ast::Item::Component(c) => names.push(c.name.clone()),
-            _ => {}
-        }
+    program.items.iter().flat_map(|item| item_names(&item.value)).collect()
+}
+
+/// The names one thing at the top of a file gives the program.
+fn item_names(item: &ast::Item) -> Vec<String> {
+    match item {
+        ast::Item::Function(f) if f.top_level || f.name == "main" || f.name.starts_with("__init_") => f.body.statements.iter().filter_map(|s| if let ast::Stmt::Let(l) = &s.value { Some(l.value.name.clone()) } else { None }).collect(),
+        ast::Item::Function(f) => vec![f.name.clone()],
+        ast::Item::Class(c) => vec![c.name.clone()],
+        ast::Item::Enum(e) => vec![e.name.clone()],
+        ast::Item::Component(c) => vec![c.name.clone()],
+        _ => vec![],
     }
-    names
 }
 
 /// Two enums may each have a case of the same name (two modules' `SlowDown`).
 /// Such a case goes by a name of its own (`ast::case_name`), and a bare
 /// `SlowDown` in a file is that file's, or else that of a file imported
 /// without a name. One that could be either is left for the checker to refuse.
+/// So does a case named like a class, a function, a component or a variable:
+/// there the bare name is the other thing's, unless only the case is the file's.
 pub(super) fn tell_cases_apart(items: &mut [ast::Node<ast::Item>], files: &[(std::ops::Range<usize>, bool)]) {
     let mut owners: HashMap<String, Vec<(usize, String)>> = HashMap::new();
     for (i, item) in items.iter().enumerate() {
@@ -341,7 +344,16 @@ pub(super) fn tell_cases_apart(items: &mut [ast::Node<ast::Item>], files: &[(std
             }
         }
     }
-    owners.retain(|_, enums| enums.len() > 1);
+    // Where the other things of those names are.
+    let mut others: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, item) in items.iter().enumerate() {
+        if !matches!(item.value, ast::Item::Enum(_)) {
+            for name in item_names(&item.value).into_iter().filter(|n| owners.contains_key(n)) {
+                others.entry(name).or_default().push(i);
+            }
+        }
+    }
+    owners.retain(|case, enums| enums.len() > 1 || others.contains_key(case));
     if owners.is_empty() {
         return;
     }
@@ -359,11 +371,19 @@ pub(super) fn tell_cases_apart(items: &mut [ast::Node<ast::Item>], files: &[(std
             .iter()
             .filter_map(|(case, enums)| {
                 let only = |found: Vec<&(usize, String)>| if found.len() == 1 { Some(ast::case_name(case, &found[0].1)) } else { None };
+                let other = |seen: &dyn Fn(&usize) -> bool| others.get(case).is_some_and(|at| at.iter().any(seen));
+                if other(&|i| range.contains(i)) {
+                    return None;
+                }
                 let own: Vec<_> = enums.iter().filter(|(i, _)| range.contains(i)).collect();
                 if !own.is_empty() {
                     return only(own).map(|name| (case, name));
                 }
-                let plain = enums.iter().filter(|(i, _)| files.iter().any(|(r, plain)| *plain && r.contains(i))).collect();
+                let in_plain = |i: &usize| files.iter().any(|(r, plain)| *plain && r.contains(i));
+                if other(&in_plain) {
+                    return None;
+                }
+                let plain = enums.iter().filter(|(i, _)| in_plain(i)).collect();
                 only(plain).map(|name| (case, name))
             })
             .collect();
@@ -603,19 +623,20 @@ fn rename_aliases(program: &mut ast::Program, renames: &[(String, String)]) {
             }
         }
     };
-    let sig = |f: &mut ast::Function| {
+    // `own`: what the function's class has of its own (its fields).
+    let sig = |f: &mut ast::Function, own: &[String]| {
         params(&mut f.params);
         if let Some(t) = &mut f.return_type {
             type_names(t, &mut |n| qualified(n));
         }
-        let mut hidden: std::collections::HashSet<String> = f.params.iter().map(|p| p.name.clone()).collect();
+        let mut hidden: std::collections::HashSet<String> = f.params.iter().map(|p| p.name.clone()).chain(own.iter().cloned()).collect();
         ast::declared_names(&f.body, &mut hidden);
         let_types(&mut f.body, &mut |n| qualified(n));
         ast::walk_block_exprs_mut(&mut f.body, &mut |e| rename(e, &hidden));
     };
     for item in &mut program.items {
         match &mut item.value {
-            ast::Item::Function(f) => sig(f),
+            ast::Item::Function(f) => sig(f, &[]),
             ast::Item::Class(c) => {
                 c.implements.iter_mut().for_each(&qualified);
                 for field in &mut c.fields {
@@ -623,9 +644,10 @@ fn rename_aliases(program: &mut ast::Program, renames: &[(String, String)]) {
                         type_names(t, &mut names);
                     }
                 }
-                c.methods.iter_mut().for_each(&sig);
+                let own: Vec<String> = c.fields.iter().map(|f| f.name.clone()).collect();
+                c.methods.iter_mut().for_each(|m| sig(m, &own));
             }
-            ast::Item::Interface(i) => i.methods.iter_mut().for_each(&sig),
+            ast::Item::Interface(i) => i.methods.iter_mut().for_each(|m| sig(m, &[])),
             ast::Item::Enum(en) => {
                 for field in en.variants.iter_mut().flat_map(|v| &mut v.fields) {
                     if let Some(t) = &mut field.type_ann {

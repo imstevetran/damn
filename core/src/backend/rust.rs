@@ -1749,7 +1749,8 @@ impl<'a> RustEmitter<'a> {
         if self.globals.contains(name) {
             return format!("G_{}.with(|c| c.borrow().clone())", ident(name));
         }
-        if let Some((_, fields)) = self.variants.get(name).cloned() {
+        // (A function may be named as a case is: then the case goes by another name.)
+        if let Some((_, fields)) = self.variants.get(name).filter(|_| !self.fns.contains_key(name)).cloned() {
             if fields.is_empty() {
                 return format!("e_{}()", ident(name));
             }
@@ -2286,7 +2287,7 @@ impl<'a> RustEmitter<'a> {
                 if self.classes.contains_key(name) {
                     return self.construct(name, args);
                 }
-                if let Some((_, fields)) = self.variants.get(name).cloned() {
+                if let Some((_, fields)) = self.variants.get(name).filter(|_| !self.fns.contains_key(name)).cloned() {
                     let (_, a) = self.fixed_args(args, fields.len(), None);
                     return format!("e_{}({})", ident(name), a);
                 }

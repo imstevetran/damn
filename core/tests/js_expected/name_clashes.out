@@ -1,0 +1,12 @@
+3
+8
+a car
+plain
+river
+hill of 7
+ford
+true
+{"$enum":"Ground","$tag":"Hill","height":2}
+module z
+box a41
+clear wet

@@ -1,0 +1,4 @@
+/// Summary: What this module has under a name.
+func get(key: String) -> String {
+    "module " + key
+}

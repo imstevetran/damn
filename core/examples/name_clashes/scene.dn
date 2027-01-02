@@ -1,0 +1,27 @@
+enum Sky {
+    Clear,
+    Ford
+}
+
+class Box {
+    let n: Int
+    func get(key: String) -> String {
+        "box " + key + n
+    }
+}
+
+class Scene {
+    let view: Box
+    func show() -> String {
+        [1].map((i) -> view.get("a") + i)[0]
+    }
+}
+
+/// Summary: The sky, in a word: a bare case is this file's own.
+func weather(clear: Bool) -> String {
+    let sky: Sky = if clear { Clear } else { Ford }
+    match sky {
+        case Clear => "clear"
+        case Ford => "wet"
+    }
+}

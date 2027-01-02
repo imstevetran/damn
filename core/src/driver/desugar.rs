@@ -660,10 +660,12 @@ pub(crate) fn walk_item_exprs(item: &mut ast::Item, f: &mut dyn FnMut(&mut ast::
 fn desugar_module_calls_only(program: &mut ast::Program, aliases: &std::collections::HashSet<String>) {
     // A function's own parameters and variables hide a module of the same
     // name (`range.length` of a parameter `range`, though another file
-    // imports something `as range`).
-    let own = |params: &[ast::Param], body: &ast::Block| -> std::collections::HashSet<String> {
+    // imports something `as range`). So do a class's fields in its methods,
+    // and a component's props and state.
+    let own = |params: &[ast::Param], body: &ast::Block, held: &[String]| -> std::collections::HashSet<String> {
         let mut names = std::collections::HashSet::new();
         names.extend(params.iter().map(|p| p.name.clone()));
+        names.extend(held.iter().cloned());
         ast::declared_names(body, &mut names);
         if names.iter().any(|n| aliases.contains(n)) {
             aliases.difference(&names).cloned().collect()
@@ -674,18 +676,21 @@ fn desugar_module_calls_only(program: &mut ast::Program, aliases: &std::collecti
     for item in &mut program.items {
         match &mut item.value {
             ast::Item::Function(f) => {
-                let visible = own(&f.params, &f.body);
+                let visible = own(&f.params, &f.body, &[]);
                 desugar_module_calls_in_block(&mut f.body, &visible)
             }
             // A class's methods call modules too (`ease.quadIn(t)` in a method).
             ast::Item::Class(c) => {
+                let fields: Vec<String> = c.fields.iter().map(|f| f.name.clone()).collect();
                 for m in &mut c.methods {
-                    let visible = own(&m.params, &m.body);
+                    let visible = own(&m.params, &m.body, &fields);
                     desugar_module_calls_in_block(&mut m.body, &visible);
                 }
             }
             ast::Item::Worker(w) => desugar_module_calls_in_block(&mut w.body, aliases),
             ast::Item::Component(c) => {
+                let state: Vec<String> = c.state_vars.iter().map(|s| s.name.clone()).collect();
+                let aliases = &own(&c.params, &c.body, &state);
                 for s in &mut c.state_vars {
                     if let Some(e) = &mut s.initial_value {
                         desugar_module_calls_in_expr(e, aliases);
@@ -698,7 +703,8 @@ fn desugar_module_calls_only(program: &mut ast::Program, aliases: &std::collecti
             }
             ast::Item::Spec(s) => {
                 for feat in &mut s.feats {
-                    desugar_module_calls_in_block(&mut feat.body, aliases);
+                    let visible = own(&[], &feat.body, &[]);
+                    desugar_module_calls_in_block(&mut feat.body, &visible);
                 }
             }
             _ => {}
@@ -725,9 +731,11 @@ fn desugar_module_calls_in_children(children: &mut [ast::ViewChild], aliases: &s
                 desugar_module_calls_in_children(then, aliases);
                 desugar_module_calls_in_children(els, aliases);
             }
-            ast::ViewChild::For { iter, body, .. } => {
+            ast::ViewChild::For { var, iter, body, .. } => {
                 desugar_module_calls_in_expr(iter, aliases);
-                desugar_module_calls_in_children(body, aliases);
+                let mut aliases = aliases.clone();
+                aliases.remove(var.as_str());
+                desugar_module_calls_in_children(body, &aliases);
             }
             ast::ViewChild::Splice { expr, .. } => desugar_module_calls_in_expr(expr, aliases),
         }
