@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 - **Changed:** a class takes its values in the order its fields are written. A field with a value of its own used to move after the others, so `class P { let a: Int = 1  let b: Int }` read `P(5, 7)` as b = 5, a = 7. `P(7)` still gives only `b`; something between the two is an error.
 - **Changed:** a server no longer sends an error's own words to the client: the reply is a plain `500`. `server.listen({"port": 8080, "onError": (req, e) -> ...}, handle)` gives the reply yourself, and `app.onError` is told of a handler's errors otherwise.
@@ -37,7 +37,7 @@
 - `game.filtering("smooth")` blends 2D pictures too when they're scaled (`"pixel"`, the default, keeps them crisp), `game.unload(name)` lets go of a picture, and a width or height below zero mirrors a `game.sprite`, on every target.
 - A panic in an `async func` called without `await` reaches `app.onError`, and the program goes on, on Node and Dart as it did natively.
 - A function may be named `only`.
-- `sql` keeps its statements prepared (the last 200 of each open database), so the same query run again is faster: about five times on Node, and by a third on Dart.
+- `sql` keeps its statements prepared (the last 200 of each open database), so the same query run again is faster: about five times on Node, and by a third on Dart. (On Node 22, a `SELECT *` isn't kept.)
 - A `match` arm may give a record: `case 1 => {"why": "one"}`.
 
 ## 0.7.5
