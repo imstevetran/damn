@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A `<Game>` view on a web page fetches a file of the assets when it's first drawn, asked for (`game.loaded`) or preloaded. It fetched the whole folder before its first picture from the graphics chip, and gave the sounds to the renderer too (issue 62).
+- A frame with more than 256 MB of 3D corners draws, up to what the graphics chip allows, and past that it says so and draws what fits. It ended the game (issue 44).
 - `"orientation": "landscape"` in `damn.json` (or `"portrait"`) keeps an app or a game that way on iPhone, iPad and Android, and in an installed web app (issue 60).
 - Models are kept on the graphics chip, natively and on WebGPU: `game.model` only says where the next copy goes, how it's turned, how big and in what colour, and its shadow comes with it. Every corner was sent again each frame. 700 copies of a 1,500-triangle model ended the program; on a busy Mac they now take about 5 ms a frame (issue 44).
 - A posed model (`game.pose`) is kept there too: a frame sends only its bones, once for all the copies at the same moment of the same animation. 700 walking figures of 1,500 triangles, each at its own moment, take the processor about 6 ms a frame; 50 took about 4 ms before. A model with morph targets is still worked out on the processor (issue 44).

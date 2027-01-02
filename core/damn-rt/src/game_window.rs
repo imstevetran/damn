@@ -1461,7 +1461,9 @@ impl Painter {
         let post = [k[0], k[1], k[2], bloom_levels(size) as f32, if self.srgb { 1.0 } else { 0.0 }, k[3], g[4], 0.0, g[0], g[1], g[2], g[3]];
         queue.write_buffer(&self.post, 0, as_bytes(&post));
         // The sun's shadow map: its view, and the corners that cast.
-        let casters = crate::game3d::sun_casters();
+        let mut casters = crate::game3d::sun_casters();
+        // (Whole triangles, as many as one buffer holds.)
+        casters.truncate((device.limits().max_buffer_size / 36) as usize * 9);
         let views = crate::game3d::sun_views();
         self.sun_count = views.len().min(3);
         if !casters.is_empty() || self.sun_count > 0 {
@@ -1474,7 +1476,7 @@ impl Painter {
             if self.casters.as_ref().map_or(true, |b| b.size() < bytes.len() as u64) {
                 self.casters = Some(device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("elysium casters"),
-                    size: (bytes.len() as u64).next_power_of_two(),
+                    size: roomy(device, bytes.len() as u64),
                     usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
                 }));
@@ -1523,7 +1525,7 @@ impl Painter {
             if self.copies.as_ref().map_or(true, |b| b.size() < bytes.len() as u64) {
                 self.copies = Some(device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("elysium copies"),
-                    size: (bytes.len() as u64).next_power_of_two(),
+                    size: roomy(device, bytes.len() as u64),
                     usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
                 }));
@@ -2643,7 +2645,7 @@ impl Gpu {
             })
             .await
             .map_err(|_| "this browser or computer has no GPU that WebGPU can use".to_string())?;
-        let (device, queue) = adapter.request_device(&wgpu::DeviceDescriptor::default()).await.map_err(|e| e.to_string())?;
+        let (device, queue) = adapter.request_device(&asked(&adapter)).await.map_err(|e| e.to_string())?;
         let size = window.inner_size();
         let mut config = surface
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
@@ -2697,6 +2699,8 @@ impl Gpu {
             }
             _ => return None,
         };
+        let fit = fitting(&self.device, verts.len() / STRIDE, verts3.len() / STRIDE3);
+        let (verts3, runs3) = (&verts3[..fit * STRIDE3], &runs3[..runs3.partition_point(|r| r.0 < fit)]);
         let data = vertex_data(verts, verts3, size, self.srgb);
         let bytes = as_bytes(&data);
         let need = (bytes.len() as u64).max(STRIDE as u64 * 4);
@@ -2704,7 +2708,7 @@ impl Gpu {
         if self.buffer.as_ref().map_or(true, |b| b.size() < need) {
             self.buffer = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("elysium game"),
-                size: need.next_power_of_two(),
+                size: roomy(&self.device, need),
                 usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }));
@@ -3571,6 +3575,31 @@ fn vertex_data(verts: &[f32], verts3: &[f32], size: (f64, f64), srgb: bool) -> V
     data
 }
 
+/// What a game asks of the GPU: the usual, with buffers as large as it
+/// allows (the usual 256 MB is under three million corners of 3D).
+fn asked(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
+    let usual = wgpu::Limits::default();
+    let most = adapter.limits().max_buffer_size;
+    wgpu::DeviceDescriptor { required_limits: wgpu::Limits { max_buffer_size: most.max(usual.max_buffer_size), ..usual }, ..Default::default() }
+}
+
+/// A buffer's size with room to grow, in what the GPU allows.
+fn roomy(device: &wgpu::Device, need: u64) -> u64 {
+    need.next_power_of_two().min(device.limits().max_buffer_size).max(need)
+}
+
+/// How many of the frame's `corners3` 3D corners fit in one buffer after its
+/// 2D ones. The rest aren't drawn, which is said once.
+fn fitting(device: &wgpu::Device, corners: usize, corners3: usize) -> usize {
+    let room = (device.limits().max_buffer_size / 4) as usize;
+    let most = room.saturating_sub(corners * STRIDE) / STRIDE3 / 3 * 3;
+    if corners3 > most {
+        static TOLD: std::sync::Once = std::sync::Once::new();
+        TOLD.call_once(|| crate::value::write_err(&format!("this frame has {} million 3D corners, more than the graphics chip takes at once: {} million are drawn. Draw a model with game.model and without see-through colours, and the chip keeps its corners\n", corners3 / 1_000_000, most / 1_000_000)));
+    }
+    corners3.min(most)
+}
+
 fn as_bytes(data: &[f32]) -> &[u8] {
     // Plain f32s: any byte pattern is fine to read.
     unsafe { std::slice::from_raw_parts(data.as_ptr() as *const u8, data.len() * 4) }
@@ -3599,14 +3628,14 @@ fn capture(path: &str, frames: u32, w: f64, h: f64, frame: &V) -> R {
         call(frame, vec![V::Float(1.0 / 60.0)])?;
     }
     crate::game3d::finish_frame();
-    let (verts, verts3, runs, runs3, clear) = STATE.with(|s| {
+    let (verts, mut verts3, runs, mut runs3, clear) = STATE.with(|s| {
         let s = s.borrow();
         (s.verts.clone(), s.verts3.clone(), s.runs.clone(), s.runs3.clone(), s.clear)
     });
     let fail = |what: &str, e: String| Ctl::Panic(format!("can't draw the game without a window ({}): {}", what, e));
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).map_err(|e| fail("no GPU", e.to_string()))?;
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).map_err(|e| fail("no device", e.to_string()))?;
+    let (device, queue) = pollster::block_on(adapter.request_device(&asked(&adapter))).map_err(|e| fail("no device", e.to_string()))?;
     let (pw, ph) = (w.round() as u32, h.round() as u32);
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -3620,6 +3649,9 @@ fn capture(path: &str, frames: u32, w: f64, h: f64, frame: &V) -> R {
         view_formats: &[],
         texture_binding_view_dimension: None,
     });
+    let fit = fitting(&device, verts.len() / STRIDE, verts3.len() / STRIDE3);
+    verts3.truncate(fit * STRIDE3);
+    runs3.retain(|r| r.0 < fit);
     let data = vertex_data(&verts, &verts3, (w, h), false);
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("elysium game"),
