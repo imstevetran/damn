@@ -12,6 +12,7 @@ pub mod guide;
 pub use dev::dev;
 pub use compile::clean_cache;
 mod native_ui;
+mod orientation;
 pub mod new_project;
 pub mod templates;
 pub mod options;

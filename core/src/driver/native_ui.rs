@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::compile::{cargo_build, flutter_name, native_cache, native_root, native_target, screen_code, write_crate, CrateKind};
+use crate::epm::manifest::Orientation;
 use crate::error::{CompileError, Result};
 
 pub const SWIFT_HOST: &str = concat!(include_str!("../backend/swiftui/ElysiumScreen.swift"), "\n", include_str!("../backend/ios/ElysiumPicker.swift"), "\n", include_str!("../backend/swiftui/ElysiumMicrophone.swift"), "\n", include_str!("../backend/swiftui/ElysiumVideo.swift"), "\n", include_str!("../backend/swiftui/ElysiumCamera.swift"), "\n", include_str!("../backend/swiftui/ElysiumTracker.swift"));
@@ -204,6 +205,9 @@ pub fn build_swiftui(file: &PathBuf, dir: &Path, env: &str, apple: Apple, time_t
             entries.push(("UIDeviceFamily", "<array><integer>1</integer><integer>2</integer></array>".into()));
             entries.push(("LSRequiresIPhoneOS", "<true/>".into()));
             entries.push(("UILaunchScreen", "<dict/>".into()));
+            if let Some(o) = super::orientation::of(file) {
+                entries.extend(super::orientation::plist(o));
+            }
             // files.pick may open the camera: iOS asks first, with this reason.
             entries.push(("NSCameraUsageDescription", s("To take a photo for the app.")));
         }
@@ -333,10 +337,11 @@ fn gradle_wrapper(into: &Path) -> Result<()> {
 }
 
 /// The Android project files: written on every build (they are generated).
-fn compose_project(dir: &Path, id: &str, title: &str, sdk: &Path) -> Result<()> {
+fn compose_project(dir: &Path, id: &str, title: &str, sdk: &Path, orientation: Orientation) -> Result<()> {
     // The app's own URL scheme, where a sign-in comes back (as the core's
     // nav.returnAddress writes it): a scheme has no capitals or underscores.
     let scheme = id.to_lowercase().replace('_', "-");
+    let held = super::orientation::android(orientation).map_or(String::new(), |o| format!("\n            android:screenOrientation=\"{}\"", o));
     let files = [
         (
             "settings.gradle.kts",
@@ -357,7 +362,7 @@ fn compose_project(dir: &Path, id: &str, title: &str, sdk: &Path) -> Result<()> 
         (
             "app/src/main/AndroidManifest.xml",
             format!(
-                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-permission android:name=\"android.permission.INTERNET\" />\n    <application android:label=\"{title}\" android:theme=\"@android:style/Theme.Material.Light.NoActionBar\">\n        <activity\n            android:name=\"dev.elysium.screen.MainActivity\"\n            android:exported=\"true\"\n            android:configChanges=\"orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|keyboard|keyboardHidden|navigation|fontScale|layoutDirection|locale\"\n            android:launchMode=\"singleTask\"\n            android:windowSoftInputMode=\"adjustResize\">\n            <intent-filter>\n                <action android:name=\"android.intent.action.MAIN\" />\n                <category android:name=\"android.intent.category.LAUNCHER\" />\n            </intent-filter>\n            <intent-filter>\n                <action android:name=\"android.intent.action.VIEW\" />\n                <category android:name=\"android.intent.category.DEFAULT\" />\n                <category android:name=\"android.intent.category.BROWSABLE\" />\n                <data android:scheme=\"{scheme}\" />\n            </intent-filter>\n        </activity>\n        <provider\n            android:name=\"dev.elysium.screen.ElysiumFiles\"\n            android:authorities=\"{id}.elysium.files\"\n            android:exported=\"false\"\n            android:grantUriPermissions=\"true\" />\n    </application>\n</manifest>\n"
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-permission android:name=\"android.permission.INTERNET\" />\n    <application android:label=\"{title}\" android:theme=\"@android:style/Theme.Material.Light.NoActionBar\">\n        <activity\n            android:name=\"dev.elysium.screen.MainActivity\"\n            android:exported=\"true\"{held}\n            android:configChanges=\"orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|keyboard|keyboardHidden|navigation|fontScale|layoutDirection|locale\"\n            android:launchMode=\"singleTask\"\n            android:windowSoftInputMode=\"adjustResize\">\n            <intent-filter>\n                <action android:name=\"android.intent.action.MAIN\" />\n                <category android:name=\"android.intent.category.LAUNCHER\" />\n            </intent-filter>\n            <intent-filter>\n                <action android:name=\"android.intent.action.VIEW\" />\n                <category android:name=\"android.intent.category.DEFAULT\" />\n                <category android:name=\"android.intent.category.BROWSABLE\" />\n                <data android:scheme=\"{scheme}\" />\n            </intent-filter>\n        </activity>\n        <provider\n            android:name=\"dev.elysium.screen.ElysiumFiles\"\n            android:authorities=\"{id}.elysium.files\"\n            android:exported=\"false\"\n            android:grantUriPermissions=\"true\" />\n    </application>\n</manifest>\n"
             ),
         ),
         ("app/src/main/java/dev/elysium/screen/ElysiumScreen.kt", COMPOSE_HOST.to_string()),
@@ -393,7 +398,7 @@ pub fn build_compose(file: &PathBuf, dir: &Path, env: &str, apk: bool, time_trav
         .unwrap_or_else(|| "dev.damn".into());
     let id = format!("{}.{}", org, name);
     let core = android_core(file, env, &name, &sdk, time_travel)?;
-    compose_project(dir, &id, &display(&name), &sdk)?;
+    compose_project(dir, &id, &display(&name), &sdk, super::orientation::of(file).unwrap_or(Orientation::Any))?;
     let libs = dir.join("app/src/main/jniLibs/arm64-v8a");
     fs::create_dir_all(&libs).map_err(fail("create jniLibs"))?;
     fs::copy(&core, libs.join("libelysium_app.so")).map_err(fail("copy the core into the project"))?;
@@ -516,13 +521,13 @@ pub fn build_xcode(file: &PathBuf, dir: &Path, env: &str) -> Result<PathBuf> {
     let target = title.replace(' ', "");
     let project = dir.join(format!("{}.xcodeproj", target));
     fs::create_dir_all(&project).map_err(fail("create the Xcode project"))?;
-    fs::write(project.join("project.pbxproj"), pbxproj(&target, &title, &id, has_assets)).map_err(fail("write the Xcode project"))?;
+    fs::write(project.join("project.pbxproj"), pbxproj(&target, &title, &id, has_assets, super::orientation::of(file).unwrap_or(Orientation::Any))).map_err(fail("write the Xcode project"))?;
     Ok(project)
 }
 
 /// The project file: one iOS app target, automatic signing (Xcode asks for
 /// your team the first time), iOS 17 and up, iPhone and iPad.
-fn pbxproj(target: &str, title: &str, bundle_id: &str, assets: bool) -> String {
+fn pbxproj(target: &str, title: &str, bundle_id: &str, assets: bool, orientation: Orientation) -> String {
     let n = |k: u32| format!("E1A5E0{:018X}", k);
     let (project, main_group, products, app, swift, swift_build, fw, fw_build, fw_embed) = (n(1), n(2), n(3), n(4), n(5), n(6), n(7), n(8), n(9));
     let (sources_phase, frameworks_phase, resources_phase, native, proj_list, target_list) = (n(10), n(11), n(12), n(13), n(14), n(15));
@@ -530,9 +535,12 @@ fn pbxproj(target: &str, title: &str, bundle_id: &str, assets: bool) -> String {
     let q = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
     let target_settings = |config: &str| {
         format!(
-            "\t\t\tbuildSettings = {{\n\t\t\t\tCODE_SIGN_STYLE = Automatic;\n\t\t\t\tCURRENT_PROJECT_VERSION = 1;\n\t\t\t\t\"EXCLUDED_ARCHS[sdk=iphonesimulator*]\" = x86_64;\n\t\t\t\tGENERATE_INFOPLIST_FILE = YES;\n\t\t\t\tINFOPLIST_KEY_CFBundleDisplayName = {title};\n\t\t\t\tINFOPLIST_KEY_NSCameraUsageDescription = \"To take a photo for the app.\";\n\t\t\t\tINFOPLIST_KEY_UILaunchScreen_Generation = YES;\n\t\t\t\tINFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = \"UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\";\n\t\t\t\tINFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = \"UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\";\n\t\t\t\tIPHONEOS_DEPLOYMENT_TARGET = 17.0;\n\t\t\t\tLD_RUNPATH_SEARCH_PATHS = \"$(inherited) @executable_path/Frameworks\";\n\t\t\t\tMARKETING_VERSION = 1.0;\n\t\t\t\tOTHER_SWIFT_FLAGS = \"$(inherited) -parse-as-library\";\n\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = {id};\n\t\t\t\tPRODUCT_NAME = \"$(TARGET_NAME)\";\n\t\t\t\tSDKROOT = iphoneos;\n\t\t\t\tSWIFT_VERSION = 5.0;\n\t\t\t\tTARGETED_DEVICE_FAMILY = \"1,2\";{opt}\n\t\t\t}};\n\t\t\tname = {config};\n",
+            "\t\t\tbuildSettings = {{\n\t\t\t\tCODE_SIGN_STYLE = Automatic;\n\t\t\t\tCURRENT_PROJECT_VERSION = 1;\n\t\t\t\t\"EXCLUDED_ARCHS[sdk=iphonesimulator*]\" = x86_64;\n\t\t\t\tGENERATE_INFOPLIST_FILE = YES;\n\t\t\t\tINFOPLIST_KEY_CFBundleDisplayName = {title};\n\t\t\t\tINFOPLIST_KEY_NSCameraUsageDescription = \"To take a photo for the app.\";\n\t\t\t\tINFOPLIST_KEY_UILaunchScreen_Generation = YES;\n\t\t\t\tINFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = \"{ipad}\";\n\t\t\t\tINFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = \"{iphone}\";{full}\n\t\t\t\tIPHONEOS_DEPLOYMENT_TARGET = 17.0;\n\t\t\t\tLD_RUNPATH_SEARCH_PATHS = \"$(inherited) @executable_path/Frameworks\";\n\t\t\t\tMARKETING_VERSION = 1.0;\n\t\t\t\tOTHER_SWIFT_FLAGS = \"$(inherited) -parse-as-library\";\n\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = {id};\n\t\t\t\tPRODUCT_NAME = \"$(TARGET_NAME)\";\n\t\t\t\tSDKROOT = iphoneos;\n\t\t\t\tSWIFT_VERSION = 5.0;\n\t\t\t\tTARGETED_DEVICE_FAMILY = \"1,2\";{opt}\n\t\t\t}};\n\t\t\tname = {config};\n",
             title = q(title),
             id = q(bundle_id),
+            ipad = super::orientation::ios(orientation, true).join(" "),
+            iphone = super::orientation::ios(orientation, false).join(" "),
+            full = if orientation == Orientation::Any { "" } else { "\n\t\t\t\tINFOPLIST_KEY_UIRequiresFullScreen = YES;" },
             opt = if config == "Debug" { "\n\t\t\t\tSWIFT_OPTIMIZATION_LEVEL = \"-Onone\";" } else { "\n\t\t\t\tSWIFT_OPTIMIZATION_LEVEL = \"-O\";" },
         )
     };

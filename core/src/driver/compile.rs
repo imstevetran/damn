@@ -2292,6 +2292,9 @@ pub fn build_flutter(file: &PathBuf, dir: &std::path::Path, env: &str) -> error:
             }
         }
     }
+    if let Some(o) = super::orientation::of(file) {
+        super::orientation::flutter(dir, o, code.contains("$ely.call(\"game\""))?;
+    }
     // Storage (decision 33) keeps its texts in shared_preferences: the app
     // gets the plugin, and reads what's kept before it starts.
     if code.contains("$ely.call(\"storage\"") {
@@ -2774,6 +2777,9 @@ pub fn build_web(file: &PathBuf, dir: &Path, env: &str, time_travel: bool) -> er
                 return Err(error::CompileError::new("damn.json: ui.browser.offline has the build write sw.js, and ui.browser.public has one of its own: keep one of them"));
             }
             copy_public(&root.join(public), dir)?;
+            if let (true, Some(o)) = (web_app, m.orientation) {
+                super::orientation::web(dir, o)?;
+            }
         }
     }
     let pages: Vec<(String, Option<String>)> = if several {

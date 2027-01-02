@@ -991,6 +991,8 @@ damn run --target compose todo_app.dnx    # a phone or emulator (adb)
 
 The app's name and identifier come from `damn.json`: `"ui": {"mobile": {"name": "Clip Cutter", "org": "com.example"}}` gives `com.example.clip-cutter`. Without them, a project's main file (`app.dnx`, `main.dnx` or its `entry`) takes the project's own `name`, and any other file its own.
 
+**Landscape only, or upright only.** `"orientation": "landscape"` in `damn.json` (beside `name`) keeps a phone app or a game in landscape, on either side, from its first picture; `"portrait"` keeps it upright, and `"any"`, as without it, lets it turn. iPhone and iPad builds, Android builds and the `manifest.webmanifest` of an installed web app follow it. On a tablet or an unfolded phone, Android 16 and later lets an app turn anyway, but not a game (a Flutter build that draws with `game.*` is marked as one). A page in an ordinary browser tab can't choose, and an iPhone may turn an installed web app too, so a game on the web asks for it: `if screen.orientation() == "portrait" { game.text("Turn your phone", ...) }`.
+
 A Mac app's window first opens at 960 by 640. `"ui": {"desktop": {"window": {"width": 1280, "height": 920, "minWidth": 1080, "minHeight": 720}}}` sets the size it opens at and the least it can be made; each figure can be left out. Once someone resizes the window, macOS opens it at their size.
 
 Or set `"ui": {"mobile": {"target": "native"}}` in `damn.json`, and `--target ios` / `--target android` build these instead of Flutter.

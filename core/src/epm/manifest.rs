@@ -47,6 +47,19 @@ pub struct Manifest {
     /// each has its messages in `messages/<language>.json`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub languages: Vec<String>,
+    /// How a phone app or a game may be held: "landscape" (either side),
+    /// "portrait" or "any". None: as the platform's own project says (any).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orientation: Option<Orientation>,
+}
+
+/// How a phone may be held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Orientation {
+    Landscape,
+    Portrait,
+    Any,
 }
 
 /// How a program built for Windows starts.
