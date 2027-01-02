@@ -57,17 +57,16 @@ pub fn cmd_test(path: &Option<PathBuf>, dry_run: bool, env: &str, target: &str, 
 
     // Collect files to test
     let files: Vec<PathBuf> = if test_path.is_dir() {
-        test_runner::find_test_files(&test_path)
+        // Every file below it, as `damn check` takes a folder.
+        super::source_files(&[test_path.clone()])
     } else if test_path.exists() {
         vec![test_path.clone()]
     } else {
-        println!("No test files found at {:?}.", test_path);
-        return Ok(());
+        return Err(error::CompileError::new(format!("there's no {}", test_path.display())));
     };
 
     if files.is_empty() {
-        println!("No test files found.");
-        return Ok(());
+        return Err(error::CompileError::new(format!("no Damn files in {}", test_path.display())));
     }
     let files = match changed {
         None => files,
@@ -98,9 +97,9 @@ pub fn cmd_test(path: &Option<PathBuf>, dry_run: bool, env: &str, target: &str, 
     }
 
     let mut all_passed = true;
+    let mut ran = 0;
 
     for file in &files {
-        println!("[{}]", file.display());
         let source = read_source(file)?;
 
         // Run the specs for real, built for the target.
@@ -108,9 +107,10 @@ pub fn cmd_test(path: &Option<PathBuf>, dry_run: bool, env: &str, target: &str, 
             .map(|p| p.items.iter().any(|i| matches!(i.value, crate::ast::Item::Spec(_))))
             .unwrap_or(true);
         if !has_specs {
-            println!("  (no specs found)");
             continue;
         }
+        ran += 1;
+        println!("[{}]", file.display());
         let run = match target {
             "js" => super::compile::run_js_status(file, env, true),
             "dart" => super::compile::run_dart_status(file, env, true),
@@ -128,10 +128,14 @@ pub fn cmd_test(path: &Option<PathBuf>, dry_run: bool, env: &str, target: &str, 
         }
     }
 
+    // (Nothing ran: that's no pass, or a script would take it for one.)
+    if ran == 0 {
+        return Err(error::CompileError::new(format!("no specs found in {} ({} file{} looked at): write `spec \"name\" {{ it \"...\" {{ expect ... }} }}`", test_path.display(), files.len(), if files.len() == 1 { "" } else { "s" })));
+    }
     println!(
         "\nSummary: {} across {} file(s)",
         if all_passed { "ALL TESTS PASSED ✓" } else { "SOME TESTS FAILED ✗" },
-        files.len()
+        ran
     );
 
     if all_passed {

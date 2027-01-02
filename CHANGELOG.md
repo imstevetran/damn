@@ -2,6 +2,7 @@
 
 ## 0.8.1
 
+- **Changed:** `damn test <folder>` runs the specs of every file below the folder, as `damn check` does; it took only the files right in it. When no spec was found it says so and ends with an error code. It said ALL TESTS PASSED, so a script could look green without one test having run.
 - A game drawn by the graphics chip (natively, on WebGPU) reads JPEG pictures, baseline and progressive, and photos show upright. Only PNG worked, and a `<Game>` view stopped at the first JPEG. On a web page it reads WebP and GIF as well.
 - A game's picture that can't be read is named once in the console, and the frame draws on without it, as on a 2D canvas. It ended the game.
 - A `<Game>` view goes back to its 2D canvas when the WebGPU renderer itself gives an error, as it did before 0.8.0. An error in the program still stops the view and reaches `app.onError`.
