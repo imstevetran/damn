@@ -30,7 +30,7 @@ getrandom = { version = "0.4", optional = true, features = ["sys_rng"] }
 rcgen = { version = "0.14", optional = true, default-features = false, features = ["ring", "pem"] }
 # SQLite (the `sqlite` feature, on in programs that use the sql module):
 # its own copy, compiled in, so nothing has to be installed.
-rusqlite = { version = "0.32", optional = true, features = ["bundled"] }
+rusqlite = { version = "0.44", optional = true, features = ["bundled"] }
 # The `game` feature (decision 26): a window and the GPU. Only programs that
 # use the `game` module turn it on.
 wgpu = { version = "31", optional = true }
