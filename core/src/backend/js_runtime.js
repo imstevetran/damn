@@ -2788,10 +2788,23 @@ const __ely = (() => {
   // Each database's statements, kept by their text (the last 200 used):
   // preparing one takes longer than running it.
   const sqliteKept = new Map();
+  // Node 22 names a kept `SELECT *`'s columns as they were before the table
+  // changed (by this program or another), once: there, those aren't kept.
+  let sqliteStale = null;
+  const sqliteIsStale = () => {
+    const d = new sqliteMod.DatabaseSync(":memory:");
+    try {
+      d.exec("CREATE TABLE t (a); INSERT INTO t VALUES (1)");
+      const s = d.prepare("SELECT * FROM t");
+      s.all();
+      d.exec("ALTER TABLE t ADD COLUMN b");
+      return !("b" in s.all()[0]);
+    } catch { return true; } finally { d.close(); }
+  };
   const sqlitePrepare = (id, d, text) => {
     const kept = sqliteKept.get(id), sql = String(text);
     // (A durable object's database on Cloudflare, which keeps its own.)
-    if (!kept) return d.prepare(sql);
+    if (!kept || (sqliteStale && sql.includes("*"))) return d.prepare(sql);
     let s = kept.get(sql);
     if (s) kept.delete(sql);
     else {
@@ -2806,6 +2819,7 @@ const __ely = (() => {
       if (!isNode) panic("sqlite needs a computer: a page has no database files (run it natively or on Node)");
       try {
         sqliteMod = sqliteMod || nodeRequire("node:sqlite");
+        sqliteStale = sqliteStale ?? sqliteIsStale();
         const d = new sqliteMod.DatabaseSync(String(path));
         try { d.exec("PRAGMA busy_timeout = 5000"); } catch {}
         const id = sqliteNext++;

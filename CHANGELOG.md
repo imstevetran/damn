@@ -34,7 +34,7 @@
 - `game.filtering("smooth")` blends 2D pictures too when they're scaled (`"pixel"`, the default, keeps them crisp), `game.unload(name)` lets go of a picture, and a width or height below zero mirrors a `game.sprite`, on every target.
 - A panic in an `async func` called without `await` reaches `app.onError`, and the program goes on, on Node and Dart as it did natively.
 - A function may be named `only`.
-- `sql` keeps its statements prepared (the last 200 of each open database), so the same query run again is faster: about five times on Node, and by a third on Dart.
+- `sql` keeps its statements prepared (the last 200 of each open database), so the same query run again is faster: about five times on Node, and by a third on Dart. (On Node 22, a `SELECT *` isn't kept.)
 - A `match` arm may give a record: `case 1 => {"why": "one"}`.
 
 ## 0.7.5
